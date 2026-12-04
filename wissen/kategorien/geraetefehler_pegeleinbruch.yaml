@@ -1,0 +1,35 @@
+schluessel: GERAETEFEHLER_PEGELEINBRUCH
+titel: Gerätefehler – Pegeleinbruch über das ganze Spektrum
+art: geraet
+schwere_default: fehler
+beschreibung: >-
+  Messwerte sind vorhanden, liegen aber über das ganze Spektrum gleichzeitig weit unter dem üblichen
+  Niveau. Auch der DCF77-Träger und das Rauschen daneben brechen gemeinsam ein. Das ist physikalisch
+  kein Rückgang der Störungen, sondern ein Fehler in Antenne, Vorverstärker, Versorgung oder Empfänger.
+  Diese Messungen sind ungültig und dürfen nicht in Kennzahlen eingehen; sie bleiben im Diagramm sichtbar.
+merkmale:
+  - DCF77-Träger und Rauschen fallen beide um mehr als 20 dB unter ihren Median
+  - Abfall breitbandig und gleichzeitig auf allen Frequenzen
+  - oft kurz vor oder nach einem Ausfall
+ursachen:
+  - Antennenspannung (V_Antenna) zusammengebrochen
+  - Wackelkontakt, Feuchtigkeit im Stecker
+  - Empfänger hängt vor einem Neustart
+abgrenzung:
+  - kategorie: REFERENZSENDER_AUS
+    unterschied: dort bleibt das Rauschen normal, nur der Träger fehlt
+massnahmen:
+  - V_Antenna und Umweltdaten des Zeitraums prüfen
+  - Verkabelung und Antenne am Standort kontrollieren
+erkennung:
+  funktion: enams.erkenner.geraetefehler
+  helfer: dcf77
+  status: umgesetzt
+  parameter: [findings.geraetefehler_abfall_db]
+  liefert: [Zeitbereiche, Abfall Träger in dB, Abfall Rauschen in dB]
+beispiele:
+  - station: 332
+    zeitraum: 2026-11-27 07:10–07:40 UTC
+    notiz: Träger rund 66 dB, Rauschen rund 37 dB tiefer, danach Ausfall
+version: 1
+geaendert: 2026-12-04

@@ -1,0 +1,2209 @@
+# ENAMS-Auswertung – Architekturdokument (Stand Phase 1)
+
+## 1. Ziel und Kontext
+
+Auswertung von Messdaten des ENAMS-Systems (Electrical Noise Area Measurement System). Die Empfänger erfassen den Störpegel von ca. 66 kHz bis 31 MHz im einstellbaren Raster von 2, 5 oder 10 Minuten (Standard 10 Minuten), jeweils als RMS-Wert (305 Hz Bin-Breite) und Peak-Wert (ca. 9,7 kHz Bin-Breite). Die Daten liegen über Tage bis Wochen in einer Datenbank vor.
+
+Schwerpunkte:
+
+- Detaillierte Analyse der Amateurfunkbänder im Messbereich über den Zeitverlauf
+- Darstellung des Tagesverlaufs (insb. Tag/Nacht-Unterschiede)
+- Vergleich mit dem Referenzniveau „Rural“ (IARU, basierend auf ITU-R P.372)
+
+## 2. Gesamtarchitektur
+
+Schichten:
+
+1. **Datenzugriffsschicht** – Abstrakte Repository-Schnittstelle mit austauschbaren Adaptern für lokalen und zentralen Modus (siehe 4a).
+2. **Analysekern** – Gemeinsame Berechnungslogik für Web und Berichte; alle Kennzahlen werden deterministisch hier berechnet.
+3. **Referenzmodul** – Rural-Referenzkurve nach ITU-R P.372 / IARU; zusätzlich Residential (+5,3 dB) und City (+9,6 dB) als Hilfslinien, wie in den Referenzdiagrammen (siehe 9); Sonnenstand-Modul für Sonnenauf- und -untergang (NOAA-Algorithmus, ca. 1 Minute genau, ohne externe Abhängigkeit), genutzt für Diagramm-Referenzlinien und die Tag/Nacht-Auswertung (z. B. Solaranlage, 7d).
+4. **Darstellung**
+   - Web-Oberfläche (interaktiv)
+   - Berichtsmodul (PDF auf Knopfdruck oder per Zeitplan)
+5. **Textgenerierung** – Sprachmodell formuliert Analysetexte ausschließlich auf Basis der vom Analysekern berechneten Kennzahlen (keine Rohdaten, keine eigenen Zahlen).
+
+**Abbildung 1 – Komponenten und Datenfluss.** Alle Quellen laufen über die Repository-Schnittstelle in den Analysekern; Web und Bericht nutzen dieselben Ergebnisse, das Sprachmodell erhält nur Kennzahlen und Findings.
+
+```plantuml
+@startuml komponenten
+title Abbildung 1 – Komponenten und Datenfluss der ENAMS-Auswertung
+skinparam componentStyle rectangle
+left to right direction
+
+package "Datenquellen" {
+  database "Gerätedatenbank\nENAMSpublic (MariaDB)" as gdb
+  database "Zentrale ENAMS-DB\n(Internet, Zugang offen)" as zdb
+  file "Tages-ZIP\nRSFS/PSFS-CSV" as csv
+  file "Gerätebuch (ODS)" as gb
+}
+
+package "Paket enams (Python)" {
+  component "Datenzugriff\nRepository-Schnittstelle" as repo
+  component "Analysekern\nKennzahlen, Findings" as kern
+  component "Referenzmodul\nITU-R P.372, Sonnenstand" as ref
+  component "Analyse-Helfer\nversioniert, Kommandozeile" as helfer
+  component "Wissenskatalog\nKategorien, Historie" as wissen
+  component "Textgenerierung" as ki
+}
+
+package "Darstellung" {
+  component "Web-Oberfläche\nFastAPI, Plotly" as web
+  component "Berichtsmodul\nHTML -> PDF (WeasyPrint)" as rep
+}
+
+cloud "Externe Dienste" {
+  component "Bright Sky (DE)" as bs
+  component "Open-Meteo (Ausland)" as om
+  component "Sprachmodell-API" as llm
+}
+
+gdb --> repo
+zdb ..> repo
+csv --> repo
+gb --> repo
+repo --> kern
+ref --> kern
+repo --> helfer
+helfer --> kern : Findings mit\nHelfer und Version
+wissen --> kern
+wissen --> ki
+kern --> web
+kern --> rep
+kern --> ki : nur Kennzahlen\nund Findings
+ki --> llm
+ki --> rep : KI-Texte (blau)
+rep --> bs
+rep --> om
+@enduml
+```
+
+## 2a. Grundsatz: Daten liest das Programm selbst
+
+Alle Werte aus Gerät, Datenbank, Dateien und Gerätebuch ermittelt das Programm zur Laufzeit über eigene Funktionen; nichts davon wird aus der Entwicklungsarbeit mit einem Sprachmodell von Hand eingetragen oder fest im Code hinterlegt. Die in diesem Dokument genannten Werte (z. B. Kalibrierdatum, Software-Versionen, Zeitversatz, Bin-Anzahlen, Messwerte der Testwoche) sind Prüfergebnisse mit Beispieldaten und dienen nur als Erwartungswerte für automatische Tests.
+
+| Wert | Programmfunktion |
+| --- | --- |
+| Tabellen und Spalten der Gerätedatenbank | Schema-Erkennung über INFORMATION\_SCHEMA; fehlende oder geänderte Spalten werden gemeldet |
+| Binärformat der Spektren | Formatprüfung je Datensatz: Bytelänge passend zu Bin\_Count bzw. Peak\_Bin\_Count |
+| Frequenzachse | aus F\_Lower, BIN\_Width und Bin\_Count je Datensatz bzw. aus der CSV-Kopfspalte |
+| Kalibrierdatum, Korrekturkurven | Leser für alignmentdata je DEV\_ID; Standardwert 2019-10-01 erkennt das Programm als „unbekannt“ |
+| Umrechnung Datenbankwert → dBµV/m | Konstante 90 + 10·log10(50 Ω) = 106,99 dB als physikalische Formel; Gegenprobe gegen CSV automatisch, sobald beide Quellen für denselben Tag vorliegen, Abweichung > 0,1 dB als Finding |
+| Tatsächliche Messzeit, Zeitversatz von M\_Start | je Datensatz aus M\_Times (Unix-Zeit); Versatz wird berechnet, nicht angenommen |
+| Software-Versionen und Einstellungen | aus R\_VERS, P\_VERS, FFT\_Window, Sample\_Rate usw. je Datensatz; Änderungen im Berichtszeitraum werden gemeldet |
+| Umweltdaten | aus aligneddata je Messung |
+| Station, Einsatz, Einordnung, Merkmale | Import des Gerätebuchs |
+| Vollständigkeit, Lücken, DCF77-Kennzahlen, Findings | Analysekern bei jeder Auswertung neu |
+
+- Fest im Programm stehen nur physikalische Formeln (z. B. Rural-Kurve, dBm-Umrechnung); einstellbare Größen (Schwellwerte, Erwartungswerte, Standorte, Bandgrenzen) stehen in der Konfiguration.
+- Die Beispieldaten dieser Phase (KW 48 und 30.11.2026, Station 332) werden als Testdatensatz abgelegt; die hier dokumentierten Ergebnisse werden zu automatischen Regressionstests (z. B. Offset 106,99 dB ± 0,01 dB, 144 Messungen am 30.11., Versatz M\_Start 1 Stunde, 6 Findings in KW 48).
+
+## 3. Technologie-Stack (Vorschlag)
+
+- Sprache: Python
+- Datenverarbeitung: pandas, NumPy
+- Web-Backend: FastAPI
+- Diagramme: Plotly (interaktiv im Web, statisch als Bild im PDF)
+- Deployment: Docker / Docker Compose; getrennte Container für Web-Anwendung und Berichtserzeugung mit gemeinsamem Analysekern
+
+## 3a. Konfiguration und Zugangsdaten
+
+Das Projekt soll auf GitHub veröffentlicht werden können, ohne Passwörter oder Zugänge preiszugeben. Deshalb gibt es zwei Konfigurationsdateien.
+
+| Datei | Inhalt | Im Repository |
+| --- | --- | --- |
+| config.default.json | alle Default-Werte (Standort-Default, DCF77, Schwellwerte, Bänder, FT8, Datenbank- und Tabellennamen); Felder für Zugangsdaten nur leer | ja |
+| config.local.json | wird beim ersten Programmstart automatisch angelegt und bleibt danach dauerhaft erhalten; enthält Zugangsdaten (Datenbank, Sprachmodell) und lokale Abweichungen von den Defaults | nein, steht in .gitignore |
+
+- Laden: Default-Datei, darüber die lokale Datei, darüber Umgebungsvariablen (ENAMS\_DB\_HOST, ENAMS\_DB\_USER, ENAMS\_DB\_PASSWORD, ENAMS\_LLM\_API\_KEY) für Docker-Secrets. Die lokale Datei muss nur die Werte enthalten, die vom Default abweichen.
+- Erster Start: Fehlt die lokale Datei, legt das Programm ein Gerüst mit leeren Zugangsfeldern an, nur für den Besitzer les- und schreibbar (Rechte 0600), und meldet, dass die Zugangsdaten einzutragen sind.
+- Schutz: Das Programm verweigert den Start, wenn in der Default-Datei ein Passwort, API-Schlüssel oder Token eingetragen ist; ein Test prüft das zusätzlich bei jedem Lauf.
+- .gitignore: config.local.json, weitere \*.local.json, .env, secrets/, Mess- und Testdaten (testdaten/, daten/, berichte/, \*.zip, \*.sql) sowie Python-Zwischendateien.
+- Docker: Die lokale Datei liegt in einem Volume (Pfad über ENAMS\_CONFIG\_LOCAL einstellbar), damit sie Neustarts und Updates des Containers übersteht.
+
+**Abbildung 2 – Deployment.** Zwei Container teilen sich ein Konfigurations- und ein Datenvolume; die Gerätedatenbank wird nur lesend angesprochen, die lokale Konfiguration liegt außerhalb des Images.
+
+```plantuml
+@startuml deployment
+title Abbildung 2 – Deployment mit Docker Compose
+node "Docker-Host" {
+  node "Container web" {
+    component "Web-Oberfläche" as w
+  }
+  node "Container bericht" {
+    component "Berichtsmodul\nZeitplan montags" as r
+  }
+  folder "Volume config" {
+    file "config.local.json\nZugangsdaten, Rechte 0600" as loc
+  }
+  folder "Volume daten" {
+    file "Cache (Parquet)\nBerichte (PDF + ZIP)" as cache
+  }
+  file "config.default.json\nim Image, ohne Zugangsdaten" as def
+}
+node "ENAMS-Gerät (lokales Netz)" {
+  database "MariaDB ENAMSpublic\nPort 3306, nur lesend" as db
+}
+cloud "Internet" {
+  database "Zentrale ENAMS-DB" as zdb
+  component "Bright Sky / Open-Meteo" as wetter
+  component "Sprachmodell-API" as llm
+}
+w --> db
+r --> db
+w ..> zdb
+r ..> zdb
+r --> wetter
+r --> llm
+w --> loc
+r --> loc
+w --> def
+r --> def
+w --> cache
+r --> cache
+@enduml
+```
+
+## 3b. Schutz vor veröffentlichten Zugangsdaten (Git-Hooks)
+
+Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schlüssel oder private Dateien ins Repository gelangen würden, und bricht dann ab. Geprüft werden nur neu hinzugefügte Zeilen und Dateien.
+
+| Stufe | Wann | Prüft |
+| --- | --- | --- |
+| pre-commit (`.githooks/pre-commit`) | bei jedem `git commit` | die vorgemerkten Änderungen |
+| pre-push (`.githooks/pre-push`) | bei jedem `git push` | jeden Commit, der noch nicht auf dem Server ist, einzeln – auch solche, die ohne Hook entstanden sind |
+| GitHub Actions (`.github/workflows/geheimnisse.yml`) | bei jedem Push und Pull Request | alle versionierten Dateien und die neuen Commits; greift auch, wenn lokal keine Hooks aktiv sind |
+
+**Erkannt werden:**
+
+- Dateien: `config.local.json` und andere `*.local.json`, `.env`, `secrets/`, Schlüssel- und Zertifikatsdateien (`.pem`, `.key`, `.p12`, `.pfx`, `.asc`, `id_rsa` usw.), Testdaten (`testdaten/`), Datenbank-Dumps (`.sql`).
+- Inhalte: private Schlüssel (`-----BEGIN … PRIVATE KEY-----`), Zugangsschlüssel und Tokens (AWS, GitHub, Anthropic, `sk-…`, Slack), Datenbank-URLs mit Passwort, `ein Passwort direkt hinter -p im mysql-Aufruf`, Zuweisungen wie `"passwort": "…"` oder `api_key = '…'` mit nicht-leerem Wert. Leere Felder, Platzhalter wie `${…}` und `<…>` sind erlaubt.
+
+**Bedienung:**
+
+- Einmal nach dem Klonen: `make hooks` (setzt `git config core.hooksPath .githooks`). Git überträgt Hooks nicht automatisch, deshalb zusätzlich die Prüfung in GitHub Actions.
+- Gesamtprüfung jederzeit: `make geheimnisse`.
+- Fehlalarm: die Zeile mit dem Kommentar `geheimnis-pruefung: ignorieren` markieren. `--no-verify` überspringt die Hooks nur bewusst im Einzelfall; GitHub Actions prüft trotzdem.
+- Ist ein Geheimnis doch veröffentlicht worden: Passwort bzw. Schlüssel sofort ändern, denn die Git-Historie behält alte Stände.
+- Das Skript `tools/geheimnis_pruefung.py` braucht nur Python und git; getestet mit 20 Fällen (Treffer, erlaubte Zeilen, Dateinamen) und in einem Test-Repository für Commit und Push.
+
+```sh
+#!/bin/sh
+# .githooks/pre-commit: verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien
+exec python3 -I "$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py" --staged
+```
+
+```sh
+#!/bin/sh
+# .githooks/pre-push: prüft alle neuen Commits einzeln
+pruefung="$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py"
+null=0000000000000000000000000000000000000000
+while read -r lokal_ref lokal_sha remote_ref remote_sha; do
+  [ "$lokal_sha" = "$null" ] && continue                         # Zweig wird gelöscht
+  if [ "$remote_sha" = "$null" ]; then
+    commits=$(git rev-list "$lokal_sha" --not --remotes)          # neuer Zweig
+  else
+    commits=$(git rev-list "$remote_sha..$lokal_sha")
+  fi
+  for c in $commits; do
+    python3 -I "$pruefung" --bereich "$c^!" || { echo "Push abgebrochen (Commit $c)." >&2; exit 1; }
+  done
+done
+exit 0
+```
+
+## 4. Datenmodell
+
+- **Station** – ENAMS-ID (z. B. 332), Gerätename (z. B. „Franken 2“), Seriennummer. Architektur für mehrere Stationen ausgelegt, Start mit einer Station.
+- **Einsatz (Deployment)** – Station, Zeitraum von/bis (bis leer = laufend), Verantwortlicher (Rufzeichen), Standort, Land (ISO-Code, Default DE), Koordinaten, Einordnung (rural/residential/city), Umgebungsmerkmale (z. B. Solaranlage ja/nein; erweiterbar). Eine Station hat mehrere Einsätze. Quelle: Gerätebuch (siehe 4d).
+- **Messung** – gehört zu einem Einsatz; Zeitstempel, Frequenz, Pegel RMS, Pegel Peak.
+- **Aggregate** – voraggregierte Werte (z. B. Stundenmittel pro Band) als Zwischenspeicher, v. a. für Heatmaps.
+- **Diagrammlinie (Serie)** – Attribute: Typ (Referenz/Zwischenwert), Zeitstempel, Abweichung je Methode, Vorauswahl sichtbar ja/nein.
+- **Finding** – Ergebnis der Plausibilitätsprüfung: Nummer, Typ (z. B. Datenlücke, Gerätefehler, Referenzsender aus), Schweregrad (info/warnung/fehler), Beschreibung, Kennzahlen, ein oder mehrere Zeitbereiche (UTC), optional Frequenzbereich, Kategorie (Schlüssel aus dem Wissenskatalog, 7h); gehört zu Einsatz und Berichtszeitraum.
+  - **Kategorie** – Eintrag im Wissenskatalog (7h): Schlagwort, KI-taugliche Beschreibung, Erkennungsfunktion.
+  - **Vorkommen** – ein gespeichertes Auftreten einer Kategorie mit Station, Zeitbereich, Bericht und Bewertung; Grundlage der Historie.
+- **Eingriff** – Angabe der Person vor Ort, was sie wann geschaltet hat (7j): Beginn, Ende, Art, Gerät, Ort, Person, Notiz, Quelle; je Bericht mit Buchstabe A, B, …; Änderungen mit Historie.
+- **Bericht** – Bericht-ID (UUID v7, siehe 7d), Version, Datum, Autor:innen, verantwortliche Person, Auftraggeber, Ziel und Fragestellung, Einsatz, Berichtszeitraum, Textblöcke mit Herkunft (formular/messung/ki), Anhänge (Bilder, Rohdaten-ZIP mit Prüfsumme), Änderungshistorie.
+
+Vergleichsfähigkeit: Zwei Einsätze derselben Station (unterschiedliche Standorte/Zeiträume) können gegenübergestellt werden.
+
+**Abbildung 3 – Datenmodell.** Eine Station hat mehrere Einsätze; Messungen, Berichte und Findings hängen am Einsatz, jeder Textblock eines Berichts trägt seine Herkunft.
+
+```plantuml
+@startuml datenmodell
+title Abbildung 3 – Datenmodell
+hide empty methods
+hide circle
+
+class Station {
+  id : int (ENAMS-ID)
+  name : str
+  seriennummer : str
+}
+class Einsatz {
+  von : datetime UTC
+  bis : datetime UTC, leer = laufend
+  verantwortlicher : str
+  standort : str
+  land : str (ISO, Default DE)
+  lat, lon : float, optional
+  einordnung : rural / residential / city
+  merkmale : Solaranlage, ...
+}
+class Messung {
+  messzeit_utc : datetime (aus M_Times)
+  art : RMS / Peak
+  frequenzen_hz : float[]
+  werte_dbuvm : float[]
+  meta : Versionen, Umweltdaten
+}
+class Kalibrierung {
+  kalibrierdatum_utc : datetime, optional
+  CAL, AKF : float[] je Band
+}
+class Diagrammlinie {
+  typ : Referenz / Zwischenwert
+  abweichung : je Methode A, B, C
+  vorauswahl_sichtbar : bool
+}
+class Finding {
+  nr : int
+  typ : str
+  schwere : info / warnung / fehler
+  zeitbereiche : (start, ende)[]
+  kategorie : Schlüssel
+}
+class Kategorie {
+  schluessel : str
+  art : str
+  beschreibung : Text für KI
+  erkennung : Funktion, Status
+  version : int
+}
+class Vorkommen {
+  station : int
+  zeitbereich : start, ende
+  bewertung : offen / bestaetigt / verworfen
+}
+class Eingriff {
+  beginn_utc, ende_utc : datetime
+  art : aus / ein / umgesteckt / verlegt / sonstiges
+  geraet, ort, person, notiz : str
+  quelle : web / import / papier / nachtrag
+  buchstabe : A, B, ... je Bericht
+}
+class Bericht {
+  id : UUID v7
+  version : int
+  zeitraum : von, bis
+  anhaenge : PDF, Rohdaten-ZIP, SHA-256
+  aenderungshistorie
+}
+class Textblock {
+  herkunft : formular / messung / ki / system
+  inhalt : str
+}
+
+Station "1" -- "0..*" Einsatz
+Station "1" -- "0..*" Kalibrierung
+Einsatz "1" -- "0..*" Messung
+Messung "1" -- "0..*" Diagrammlinie
+Einsatz "1" -- "0..*" Bericht
+Bericht "1" *-- "1..*" Textblock
+Bericht "1" o-- "0..*" Finding
+Kategorie "1" -- "0..*" Finding
+Kategorie "1" -- "0..*" Vorkommen
+Finding "1" -- "1..*" Vorkommen : je Zeitbereich
+Einsatz "1" -- "0..*" Eingriff
+Bericht "1" o-- "0..*" Eingriff
+@enduml
+```
+
+## 4a. Datenquellen und Betriebsmodi
+
+Zwei Betriebsmodi über austauschbare Adapter hinter derselben Repository-Schnittstelle; Analysekern, Web und Berichte merken keinen Unterschied.
+
+- **Lokaler Modus:** direkter Zugriff auf die MariaDB im ENAMS-2.0-Empfänger im selben Netzwerk (Port 3306; Datenbank „ENAMSpublic“, Tabelle „aligneddata“; „exportdata“ aus der Anleitung ist eine Tabelle in dieser Datenbank, nicht die Datenbank selbst – Datenbank- und Tabellenname konfigurierbar, Schema siehe 4e). Es ist genau ein Gerät auswertbar. Da der Empfänger per DHCP wechselnde Adressen bekommt, ist die Geräteadresse in der Oberfläche einstellbar.
+- **Zentraler Modus:** Zugriff auf die zentrale ENAMS-SQL-Datenbank im Internet mit den Daten aller Geräte. Zugang, Schema und Rechte sind noch offen.
+- **Datei-Import (Startpunkt):** Datei-Import der Tages-ZIP-Archive (RSFS/PSFS-CSV bzw. .bin) aus /home/admin/data, z. B. für Geräte ohne Netzwerkzugriff.
+- Zugangsdaten nie im Code und nie in der veröffentlichten Konfiguration, sondern in config.local.json oder Umgebungsvariablen (siehe 3a); Datenbankzugriff ausschließlich lesend. Der Gerätebenutzer „enams“ hat SELECT und DELETE auf alle Datenbanken sowie DELETE, DROP und CREATE VIEW auf ENAMSpublic.aligneddata – zu viel für eine Auswertesoftware. Einen eigenen Lesebenutzer gibt es auf dem Gerät nicht. Die Anwendung nutzt daher den Benutzer „enams“, öffnet jede Sitzung schreibgeschützt (SET SESSION TRANSACTION READ ONLY) und setzt ausschließlich SELECT-Abfragen ab.
+- Lokaler Cache in der Anwendung, damit Auswertungen nicht bei jedem Aufruf die Gerätedatenbank oder die Internetverbindung belasten.
+
+**Abbildung des Gerätedatensatzes auf das Datenmodell (laut Bedienungsanleitung):**
+
+- DEV\_ID → Station; LOC\_ID und LOC\_GEO → Einsatz/Standort.
+- M\_Start → Zeitstempel der Messung.
+- PowerSpectrum\_RMS → kalibriertes Spektrum in dBm an 50 Ω je Bin (Feldstärke = Wert + 106,99 dB in dBµV/m, siehe 4e), 305 Hz Bin-Breite, ca. 101.703 Bins; Frequenzachse aus F\_Lower, F\_Upper, BIN\_Width, Bin\_Count.
+- PowerSpectrum\_Peak → dto. mit ca. 9,7 kHz Bin-Breite, ca. 3.161 Bins; Frequenzachse aus den Peak\_\*-Feldern.
+- F\_Switch, B\_Switch, Segment\_Duplicates → Übergang Low-/High-Band bei ca. 7,5 MHz; doppelt gemessene Segmente beim Einlesen bereinigen.
+- Umweltdaten (Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp) → Plausibilitäts- und Zustandsprüfung, optional eigene Auswertung.
+- Spektren liegen als Binärfelder vor → eigenes Decoder-Modul nach Vorlage der mitgelieferten .py/.h-Datenstruktur.
+
+**Folgen für die Analyse:**
+
+- Das Messraster wird nicht fest angenommen, sondern aus den Daten abgeleitet (2, 5 oder 10 Minuten).
+- Umrechnung Datenbankwert in Feldstärke: + 106,99 dB ergibt dBµV/m je Bin (Kalibrierung bereits auf dem Gerät angewendet), und auf eine Empfängerbandbreite B über +10·log10(B).
+
+## 4b. CSV-Tagesdateien (geprüft mit Beispieldaten)
+
+Die Tages-ZIP-Dateien sind direkt verwertbar und werden die erste Datenquelle, solange das Datenbankschema nicht vorliegt. Geprüft mit 332\_2026-11-30.zip.
+
+| Datei | Inhalt | Bin-Breite | Frequenzen | Bereich | Größe/Tag |
+| --- | --- | --- | --- | --- | --- |
+| RSFS332\_2026-11-30\_300.csv | RMS | 305,17 Hz | 101.704 | 66,2 kHz – 31,10 MHz | ca. 147 MB |
+| PSFS332\_2026-11-30.csv | Peak | 9.801,5 Hz | 3.166 | 73,9 kHz – 31,10 MHz | ca. 4 MB |
+
+- Format: Semikolon-getrennt, Dezimalkomma; Zeile = Frequenz in Hz, Spalte = Uhrzeit UTC (HH:MM), Wert = Feldstärke in dBµV/m (kalibriert, bezogen auf die Bin-Breite).
+- Frequenzraster gleichmäßig und lückenlos; der Low/High-Übergang ist bereits bereinigt.
+- Der Beispieltag enthält nur 00:00–22:50 (138 Messungen), die letzte Stunde fehlt. Der Import muss unvollständige Tage erkennen und kennzeichnen.
+- Beim Import in ein spaltenorientiertes Format (z. B. Parquet) überführen; eine Woche RMS sind sonst rund 1 GB CSV.
+
+**Rural-Referenz geprüft:** Mit den Formeln aus ITU-R P.372 stimmen die berechneten Werte auf ca. ±1–2 dB mit den enams.de-Diagrammen überein (z. B. 21,2 MHz ca. 5 dB, 80 m nachts ca. 11 dB über Rural).
+
+```latex
+F_{a,rural} = 67{,}2 - 27{,}7 \cdot \log_{10}(f/\mathrm{MHz})\\
+E_{rural} = F_{a,rural} + 20 \cdot \log_{10}(f/\mathrm{MHz}) + 10 \cdot \log_{10}(b/\mathrm{Hz}) - 95{,}5\ \mathrm{dB\mu V/m}
+```
+
+## 4c. Erkenntnisse aus der Testwoche (KW 48/2026, Station 332)
+
+Der Wochenvergleich 80 m ließ sich mit den CSV-Dateien vom 23.–29.11.2026 umsetzen. Daraus folgen Anforderungen an Import und Analyse.
+
+| Befund | Folge für die Architektur |
+| --- | --- |
+| Jeden Tag fehlt 23:00–23:50 UTC; die Tagesdatei entsteht um 23:51 Ortszeit (22:51 UTC) | Geklärt: Die Datenbank hat alle 144 Messungen (30.11.2026), nur der CSV-Export ist abgeschnitten → Datenbank ist die bevorzugte Quelle; Import prüft Vollständigkeit |
+| Ausfälle Mi 25.11. 07:50–14:50 und Fr 27.11. 07:40–12:30 UTC | Lücken als „keine Daten“ darstellen (Wochenvergleich bestätigt) |
+| Fr 27.11. 07:00–07:30: Pegel über das ganze Spektrum ca. 17 dB zu niedrig, kurz vor dem Ausfall | Plausibilitätsprüfung (sprunghafter Breitbandabfall, Antennenspannung) markiert solche Messungen als ungültig |
+| Dauerlinie bei 3,573 MHz (FT8) und dichte Signale 3,50–3,58 MHz am Wochenende 28./29.11. (CQ WW DX CW Contest) | Nutzsignale sind keine Störer: Rauschboden-Methode und konfigurierbare Masken für bekannte Nutzfrequenzen; Contest-Kalender als Annotation |
+| Mo 17:50–21:30 und Di 18:20–21:10 UTC Breitbandanhebung mit scharfen Kanten; So 15:00–16:30 UTC starker Block | Typische geschaltete Störer – genau das Muster, das der Wochenvergleich sichtbar machen soll |
+
+## 4d. Gerätebuch als Stammdatenquelle
+
+Das Gerätebuch (ODS, Entwurf) liefert die Stammdaten zu Station und Einsätzen, die in den Messdaten fehlen. Ein Import-Modul liest es ein; die Spaltenzuordnung liegt in der Konfiguration, damit Änderungen am Entwurf keinen Code betreffen.
+
+| Gerätebuch | Datenmodell | Beispiel |
+| --- | --- | --- |
+| ENAMS-ID | Station.id | 332 |
+| Gerätename | Station.name | Franken 2 |
+| Geräte S/N | Station.seriennummer | 35 |
+| Von / Bis | Einsatz.von / Einsatz.bis | 16.11.2026 / offen |
+| Verantwortlicher | Einsatz.verantwortlicher | DA1EE |
+| Unterschrift | – (nur Papierform) | – |
+| Standort | Einsatz.standort | Bayreuth |
+| Einordnung | Einsatz.einordnung | residential |
+| Solaranlage | Einsatz.merkmale | Ja |
+
+- Messungen werden über Zeitstempel und ENAMS-ID automatisch dem passenden Einsatz zugeordnet; Messungen außerhalb aller Einsätze werden gemeldet.
+- Die Einordnung bestimmt die erwartete Referenzlinie im Bericht (rural 0 dB, residential +5,3 dB, city +9,6 dB über Rural).
+- Später optional: Pflege der Einsätze direkt in der Web-Oberfläche statt per Datei.
+
+## 4e. Datenbankschema ENAMSpublic (lokales Gerät)
+
+Die Gerätedatenbank enthält drei Tabellen; die Auswertung liest Messungen aus aligneddata und Kalibrierdaten aus alignmentdata. Schema ausgelesen am 04.12.2026 von Station 332 (MariaDB 10.11.14).
+
+| Tabelle | Inhalt | Verwendung |
+| --- | --- | --- |
+| aligneddata | Eine Zeile je Messung, Low- und High-Band bereits zusammengeführt; eindeutig über DEV\_ID + M\_Start | Hauptquelle Messdaten, Umweltdaten, Einstellungen |
+| alignmentdata | Kalibrierdatensatz je Gerät: CAL\_DATE, Korrekturkurven AKF\_1/2 und CAL\_1/2 für Low- und High-Band (RMS), AKF9/CAL9 für das 9-kHz-Raster; derzeit 1 Datensatz | Kalibrierdatum für den Bericht; Umrechnung dBm/Hz in dBµV/m |
+| exportdata | Rohform vor dem Zusammenführen (getrennte Spektren M\_PS\_1/2, Korrekturen K\_Rx, K\_Tx, K\_Bn, K\_F); aligneddata.M\_ID verweist darauf | Nur zur Rückverfolgung |
+
+**Zuordnung aligneddata zu Datenmodell und Bericht:**
+
+- Station und Einsatz: DEV\_ID, LOC\_ID, LOC\_GEO; Zeit: M\_Start, M\_Duration, M\_Times.
+- Spektren: PowerSpectrum\_RMS (Bin\_Count, BIN\_Width, F\_Lower, F\_Upper) und PowerSpectrum\_Peak (Peak\_Bin\_Count, Peak\_Bin\_Width, Peak\_F\_Lower, Peak\_F\_Upper); Übergang Low/High: F\_Switch, B\_Switch, Segment\_Duplicates.
+- Software und Einstellungen für Bericht Abschnitt 3: R\_VERS, P\_VERS, DAT\_TYP, FFT\_Window, Noise\_Bandwidth, Eval\_Type, Sample\_Rate, STFFT\_Length, Overlap, Samples\_Per\_FFT sowie die Peak\_\*-Parameter.
+- Umweltdaten für Bericht Abschnitt 4 (nicht kalibriert): Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp; Gerätezustand: Free\_MB\_SHM, Free\_Memory.
+- Integrität: CRC je Datensatz – Prüfung als zusätzliche Plausibilitätsregel (Finding bei Abweichung).
+- Nicht in der Datenbank: Gerätetyp und Seriennummer → Gerätebuch bzw. Formular.
+
+**Hinweise für den Zugriff:**
+
+- **Zeitstempel:** M\_Start liegt in UTC-Sicht 1 Stunde vor der tatsächlichen Messzeit (geprüft 30.11.2026: M\_Start 00:00 ↔ Unix-Zeit in M\_Times 01:00:04 UTC ↔ INSERTION 01:01 UTC ↔ CSV-Spalte 01:00). Ursache vermutlich: UTC-Zeit wird in einer Sitzung mit deutscher Ortszeit geschrieben. Die tatsächliche Messzeit wird daher aus M\_Times (Unix-Zeit, eindeutig UTC) abgeleitet; M\_Start dient nur als Schlüssel. Plausibilitätsregel: Versatz zwischen M\_Start und M\_Times je Datensatz prüfen, Sprünge (z. B. Sommerzeitumstellung) als Finding melden.
+- Import inkrementell über den eindeutigen Schlüssel (DEV\_ID, M\_Start).
+- Ein RMS-Spektrum hat ca. 101.700 Werte, also rund 400 kB je Zeile bei 4 Byte pro Wert, etwa 58 MB pro Tag.
+- CAL\_DATE hat den Standardwert 2019-10-01 10:00:00; steht genau dieser Wert drin, meldet der Bericht „Kalibrierdatum unbekannt“ statt eines Datums.
+- Binärfelder: 32-Bit-Float, Little Endian – bestätigt an alignmentdata (Anzahl Werte = BIN\_ANZ); auch für die Spektren in aligneddata bestätigt (101.704 RMS- und 3.166 Peak-Werte je Messung).
+
+  **Kalibrierdatensatz Station 332 (alignmentdata, ausgelesen 04.12.2026):**
+
+  | Feld | Wert |
+  | --- | --- |
+  | CAL\_DATE | 2026-07-06 11:40 UTC |
+  | Bandaufteilung F\_12 | 7,5 MHz (Low-Band bis Bin 24.413, High-Band ab Bin 6.825) |
+  | Low-Band | 49,7 kHz – 9,698 MHz, 31.616 Bins à 305,176 Hz |
+  | High-Band | 5,417 – 31,700 MHz, 86.124 Bins à 305,176 Hz |
+  | 9-kHz-Raster | 9.765,62 Hz; 988 bzw. 2.692 Werte |
+  | CAL (dB) | Low-Band ca. 25,8–28 dB, High-Band ca. 16,7–18 dB im genutzten Bereich |
+  | AKF (dB) | Low-Band +0,16 bis −0,07 dB, High-Band −0,07 bis −2,5 dB |
+
+  **Kalibrierung geprüft (30.11.2026, 132 Messungen, RMS und Peak):** Die Spektren in aligneddata sind bereits kalibriert. Feldstärke in dBµV/m = Datenbankwert + 106,99 dB (= 90 + 10·log10(50 Ω), Umrechnung dBm an 50 Ω in dBµV); Abweichung zur CSV höchstens 0,01 dB. CAL und AKF sind damit auf dem Gerät schon angewendet und dienen im Bericht nur der Nachweisführung (Kalibrierdatum, Korrekturkurven).
+
+  **Weitere Befunde aus dem Datensatz:** R\_VERS 2023-08-06, P\_VERS 2025-01-08 (Software-Versionen für Bericht Abschnitt 3); LOC\_ID 99 und LOC\_GEO leer – Standortdaten werden auf dem Gerät nicht gepflegt, Quelle bleibt das Gerätebuch; CRC immer 0 – Integritätsprüfung darüber nicht möglich; Temp\_Outside ca. 17 °C nachts Ende November bei CPU\_Temp 43 °C – der Sensor misst vermutlich im Gehäuse, Hinweis im Bericht Abschnitt 4.
+
+## 5. Bandkonfiguration
+
+Bandgrenzen und FT8-Bereiche (160 m 1,840, 80 m 3,573, 60 m 5,357, 40 m 7,074, 30 m 10,136, 20 m 14,074, 17 m 18,100, 15 m 21,074, 12 m 24,915, 10 m 28,074 MHz, jeweils bis +3 kHz) in einer Konfigurationsdatei. Im Messbereich: 2200 m, 630 m, 160 m, 80 m, 60 m, 40 m, 30 m, 20 m, 17 m, 15 m, 12 m, 10 m.
+
+## 6. Band-Diagramm (Frequenz-Liniendiagramm)
+
+- Pro Band ein eigenes Diagramm: X-Achse Frequenz, Y-Achse Pegel.
+- Rural-Referenzkurve als zusätzliche Linie.
+- Jede Linie entspricht einem Messzeitpunkt (keine Mittelwerte – Mittelwerte sind für Heatmaps vorgesehen).
+- **Referenzlinien:** Messung zur vollen Stunde, durchgezogen, standardmäßig sichtbar.
+- **Zwischenwerte:** Messungen zwischen den vollen Stunden (je nach Raster alle 2, 5 oder 10 Minuten), gestrichelt; werden automatisch eingeblendet, wenn die Abweichung zur Stunden-Referenz den Schwellwert überschreitet (Standard 5 dB, konfigurierbar), sonst ausgeblendet aber abrufbar.
+- Einstellbare Zeitauflösung: Standard stündlich; frei wählbares Zeitfenster in voller Messauflösung (z. B. zur Eingrenzung kurzzeitiger Störer).
+- Farbgebung nach Tageszeit (Nacht kühl, Tag warm).
+- Im Web: Linien einzeln ein-/ausblendbar, Vorauswahl aus der Analyse.
+
+## 7. Abweichungsanalyse (austauschbare Module)
+
+Gemeinsame Schnittstelle, mehrere Implementierungen:
+
+- **Methode A – Maximum:** größte Differenz an einer Einzelfrequenz im Band (erkennt schmalbandige Störer).
+- **Methode B – Mittelwert:** mittlere Differenz über das gesamte Band.
+- Beide Werte werden je Linie gespeichert; im Web umschaltbar, welche Methode die Vorauswahl steuert.
+- Methode C – Rauschboden: niedriges Perzentil (z. B. 10 %) über die Bins eines Frequenzfensters; blendet Nutzsignale wie FT8 oder Contestbetrieb aus, die Methode A sonst als Störer meldet (Befund Testwoche, siehe 4c). Weitere Methoden über dieselbe Schnittstelle ergänzbar.
+
+## 7a. Wasserfall-Heatmap
+
+Hauptheatmap als Wasserfall: X-Achse Zeit, Y-Achse Frequenz, Farbe = Pegel; ein Diagramm pro Bild (z. B. ein Tag oder ein ganzer Einsatz). Darstellung angelehnt an die bestehenden Diagramme auf enams.de.
+
+- Standard: gesamter Messbereich 66 kHz bis 31 MHz.
+- Basis: voraggregierte bzw. gemittelte Werte. Farbe umschaltbar zwischen absolutem Pegel (dBµV/m) und Rauschzahl Fa in dB über Rural, jeweils mit fester Farbskala (Referenz: −5 bis 40 dB über Rural), damit Tage und Einsätze vergleichbar bleiben.
+- **Band-Fokus per Schieberegler:** Amateurfunkbänder bleiben immer voll sichtbar; alle Bereiche außerhalb der Bänder erhalten eine weiße Abdeckschicht, deren Deckkraft stufenlos von 0 bis 100 % regelbar ist (100 % = vollständig weiß).
+- Bandgrenzen aus derselben Konfigurationsdatei wie die Banddiagramme.
+- **Bericht:** Deckkraft ist ein Parameter der Berichtsvorlage, damit beide Varianten (gesamter Bereich / Band-Fokus) erzeugt und verglichen werden können.
+- Optional später: Tagesmuster-Heatmap pro Band (X Datum, Y Uhrzeit, Farbe = Abstand zur Rural-Kurve).
+- Zeitachse: bei Tagesdarstellung jede volle Stunde beschriftet, Hilfsstriche im Messraster (wie 7b).
+- Farbpalette: wie enams.de (Turbo, blau = niedrig, rot = hoch), Skala fest −5 bis 40 dB über Rural; gilt auch für den Wochenvergleich (7b). Fehlende Daten hellgrau schraffiert.
+
+## 7b. Wochenvergleich pro Band
+
+Pro Amateurfunkband und Kalenderwoche ein Diagramm mit maximal 7 Subplots, um wiederkehrende Störer nach Wochentag zu erkennen.
+
+- Jeder Subplot = ein Tages-Wasserfall: X-Achse Uhrzeit 0–24 Uhr, Y-Achse Frequenz innerhalb des Bandes, Farbe = Pegel.
+- Feste Reihenfolge Montag bis Sonntag untereinander, beschriftet mit Wochentag und Datum.
+- Gemeinsame Achsen und gemeinsame Farbskala über alle Subplots.
+- Tage ohne Daten im Einsatz bleiben als leeres Feld erhalten („keine Daten“), damit Wochen und Einsätze deckungsgleich vergleichbar sind.
+- Berichtszeitraum über mehrere Wochen = ein Diagramm je Woche und Band.
+- Zeitachse: jede volle Stunde beschriftet (00–24 UTC), Hilfsstriche im Messraster (z. B. 10 Minuten); Beschriftung unter jedem Subplot, nicht nur unter dem letzten.
+- Sonnenauf- und -untergang je Tag als gestrichelte senkrechte Referenzlinien, beschriftet mit Uhrzeit in UTC (↑ 06:52 / ↓ 15:26). Standort für die Berechnung konfigurierbar (`sun_location`: Name, Breite, Länge); Default Baunatal (51,26° N, 9,42° E). Im Bericht werden die Koordinaten des Einsatzes verwendet; fehlen sie, gilt Baunatal mit deutlicher Kennzeichnung (siehe 7d, Standort-Default).
+
+**Abbildung 4 – Wochenvergleich 80 m, KW 48/2026, Station 332** (Prototyp aus den Testdaten, Datei `wochenvergleich_80m_kw48.png`, Skript `docs/skripte/week80.py`). Sichtbar: geschaltete Störer Mo 17:50–21:30 und Di 18:20–21:10 UTC, FT8-Linie bei 3,573 MHz, Contestbetrieb am Wochenende, Pegelabfall nach Sonnenaufgang; Findings 1–6 als Marker.
+
+![Abbildung 4 – Wochenvergleich 80 m, KW 48/2026 (wochenvergleich_80m_kw48.png)](bilder/wochenvergleich_80m_kw48.png)
+
+## 7c. Spektrumsdiagramm (dB über Rural)
+
+Ein Messzeitpunkt über den gesamten Messbereich, dargestellt als Abstand zur Rural-Kurve statt als absoluter Pegel.
+
+- X-Achse: Frequenz, je Amateurfunkband ein eigenes Diagramm (Bandgrenzen aus der Konfigurationsdatei), damit feine Strukturen wie Störer im 100-kHz-Raster sichtbar werden; optional zusätzlich eine Übersicht 66 kHz bis 31 MHz; Y-Achse: dB über Rural; die Rural-Kurve ist die Nulllinie.
+- Drei Linien, je eine Empfängerbandbreite: Messwerte werden zuerst auf die jeweilige Bandbreite umgerechnet und dann mit der Rural-Kurve bei gleicher Bandbreite verglichen.
+- Die drei Bandbreiten sind konfigurierbar (festgelegt: 1,52 / 2,75 / 9,15 kHz). Referenz enams.de: 1,52 kHz und 2,75 kHz (5 bzw. 9 RMS-Bins à 305 Hz) sowie 9,15 kHz (30 RMS-Bins), dort jedoch als absolute Feldstärke in dBµV/m. Diagrammtitel enthält die Umweltdaten des Messzeitpunkts (Antennenspannung, CPU-Temperatur, Außentemperatur, Feuchte, Luftdruck).
+- Berechnung je Bandbreite als gleitende Leistungssumme über 5 / 9 / 30 RMS-Bins (zentriertes Fenster), verglichen mit der Rural-Kurve derselben Bandbreite. Breitbandiges Rauschen liegt dadurch in allen drei Bandbreiten gleich hoch; schmale Träger erscheinen in der breiten Bandbreite niedriger und verbreitert.
+- Feste Zeitpunkte: für jeden Tag 00, 06, 12 und 18 UTC (Liste konfigurierbar), je Band und Tag ein 2×2-Diagramm mit den drei Bandbreiten; zusätzlich auffällige Zeitpunkte. Feste y-Achse −5 bis 40 dB über Rural, Hilfslinien Rural, Residential, City. Fehlt eine Messung, steht „keine Daten“ im Feld; betroffene Findings stehen im Titel.
+- **Wochen-Spektrendiagramm** (analog zum Wochenvergleich 7b): je Band und Kalenderwoche ein Diagramm mit 7 Zeilen Montag bis Sonntag; jede Zeile zeigt die Spektren um 00, 06, 12 und 18 UTC als vier Linien in einer Bandbreite (konfigurierbar, Default 2,75 kHz). Farben nach Tageszeit (00z dunkelblau, 06z hellblau, 12z orange, 18z violett), gemeinsame Achsen, Tage ohne Daten bleiben als leeres Feld, fehlende Zeitpunkte und Findings im Zeilentitel.
+- FT8-Bereich in allen Spektrumsdiagrammen: an der x-Achse als farbiger Balken mit eigener Beschriftung „FT8“ und Frequenzbereich (z. B. 3,573–3,576 MHz), im Diagramm hell hinterlegt. Damit ist die Dauerlinie bei FT8 sofort als Nutzsignal erkennbar. Bereiche je Band in der Konfiguration (`ft8_khz`, Dial-Frequenz bis +3 kHz).
+- Peak-Werte in allen Spektrumsdiagrammen als eigene Linie: gleiche Farbe wie die zugehörige RMS-Linie, aber gestrichelt; Stufenlinie im Peak-Raster (ca. 9,8 kHz), umgerechnet in dB über der Rural-Kurve derselben Bandbreite. Im Tagesspektrum (2×2) trägt Peak die Farbe der nächstliegenden RMS-Bandbreite (9,15 kHz), im Wochen-Spektrendiagramm die Farbe des Zeitpunkts. Peak liegt erwartungsgemäß rund 10 dB über RMS (Spitzen- statt Effektivwert) und ist nicht direkt mit der Rural-Kurve vergleichbar.
+
+**Abbildung 5 – Wochen-Spektrendiagramm 80 m, KW 48/2026** (Datei `wochenvergleich_spektren_80m_kw48.png`, Skript `docs/skripte/spektren80.py`). Mittags (12z) liegt das Band am ruhigsten, knapp auf City-Niveau; Montag 18z liegt das ganze Band deutlich höher; Peak gestrichelt rund 10 dB über RMS.
+
+![Abbildung 5 – Wochen-Spektrendiagramm 80 m, KW 48/2026 (wochenvergleich_spektren_80m_kw48.png)](bilder/wochenvergleich_spektren_80m_kw48.png)
+
+**Abbildung 6 – Tagesspektren 80 m, Mo 23.11.2026, 00/06/12/18z** (Datei `spektren_80m_2026-11-23.png`, Skript `docs/skripte/spektren80.py`). Breitbandiges Rauschen liegt in allen drei RMS-Bandbreiten gleich; schmale Träger erscheinen in 9,15 kHz niedriger und verbreitert.
+
+![Abbildung 6 – Tagesspektren 80 m, 23.11.2026 (spektren_80m_2026-11-23.png)](bilder/spektren_80m_2026-11-23.png)
+
+## 7d. Einsatzbericht – Struktur
+
+Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfolge: erste Seite mit Abschnitt 1, Inhaltsverzeichnis, Zusammenfassung, Abschnitte 2 bis 8, Anhang. Jeder Textbaustein trägt eine Herkunft – Formular, Messdaten oder KI-Interpretation –, und nur KI-Interpretationen erscheinen in blauer Schrift.
+
+| Abschnitt | Inhalte | Quelle |
+| --- | --- | --- |
+| 1. Rahmen und Identifikation | Titel, eindeutige Bericht-ID, Version, Datum; Autor:innen, verantwortliche Person, ggf. Auftraggeber; Ziel und Fragestellung der Messung | Formular; Bericht-ID automatisch |
+| 2. Messobjekt | Eindeutige Bezeichnung (ENAMS-ID, Gerätename, S/N), Herkunft, Zustand; Fotos und Beschreibungen des Aufbaus | Gerätebuch, Formular, Bild-Upload |
+| 3. Methode und Messmittel | Messprinzip, Verfahrensanweisung und alle Abweichungen; Erläuterung, was auf Messungen beruht und was KI-Interpretation ist, mit Farbschlüssel; Geräte mit Typ, S/N, Kalibrierstatus und -datum; Software mit Version und relevanten Einstellungen (Gerät und Auswerteprogramm) | Formular; Datenbank des Einsatzes, Fallback Gerätebuch/Formular; Version und Konfiguration des Auswerteprogramms und aller verwendeten Analyse-Helfer (7i) |
+| 4. Messbedingungen und Durchführung | Ort, Zeitraum, durchführende Person; Umgebungsbedingungen aus internen Gerätedaten (Hinweis: nicht kalibriert), ergänzt um Wetterdaten aus dem Internet (Hinweis: Abschätzung, nicht gemessen); Messaufbau als Skizze oder Foto, Ablauf; DCF77-Antennenprüfung als erstes Diagramm des Berichts (7e); Eingriffe vor Ort mit Buchstaben und Protokollstand (7j) | Gerätebuch, Datenbank (Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp), Wetterdienst, Formular |
+| 5. Daten und Auswertung | Rohdaten als ZIP-Anhang; Auswerteverfahren, Formeln und Korrekturen (Rural-Referenz, Bandbreitenumrechnung, DCF77-Pegel); begründeter Umgang mit Ausreißern und verworfenen Werten anhand der Findings-Liste (7f) | Analysekern, Konfiguration |
+| 6. Ergebnisse | Kennzahlen und Diagramme: Wasserfall, Tagesübersicht, je Band Banddiagramm, Wochenvergleich und Wochen-Spektrendiagramm; Störertabelle (Tagesspektren im Anhang nach Abschnitt 8) | Analysekern |
+| 7. Bewertung | Plausibilitätsprüfung; Vergleich mit Erwartungswerten (Rural/Residential/City, DCF77 60 ± 3 dBµV/m, Einordnung laut Gerätebuch); Einschränkungen, Störeinflüsse, Auffälligkeiten, negative Ergebnisse; Messwerte und Interpretation getrennt | Analysekern (schwarz), KI-Interpretation (blau) |
+| 8. Qualitätssicherung und Archivierung | Änderungshistorie; Archivierung von Bericht und Rohdaten mit Speicherort und Prüfsummen | System, Formular |
+
+**Regeln für alle Abschnitte:**
+
+- **Textherkunft:** Jeder Textblock hat das Attribut herkunft = formular | messung | ki. Formular- und Messdatentexte in Schwarz, KI-Interpretationen in Blau; Abschnitt 3 erläutert Blau als Kennzeichen KI-generierter Texte. KI-Blöcke tragen zusätzlich einen Randbalken und das Kürzel „KI“, damit die Trennung auch im Schwarzweißdruck erhalten bleibt.
+- **KI-Texte:** Das Sprachmodell erhält nur Kennzahlen und Findings. Jede Zahl im KI-Text wird automatisch gegen die Kennzahlen geprüft; passt sie nicht, wird der Text verworfen und neu erzeugt.
+- **Keine selektive Berichterstattung:** Auffällige oder ungültige Messungen werden markiert, nie gelöscht, und bleiben in den Diagrammen sichtbar. Der Bericht nennt die Zahl verworfener Werte je Grund und führt alle Findings auf, auch negative Ergebnisse.
+- **Einheiten und Stellen:** Feldstärkepegel in dB(µV/m) (Bezug 1 µV/m), Frequenzen in Hz, kHz oder MHz, Zeiten in UTC nach ISO 8601. Pegel mit 0,1 dB, Anteile mit 0,1 %, Frequenzen in Bin-Auflösung; Rundungsregeln zentral konfiguriert.
+- **Rohdaten-ZIP:** Das Berichtspaket besteht aus PDF und einem ZIP mit den Rohdaten des Zeitraums, die das Programm aus der Datenbank erzeugt (Tagesdateien im CSV-Format der Geräte, vollständig inklusive der letzten Stunde), dem Kalibrierdatensatz und der verwendeten Konfiguration; der Bericht nennt Dateiname, Größe und SHA-256-Prüfsumme (KW 48: ca. 350 MB gepackt). Um Speicherplatz zu sparen, legen die automatischen Wochenberichte kein Rohdaten-ZIP an; Abschnitt 5 nennt stattdessen Station, Zeitraum und Datenquelle, aus denen die Rohdaten jederzeit neu erzeugt werden können. Bei Berichten auf Knopfdruck ist das ZIP standardmäßig dabei und abwählbar (Konfiguration \`bericht.rohdaten\_zip\_manuell\` / \`bericht.rohdaten\_zip\_automatisch\`).
+- **Wetterdaten:** stündlich für die Koordinaten des Einsatzes beim Erstellen des Berichts abgerufen; Auswahl der Quelle nach dem Land des Einsatzes. Standort in Deutschland: Bright Sky (api.brightsky.dev, aufbereitete DWD-Stationsmessungen, Abfrage mit Koordinaten und Zeitraum, kein Schlüssel, maximaler Stationsabstand konfigurierbar, Default 50 km; es gelten die Nutzungsbedingungen des DWD). Standort außerhalb Deutschlands: Open-Meteo Historical Weather API (archive-api.open-meteo.com, weltweite stündliche Reanalyse-Modelldaten, kein Schlüssel für nicht-kommerzielle Nutzung, Namensnennung nach CC BY 4.0 im Bericht: „Weather data by Open-Meteo.com“), weil Bright Sky Beobachtungen fast nur für Deutschland liefert. Der Bericht nennt Quelle, Station bzw. Modell, Entfernung zum Einsatzort, Abrufzeit und den Hinweis „Abschätzung, nicht am Messort gemessen“, bei DWD-Daten zusätzlich „vorläufig“, solange die Qualitätskontrolle nicht abgeschlossen ist. Liefert die Quelle keine Daten, erscheint im Bericht nur der Textblock „Wetterdaten konnten nicht automatisch bestimmt werden.“ (Herkunft: System, schwarz). Der Container braucht Internetzugang zu beiden Diensten.
+- **Formular:** Web-Formular je Bericht für Rahmen, Ziel, Messobjekt, Aufbau, Ablauf und Bilder.
+- **Versionen:** Bericht-ID bleibt gleich, die Version steigt; jede Version wird archiviert, die Änderungshistorie entsteht automatisch und wird um einen Freitext ergänzt.
+- **Optional:** Tag/Nacht-Vergleich bei Solaranlage (Sonnenstand-Modul) als Teil der Bewertung.
+- **Bericht-ID:** keine fortlaufende Nummer, sondern eine UUID Version 7 nach RFC 9562 (z. B. 019aeb2c-6f3e-7c1a-9d2b-4e5f60718293). Sie wird lokal ohne zentrale Zählstelle erzeugt und ist damit auch bei unabhängig voneinander erzeugten Berichten eindeutig; zusätzlich ist sie zeitlich sortierbar. Daneben steht ein lesbarer Kurztitel (z. B. „ENAMS 332 · KW 48/2026“), der nicht eindeutig sein muss. Eine Version wird als ID plus Versionsnummer referenziert; die Dateinamen von PDF und Rohdaten-ZIP enthalten die ID.
+  - **Dateinamen:** Bericht und alle Anhänge beginnen mit dem Erzeugungsdatum im Format YYYY-MM-DD (UTC), getrennt durch einen Unterstrich vom restlichen Namen: `YYYY-MM-DD_ENAMS-<Station>_<Zeitraum>_<Bericht-ID>_v<Version>_<Inhalt>.<Endung>`. Beispiel: `2026-12-04_ENAMS-332_KW48-2026_019aeb2c-6f3e-7c1a-9d2b-4e5f60718293_v1_Bericht.pdf` und `2026-12-04_ENAMS-332_KW48-2026_019aeb2c-6f3e-7c1a-9d2b-4e5f60718293_v1_Rohdaten.zip`. Erlaubt sind nur Buchstaben, Ziffern, Bindestrich, Unterstrich und Punkt.
+- **Standort-Default:** Fehlen für einen Einsatz Koordinaten oder Land, verwendet das Programm für Sonnenstand und Wetterdaten Baunatal (51,26° N, 9,42° E, DE). Der Bericht hebt das deutlich hervor: ein gerahmter Hinweiskasten mit Warnsymbol und fetter Überschrift „Standort unbekannt – Ersatzstandort Baunatal“ am Anfang von Abschnitt 4 sowie ein Vermerk im Kopf (Abschnitt 1) und bei jedem betroffenen Diagramm; Text: „Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für Baunatal, nicht für den Messort.“ Zusätzlich entsteht ein Finding (Schweregrad warnung). Die Hervorhebung nutzt kein Blau, das ist KI-Texten vorbehalten, und bleibt im Schwarzweißdruck erkennbar.
+- **Zusammenfassung** (direkt nach dem Inhaltsverzeichnis, höchstens eine Seite): die wichtigsten Inhalte und Kernaussagen des Berichts.
+  - Kennzahlen-Tabelle aus den Messdaten (schwarz): Berichtszeitraum und Einsatz, Datenabdeckung in %, Anzahl Findings je Schweregrad, DCF77-Antennenprüfung (Median, Anteil gültig, Bewertung plausibel/auffällig), Einordnung laut Gerätebuch gegen gemessene Kategorie, je Band der Median in dB über Rural getrennt nach Tag und Nacht, Anzahl erkannter Störer.
+  - Kernaussagen in 3 bis 5 Sätzen vom Sprachmodell (blau, Randbalken, „KI“), jede mit Verweis auf den Abschnitt oder die Finding-Nummer, aus der sie stammt; Zahlen werden gegen die Kennzahlen geprüft.
+  - Hinweiskasten Standort-Default, falls zutreffend, auch hier.
+  - Ist das Sprachmodell nicht erreichbar, enthält die Zusammenfassung nur die Kennzahlen-Tabelle und den Hinweis „Interpretation nicht verfügbar“.
+
+## 7e. Antennenprüfung mit DCF77
+
+Der Zeitzeichensender DCF77 (77,5 kHz, Mainflingen) liegt im Messbereich von RMS und Peak und dient als bekanntes Referenzsignal: Ist sein Träger stabil und deutlich über dem Rauschen, ist die Antenne plausibel aufgebaut und hat gute „Sicht“.
+
+- Kennzahlen je Messung: Trägerpegel (höchster Bin 77,3–77,7 kHz), Rauschen daneben (Median 75,5–77,0 und 78,0–79,5 kHz), Abstand Träger zu Rauschen.
+- Bewertung je Einsatz: Median und Streuung des Trägerpegels; ein Pegel deutlich unter dem Erwartungswert deutet auf Abschattung, schlechte Erdung oder ungünstigen Aufbau.
+- Unterscheidung bei Ausreißern: Träger fehlt, Rauschen normal → Sender aus (extern, kein Gerätefehler); Träger und Rauschen fallen gemeinsam → Antenne oder Empfänger gestört, Messungen als ungültig markieren.
+- Erwartungswert und Toleranz je Standort konfigurierbar (`dcf77`: standort, erwartung\_dbuvm, toleranz\_db); Default Süddeutschland 60 dBµV/m ± 3 dB, gültig also 57–63 dBµV/m.
+- Pegel je Bandbreite als Leistungssumme benachbarter RMS-Bins um 77,5 kHz: 1,52 kHz = 5 Bins, 2,75 kHz = 9 Bins, 9,15 kHz = 30 Bins à 305,17 Hz. Referenz für die Bewertung ist 1,52 kHz (konfigurierbar).
+- Erstes Diagramm des Berichts (7d, Abschnitt 4): Zeitverlauf über den Berichtszeitraum, feste y-Achse 0–80 dBµV/m, gültiger Bereich hellgrün, ungültige Bereiche hellrot, Tagesgrenzen und Findings-Marker; alle drei Linien gleich dick – sie sollen nahezu übereinanderliegen.
+- Bandbreitenvergleich als Prüfung: DCF77 ist nicht frequenzmoduliert, die Energie liegt im Träger. Die Pegel bei 1,52 / 2,75 / 9,15 kHz müssen daher nahezu gleich sein. Liegt 1,52 kHz deutlich unter 9,15 kHz, steckt zusätzliche Energie im breiten Fenster (frequenzmoduliertes Signal oder Breitbandstörer) – die Messung ist auffällig. Kennzahl: Differenz 9,15 − 1,52 kHz je Messung; Schwelle konfigurierbar, Vorschlag 3 dB. Test KW 48: Median 0,1 dB, 95 % der Messungen unter 1 dB, Maximum 6,9 dB; 0,9 % über 3 dB.
+
+| Testdaten Station 332 (Bayreuth) | Wert |
+| --- | --- |
+| Trägerpegel KW 48, Median je Tag | 57,5–61,2 dBµV/m |
+| Abstand zum Rauschen, Median je Tag | 27–30 dB |
+| Tagesgang | ca. 2 dB (nachts höher) |
+| Fr 27.11. 07:10–07:30 UTC | Träger ca. 66 dB, Rauschen ca. 37 dB tiefer → Gerätefehler |
+| Mo 30.11. 01:10–04:10 UTC | Träger ca. 29 dBµV/m, Rauschen normal → Sender vermutlich abgeschaltet |
+
+Test KW 48 mit 60 ± 3 dBµV/m: Median 60,4 dBµV/m (1,52 und 2,75 kHz) bzw. 60,7 dBµV/m (9,15 kHz); rund 90 % der Messungen gültig, knapp 10 % darüber (v. a. Nacht Di/Mi bis ca. 65 dBµV/m), unter 0,5 % darunter (Gerätefehler, Finding 3).
+
+**Abbildung 7 – DCF77-Referenzsignal, KW 48/2026** (Datei `dcf77_kw48.png`, Skript `docs/skripte/dcf_plot.py`). Die drei Bandbreiten liegen fast übereinander im gültigen Bereich 57–63 dBµV/m; Einbruch am Freitag 07:10 (Finding 4), kurze Bandbreitenabweichungen Do und So (Findings 3 und 6).
+
+![Abbildung 7 – DCF77-Referenzsignal, KW 48/2026 (dcf77_kw48.png)](bilder/dcf77_kw48.png)
+
+## 7f. Findings der Plausibilitätsprüfung
+
+Die Plausibilitätsprüfung erzeugt eine nummerierte Liste von Findings; jede Nummer erscheint als Marker an der passenden Zeit in allen Diagrammen mit Zeitachse, damit sich jedes Finding direkt an der Grafik prüfen lässt.
+
+- Nummerierung fortlaufend je Bericht, chronologisch nach erstem Auftreten; dieselbe Nummer in Liste, Wasserfall, Wochenvergleich und Web-Oberfläche.
+- Ein Finding kann mehrere Zeitbereiche haben (z. B. systematische Lücke an jedem Tag); jeder Bereich trägt dieselbe Nummer.
+- Marker: Klammer über dem Zeitbereich mit nummeriertem Kreis am oberen Diagrammrand; Farbe nach Schweregrad (fehler rot, sonst dunkelgrau), nie Farbe allein – Nummer und Typ stehen immer in der Liste.
+- Eingriffe vor Ort (7j) erscheinen in denselben Diagrammen mit Buchstaben statt Zahlen: Buchstabe im Quadrat am unteren Rand, Bereich hell hinterlegt.
+- Diagramme mit Frequenzachse (Banddiagramm, Spektrum) zeigen keine Marker, aber im Titel die Nummern der Findings, die den dargestellten Messzeitpunkt betreffen.
+- Liste je Eintrag: Nummer, Typ, Schweregrad, betroffene Tage, Zeitbereich, Beschreibung, Kategorie und erzeugender Helfer mit Version (7i); im Bericht unter Daten und Auswertung (7d, Abschnitt 5), im Web als Tabelle neben den Diagrammen; Klick auf ein Finding springt zur Zeit, Hover auf einen Marker zeigt den Eintrag.
+- Erste Prüfregeln: Lücken (einzeln und systematisch, ab 5 Tagen gleiches Zeitfenster), Gerätefehler (DCF77-Träger und Rauschen gemeinsam > 20 dB unter Median), Referenzsender aus (Träger > 6 dB unter Median bei normalem Rauschen), DCF77-Bandbreitenabweichung (Pegel 9,15 kHz mehr als \`bandbreiten\_schwelle\_db\`, Default 3 dB, über 1,52 kHz; Schweregrad warnung). Weitere Regeln über dieselbe Schnittstelle ergänzbar.
+- Findings gehen als Kennzahlen an das Sprachmodell; Texte verweisen auf die Nummern („siehe Finding 3“).
+- Zusammenfassen: Treffer derselben Regel am selben Tag mit höchstens 30 Minuten Abstand bilden ein Finding mit mehreren Zeitbereichen (Abstand konfigurierbar).
+- Marker ohne Überlappung: Zeitbereiche eines Findings, die im Diagramm dicht beieinanderliegen, erhalten einen gemeinsamen Marker; Marker verschiedener Findings, die sich berühren würden, rücken eine Ebene nach oben.
+
+Test KW 48, Station 332: 6 Findings – (1) systematische Lücke 23:00–00:00 UTC an 7 Tagen, (2) Ausfall Mi 25.11. 07:50–15:00, (3) DCF77-Bandbreitenabweichung Do 26.11. 13:50–14:10, (4) Gerätefehler Fr 27.11. 07:10–07:40, (5) Ausfall Fr 27.11. 07:40–12:40, (6) DCF77-Bandbreitenabweichung So 29.11. 12:50–13:00 und 13:20–13:40 UTC.
+
+## 7g. Berichtslayout und Versionen
+
+Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Programm haben getrennte Versionsnummern nach Semantic Versioning (MAJOR.MINOR.PATCH); beide stehen im Bericht.
+
+| Element | Inhalt |
+| --- | --- |
+| Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile; offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`), wird nicht aus dem Internet geladen |
+| Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
+| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.1.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.1.0“; rechts: „Seite 1 von Y“ |
+| Fußzeile alle Seiten | rechts „Seite X von Y“ |
+| Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
+| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`) |
+| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert |
+
+- Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
+- Das Nutzungsrecht am DARC-Logo liegt beim DARC; die Logodatei wird vom Template Owner bereitgestellt.
+- Sprachmodell: Cloud-Modell über eine Schnittstelle, Anbieter und Modell in der Konfiguration austauschbar. Ist das Modell nicht erreichbar, entsteht der Bericht trotzdem: ohne KI-Texte, stattdessen der Hinweis „Interpretation nicht verfügbar“ (Herkunft System, schwarz).
+- Berichtszeitraum: frei wählbar, vorbelegt mit dem Zeitraum des Einsatzes (laufender Einsatz: bis zur letzten Messung). Automatischer Bericht jeden Montag für die Vorwoche (Montag 00:00 bis Sonntag 24:00 UTC) für jeden Einsatz mit Messungen in dieser Woche, begrenzt auf die Einsatzgrenzen; Startzeit des Laufs in der Konfiguration.
+- Umfang: Bänder für den Bericht auswählbar, Standard 160 bis 10 m; im Hauptteil je Band und Woche das Wochen-Spektrendiagramm (7c); die Tagesspektren für 00, 06, 12 und 18 UTC und für auffällige Zeitpunkte (Findings und Messungen über dem Abweichungs-Schwellwert) stehen im Anhang des PDFs nach Abschnitt 8, geordnet nach Band und Tag, mit Eintrag im Inhaltsverzeichnis.
+- Sprache: Deutsch; alle festen Texte der Vorlage liegen als Textbausteine mit Schlüssel vor, damit später eine Übersetzung (z. B. Englisch) möglich ist.
+
+**Abbildung 8 – Ablauf der Berichtserzeugung.** Der Bericht entsteht auch dann, wenn Wetterdienst oder Sprachmodell ausfallen; an ihrer Stelle stehen dann feste Hinweistexte.
+
+```plantuml
+@startuml berichtserzeugung
+title Abbildung 8 – Ablauf der Berichtserzeugung
+actor "Nutzer oder Zeitplan" as u
+participant "Berichtsmodul" as b
+participant "Datenzugriff" as d
+participant "Analysekern" as k
+participant "Wetterdienst" as w
+participant "Sprachmodell" as l
+participant "WeasyPrint" as p
+
+u -> b : Zeitraum (vorbelegt: Einsatz bzw. Vorwoche)
+b -> d : Messungen, Kalibrierung, Gerätebuch
+d --> b : Spektren, Messzeit aus M_Times
+b -> k : Auswertung
+k --> b : Kennzahlen, Findings, Diagramme
+b -> w : Wetter für Einsatzkoordinaten\n(fehlen sie: Baunatal, deutlich markiert)
+alt Daten verfügbar
+  w --> b : stündliche Werte
+else keine Daten
+  b -> b : Textblock "Wetterdaten konnten\nnicht automatisch bestimmt werden."
+end
+b -> l : nur Kennzahlen und Findings
+alt erreichbar
+  l --> b : Kernaussagen und Bewertung
+  b -> b : Zahlen gegen Kennzahlen prüfen
+else nicht erreichbar
+  b -> b : Hinweis "Interpretation nicht verfügbar"
+end
+b -> p : HTML-Vorlage "Einsatzbericht ENAMS"
+p --> b : PDF
+opt Bericht auf Knopfdruck (automatisch: kein ZIP)
+  b -> b : Rohdaten-ZIP aus der Datenbank, SHA-256
+end
+b --> u : PDF (und ZIP), Dateinamen mit Datum
+@enduml
+```
+
+## 7h. Wissensdatenbank: Kategorien von Störern und Findings
+
+Ein Finding beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank sammelt darüber hinaus **Kategorien**: wiederkehrende Arten von Störern und Auffälligkeiten mit ihrer Beschreibung, ihrer Erkennungsfunktion und den Erfahrungen aus allen früheren Berichten. Spätere Berichte und die KI-Interpretation greifen darauf zurück.
+
+| Teil | Inhalt | Ablage |
+| --- | --- | --- |
+| Katalog | je Kategorie eine Datei: Schlagwort, KI-taugliche Beschreibung, Merkmale, Ursachen, Abgrenzung, Maßnahmen, Erkennungsfunktion, Beispiele, Version | `wissen/kategorien/<schluessel>.yaml` im Repository, über Git versioniert und reviewbar |
+| Vorkommen | jedes gefundene Vorkommen: Kategorie, Station, Zeitbereich, Schwere, Bericht-ID, Bewertung (offen / bestätigt / verworfen), Notiz | SQLite `daten/wissen.sqlite` im Datenvolume, nicht im Repository (enthält Standortbezug) |
+
+**Felder eines Katalogeintrags**
+
+| Feld | Zweck |
+| --- | --- |
+| `schluessel`, `titel` | Schlagwort, z. B. `KEINE_MESSDATEN` / „Keine Messdaten (Ausfall)“ |
+| `art` | datenqualitaet, geraet, referenz, konfiguration, stoerer oder nutzsignal |
+| `schwere_default` | info, warnung oder fehler |
+| `beschreibung` | Fließtext für Mensch und KI: was es ist, woran man es erkennt, was es für die Bewertung bedeutet |
+| `merkmale`, `ursachen`, `massnahmen` | Listen in kurzen Sätzen |
+| `abgrenzung` | Verweise auf ähnliche Kategorien mit dem Unterschied |
+| `erkennung` | `funktion` (Python-Pfad), `status` (umgesetzt / geplant), `verfahren` (Plan für geplante Funktionen), `parameter` (Konfigurationsschlüssel), `liefert` (Kennzahlen) |
+| `beispiele` | bekannte Vorkommen als Orientierung |
+| `version`, `geaendert` | Änderungsstand des Eintrags |
+
+**Startkatalog (18 Kategorien)**
+
+| Schlüssel | Art | Erkennung |
+| --- | --- | --- |
+| KEINE\_MESSDATEN | datenqualitaet | umgesetzt |
+| SYSTEMATISCHE\_LUECKE | datenqualitaet | umgesetzt |
+| ZEITVERSATZ\_MSTART | datenqualitaet | umgesetzt |
+| GERAETEFEHLER\_PEGELEINBRUCH | geraet | umgesetzt |
+| KALIBRIERABWEICHUNG | geraet | umgesetzt |
+| REFERENZSENDER\_AUS | referenz | umgesetzt |
+| DCF77\_BANDBREITENABWEICHUNG | stoerer | umgesetzt |
+| STANDORT\_UNBEKANNT | konfiguration | umgesetzt |
+| GESCHALTETER\_BREITBANDSTOERER | stoerer | geplant |
+| WIEDERKEHRENDER\_STOERER | stoerer | geplant |
+| KURZER\_BREITBANDIMPULS | stoerer | geplant |
+| SCHMALBANDIGER\_DAUERTRAEGER | stoerer | geplant |
+| SOLAR\_WECHSELRICHTER | stoerer | geplant |
+| NUTZSIGNAL\_FT8 | nutzsignal | geplant |
+| NUTZSIGNAL\_CONTEST | nutzsignal | geplant |
+
+Dazu kommen RASTERSTOERER (stoerer) und RUNDFUNK\_RASTER (nutzsignal), beide umgesetzt durch den Helfer raster (7i), sowie EINGRIFF\_WIRKUNG (stoerer), umgesetzt durch den Helfer eingriffe (7j). Jeder umgesetzte Eintrag nennt unter `erkennung.helfer` den Analyse-Helfer, der ihn prüft.
+
+**Zusammenspiel**
+
+- Erkennung: Jede Erkennungsfunktion ist über einen Decorator ihrer Kategorie zugeordnet (`@erkenner("KEINE_MESSDATEN")` in `enams/erkenner.py`); `erkenne()` führt alle umgesetzten aus, jedes Finding trägt danach seinen Kategorie-Schlüssel.
+- Konsistenz: `pruefe_katalog()` und ein Test stellen sicher, dass jede als umgesetzt markierte Kategorie genau die genannte Funktion hat, keine Funktion ohne Katalogeintrag existiert und Abgrenzungen auf vorhandene Kategorien zeigen.
+- Erfahrung: Nach jedem Bericht werden die Vorkommen gespeichert; ein erneut erzeugter Bericht legt sie nicht doppelt an. Im Review werden Vorkommen bestätigt oder als Fehlalarm verworfen.
+- Bericht: Abschnitt 7 nennt je Kategorie die Historie, z. B. „an dieser Station 12-mal seit 23.11.2026, 10 bestätigt“, und den Vergleich mit anderen Stationen.
+- KI: Das Sprachmodell erhält je vorkommender Kategorie die Katalogbeschreibung, die aktuellen Findings und die Historie (Funktion `ki_kontext()`), aber keine Rohdaten und keine Bericht-IDs.
+- Pflege: Neue Kategorie als YAML-Datei mit Status geplant per Pull Request anlegen, Erkennungsfunktion umsetzen, Status auf umgesetzt setzen; der Test erzwingt die Konsistenz.
+
+```yaml
+# wissen/kategorien/keine_messdaten.yaml (Auszug)
+schluessel: KEINE_MESSDATEN
+titel: Keine Messdaten (Ausfall)
+art: datenqualitaet
+schwere_default: warnung
+beschreibung: >-
+  Für ein zusammenhängendes Zeitfenster fehlen alle Messungen der Station, das Raster
+  (2, 5 oder 10 Minuten) hat Lücken. Es gibt in diesem Fenster weder RMS- noch Peak-Spektren.
+  Aussagen über Störer oder den Rauschpegel sind für diese Zeit nicht möglich; Diagramme zeigen
+  das Fenster schraffiert als "keine Daten". Ein Ausfall ist kein Messwert und darf nicht als
+  ruhige Zeit gedeutet werden.
+merkmale:
+  - alle Frequenzen gleichzeitig ohne Werte
+  - Beginn und Ende fallen auf Rasterzeitpunkte
+  - kein Muster über die Wochentage (sonst siehe SYSTEMATISCHE_LUECKE)
+abgrenzung:
+  - kategorie: SYSTEMATISCHE_LUECKE
+    unterschied: gleiches Uhrzeitfenster an vielen Tagen
+erkennung:
+  funktion: enams.erkenner.keine_messdaten
+  status: umgesetzt
+  parameter: [findings.systematisch_min_tage]
+  liefert: [Zeitbereiche, Dauer in Minuten]
+version: 1
+geaendert: 2026-12-04
+```
+
+## 7i. Analyse-Helfer: versionierte Prüfprogramme ohne KI
+
+Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Analyse-Helfer – rein analytisch, reproduzierbar und ohne KI. Die KI interpretiert nur deren Ergebnisse.
+
+**Grundsätze**
+
+- Jeder Helfer hat einen Namen und eine Version nach Semantic Versioning: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar, MINOR = neue Erkennung oder Kennzahl, PATCH = Korrektur ohne geänderte Ergebnisse auf den Testdaten. Ändert sich ein Regressionstest-Ergebnis, muss die Version steigen.
+- Jedes Finding trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Findings-Liste („erkannt durch raster 0.1.0“), in Abschnitt 3 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
+- Jeder Helfer ist einzeln von der Kommandozeile aufrufbar und schreibt auf Wunsch ein JSON-Protokoll mit Programmversion, Helferversion, Parametern, Eingabedateien samt SHA-256 und allen Findings mit Kennzahlen.
+- Jeder Helfer bedient eine oder mehrere Kategorien des Wissenskatalogs (7h); der Katalogeintrag nennt den Helfer, ein Test prüft die Zuordnung.
+
+| Helfer | Version | Kategorien | Prüft |
+| --- | --- | --- | --- |
+| luecken | 1.0.0 | KEINE\_MESSDATEN, SYSTEMATISCHE\_LUECKE | fehlende Messzeitpunkte im Raster, einzeln und als Tagesmuster |
+| dcf77 | 1.0.0 | GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG | DCF77-Träger, Rauschen daneben, Pegel 1,52/9,15 kHz |
+| zeitversatz | 1.0.0 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
+| kalibrierung | 1.0.0 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
+| standort | 1.0.0 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
+| raster | 0.1.0 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
+| eingriffe | 0.1.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
+
+**Helfer „raster“: Störer im Frequenzraster**
+
+Viele Störquellen erzeugen Linien im festen Abstand, etwa alle 20 kHz als Oberwellen eines Schaltnetzteil-Takts. Der Abstand hängt von der Quelle ab und wird deshalb nicht vorgegeben, sondern aus den Daten bestimmt (Suchbereich 2–200 kHz, konfigurierbar).
+
+1. Rauschboden je Messung als gleitender Median (30 kHz), Spitzen = lokale Maxima mehr als 6 dB darüber.
+2. Spitzen auf bekannten Kanalrastern (Rundfunk Lang- und Mittelwelle, 9 kHz) zählen und aus der weiteren Suche nehmen.
+3. Für jeden Kandidatenabstand die Phasenkohärenz der übrigen Spitzen berechnen, gewichtet mit ihrer Leistung; der größte Abstand mit nahezu maximaler Kohärenz ist das Grundraster (Teiler sind ebenfalls kohärent).
+4. Abstand und Lage durch Anpassen einer Geraden f = f0 + n·d an die zugeordneten Linien verfeinern.
+5. Messungen mit gleichem Raster zeitlich zusammenfassen; ein unbekanntes Raster muss in mindestens zwei Messungen auftreten, Vielfache eines bekannten Rasters werden nicht gemeldet.
+
+Kennzahlen je Finding: Abstand in kHz, Versatz, erste und letzte Linie, Anzahl Linien, Anhebung über dem Rauschboden, Kohärenz, Anzahl Messungen.
+
+Geprüft: Ohne Vorwissen findet der Helfer auf der Mittelwelle nachts (30.11.2026, Station 332) ein Raster von 9,000 kHz mit Versatz 0 und rund 70–90 Sendern – genau das europäische Kanalraster; mittags verschwindet es, weil die Raumwelle gedämpft ist. Ein künstlicher Störer mit Linien alle 20 kHz wird mit 20,00 kHz und richtiger erster Linie erkannt. In den Amateurfunkbändern der Testdaten fand sich kein Rasterstörer.
+
+**Kommandozeile**
+
+```sh
+python -m enams.helfer liste
+python -m enams.helfer luecken --tageszips testdaten --von 2026-11-23 --bis 2026-11-29
+python -m enams.helfer raster  --tageszips testdaten --von 2026-11-30 --bis 2026-11-30 --bereich 0.45-1.75 --json
+```
+
+```text
+raster 0.1.0: 2 Finding(s), 1 Tag(e)
+  1  RUNDFUNK_RASTER   info  Rundfunk Mittelwelle: Raster 9,000 kHz, 70 Linien, 0,531–1,602 MHz (30.11. 00:00–08:50 UTC)
+  2  RUNDFUNK_RASTER   info  Rundfunk Mittelwelle: Raster 9,000 kHz, 81 Linien, 0,531–1,602 MHz (30.11. 12:10–23:00 UTC)
+```
+
+**Weitere Helfer** (geplant, je Kategorie des Katalogs): geschalteter Breitbandstörer, kurzer Breitbandimpuls, schmalbandiger Dauerträger, Solar-Wechselrichter (Tag/Nacht mit Sonnenstand und Wetter), FT8 und Contestbetrieb. Jeder neue Helfer startet mit Version 0.1.0 und einem Regressionstest auf den Testdaten.
+
+## 7j. Eingriffsprotokoll vor Ort
+
+Wer das Gerät bei sich stehen hat, schaltet zur Störungssuche oft einzelne Geräte aus oder ein. Das Eingriffsprotokoll hält fest, wann was geschaltet wurde. Die Auswertung zeigt diese Bereiche in allen Diagrammen mit Zeitachse – mit Buchstaben statt Zahlen – und misst, ob sich der Rauschpegel dabei ändert.
+
+**Datenfelder je Eingriff**
+
+| Feld | Inhalt | Pflicht |
+| --- | --- | --- |
+| Beginn | Zeitpunkt des Schaltens; Erfassung in Ortszeit, Ablage in UTC | ja |
+| Ende | Zeitpunkt des Zurückschaltens; leer = einmaliger Schaltvorgang | nein |
+| Art | ausgeschaltet, eingeschaltet, umgesteckt, verlegt, sonstiges | ja |
+| Gerät | was geschaltet wurde, z. B. „Wallbox“, „LED-Beleuchtung Wohnzimmer“, „Stromkreis Keller (Sicherung F3)“ | ja |
+| Ort am Standort | Raum oder Entfernung zur Antenne | nein |
+| Person | Rufzeichen | nein |
+| Notiz | Beobachtung, z. B. „Brummen auf 80 m am Empfänger weg“ | nein |
+| Quelle | web, import, papier, nachtrag | automatisch |
+
+**Erfassung – auch nachträglich**
+
+- Web-Formular, für das Handy ausgelegt: Knopf „Jetzt“ setzt den Beginn auf die aktuelle Uhrzeit; bei offenen Eingriffen setzt „Zurückgeschaltet – jetzt“ das Ende. Zuletzt geschaltete Geräte stehen als Auswahl bereit.
+- Papier oder Tabelle: Vorlage `vorlagen/eingriffsprotokoll.csv` (Semikolon, Ortszeit als TT.MM.JJJJ HH:MM, öffnet in Excel und LibreOffice), ausgedruckt beim Gerät. Später als Datei im Web-Formular hochladen; Einträge mit gleichem Beginn und Gerät werden übersprungen, mehrfaches Hochladen ist unschädlich.
+- Nachträglich: Einträge lassen sich jederzeit anlegen, ändern und löschen, auch für zurückliegende Tage. Jede Änderung wird mit Zeitpunkt, Person und altem Stand in einer Historie gespeichert; Löschen markiert den Eintrag nur.
+- Ablage: SQLite `daten/protokoll.sqlite` im Datenvolume, nicht im Repository (enthält Personen und Räume). Zeiten in UTC; die Umrechnung aus Ortszeit übernimmt das Programm (Zeitzone konfigurierbar, Default Europe/Berlin, auch über die Sommerzeitumstellung).
+
+**Darstellung in den Diagrammen**
+
+- Buchstaben A, B, C … nach Z weiter mit AA, AB …, chronologisch nach Beginn, je Bericht neu vergeben. Findings behalten ihre Zahlen.
+- Diagramme mit Zeitachse (Wochenvergleich, Wasserfall, DCF77, Pegelverlauf je Band): senkrechte violette Linie beim Beginn, gepunktete Linie beim Ende, dazwischen hell hinterlegt; Buchstabe im Quadrat am unteren Rand. Findings stehen als Kreis mit Zahl am oberen Rand. Form, Lage und Beschriftung unterscheiden beide, nicht die Farbe allein. Marker ohne Überlappung wie bei den Findings (7f).
+- Diagramme mit Frequenzachse (Banddiagramm, Spektren): der Titel nennt die Buchstaben der Eingriffe, die zum dargestellten Messzeitpunkt wirksam waren.
+- Liste „Eingriffe vor Ort“ unter der Findings-Liste: Buchstabe, Beginn und Ende (UTC und Ortszeit), Art, Gerät, Ort, Person, Notiz, gemessene Pegeländerung.
+
+**Wirkung messen: Helfer eingriffe 0.1.0**
+
+Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer den Median des Pegels in den 30 Minuten davor mit den 30 Minuten danach (je mindestens zwei Messungen). Ab 3 dB Änderung entsteht ein Finding der Kategorie EINGRIFF\_WIRKUNG (Schweregrad info) mit Kennzahlen: Eingriff, Schaltvorgang, Differenz, Pegel vorher und nachher, Anzahl Messungen, Frequenzbereich. Ändert sich der Pegel beim Aus- und beim Wiedereinschalten jeweils gegenläufig, ist das Gerät als Störquelle gut belegt. Fenster, Schwelle und Mindestzahl stehen in der Konfiguration (`eingriffe`).
+
+**Im Bericht**
+
+- Abschnitt 4: Tabelle der Eingriffe mit Protokollstand (Zeitpunkt der letzten Änderung) und dem Hinweis „Angaben der Person vor Ort, nicht gemessen“.
+- Abschnitt 6: Buchstaben-Marker in den Diagrammen.
+- Abschnitt 7: Findings EINGRIFF\_WIRKUNG. Das Sprachmodell erhält Art, Gerät, Zeit und gemessene Änderung je Eingriff, aber keine Personen.
+- Nachtrag nach Berichtserzeugung: Ändert sich das Protokoll für einen bereits berichteten Zeitraum, zeigt die Web-Oberfläche „Protokoll seit Bericht geändert“; der Bericht kann als neue Version erzeugt werden (7d, Versionen).
+
+**Empfehlungen für die Person vor Ort**
+
+1. Uhrzeit auf die Minute notieren (Handy-Uhr), Ortszeit genügt.
+2. Ein Gerät pro Schritt schalten und den Zustand mindestens 30 Minuten halten – ENAMS misst alle 10 Minuten, der Helfer braucht davor und danach je zwei bis drei Messungen.
+3. Das Zurückschalten ebenfalls notieren; ideal ist eine Wiederholung (aus – an – aus).
+4. Sofort eintragen, am Handy oder auf dem Zettel am Gerät; Zettel später hochladen oder abtippen.
+5. Auch Eingriffe ohne erkennbare Wirkung eintragen – ein negatives Ergebnis schließt eine Quelle aus.
+6. Zeiten wählen, zu denen die Störung sichtbar ist (z. B. abends, wenn ein geschalteter Störer läuft).
+
+**Abbildung 9 – Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026** (Prototyp, Datei `eingriffe_80m_2026-11-23_beispiel.png`, Skript `docs/skripte/eingriffe_80m.py`). Messdaten echt, Eingriffe A–C fiktiv: Wallbox, LED-Beleuchtung und Router hätten hier keine messbare Wirkung (unter 0,5 dB), die Pegelerhöhung ab 17:50 UTC stammt von einer anderen Quelle. Finding 1 ist die systematische Lücke 23–24 UTC.
+
+![Abbildung 9 – Eingriffe vor Ort, 80 m, 23.11.2026 (eingriffe_80m_2026-11-23_beispiel.png)](bilder/eingriffe_80m_2026-11-23_beispiel.png)
+
+## 8. Offene Punkte
+
+- Zentrale ENAMS-Datenbank: Zugang, Zugangsdaten und Schema klären
+- Heatmap: bis zur Entscheidung enthält der Bericht beide Varianten (gesamter Bereich und Band-Fokus); endgültige Variante nach Erprobung festlegen
+- Weitere Systemunterlagen werden nachgereicht (Referenz: enams.de)
+- Einsatzbericht: Web-Formular ausarbeiten; DARC-Logodatei bereitstellen (Template Owner); Formular für das Eingriffsprotokoll (Handy) gestalten
+
+* Sprachmodell: Betrieb in der Cloud festgelegt (7g); konkreten Anbieter und Modell auswählen
+* Darstellung von RMS und Peak: in den Spektren festgelegt (Peak gestrichelt, 7c); für Wasserfall, Banddiagramm und Wochenvergleich noch offen (Vorschlag: RMS, Peak im Web umschaltbar)
+
+- Gerätebuch (Entwurf): Spalten für Koordinaten und Land ergänzen (nötig für Wetterdaten und Sonnenstand am Einsatzort); weitere Umgebungsmerkmale (Wallbox, Wärmepumpe, PLC)?
+- DCF77: Erwartungswerte für weitere Regionen außer Süddeutschland festlegen und klären, ob Abschaltzeiten des Senders als Annotation eingebunden werden können
+- Dokumentation: PlantUML-Syntax der vier Diagramme beim ersten echten Pipeline-Lauf prüfen (in der Entwicklungsumgebung war PlantUML nicht verfügbar)
+- Dokumentation: Abbildungsskripte in `docs/skripte/` auf das Paket `enams` umstellen (week80.py und dcf\_plot.py nutzen noch Prototyp-Hilfsfunktionen und feste Pfade)
+
+* Glättungsverfahren der Übersichtsdiagramme in der Referenz klären
+
+## 9. Referenzdiagramme (enams.de)
+
+Bereitgestellte Diagramme der bestehenden Auswertung (Station MST\_ID 332, 30.11.2026) als Vorlage:
+
+- **Wasserfall Fa:** X-Achse Zeit 0–24 UTC, Y-Achse Frequenz 0–31 MHz, Farbe = ITU-Rauschzahl Fa in dB über Rural, feste Skala −5 bis 40 dB.
+- **Tagesübersicht dB über Rural:** vier Diagramme pro Tag mit je sechs Stundenlinien (00–05, 06–11, 12–17, 18–23 UTC), gesamter Frequenzbereich, b = 305 Hz, Kurven geglättet; Hilfslinien City (+9,6 dB), Residential (+5,3 dB) und Rural (0 dB) bis 30 MHz.
+- **Absolutes Spektrum:** ein Messzeitpunkt, Feldstärke in dBµV/m, drei Bandbreiten 1,52 / 2,75 / 9,15 kHz; Titel mit Umweltdaten.
+
+**Übernahme in die Architektur (Vorschläge):**
+
+- City- und Residential-Linien im Referenzmodul.
+- Tagesübersicht als zusätzliches Übersichtsdiagramm über den gesamten Bereich, ergänzend zu den Banddiagrammen.
+- Glättung (z. B. gleitender Median über N Bins) als Parameter für Übersichten; Banddiagramme standardmäßig ungeglättet.
+- Umweltdaten im Diagrammtitel.
+- Fa-Farbskala mit festen Grenzen für den Wasserfall.
+
+## 10. Dokumentation: Abbildungen und Build-Pipeline
+
+Das Architekturdokument bleibt Text (Markdown), damit es in Git versioniert und verglichen werden kann. Für das Review erzeugt eine Pipeline daraus eine lesbare Fassung mit gerenderten Diagrammen und Bildern.
+
+**Konventionen**
+
+- Architekturdiagramme als PlantUML-Quelltext in Codeblöcken mit Sprache `plantuml`. Jede Quelle beginnt mit `@startuml <name>` (wird Dateiname der Grafik) und hat einen `title` (wird Bildunterschrift). In Claude Docs und auf GitHub erscheinen diese Blöcke als Quelltext; gerendert werden sie von der Pipeline.
+- Beispielbilder als PNG unter `docs/bilder/`, Dateiname klein und ohne Leerzeichen. Der Dateiname steht im Alternativtext, z. B. `![Abbildung 4 – … (wochenvergleich_80m_kw48.png)](bilder/wochenvergleich_80m_kw48.png)`.
+- Vor jedem Diagramm und Bild steht eine fette Bildunterschrift „Abbildung n – …“ mit der Kernaussage in einem Satz, damit das Dokument auch ohne Rendering lesbar bleibt.
+- Die Daten hinter jedem Bild liegen als Text vor: Erzeugungsskript in `docs/skripte/`, Eingangsdaten sind die Testdaten von Station 332, die Kennzahlen stehen im Fließtext. Bilder werden nur neu erzeugt, nie von Hand bearbeitet.
+
+**Pipeline**
+
+| Schritt | Werkzeug | Ergebnis |
+| --- | --- | --- |
+| 1. Quelle | `docs/architektur.md` im Repository; bis zum Umzug Export aus Claude Docs als Markdown, danach `docs/pipeline/bilder_verknuepfen.py` (stellt Bildverweise auf `docs/bilder/` um) | versionierter Text |
+| 2. Bilder | `make bilder`: Skripte in `docs/skripte/` erzeugen die PNGs aus den Testdaten | `docs/bilder/*.png` |
+| 3. Diagramme | Pandoc mit Lua-Filter `docs/pipeline/plantuml.lua`: jeder `plantuml`-Block → `plantuml -tsvg` | `build/diagramme/*.svg` |
+| 4. HTML | Pandoc mit Inhaltsverzeichnis, CSS, alle Bilder eingebettet | `build/architektur.html` (eine Datei) |
+| 5. PDF | Pandoc mit `--pdf-engine=weasyprint` (dieselbe Engine wie der Einsatzbericht), Seitenzahlen „Seite X von Y“ | `build/architektur.pdf` |
+| 6. Automatik | GitHub Actions bei jeder Änderung unter `docs/` | HTML und PDF als Build-Artefakt |
+
+- Alle Werkzeuge stecken in einem eigenen Container (`Dockerfile.docs`: Pandoc, PlantUML mit Java und Graphviz, WeasyPrint); lokal reicht `make docs` bzw. `docker run --rm -v "$PWD":/work enams-docs`.
+- Geprüft: Der Pandoc-Durchlauf mit Lua-Filter, Bildverknüpfung und eingebetteten Bildern läuft (mit einem Platzhalter für PlantUML). PlantUML selbst und WeasyPrint waren in der Entwicklungsumgebung nicht installierbar; die Diagramm-Syntax wird beim ersten echten Lauf geprüft.
+
+````lua
+-- docs/pipeline/plantuml.lua: rendert ```plantuml-Blöcke zu SVG und ersetzt sie durch eine Abbildung
+local ausgabe = os.getenv("DIAGRAMM_VERZEICHNIS") or "build/diagramme"
+local plantuml = os.getenv("PLANTUML") or "plantuml"
+
+function CodeBlock(el)
+  if not el.classes:includes("plantuml") then
+    return nil
+  end
+  os.execute("mkdir -p " .. ausgabe)
+  local name = el.text:match("@startuml%s+([%w_%-]+)") or pandoc.utils.sha1(el.text):sub(1, 12)
+  local datei = ausgabe .. "/" .. name .. ".svg"
+  local svg = pandoc.pipe(plantuml, {"-tsvg", "-pipe", "-charset", "UTF-8"}, el.text)
+  local f = assert(io.open(datei, "w"))
+  f:write(svg)
+  f:close()
+  local titel = el.text:match("\ntitle%s+([^\n]+)") or name
+  return pandoc.Para({pandoc.Image({pandoc.Str(titel)}, datei, titel)})
+end
+````
+
+```makefile
+# Makefile: Markdown + PlantUML + Bilder -> HTML und PDF
+DOC    := docs/architektur.md
+BUILD  := build
+FILTER := docs/pipeline/plantuml.lua
+CSS    := docs/pipeline/stil.css
+TITEL  := ENAMS-Auswertung – Architektur
+PANDOC := pandoc $(DOC) --from=markdown --resource-path=docs:. --lua-filter=$(FILTER) \
+          --toc --toc-depth=2 --standalone --metadata title="$(TITEL)" --css=$(CSS)
+
+.PHONY: docs bilder test clean
+
+docs: $(BUILD)/architektur.html $(BUILD)/architektur.pdf
+
+$(BUILD)/architektur.html: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
+	mkdir -p $(BUILD)
+	$(PANDOC) --embed-resources -o $@
+
+$(BUILD)/architektur.pdf: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
+	mkdir -p $(BUILD)
+	$(PANDOC) --pdf-engine=weasyprint -o $@
+
+bilder:
+	for s in docs/skripte/*.py; do python3 -I "$$s" docs/bilder; done
+
+test:
+	python3 -m pytest -q
+
+clean:
+	rm -rf $(BUILD)
+```
+
+```dockerfile
+# Dockerfile.docs: Werkzeuge für die Lesefassung
+FROM python:3.12-slim-bookworm
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends make pandoc plantuml graphviz fonts-dejavu-core \
+      libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
+ && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir weasyprint==62.3
+WORKDIR /work
+CMD ["make", "docs"]
+```
+
+```yaml
+# .github/workflows/docs.yml
+name: Dokumentation
+on:
+  push:
+    paths: ["docs/**", "Makefile", "Dockerfile.docs", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+jobs:
+  lesefassung:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Werkzeug-Image bauen
+        run: docker build -f Dockerfile.docs -t enams-docs .
+      - name: HTML und PDF erzeugen
+        run: docker run --rm -v "$PWD":/work enams-docs make docs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: architektur-lesefassung
+          path: |
+            build/architektur.html
+            build/architektur.pdf
+```
+
+## 11. Anhang: Code-Snippets
+
+Die folgenden Module setzen alles um, was sich mit den gelieferten Daten von Station 332 bereits prüfen ließ; alle 51 Tests laufen gegen diese Daten erfolgreich (Python 3.13, pandas, NumPy; pymysql für den Datenbankzugriff, odfpy für das Gerätebuch). Noch nicht enthalten: Diagramme (Prototypen mit matplotlib, Zielarchitektur Plotly), Wetterabruf, Berichtserzeugung und Sprachmodell, weil dafür noch keine Daten oder Entscheidungen vorliegen.
+
+```text
+enams-auswertung/
+├── .gitignore               schützt config.local.json und Messdaten
+├── config.default.json      Default-Werte, ohne Zugangsdaten
+├── config.local.json        beim ersten Start angelegt, nicht im Repository
+├── enams/
+│   ├── modell.py            gemeinsames Datenformat Spektren
+│   ├── konfig.py            Konfiguration, Standort-Default
+│   ├── quellen/
+│   │   ├── csv_dateien.py   Tages-ZIP mit RSFS/PSFS
+│   │   ├── datenbank.py     ENAMSpublic: aligneddata, alignmentdata
+│   │   ├── sqldump.py       Offline-Import aus mysqldump
+│   │   └── geraetebuch.py   ODS-Gerätebuch
+│   ├── referenz.py          Rural/ITU-R P.372, Bandbreiten, Sonnenstand
+│   ├── dcf77.py             Antennenprüfung
+│   ├── findings.py          Plausibilitätsprüfung
+│   ├── diagramm_marker.py   Marker ohne Überlappung
+│   ├── bericht_id.py        UUID v7, Dateinamen, SHA-256
+│   ├── spektrum.py          Spektren je Bandbreite in dB über Rural
+│   ├── wissen.py            Wissenskatalog, Vorkommen (SQLite), Historie, KI-Kontext
+│   ├── erkenner.py          Erkennungsfunktionen je Kategorie
+│   ├── protokoll.py         Eingriffsprotokoll vor Ort (SQLite, Historie, Vorlage, Import)
+│   └── helfer/              versionierte Analyse-Helfer + Kommandozeile (luecken, dcf77, zeitversatz,
+│                            kalibrierung, standort, raster, eingriffe)
+├── wissen/kategorien/       18 Katalogeinträge (YAML)
+├── vorlagen/                eingriffsprotokoll.csv zum Ausfüllen am Standort
+├── tools/geheimnis_pruefung.py   Prüfung für Git-Hooks und CI
+├── .githooks/               pre-commit, pre-push
+├── docs/                    Architektur, Bilder, Skripte, Pipeline
+└── tests/                   Regressionstests mit Station 332
+```
+
+### config.default.json
+
+```json
+{
+  "standort_default": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "land": "DE"},
+  "datenbank": {
+    "datenbank": "ENAMSpublic",
+    "tabelle_messungen": "aligneddata",
+    "tabelle_kalibrierung": "alignmentdata",
+    "zugang": {"host": "", "port": 3306, "benutzer": "", "passwort": ""}
+  },
+  "sprachmodell": {"anbieter": "", "modell": "", "api_schluessel": ""},
+  "bericht": {"logo": "", "rohdaten_zip_manuell": true, "rohdaten_zip_automatisch": false},
+  "protokoll": {"datenbank": "daten/protokoll.sqlite", "zeitzone_erfassung": "Europe/Berlin"},
+  "eingriffe": {"fenster_min": 30, "schwelle_db": 3.0, "min_messungen": 2},
+  "dcf77": {
+    "standort": "Süddeutschland",
+    "erwartung_dbuvm": 60.0,
+    "toleranz_db": 3.0,
+    "referenz_bandbreite": "1.52 kHz",
+    "bandbreiten_schwelle_db": 3.0
+  },
+  "findings": {
+    "systematisch_min_tage": 5,
+    "sender_aus_toleranz_db": 6.0,
+    "geraetefehler_abfall_db": 20.0,
+    "zusammenfassen_max_abstand_min": 30,
+    "kalibrier_toleranz_db": 0.1
+  },
+  "baender_khz": {
+    "2200 m": [135.7, 137.8], "630 m": [472.0, 479.0], "160 m": [1810.0, 2000.0],
+    "80 m": [3500.0, 3800.0], "60 m": [5351.5, 5366.5], "40 m": [7000.0, 7200.0],
+    "30 m": [10100.0, 10150.0], "20 m": [14000.0, 14350.0], "17 m": [18068.0, 18168.0],
+    "15 m": [21000.0, 21450.0], "12 m": [24890.0, 24990.0], "10 m": [28000.0, 29700.0]
+  },
+  "ft8_khz": {
+    "160 m": [1840.0, 1843.0], "80 m": [3573.0, 3576.0], "60 m": [5357.0, 5360.0], "40 m": [7074.0, 7077.0],
+    "30 m": [10136.0, 10139.0], "20 m": [14074.0, 14077.0], "17 m": [18100.0, 18103.0],
+    "15 m": [21074.0, 21077.0], "12 m": [24915.0, 24918.0], "10 m": [28074.0, 28077.0]
+  }
+}
+```
+
+### .gitignore
+
+```text
+# Lokale Konfiguration mit Zugangsdaten – nie veröffentlichen
+config.local.json
+*.local.json
+.env
+secrets/
+
+# Mess- und Testdaten (personen- und standortbezogen, groß)
+testdaten/
+daten/
+berichte/
+*.zip
+*.sql
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Build-Ausgaben
+build/
+```
+
+### enams/modell.py
+
+```python
+"""Gemeinsames Datenformat aller Quellen: ein Tag bzw. Zeitraum als Spektren-Matrix."""
+from __future__ import annotations
+import datetime as dt
+from dataclasses import dataclass, field
+import numpy as np
+
+RASTER_MIN = 10  # Standardraster; tatsächliches Raster wird aus den Daten bestimmt
+
+
+@dataclass
+class Spektren:
+    """Messwerte einer Station: Zeilen = Frequenz-Bins, Spalten = Messzeitpunkte (UTC)."""
+    station: int
+    art: str                      # "RMS" oder "Peak"
+    frequenzen_hz: np.ndarray     # (n_bins,)
+    zeiten_utc: list[dt.datetime] # (n_zeiten,), tatsächliche Messzeit
+    werte_dbuvm: np.ndarray       # (n_bins, n_zeiten), Feldstärke je Bin in dBµV/m
+    bin_breite_hz: float
+    quelle: str                   # "csv" oder "datenbank"
+    meta: list[dict] = field(default_factory=list)  # je Messung: Versionen, Umweltdaten, ...
+
+    def raster_minuten(self) -> int:
+        """Messraster aus den Daten ableiten (2, 5 oder 10 Minuten), nicht annehmen."""
+        if len(self.zeiten_utc) < 2:
+            return RASTER_MIN
+        d = np.diff([t.timestamp() for t in self.zeiten_utc]) / 60
+        return int(round(float(np.median(d))))
+
+    def band(self, f_lo_hz: float, f_hi_hz: float) -> "Spektren":
+        m = (self.frequenzen_hz >= f_lo_hz) & (self.frequenzen_hz <= f_hi_hz)
+        return Spektren(self.station, self.art, self.frequenzen_hz[m], self.zeiten_utc,
+                        self.werte_dbuvm[m], self.bin_breite_hz, self.quelle, self.meta)
+```
+
+### enams/konfig.py
+
+```python
+"""Konfiguration in zwei Dateien.
+
+- config.default.json: Default-Werte, liegt im Repository, enthält NIE Zugangsdaten.
+- config.local.json:   wird beim ersten Start angelegt, bleibt dauerhaft erhalten, steht in .gitignore.
+                       Enthält Zugangsdaten (Datenbank, Sprachmodell) und lokale Abweichungen.
+
+Geladen wird: Default <- lokale Datei <- Umgebungsvariablen (für Docker-Secrets).
+"""
+from __future__ import annotations
+import copy, json, os, stat
+from pathlib import Path
+
+WURZEL = Path(__file__).resolve().parents[1]
+DEFAULT_PFAD = Path(os.environ.get("ENAMS_CONFIG_DEFAULT", WURZEL / "config.default.json"))
+LOKAL_PFAD = Path(os.environ.get("ENAMS_CONFIG_LOCAL", WURZEL / "config.local.json"))
+
+# Gerüst der lokalen Datei beim ersten Start; Werte trägt der Betreiber selbst ein.
+LOKAL_VORLAGE = {
+    "_hinweis": "Lokale Konfiguration. Nicht veröffentlichen (steht in .gitignore). "
+                "Werte hier überschreiben config.default.json.",
+    "datenbank": {"zugang": {"host": "", "port": 3306, "benutzer": "", "passwort": ""}},
+    "sprachmodell": {"api_schluessel": ""},
+}
+# Schlüsselnamen, die in der Default-Datei leer bleiben müssen
+GEHEIM = {"passwort", "password", "api_schluessel", "api_key", "token", "secret"}
+# Umgebungsvariablen haben Vorrang (z. B. Docker-Secrets): Variable -> Pfad in der Konfiguration
+UMGEBUNG = {
+    "ENAMS_DB_HOST": ("datenbank", "zugang", "host"),
+    "ENAMS_DB_USER": ("datenbank", "zugang", "benutzer"),
+    "ENAMS_DB_PASSWORD": ("datenbank", "zugang", "passwort"),
+    "ENAMS_LLM_API_KEY": ("sprachmodell", "api_schluessel"),
+}
+
+
+def _zusammenfuehren(basis: dict, ueber: dict) -> dict:
+    out = copy.deepcopy(basis)
+    for k, v in ueber.items():
+        out[k] = _zusammenfuehren(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def geheimnisse_in(cfg, pfad: str = "") -> list[str]:
+    """Pfade aller nicht-leeren Geheimnis-Felder (zum Schutz der Default-Datei)."""
+    funde = []
+    if isinstance(cfg, dict):
+        for k, v in cfg.items():
+            p = f"{pfad}.{k}" if pfad else k
+            if k.lower() in GEHEIM and v not in ("", None):
+                funde.append(p)
+            funde += geheimnisse_in(v, p)
+    return funde
+
+
+def lege_lokal_an(pfad: Path = LOKAL_PFAD) -> bool:
+    """Legt die lokale Datei beim ersten Start an (nur Besitzer darf lesen/schreiben). True = neu angelegt."""
+    if pfad.exists():
+        return False
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    pfad.write_text(json.dumps(LOKAL_VORLAGE, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.chmod(pfad, stat.S_IRUSR | stat.S_IWUSR)
+    return True
+
+
+def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD, umgebung: bool = True) -> dict:
+    with open(default_pfad, encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    funde = geheimnisse_in(cfg)
+    if funde:
+        raise ValueError(f"Zugangsdaten in {default_pfad} gefunden ({', '.join(funde)}) – gehören in die lokale Datei")
+    if lokal_pfad is not None:
+        if lege_lokal_an(lokal_pfad):
+            print(f"Lokale Konfiguration angelegt: {lokal_pfad} – bitte Zugangsdaten eintragen.")
+        with open(lokal_pfad, encoding="utf-8") as fh:
+            cfg = _zusammenfuehren(cfg, json.load(fh))
+    if umgebung:
+        for var, pfad in UMGEBUNG.items():
+            if os.environ.get(var):
+                ziel = cfg
+                for k in pfad[:-1]:
+                    ziel = ziel.setdefault(k, {})
+                ziel[pfad[-1]] = os.environ[var]
+    return cfg
+
+
+def standort(einsatz: dict | None, cfg: dict) -> tuple[dict, bool]:
+    """Standort des Einsatzes oder Default (Baunatal). Rückgabe: (standort, ist_default).
+    ist_default=True muss der Bericht deutlich kennzeichnen (Architektur 7d, Standort-Default)."""
+    if einsatz and einsatz.get("lat") is not None and einsatz.get("lon") is not None:
+        return {"name": einsatz.get("standort", "Einsatzort"), "lat": float(einsatz["lat"]),
+                "lon": float(einsatz["lon"]), "land": einsatz.get("land") or "DE"}, False
+    return dict(cfg["standort_default"]), True
+```
+
+### enams/quellen/csv\_dateien.py
+
+```python
+"""Import der ENAMS-Tagesdateien (ZIP mit RSFS/PSFS-CSV).
+
+Format (geprüft mit Station 332, 23.–30.11.2026): Semikolon, Dezimalkomma,
+Zeile = Frequenz in Hz, Spalte = Uhrzeit UTC (HH:MM), Wert = Feldstärke je Bin in dBµV/m.
+"""
+from __future__ import annotations
+import datetime as dt, io, re, zipfile
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from ..modell import Spektren
+
+DATEI_MUSTER = re.compile(r"(?P<art>RSFS|PSFS)(?P<station>\d+)_(?P<datum>\d{4}-\d{2}-\d{2})(?:_\d+)?\.csv$")
+
+
+def _zeilen_auswahl(freq_hz: np.ndarray, bereiche: list[tuple[float, float]] | None):
+    if not bereiche:
+        return None
+    keep = np.zeros(len(freq_hz), bool)
+    for lo, hi in bereiche:
+        keep |= (freq_hz >= lo) & (freq_hz <= hi)
+    return set(np.where(keep)[0] + 1)  # +1: Kopfzeile
+
+
+def lese_csv(quelle, name: str, bereiche_hz: list[tuple[float, float]] | None = None) -> Spektren:
+    """Eine RSFS- oder PSFS-Datei lesen. bereiche_hz begrenzt die eingelesenen Frequenzen (spart Speicher)."""
+    m = DATEI_MUSTER.search(name)
+    if not m:
+        raise ValueError(f"Unbekannter Dateiname: {name}")
+    tag = dt.date.fromisoformat(m["datum"])
+    oeffne = (lambda: io.TextIOWrapper(quelle.open(name), encoding="utf-8")) if isinstance(quelle, zipfile.ZipFile) \
+        else (lambda: open(Path(quelle) / name, encoding="utf-8"))
+    zeilen = None
+    if bereiche_hz:
+        with oeffne() as fh:
+            freq = pd.read_csv(fh, sep=";", decimal=",", usecols=[0]).iloc[:, 0].to_numpy(float)
+        zeilen = _zeilen_auswahl(freq, bereiche_hz)
+    with oeffne() as fh:
+        df = pd.read_csv(fh, sep=";", decimal=",", index_col=0,
+                         skiprows=(lambda r: r != 0 and r not in zeilen) if zeilen is not None else None)
+    zeiten = [dt.datetime.combine(tag, dt.time.fromisoformat(c), dt.timezone.utc) for c in df.columns]
+    f = df.index.to_numpy(float)
+    return Spektren(station=int(m["station"]), art="RMS" if m["art"] == "RSFS" else "Peak",
+                    frequenzen_hz=f, zeiten_utc=zeiten, werte_dbuvm=df.to_numpy(float),
+                    bin_breite_hz=float(np.median(np.diff(f))), quelle="csv")
+
+
+def lese_tageszip(zip_pfad, art: str = "RMS", bereiche_hz=None) -> Spektren:
+    """Tages-ZIP (z. B. 332_2026-11-30.zip) öffnen und RMS- oder Peak-Datei lesen."""
+    praefix = "RSFS" if art == "RMS" else "PSFS"
+    with zipfile.ZipFile(zip_pfad) as z:
+        name = next(n for n in z.namelist() if Path(n).name.startswith(praefix) and n.endswith(".csv"))
+        return lese_csv(z, name, bereiche_hz)
+
+
+def auf_tagesraster(sp: Spektren, tag: dt.date, raster_min: int | None = None):
+    """Messungen auf das volle Tagesraster legen; fehlende Zeitpunkte werden NaN (Lücken, 'keine Daten')."""
+    r = raster_min or sp.raster_minuten()
+    start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
+    slots = [start + dt.timedelta(minutes=r * i) for i in range(24 * 60 // r)]
+    grid = np.full((len(sp.frequenzen_hz), len(slots)), np.nan)
+    index = {t: i for i, t in enumerate(slots)}
+    for j, t in enumerate(sp.zeiten_utc):
+        if t in index:
+            grid[:, index[t]] = sp.werte_dbuvm[:, j]
+    return grid, slots
+```
+
+### enams/quellen/datenbank.py
+
+```python
+"""Lesender Zugriff auf die Gerätedatenbank ENAMSpublic (MariaDB auf dem ENAMS-Gerät).
+
+Befunde aus Station 332 (04.12.2026), die hier umgesetzt sind:
+- Spektren sind 32-Bit-Float, Little Endian, bereits kalibriert in dBm an 50 Ohm je Bin.
+  Feldstärke in dBµV/m = Wert + 90 + 10*log10(50) = Wert + 106,99 dB.
+- M_Start liegt in UTC-Sicht 1 h vor der echten Messzeit. Die echte Messzeit kommt aus M_Times
+  (Unix-Zeit); M_Start dient nur als Schlüssel. Der Versatz wird je Datensatz berechnet.
+- CAL_DATE = 2019-10-01 10:00:00 ist der Standardwert und bedeutet "unbekannt".
+"""
+from __future__ import annotations
+import datetime as dt, math, re
+import numpy as np
+from ..modell import Spektren
+
+DBM_ZU_DBUV = 90.0 + 10 * math.log10(50.0)  # 106,99 dB, physikalische Umrechnung dBm (50 Ohm) -> dBµV
+CAL_DATE_DEFAULT = dt.datetime(2019, 10, 1, 10, 0, 0)
+
+SPALTEN_MESSUNG = [
+    "DEV_ID", "LOC_ID", "LOC_GEO", "M_Start", "M_Times", "M_Duration", "R_VERS", "P_VERS", "DAT_TYP",
+    "BIN_Width", "Bin_Count", "F_Lower", "F_Upper", "F_Switch", "B_Switch", "Segment_Duplicates",
+    "FFT_Window", "Noise_Bandwidth", "Eval_Type", "Sample_Rate", "STFFT_Length", "Overlap", "Samples_Per_FFT",
+    "Peak_Bin_Width", "Peak_Bin_Count", "Peak_F_Lower", "Peak_F_Upper", "Peak_Type", "Peak_Window",
+    "CPU_Temp", "V_Antenna", "Temp_Outside", "Humidity", "Air_Pressure", "Free_MB_SHM", "Free_Memory", "CRC",
+    "PowerSpectrum_RMS", "PowerSpectrum_Peak",
+]
+META_FELDER = ["R_VERS", "P_VERS", "DAT_TYP", "FFT_Window", "Noise_Bandwidth", "Eval_Type", "Sample_Rate",
+               "STFFT_Length", "Overlap", "Samples_Per_FFT", "Peak_Type", "Peak_Window", "CPU_Temp", "V_Antenna",
+               "Temp_Outside", "Humidity", "Air_Pressure", "Free_MB_SHM", "Free_Memory", "LOC_ID", "LOC_GEO", "CRC"]
+
+
+# ---------- Verbindung und Schema ----------
+
+def verbinde(cfg: dict):
+    """Schreibgeschützte Verbindung. Zugangsdaten stehen nie im Repository."""
+    import pymysql  # erst hier, damit der CSV-Weg ohne Datenbanktreiber läuft
+    c = cfg["datenbank"]; z = c["zugang"]  # Zugangsdaten aus config.local.json oder Umgebungsvariablen
+    if not (z.get("host") and z.get("benutzer")):
+        raise RuntimeError("Datenbankzugang fehlt – in config.local.json eintragen")
+    conn = pymysql.connect(host=z["host"], port=int(z.get("port", 3306)), user=z["benutzer"],
+                           password=z.get("passwort", ""), database=c["datenbank"], autocommit=True)
+    with conn.cursor() as cur:
+        cur.execute("SET SESSION TRANSACTION READ ONLY")
+        # Bewusst KEIN 'SET time_zone': M_Start dient nur als Schlüssel, die Messzeit kommt aus M_Times.
+    return conn
+
+
+def pruefe_schema(conn, datenbank: str, tabelle: str, erwartet: list[str]) -> list[str]:
+    """Liefert fehlende Spalten (leer = Schema passt). Wird beim Start und vor jedem Import ausgeführt."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s",
+                    (datenbank, tabelle))
+        vorhanden = {r[0] for r in cur.fetchall()}
+    return [s for s in erwartet if s not in vorhanden]
+
+
+# ---------- Dekodierung (rein, ohne Datenbankverbindung testbar) ----------
+
+def blob_zu_float32(b: bytes, anzahl: int | None = None) -> np.ndarray:
+    if len(b) % 4:
+        raise ValueError(f"Blob-Länge {len(b)} ist kein Vielfaches von 4")
+    a = np.frombuffer(b, "<f4").astype(np.float64)
+    if anzahl is not None and len(a) != anzahl:
+        raise ValueError(f"Blob hat {len(a)} Werte, erwartet {anzahl}")
+    return a
+
+
+def messzeit_aus_mtimes(m_times) -> dt.datetime:
+    """Erste Unix-Zeit aus M_Times (gespeichert als Text einer Python-Liste) = Messbeginn in UTC."""
+    text = m_times.decode("utf-8", "replace") if isinstance(m_times, (bytes, bytearray)) else str(m_times)
+    zahl = re.search(r"\d{9,}\.?\d*", text)
+    if not zahl:
+        raise ValueError("M_Times enthält keine Unix-Zeit")
+    t = dt.datetime.fromtimestamp(float(zahl.group()), dt.timezone.utc)
+    return t.replace(second=0, microsecond=0)  # auf Rasterminute
+
+
+def _zahl(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return x
+
+
+def dekodiere_messung(rec: dict) -> dict:
+    """Eine Zeile aus aligneddata in Frequenzachsen, Feldstärken (dBµV/m) und Metadaten umwandeln."""
+    n_rms, n_pk = int(rec["Bin_Count"]), int(rec["Peak_Bin_Count"])
+    rms = blob_zu_float32(rec["PowerSpectrum_RMS"], n_rms) + DBM_ZU_DBUV
+    pk = blob_zu_float32(rec["PowerSpectrum_Peak"], n_pk) + DBM_ZU_DBUV
+    f_rms = float(rec["F_Lower"]) + float(rec["BIN_Width"]) * np.arange(n_rms)
+    f_pk = float(rec["Peak_F_Lower"]) + float(rec["Peak_Bin_Width"]) * np.arange(n_pk)
+    messzeit = messzeit_aus_mtimes(rec["M_Times"])
+    m_start = rec["M_Start"] if isinstance(rec["M_Start"], dt.datetime) else dt.datetime.fromisoformat(str(rec["M_Start"]))
+    versatz_min = round((messzeit.replace(tzinfo=None) - m_start).total_seconds() / 60)
+    meta = {k: _zahl(rec.get(k)) for k in META_FELDER}
+    meta.update(M_Start=m_start, messzeit_utc=messzeit, versatz_mstart_min=versatz_min)
+    return {"station": int(rec["DEV_ID"]), "messzeit_utc": messzeit, "f_rms": f_rms, "rms_dbuvm": rms,
+            "bin_breite": float(rec["BIN_Width"]), "f_peak": f_pk, "peak_dbuvm": pk,
+            "peak_bin_breite": float(rec["Peak_Bin_Width"]), "meta": meta}
+
+
+def zu_spektren(dekodiert: list[dict], art: str = "RMS") -> Spektren:
+    """Mehrere dekodierte Messungen zu einer Spektren-Matrix zusammenfassen (zeitlich sortiert)."""
+    d = sorted(dekodiert, key=lambda x: x["messzeit_utc"])
+    key_f, key_v, key_b = ("f_rms", "rms_dbuvm", "bin_breite") if art == "RMS" else ("f_peak", "peak_dbuvm", "peak_bin_breite")
+    return Spektren(station=d[0]["station"], art=art, frequenzen_hz=d[0][key_f],
+                    zeiten_utc=[x["messzeit_utc"] for x in d], werte_dbuvm=np.column_stack([x[key_v] for x in d]),
+                    bin_breite_hz=d[0][key_b], quelle="datenbank", meta=[x["meta"] for x in d])
+
+
+# ---------- Abfragen ----------
+
+def lese_messungen(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc: dt.datetime) -> list[dict]:
+    """Messungen eines Zeitraums. Weil M_Start versetzt sein kann, wird großzügig abgefragt
+    und anschließend nach der echten Messzeit (M_Times) gefiltert."""
+    t = cfg["datenbank"]["tabelle_messungen"]
+    puffer = dt.timedelta(hours=3)
+    sql = f"SELECT {', '.join(SPALTEN_MESSUNG)} FROM {t} WHERE DEV_ID=%s AND M_Start >= %s AND M_Start < %s ORDER BY M_Start"
+    with conn.cursor() as cur:
+        cur.execute(sql, (station, (von_utc - puffer).replace(tzinfo=None), (bis_utc + puffer).replace(tzinfo=None)))
+        zeilen = [dict(zip(SPALTEN_MESSUNG, r)) for r in cur.fetchall()]
+    out = [dekodiere_messung(z) for z in zeilen]
+    return [m for m in out if von_utc <= m["messzeit_utc"] < bis_utc]
+
+
+def dekodiere_kalibrierung(rec: dict) -> dict:
+    cal = rec["CAL_DATE"] if isinstance(rec["CAL_DATE"], dt.datetime) else dt.datetime.fromisoformat(str(rec["CAL_DATE"]))
+    k = {"station": int(rec["DEV_ID"]), "kalibrierdatum_utc": None if cal == CAL_DATE_DEFAULT else cal,
+         "band_trennung_hz": float(rec["F_12"]), "bin_breite_hz": float(rec["BIN_WID"])}
+    for band in ("1", "2"):
+        n = int(rec[f"BIN_ANZ_{band}"])
+        k[f"f_{band}"] = float(rec[f"F_UG_{band}"]) + k["bin_breite_hz"] * np.arange(n)
+        k[f"CAL_{band}"] = blob_zu_float32(rec[f"CAL_{band}"], n)
+        k[f"AKF_{band}"] = blob_zu_float32(rec[f"AKF_{band}"], n)
+    return k
+
+
+def lese_kalibrierung(conn, cfg: dict, station: int) -> dict | None:
+    """Neuester Kalibrierdatensatz einer Station; dient im Bericht der Nachweisführung
+    (die Korrekturen sind in den Spektren bereits angewendet)."""
+    t = cfg["datenbank"]["tabelle_kalibrierung"]
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT * FROM {t} WHERE DEV_ID=%s ORDER BY CAL_DATE DESC LIMIT 1", (station,))
+        r = cur.fetchone()
+        if not r:
+            return None
+        return dekodiere_kalibrierung(dict(zip([d[0] for d in cur.description], r)))
+```
+
+### enams/quellen/sqldump.py
+
+```python
+"""Liest Tabellen aus einer mysqldump-Datei (mit --hex-blob) ohne Datenbankverbindung.
+Nutzen: Offline-Import und Testdaten (gleiches Zeilenformat wie eine Datenbankabfrage)."""
+from __future__ import annotations
+import re
+
+
+def _spalten(text: str, tabelle: str) -> list[str]:
+    block = text.split(f"CREATE TABLE `{tabelle}`", 1)[1].split("PRIMARY KEY", 1)[0]
+    return re.findall(r"^\s+`(\w+)`", block, re.M)
+
+
+def _werte(teil: str) -> list[str]:
+    vals, cur, in_str, esc = [], [], False, False
+    for ch in teil:
+        if in_str:
+            if esc: esc = False
+            elif ch == "\\": esc = True
+            elif ch == "'": in_str = False
+            cur.append(ch); continue
+        if ch == "'": in_str = True; cur.append(ch); continue
+        if ch == ",": vals.append("".join(cur)); cur = []; continue
+        cur.append(ch)
+    vals.append("".join(cur))
+    return vals
+
+
+def _wert(x: str):
+    if x == "NULL": return None
+    if x.startswith("0x"): return bytes.fromhex(x[2:])
+    if x.startswith("'"): return x[1:-1].replace("\\'", "'")
+    return x
+
+
+def lese_tabelle(pfad: str, tabelle: str) -> list[dict]:
+    with open(pfad, encoding="utf-8") as fh:
+        kopf = fh.read(50000)
+    spalten = _spalten(kopf, tabelle)
+    zeilen, aktiv = [], False
+    with open(pfad, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith(f"INSERT INTO `{tabelle}`"):
+                aktiv = True; continue
+            if aktiv and line.startswith("("):
+                body = line.strip().rstrip(";").rstrip(",")
+                for teil in body[1:-1].split("),("):
+                    zeilen.append(dict(zip(spalten, (_wert(v) for v in _werte(teil)))))
+                if line.rstrip().endswith(";"): aktiv = False
+    return zeilen
+```
+
+### enams/quellen/geraetebuch.py
+
+```python
+"""Import des Gerätebuchs (ODS, Entwurf). Die Zellpositionen stehen hier zentral;
+ändert sich der Entwurf, wird nur diese Zuordnung angepasst."""
+from __future__ import annotations
+import datetime as dt
+import pandas as pd
+
+KOPF_ZEILE_EINSAETZE = "Von"  # Zeile, in der die Einsatztabelle beginnt
+
+
+def _text(v):
+    return None if pd.isna(v) else str(v).strip()
+
+
+def lese_geraetebuch(pfad: str) -> dict:
+    df = pd.read_excel(pfad, engine="odf", header=None)
+    station = {}
+    for _, z in df.iterrows():
+        werte = [_text(v) for v in z.tolist()]
+        for i, w in enumerate(werte[:-1]):
+            if w == "ENAMS-ID": station["id"] = int(float(werte[i + 1]))
+            elif w == "Gerätename": station["name"] = werte[i + 1]
+            elif w == "Geräte S/N": station["seriennummer"] = werte[i + 1].split(".")[0] if werte[i + 1] else None
+    kopf_idx = df.index[df.iloc[:, 0].astype(str).str.strip() == KOPF_ZEILE_EINSAETZE][0]
+    kopf = [_text(v) for v in df.loc[kopf_idx].tolist()]
+    einsaetze = []
+    for _, z in df.loc[kopf_idx + 1:].iterrows():
+        r = dict(zip(kopf, z.tolist()))
+        if pd.isna(r.get("Von")):
+            continue
+        bis = r.get("Bis")
+        einsaetze.append({
+            "station": station.get("id"),
+            "von": pd.Timestamp(r["Von"]).to_pydatetime().replace(tzinfo=dt.timezone.utc),
+            "bis": None if pd.isna(bis) else pd.Timestamp(bis).to_pydatetime().replace(tzinfo=dt.timezone.utc),
+            "verantwortlicher": _text(r.get("Verantwortlicher")),
+            "standort": _text(r.get("Standort")),
+            "einordnung": _text(r.get("Einordnung (rural/residential/city)")),
+            "merkmale": {"solaranlage": _text(r.get("Solaranlage"))},
+            "lat": None, "lon": None, "land": None,  # Spalten im Entwurf noch nicht vorhanden -> Standort-Default
+        })
+    return {"station": station, "einsaetze": einsaetze}
+
+
+def einsatz_fuer(geraetebuch: dict, zeitpunkt_utc: dt.datetime) -> dict | None:
+    """Einsatz, zu dem ein Messzeitpunkt gehört; None = Messung außerhalb aller Einsätze (wird gemeldet)."""
+    for e in geraetebuch["einsaetze"]:
+        if e["von"] <= zeitpunkt_utc and (e["bis"] is None or zeitpunkt_utc < e["bis"]):
+            return e
+    return None
+```
+
+### enams/referenz.py
+
+```python
+"""Referenzen: Rauschkategorien nach ITU-R P.372, Bandbreitenumrechnung, Sonnenstand.
+
+Geprüft gegen die enams.de-Diagramme (Station 332, 30.11.2026): Abweichung ca. ±1–2 dB.
+"""
+from __future__ import annotations
+import datetime as dt, math
+import numpy as np
+
+# ITU-R P.372: Fam = c - d*log10(f/MHz); Abstände der Kategorien zu "rural"
+KATEGORIEN_DB_UEBER_RURAL = {"rural": 0.0, "residential": 5.3, "city": 9.6}
+
+
+def fa_rural_db(f_hz) -> np.ndarray:
+    return 67.2 - 27.7 * np.log10(np.asarray(f_hz, float) / 1e6)
+
+
+def e_rural_dbuvm(f_hz, bandbreite_hz: float) -> np.ndarray:
+    """Feldstärke der Rural-Kurve in dBµV/m für die Bandbreite b: E = Fa + 20 log f + 10 log b - 95,5."""
+    f_mhz = np.asarray(f_hz, float) / 1e6
+    return fa_rural_db(f_hz) + 20 * np.log10(f_mhz) + 10 * np.log10(bandbreite_hz) - 95.5
+
+
+def db_ueber_rural(werte_dbuvm: np.ndarray, f_hz: np.ndarray, bandbreite_hz: float) -> np.ndarray:
+    """Messwerte (Bins x Zeiten) in dB über Rural umrechnen."""
+    return werte_dbuvm - e_rural_dbuvm(f_hz, bandbreite_hz)[:, None]
+
+
+def leistungssumme_db(werte_db: np.ndarray, achse: int = 0) -> np.ndarray:
+    with np.errstate(invalid="ignore"):
+        return 10 * np.log10(np.sum(10 ** (np.asarray(werte_db) / 10), axis=achse))
+
+
+def pegel_bandbreite(f_hz: np.ndarray, werte_dbuvm: np.ndarray, mitte_hz: float, n_bins: int) -> np.ndarray:
+    """Pegel in einer breiteren Bandbreite: Leistungssumme von n_bins benachbarten Bins um mitte_hz.
+    1,52 kHz = 5, 2,75 kHz = 9, 9,15 kHz = 30 Bins à 305,17 Hz."""
+    c = int(np.argmin(np.abs(f_hz - mitte_hz)))
+    lo = c - n_bins // 2
+    if lo < 0 or lo + n_bins > len(f_hz):
+        raise ValueError("Frequenzfenster nicht vollständig in den Daten enthalten")
+    return leistungssumme_db(werte_dbuvm[lo:lo + n_bins], achse=0)
+
+
+# ---------- Sonnenstand (NOAA-Algorithmus, ca. 1 Minute genau) ----------
+
+def sonnenzeiten_utc(tag: dt.date, lat: float, lon: float):
+    """Sonnenauf- und -untergang in UTC; (None, None) bei Polarnacht/Mitternachtssonne."""
+    n = tag.timetuple().tm_yday
+    g = 2 * math.pi / 365 * (n - 1)
+    eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                       - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    phi = math.radians(lat)
+    cos_ha = math.cos(math.radians(90.833)) / (math.cos(phi) * math.cos(decl)) - math.tan(phi) * math.tan(decl)
+    if not -1 <= cos_ha <= 1:
+        return None, None
+    ha = math.degrees(math.acos(cos_ha))
+    mitternacht = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
+    auf = mitternacht + dt.timedelta(minutes=720 - 4 * (lon + ha) - eqtime)
+    unter = mitternacht + dt.timedelta(minutes=720 - 4 * (lon - ha) - eqtime)
+    return auf, unter
+```
+
+### enams/dcf77.py
+
+```python
+"""DCF77-Antennenprüfung (77,5 kHz): Pegel in drei Bandbreiten, Träger und Rauschen."""
+from __future__ import annotations
+import numpy as np
+from .modell import Spektren
+from .referenz import pegel_bandbreite
+
+F_DCF77_HZ = 77_500.0
+BANDBREITEN_BINS = {"1.52 kHz": 5, "2.75 kHz": 9, "9.15 kHz": 30}
+
+
+def kennzahlen(sp: Spektren) -> dict[str, np.ndarray]:
+    """Je Messzeitpunkt: Pegel je Bandbreite, Trägerpegel (stärkster Bin 77,3–77,7 kHz), Rauschen daneben."""
+    if sp.art != "RMS":
+        raise ValueError("DCF77-Prüfung benötigt RMS-Spektren")
+    f, v = sp.frequenzen_hz, sp.werte_dbuvm
+    out = {name: pegel_bandbreite(f, v, F_DCF77_HZ, n) for name, n in BANDBREITEN_BINS.items()}
+    traeger = (f > 77_300) & (f < 77_700)
+    rauschen = ((f > 75_500) & (f < 77_000)) | ((f > 78_000) & (f < 79_500))
+    out["traeger"] = np.nanmax(v[traeger], axis=0)
+    out["rauschen"] = np.nanmedian(v[rauschen], axis=0)
+    return out
+
+
+def bewertung(k: dict[str, np.ndarray], cfg: dict) -> dict:
+    """Anteil gültiger Messungen je Bandbreite im Bereich Erwartung ± Toleranz (Konfiguration je Standort)."""
+    c = cfg["dcf77"]
+    lo, hi = c["erwartung_dbuvm"] - c["toleranz_db"], c["erwartung_dbuvm"] + c["toleranz_db"]
+    res = {"gueltig_von": lo, "gueltig_bis": hi, "standort": c["standort"]}
+    for name in BANDBREITEN_BINS:
+        v = k[name][~np.isnan(k[name])]
+        res[name] = {"median": float(np.median(v)), "anteil_gueltig": float(np.mean((v >= lo) & (v <= hi))),
+                     "anteil_darunter": float(np.mean(v < lo)), "anteil_darueber": float(np.mean(v > hi))}
+    d = k["9.15 kHz"] - k["1.52 kHz"]
+    res["differenz_915_152"] = {"median": float(np.nanmedian(d)), "p95": float(np.nanpercentile(d, 95))}
+    return res
+```
+
+### enams/findings.py
+
+```python
+"""Plausibilitätsprüfung: erzeugt nummerierte Findings mit Zeitbereichen (UTC).
+
+Regeln (Architektur 7f): Lücken (einzeln/systematisch), Gerätefehler und Referenzsender aus (DCF77),
+DCF77-Bandbreitenabweichung, Versatz M_Start, Kalibrier-Gegenprobe CSV/DB, Standort-Default.
+"""
+from __future__ import annotations
+import datetime as dt
+from dataclasses import dataclass, field
+import numpy as np
+import pandas as pd
+
+
+@dataclass
+class Finding:
+    typ: str
+    schwere: str                       # info | warnung | fehler
+    text: str
+    spans: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
+    nr: int = 0
+
+
+def _bereiche(zeiten, raster: dt.timedelta, max_luecke: dt.timedelta = dt.timedelta(0)):
+    """Aufeinanderfolgende Zeitpunkte zu Bereichen [start, ende) zusammenfassen."""
+    out = []
+    for t in sorted(zeiten):
+        if out and t - out[-1][1] <= max_luecke:
+            out[-1][1] = t + raster
+        else:
+            out.append([t, t + raster])
+    return [tuple(b) for b in out]
+
+
+def _hm(t): return t.strftime("%H:%M")
+
+
+def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict) -> list[Finding]:
+    r = dt.timedelta(minutes=raster_min)
+    pro_tag = {}
+    for tag in tage:
+        start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
+        fehl = [start + r * i for i in range(24 * 60 // raster_min) if start + r * i not in vorhanden]
+        pro_tag[tag] = _bereiche(fehl, r)
+    # systematisch: gleiches Uhrzeitfenster an mindestens N Tagen
+    fenster = {}
+    for tag, bs in pro_tag.items():
+        for a, b in bs:
+            fenster.setdefault((a.time(), b - a), []).append((a, b))
+    min_tage = cfg["findings"]["systematisch_min_tage"]
+    systematisch = {k for k, v in fenster.items() if len(v) >= min_tage}
+    out = []
+    for (t0, dauer), spans in fenster.items():
+        if (t0, dauer) in systematisch:
+            a, b = spans[0]
+            out.append(Finding("Datenlücke", "warnung",
+                               f"Systematische Lücke {_hm(a)}–{_hm(b)} UTC an {len(spans)} von {len(tage)} Tagen", spans))
+        else:
+            for a, b in spans:
+                out.append(Finding("Datenlücke", "warnung", f"Keine Messungen {_hm(a)}–{_hm(b)} UTC (Ausfall)", [(a, b)]))
+    return out
+
+
+def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Finding]:
+    """dcf: Spalten zeit (UTC), traeger, rauschen, l152, l915 (siehe dcf77.kennzahlen)."""
+    f, d = cfg["findings"], cfg["dcf77"]
+    r = dt.timedelta(minutes=raster_min)
+    zus = dt.timedelta(minutes=f["zusammenfassen_max_abstand_min"])
+    med_t, med_r = dcf.traeger.median(), dcf.rauschen.median()
+    fehler = dcf[(dcf.traeger < med_t - f["geraetefehler_abfall_db"]) & (dcf.rauschen < med_r - f["geraetefehler_abfall_db"])]
+    sender_aus = dcf[(dcf.traeger < med_t - f["sender_aus_toleranz_db"]) & ((dcf.rauschen - med_r).abs() < f["sender_aus_toleranz_db"])]
+    bandbreite = dcf[((dcf.l915 - dcf.l152) > d["bandbreiten_schwelle_db"]) & ~dcf.index.isin(fehler.index)]
+    regeln = [
+        (fehler, "Gerätefehler", "fehler", "DCF77-Träger und Rauschen gemeinsam eingebrochen → Antenne/Empfänger gestört, ungültig"),
+        (sender_aus, "Referenzsender aus", "info", "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet"),
+        (bandbreite, "DCF77 Bandbreitenabweichung", "warnung",
+         f"DCF77 bei 9,15 kHz > {d['bandbreiten_schwelle_db']:.0f} dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster"),
+    ]
+    out = []
+    for sub, typ, schwere, text in regeln:
+        for tag, gruppe in sub.groupby(sub.zeit.dt.date):
+            spans = _bereiche(list(gruppe.zeit), r)
+            # Treffer desselben Tages mit kleinem Abstand zu einem Finding zusammenfassen
+            gruppen = []
+            for a, b in spans:
+                if gruppen and a - gruppen[-1][-1][1] <= zus: gruppen[-1].append((a, b))
+                else: gruppen.append([(a, b)])
+            for g in gruppen:
+                zeiten = ", ".join(f"{_hm(a)}–{_hm(b)}" for a, b in g)
+                out.append(Finding(typ, schwere, f"{text} ({zeiten} UTC)", g))
+    return out
+
+
+def versatz_mstart(meta: list[dict]) -> list[Finding]:
+    """Meldet, wenn der Versatz zwischen M_Start und echter Messzeit im Zeitraum springt (z. B. Zeitumstellung)."""
+    if not meta:
+        return []
+    werte = pd.Series([m["versatz_mstart_min"] for m in meta], index=[m["messzeit_utc"] for m in meta])
+    if werte.nunique() <= 1:
+        return []
+    spruenge = werte[werte.diff().fillna(0) != 0]
+    return [Finding("Zeitversatz", "warnung", f"Versatz M_Start springt auf {int(v)} min", [(t, t)]) for t, v in spruenge.items()]
+
+
+def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.date, cfg: dict) -> list[Finding]:
+    """CSV (dBµV/m) gegen Datenbank (bereits + 106,99 dB) für dieselben Messzeitpunkte."""
+    d = np.nanmax(np.abs(csv_werte - db_werte))
+    if d <= cfg["findings"]["kalibrier_toleranz_db"]:
+        return []
+    start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
+    return [Finding("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab", [(start, start + dt.timedelta(days=1))])]
+
+
+def standort_default(ist_default: bool, standort: dict, von: dt.datetime, bis: dt.datetime) -> list[Finding]:
+    if not ist_default:
+        return []
+    return [Finding("Standort unbekannt", "warnung",
+                    f"Keine Standortdaten – Sonnenstand und Wetter für Ersatzstandort {standort['name']}", [(von, bis)])]
+
+
+def nummerieren(findings: list[Finding]) -> list[Finding]:
+    """Chronologisch nach erstem Auftreten nummerieren (gleiche Nummer in Liste und allen Diagrammen)."""
+    findings.sort(key=lambda f: min(s[0] for s in f.spans))
+    for i, f in enumerate(findings, 1):
+        f.nr = i
+    return findings
+```
+
+### enams/diagramm\_marker.py
+
+```python
+"""Platzierung der Findings-Marker in Zeitdiagrammen ohne Überlappung."""
+from __future__ import annotations
+
+
+def zusammenfassen(spans: list[tuple[float, float]], min_abstand: float) -> list[list[float]]:
+    """Nahe Zeitbereiche desselben Findings zu einem Marker zusammenfassen (x numerisch, z. B. Stunden)."""
+    out: list[list[float]] = []
+    for x0, x1 in sorted(spans):
+        if out and x0 - out[-1][1] < min_abstand:
+            out[-1][1] = max(out[-1][1], x1)
+        else:
+            out.append([x0, x1])
+    return out
+
+
+def ebenen(positionen: list[tuple[float, object]], min_abstand: float) -> list[tuple[float, int, object]]:
+    """Marker, die sich berühren würden, rücken eine Ebene nach oben. Rückgabe: (x, ebene, nutzlast)."""
+    gesetzt: list[tuple[float, int, object]] = []
+    for x, p in sorted(positionen, key=lambda t: t[0]):
+        e = 0
+        while any(abs(x - gx) < min_abstand and ge == e for gx, ge, _ in gesetzt):
+            e += 1
+        gesetzt.append((x, e, p))
+    return gesetzt
+```
+
+### enams/bericht\_id.py
+
+```python
+"""Bericht-ID (UUID Version 7 nach RFC 9562) und Dateinamen des Berichtspakets."""
+from __future__ import annotations
+import datetime as dt, hashlib, os, re, time, uuid
+
+
+def uuid7(zeit_ms: int | None = None) -> uuid.UUID:
+    """UUID v7: 48 Bit Unix-Zeit in ms + Zufall. Lokal erzeugt, ohne zentrale Zählstelle eindeutig, zeitlich sortierbar."""
+    ms = int(time.time() * 1000) if zeit_ms is None else zeit_ms
+    zufall = int.from_bytes(os.urandom(10), "big")
+    wert = (ms & ((1 << 48) - 1)) << 80
+    wert |= 0x7 << 76                                  # Version 7
+    wert |= ((zufall >> 62) & 0xFFF) << 64             # rand_a (12 Bit)
+    wert |= 0b10 << 62                                 # Variante RFC 9562
+    wert |= zufall & ((1 << 62) - 1)                   # rand_b (62 Bit)
+    return uuid.UUID(int=wert)
+
+
+ERLAUBT = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def dateiname(erzeugt_utc: dt.datetime, station: int, zeitraum: str, bericht_id: uuid.UUID,
+              version: int, inhalt: str, endung: str) -> str:
+    """YYYY-MM-DD_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_<Inhalt>.<Endung>; Datum = Erzeugung in UTC."""
+    teile = [erzeugt_utc.astimezone(dt.timezone.utc).strftime("%Y-%m-%d"), f"ENAMS-{station}",
+             ERLAUBT.sub("-", zeitraum), str(bericht_id), f"v{version}", ERLAUBT.sub("-", inhalt)]
+    return "_".join(teile) + "." + endung.lstrip(".")
+
+
+def sha256(pfad: str) -> str:
+    h = hashlib.sha256()
+    with open(pfad, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+```
+
+### tests/test\_regression\_332.py
+
+Die Regressionstests halten die Prüfergebnisse dieser Phase fest (Grundsatz 2a). Die Testdaten liegen im Ordner `testdaten/` (Tages-ZIPs 23.–30.11.2026, Datenbank-Dump 30.11.2026, Kalibrierdatensatz, Gerätebuch); ohne diesen Ordner werden die Tests übersprungen. Daneben prüft `tests/test_einheiten.py` Formeln, Sonnenzeiten, UUID v7, Dateinamen und Marker ohne Messdaten.
+
+```python
+"""Regressionstests mit den Beispieldaten von Station 332 (Architektur 2a)."""
+import datetime as dt
+import numpy as np
+import pandas as pd
+import pytest
+from conftest import TESTDATEN, KW48
+
+pytestmark = pytest.mark.testdaten
+UTC = dt.timezone.utc
+
+
+def test_csv_tagesdatei():
+    from enams.quellen.csv_dateien import lese_tageszip
+    sp = lese_tageszip(TESTDATEN / "332_2026-11-30.zip", "Peak")
+    assert sp.station == 332 and sp.art == "Peak"
+    assert len(sp.frequenzen_hz) == 3166 and len(sp.zeiten_utc) == 138
+    assert sp.raster_minuten() == 10
+    assert sp.zeiten_utc[-1] == dt.datetime(2026, 11, 30, 22, 50, tzinfo=UTC)
+
+
+def test_datenbank_vollstaendig_und_versatz(db_messungen):
+    assert len(db_messungen) == 144                                         # Datenbank hat alle Messungen
+    assert {m["meta"]["versatz_mstart_min"] for m in db_messungen} == {60}  # M_Start 1 h vor echter Messzeit
+    assert min(m["messzeit_utc"] for m in db_messungen) == dt.datetime(2026, 11, 30, 1, 0, tzinfo=UTC)
+    assert all(len(m["rms_dbuvm"]) == 101704 and len(m["peak_dbuvm"]) == 3166 for m in db_messungen)
+    assert {m["meta"]["R_VERS"] for m in db_messungen} == {"2023-08-06"}
+    assert {m["meta"]["P_VERS"] for m in db_messungen} == {"2025-01-08"}
+
+
+@pytest.mark.parametrize("art,schluessel", [("RMS", "rms_dbuvm"), ("Peak", "peak_dbuvm")])
+def test_kalibrierung_db_gleich_csv(db_messungen, cfg, art, schluessel):
+    """Datenbankwert + 106,99 dB entspricht der kalibrierten CSV auf 0,01 dB."""
+    from enams.quellen.csv_dateien import lese_tageszip
+    from enams.findings import kalibrier_gegenprobe
+    csv = lese_tageszip(TESTDATEN / "332_2026-11-30.zip", art)
+    db = {m["messzeit_utc"]: m[schluessel] for m in db_messungen}
+    gemeinsam = [j for j, t in enumerate(csv.zeiten_utc) if t in db]
+    assert len(gemeinsam) == 132                      # 00:00–00:50 liegt in der Datenbank beim Vortag
+    a = csv.werte_dbuvm[:, gemeinsam]
+    b = np.column_stack([db[csv.zeiten_utc[j]] for j in gemeinsam])
+    assert np.nanmax(np.abs(a - b)) <= 0.011
+    assert kalibrier_gegenprobe(a, b, dt.date(2026, 11, 30), cfg) == []
+
+
+def test_kalibrierdatensatz():
+    from enams.quellen.sqldump import lese_tabelle
+    from enams.quellen.datenbank import dekodiere_kalibrierung
+    k = dekodiere_kalibrierung(lese_tabelle(str(TESTDATEN / "alignment.sql"), "alignmentdata")[0])
+    assert k["station"] == 332 and k["kalibrierdatum_utc"] == dt.datetime(2026, 7, 6, 11, 40)
+    assert k["band_trennung_hz"] == 7.5e6
+    assert len(k["CAL_1"]) == 31616 and len(k["CAL_2"]) == 86124
+
+
+def test_geraetebuch():
+    from enams.quellen.geraetebuch import lese_geraetebuch, einsatz_fuer
+    gb = lese_geraetebuch(str(TESTDATEN / "ENAMS_Geraetebuch.ods"))
+    assert gb["station"] == {"id": 332, "name": "Franken 2", "seriennummer": "35"}
+    e = einsatz_fuer(gb, dt.datetime(2026, 11, 30, 12, tzinfo=UTC))
+    assert e["standort"] == "Bayreuth" and e["einordnung"] == "residential" and e["verantwortlicher"] == "DA1EE"
+    assert e["bis"] is None and e["lat"] is None      # -> Standort-Default Baunatal
+
+
+def _dcf_tabelle(fenster):
+    from enams.dcf77 import kennzahlen
+    zeilen = []
+    for sp in fenster.values():
+        k = kennzahlen(sp)
+        for j, t in enumerate(sp.zeiten_utc):
+            zeilen.append((t, k["traeger"][j], k["rauschen"][j], k["1.52 kHz"][j], k["9.15 kHz"][j]))
+    return pd.DataFrame(zeilen, columns=["zeit", "traeger", "rauschen", "l152", "l915"])
+
+
+def test_dcf77_kw48(kw48_dcf_fenster, cfg):
+    from enams.dcf77 import bewertung, kennzahlen
+    k = {n: np.concatenate([kennzahlen(sp)[n] for sp in kw48_dcf_fenster.values()])
+         for n in ["1.52 kHz", "2.75 kHz", "9.15 kHz", "traeger", "rauschen"]}
+    b = bewertung(k, cfg)
+    assert b["1.52 kHz"]["median"] == pytest.approx(60.4, abs=0.1)
+    assert b["1.52 kHz"]["anteil_gueltig"] == pytest.approx(0.899, abs=0.005)
+    assert b["differenz_915_152"]["median"] == pytest.approx(0.12, abs=0.05)
+
+
+def test_findings_kw48(kw48_dcf_fenster, cfg):
+    from enams.findings import luecken, dcf77_regeln, nummerieren
+    vorhanden = {t for sp in kw48_dcf_fenster.values() for t in sp.zeiten_utc}
+    f = nummerieren(luecken(KW48, vorhanden, 10, cfg) + dcf77_regeln(_dcf_tabelle(kw48_dcf_fenster), 10, cfg))
+    assert [x.typ for x in f] == ["Datenlücke", "Datenlücke", "DCF77 Bandbreitenabweichung", "Gerätefehler",
+                                  "Datenlücke", "DCF77 Bandbreitenabweichung"]
+    assert len(f[0].spans) == 7                       # systematische Lücke 23:00–00:00 an 7 Tagen
+    assert f[3].spans == [(dt.datetime(2026, 11, 27, 7, 10, tzinfo=UTC), dt.datetime(2026, 11, 27, 7, 40, tzinfo=UTC))]
+    assert len(f[5].spans) == 2                       # So 12:50–13:00 und 13:20–13:40 zusammengefasst
+```
+
+### enams/protokoll.py
+
+```python
+"""Eingriffsprotokoll vor Ort: was die Person am Standort an- oder ausgeschaltet hat (z. B. zur Störungssuche).
+
+- Einträge sind jederzeit erfass- und änderbar, auch nachträglich. Jede Änderung wird mit Zeitpunkt,
+  Person und altem Stand in einer Historie festgehalten, damit ein früher erzeugter Bericht nachvollziehbar bleibt.
+- Zeiten werden in UTC gespeichert. Erfasst wird meist in Ortszeit; die Umrechnung übernimmt das Programm
+  (Zeitzone je Eintrag, Default Europe/Berlin), auch über die Sommerzeitumstellung hinweg.
+- In Diagrammen erscheinen Eingriffe mit Buchstaben (A, B, ... Z, AA, AB ...), Findings mit Zahlen.
+- Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
+"""
+from __future__ import annotations
+import csv, datetime as dt, io, json, sqlite3
+from dataclasses import dataclass, asdict
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ARTEN = {"ausgeschaltet", "eingeschaltet", "umgesteckt", "verlegt", "sonstiges"}
+QUELLEN = {"web", "import", "papier", "nachtrag"}
+VORLAGE_SPALTEN = ["Beginn (Ortszeit)", "Ende (Ortszeit, leer = einmaliger Schaltvorgang)", "Art", "Gerät", "Ort am Standort",
+                   "Person (Rufzeichen)", "Notiz"]
+
+
+@dataclass
+class Eingriff:
+    station: int
+    beginn_utc: dt.datetime
+    art: str
+    geraet: str
+    ende_utc: dt.datetime | None = None
+    ort: str = ""
+    person: str = ""
+    notiz: str = ""
+    quelle: str = "web"
+    id: int | None = None
+    erfasst_utc: dt.datetime | None = None
+    buchstabe: str = ""                 # wird je Bericht vergeben
+
+
+def buchstabe(n: int) -> str:
+    """1 -> A, 26 -> Z, 27 -> AA, 28 -> AB (wie Tabellenspalten)."""
+    s = ""
+    while n > 0:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def nach_utc(text: str, zeitzone: str = "Europe/Berlin") -> dt.datetime:
+    """Ortszeit 'TT.MM.JJJJ HH:MM' oder ISO 8601 in UTC umrechnen; Angaben mit Zone/Z bleiben unverändert."""
+    text = text.strip()
+    for muster in ("%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S"):
+        try:
+            return dt.datetime.strptime(text, muster).replace(tzinfo=ZoneInfo(zeitzone)).astimezone(dt.timezone.utc)
+        except ValueError:
+            pass
+    t = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return (t if t.tzinfo else t.replace(tzinfo=ZoneInfo(zeitzone))).astimezone(dt.timezone.utc)
+
+
+# ---------- Ablage ----------
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS eingriffe (
+  id INTEGER PRIMARY KEY, station INTEGER NOT NULL, beginn_utc TEXT NOT NULL, ende_utc TEXT,
+  art TEXT NOT NULL, geraet TEXT NOT NULL, ort TEXT, person TEXT, notiz TEXT, quelle TEXT NOT NULL,
+  erfasst_utc TEXT NOT NULL, geaendert_utc TEXT, geloescht INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS eingriffe_historie (
+  id INTEGER PRIMARY KEY, eingriff_id INTEGER NOT NULL, zeitpunkt_utc TEXT NOT NULL,
+  person TEXT, aktion TEXT NOT NULL, vorher TEXT
+);
+CREATE INDEX IF NOT EXISTS eingriffe_zeit ON eingriffe (station, beginn_utc);
+"""
+
+
+def _iso(t: dt.datetime | None) -> str | None:
+    return None if t is None else t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _zeit(s: str | None) -> dt.datetime | None:
+    return None if s is None else dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def _jetzt() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+
+def oeffne(pfad: str | Path) -> sqlite3.Connection:
+    Path(pfad).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(pfad)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def _pruefen(e: Eingriff) -> None:
+    if e.art not in ARTEN:
+        raise ValueError(f"Art '{e.art}' unbekannt, erlaubt: {', '.join(sorted(ARTEN))}")
+    if e.quelle not in QUELLEN:
+        raise ValueError(f"Quelle '{e.quelle}' unbekannt")
+    if not e.geraet.strip():
+        raise ValueError("Gerät muss angegeben werden")
+    if e.ende_utc and e.ende_utc < e.beginn_utc:
+        raise ValueError("Ende liegt vor dem Beginn")
+
+
+def erfasse(conn: sqlite3.Connection, e: Eingriff) -> int:
+    """Neuen Eintrag anlegen (auch nachträglich: Beginn darf beliebig in der Vergangenheit liegen)."""
+    _pruefen(e)
+    jetzt = _jetzt()
+    cur = conn.execute("INSERT INTO eingriffe (station, beginn_utc, ende_utc, art, geraet, ort, person, notiz, quelle, erfasst_utc) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (e.station, _iso(e.beginn_utc), _iso(e.ende_utc), e.art, e.geraet.strip(), e.ort, e.person, e.notiz, e.quelle, _iso(jetzt)))
+    conn.execute("INSERT INTO eingriffe_historie (eingriff_id, zeitpunkt_utc, person, aktion) VALUES (?, ?, ?, 'angelegt')",
+                 (cur.lastrowid, _iso(jetzt), e.person))
+    conn.commit()
+    return cur.lastrowid
+
+
+def aendere(conn: sqlite3.Connection, eingriff_id: int, person: str, **felder) -> None:
+    """Eintrag ändern; der alte Stand landet in der Historie. Zeiten als datetime (UTC) übergeben."""
+    alt = conn.execute("SELECT * FROM eingriffe WHERE id = ?", (eingriff_id,)).fetchone()
+    if alt is None:
+        raise KeyError(eingriff_id)
+    erlaubt = {"beginn_utc", "ende_utc", "art", "geraet", "ort", "person", "notiz"}
+    if set(felder) - erlaubt:
+        raise ValueError(f"Nicht änderbar: {set(felder) - erlaubt}")
+    neu = {k: (_iso(v) if isinstance(v, dt.datetime) else v) for k, v in felder.items()}
+    probe = _aus_zeile({**dict(alt), **neu})
+    _pruefen(probe)
+    jetzt = _iso(_jetzt())
+    conn.execute("INSERT INTO eingriffe_historie (eingriff_id, zeitpunkt_utc, person, aktion, vorher) VALUES (?, ?, ?, 'geaendert', ?)",
+                 (eingriff_id, jetzt, person, json.dumps(dict(alt), ensure_ascii=False)))
+    sets = ", ".join(f"{k} = ?" for k in neu)
+    conn.execute(f"UPDATE eingriffe SET {sets}, geaendert_utc = ? WHERE id = ?", (*neu.values(), jetzt, eingriff_id))
+    conn.commit()
+
+
+def loesche(conn: sqlite3.Connection, eingriff_id: int, person: str) -> None:
+    """Nur als gelöscht markieren; der Eintrag bleibt für die Nachvollziehbarkeit erhalten."""
+    alt = conn.execute("SELECT * FROM eingriffe WHERE id = ?", (eingriff_id,)).fetchone()
+    conn.execute("INSERT INTO eingriffe_historie (eingriff_id, zeitpunkt_utc, person, aktion, vorher) VALUES (?, ?, ?, 'geloescht', ?)",
+                 (eingriff_id, _iso(_jetzt()), person, json.dumps(dict(alt), ensure_ascii=False)))
+    conn.execute("UPDATE eingriffe SET geloescht = 1, geaendert_utc = ? WHERE id = ?", (_iso(_jetzt()), eingriff_id))
+    conn.commit()
+
+
+def _aus_zeile(r) -> Eingriff:
+    r = dict(r)
+    return Eingriff(station=r["station"], beginn_utc=_zeit(r["beginn_utc"]), ende_utc=_zeit(r["ende_utc"]), art=r["art"],
+                    geraet=r["geraet"], ort=r.get("ort") or "", person=r.get("person") or "", notiz=r.get("notiz") or "",
+                    quelle=r["quelle"], id=r.get("id"), erfasst_utc=_zeit(r.get("erfasst_utc")))
+
+
+def fuer_zeitraum(conn: sqlite3.Connection, station: int, von: dt.datetime, bis: dt.datetime) -> list[Eingriff]:
+    """Eingriffe, die den Zeitraum berühren, chronologisch und mit Buchstaben A, B, C ..."""
+    zeilen = conn.execute("SELECT * FROM eingriffe WHERE station = ? AND geloescht = 0 AND beginn_utc < ? "
+                          "AND COALESCE(ende_utc, beginn_utc) >= ? ORDER BY beginn_utc, id", (station, _iso(bis), _iso(von))).fetchall()
+    out = [_aus_zeile(z) for z in zeilen]
+    for i, e in enumerate(out, 1):
+        e.buchstabe = buchstabe(i)
+    return out
+
+
+def protokollstand(conn: sqlite3.Connection, station: int) -> str | None:
+    """Zeitpunkt der letzten Erfassung oder Änderung; steht im Bericht ("Protokollstand")."""
+    r = conn.execute("SELECT MAX(COALESCE(geaendert_utc, erfasst_utc)) FROM eingriffe WHERE station = ?", (station,)).fetchone()
+    return r[0]
+
+
+# ---------- Vorlage und Import (Papier oder Tabelle während des Einsatzes) ----------
+
+def vorlage_csv() -> str:
+    """Leere Vorlage zum Ausfüllen am Standort (Semikolon, Ortszeit, Excel/LibreOffice-tauglich)."""
+    puffer = io.StringIO()
+    csv.writer(puffer, delimiter=";").writerow(VORLAGE_SPALTEN)
+    return puffer.getvalue()
+
+
+def importiere_csv(conn: sqlite3.Connection, pfad: str | Path, station: int, zeitzone: str = "Europe/Berlin",
+                   quelle: str = "import") -> list[int]:
+    """Ausgefüllte Vorlage einlesen. Bereits vorhandene gleiche Einträge (Beginn + Gerät) werden übersprungen."""
+    ids = []
+    with open(pfad, encoding="utf-8-sig", newline="") as fh:
+        for zeile in csv.DictReader(fh, delimiter=";"):
+            werte = [(zeile.get(s) or "").strip() for s in VORLAGE_SPALTEN]
+            if not werte[0]:
+                continue
+            e = Eingriff(station=station, beginn_utc=nach_utc(werte[0], zeitzone),
+                         ende_utc=nach_utc(werte[1], zeitzone) if werte[1] else None, art=werte[2].lower(), geraet=werte[3],
+                         ort=werte[4], person=werte[5], notiz=werte[6], quelle=quelle)
+            if conn.execute("SELECT 1 FROM eingriffe WHERE station = ? AND beginn_utc = ? AND geraet = ? AND geloescht = 0",
+                            (station, _iso(e.beginn_utc), e.geraet)).fetchone():
+                continue
+            ids.append(erfasse(conn, e))
+    return ids
+```
+
+### enams/helfer/eingriffe.py
+
+```python
+"""Helfer 'eingriffe': misst die Wirkung eines protokollierten Eingriffs vor Ort auf den Rauschpegel.
+
+Für jeden Eingriff (z. B. "Wallbox ausgeschaltet um 19:00") und jeden untersuchten Frequenzbereich:
+Median des Pegels über alle Bins in den Messungen eines Fensters vor dem Schaltzeitpunkt gegen das
+Fenster danach. Bei Eingriffen mit Ende wird zusätzlich das Wiedereinschalten bewertet.
+Ändert sich der Pegel um mehr als die Schwelle, entsteht ein Finding: Hinweis darauf, dass das
+geschaltete Gerät zur Störung beiträgt (oder nicht, wenn sich nichts ändert).
+"""
+from __future__ import annotations
+import datetime as dt
+import numpy as np
+from .. import findings as fr
+from . import helfer
+
+STANDARD = {"fenster_min": 30, "schwelle_db": 3.0, "min_messungen": 2}
+
+
+def _median(sp, von, bis):
+    j = [i for i, t in enumerate(sp.zeiten_utc) if von <= t < bis]
+    return (float(np.nanmedian(sp.werte_dbuvm[:, j])), len(j)) if j else (np.nan, 0)
+
+
+@helfer("eingriffe", "0.1.0", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
+def pruefe(k, **parameter):
+    p = {**STANDARD, **k.cfg.get("eingriffe", {}), **parameter}
+    w = dt.timedelta(minutes=p["fenster_min"])
+    out = []
+    for e in getattr(k, "eingriffe", []):
+        zeitpunkte = [("Schalten", e.beginn_utc)] + ([("Rückschalten", e.ende_utc)] if e.ende_utc else [])
+        for was, t in zeitpunkte:
+            for sp in k.spektren:
+                vor, n1 = _median(sp, t - w, t)
+                nach, n2 = _median(sp, t, t + w)
+                if min(n1, n2) < p["min_messungen"] or np.isnan(vor) or np.isnan(nach):
+                    continue
+                d = nach - vor
+                if abs(d) >= p["schwelle_db"]:
+                    bereich = f"{sp.frequenzen_hz[0] / 1e6:.2f}–{sp.frequenzen_hz[-1] / 1e6:.2f} MHz".replace(".", ",")
+                    out.append(fr.Finding("Wirkung Eingriff", "info",
+                                          f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {was}): Rauschpegel {bereich} "
+                                          f"{'sinkt' if d < 0 else 'steigt'} um {abs(d):.1f} dB".replace(".", ","),
+                                          [(t - w, t + w)], kategorie="EINGRIFF_WIRKUNG",
+                                          kennzahlen={"eingriff": e.buchstabe, "schaltvorgang": was, "differenz_db": round(d, 1),
+                                                      "vorher_db": round(vor, 1), "nachher_db": round(nach, 1),
+                                                      "messungen_vorher": n1, "messungen_nachher": n2,
+                                                      "von_mhz": round(sp.frequenzen_hz[0] / 1e6, 3), "bis_mhz": round(sp.frequenzen_hz[-1] / 1e6, 3)}))
+    return out
+```

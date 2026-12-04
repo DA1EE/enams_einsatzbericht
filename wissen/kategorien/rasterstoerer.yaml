@@ -1,0 +1,34 @@
+schluessel: RASTERSTOERER
+titel: Störer im regelmäßigen Frequenzraster (Kammspektrum)
+art: stoerer
+schwere_default: warnung
+beschreibung: >-
+  Viele schmale Linien im gleichen Frequenzabstand, z. B. alle 20 kHz, oft über mehrere hundert kHz bis MHz.
+  Der Abstand entspricht meist der Taktfrequenz einer Störquelle; jede Linie ist eine Oberwelle dieses Takts.
+  Der Abstand ist je nach Quelle verschieden und wird aus den Daten bestimmt. Das Raster ist ein starkes
+  Indiz für ein einzelnes Gerät: Wer Abstand, Versatz und Zeitraum kennt, kann die Quelle gezielt suchen.
+  Bekannte Raster wie der Mittelwellen-Rundfunk (9 kHz) werden als Nutzsignal abgegrenzt.
+merkmale:
+  - mindestens 8 Linien, die mit hoher Phasenkohärenz auf einem Raster f = f0 + n·d liegen
+  - Abstand d typisch 2–200 kHz, Versatz f0 nicht auf einem bekannten Kanalraster
+  - häufig zeitlich begrenzt (Gerät an/aus) oder driftend mit der Temperatur
+ursachen:
+  - Schaltnetzteile, LED-Treiber, Wechselrichter (Takt 20–150 kHz)
+  - Ethernet-, VDSL- oder PLC-Technik, Bildschirme
+abgrenzung:
+  - kategorie: RUNDFUNK_RASTER
+    unterschied: Abstand und Versatz passen auf ein bekanntes Kanalraster im Rundfunkbereich
+  - kategorie: SCHMALBANDIGER_DAUERTRAEGER
+    unterschied: einzelne Linie, kein Raster
+massnahmen:
+  - Abstand, Versatz und Zeitraum im Bericht nennen; Vergleich mit früheren Vorkommen (gleiche Quelle?)
+  - Quelle mit Kurzwellenempfänger und Peilantenne auf einer der stärksten Linien suchen
+erkennung:
+  funktion: enams.erkenner.rasterstoerer
+  helfer: raster
+  status: umgesetzt
+  parameter: [raster.min_khz, raster.max_khz, raster.schwelle_db, raster.min_zaehne, raster.min_kohaerenz]
+  liefert: [Abstand in kHz, Versatz in kHz, Anzahl Linien, Frequenzbereich, Anhebung über Rauschboden, Kohärenz]
+beispiele: []
+version: 1
+geaendert: 2026-12-04

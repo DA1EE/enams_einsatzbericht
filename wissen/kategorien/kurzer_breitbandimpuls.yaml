@@ -1,0 +1,31 @@
+schluessel: KURZER_BREITBANDIMPULS
+titel: Kurzer breitbandiger Impuls
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  Für ein bis zwei Messintervalle ist das Spektrum über viele MHz angehoben; im Wasserfall erscheint
+  ein senkrechter Strich. Typisch für Schaltvorgänge, Motoranlauf oder kurze Funkenstrecken. Einzeln
+  meist harmlos, in Häufung ein Hinweis auf eine defekte Anlage.
+merkmale:
+  - Anhebung über mehr als die Hälfte des Messbereichs
+  - Dauer höchstens zwei Messintervalle
+ursachen:
+  - Schaltvorgänge, Relais, Motoranlauf, Gewitter in der Nähe
+abgrenzung:
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: dort dauert die Anhebung deutlich länger
+massnahmen:
+  - Häufigkeit über die Woche beobachten
+erkennung:
+  funktion: enams.erkenner.kurzer_breitbandimpuls
+  status: geplant
+  verfahren: >-
+    Median über alle Bins je Messzeitpunkt; Ausreißer nach oben gegenüber den Nachbarzeitpunkten finden.
+  parameter: []
+  liefert: [Zeitpunkt, Pegelanstieg in dB, betroffene Bandbreite]
+beispiele:
+  - station: 332
+    zeitraum: 2026-11-30 12:15 und 20:50 UTC
+    notiz: senkrechte Striche im Wasserfall
+version: 1
+geaendert: 2026-12-04

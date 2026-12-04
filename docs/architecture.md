@@ -1,3 +1,0 @@
-# Architektur
-
-_Folgt._

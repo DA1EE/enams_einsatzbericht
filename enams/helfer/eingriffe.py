@@ -1,0 +1,47 @@
+"""Helfer 'eingriffe': misst die Wirkung eines protokollierten Eingriffs vor Ort auf den Rauschpegel.
+
+Für jeden Eingriff (z. B. "Wallbox ausgeschaltet um 19:00") und jeden untersuchten Frequenzbereich:
+Median des Pegels über alle Bins in den Messungen eines Fensters vor dem Schaltzeitpunkt gegen das
+Fenster danach. Bei Eingriffen mit Ende wird zusätzlich das Wiedereinschalten bewertet.
+Ändert sich der Pegel um mehr als die Schwelle, entsteht ein Finding: Hinweis darauf, dass das
+geschaltete Gerät zur Störung beiträgt (oder nicht, wenn sich nichts ändert).
+"""
+from __future__ import annotations
+import datetime as dt
+import numpy as np
+from .. import findings as fr
+from . import helfer
+
+STANDARD = {"fenster_min": 30, "schwelle_db": 3.0, "min_messungen": 2}
+
+
+def _median(sp, von, bis):
+    j = [i for i, t in enumerate(sp.zeiten_utc) if von <= t < bis]
+    return (float(np.nanmedian(sp.werte_dbuvm[:, j])), len(j)) if j else (np.nan, 0)
+
+
+@helfer("eingriffe", "0.1.0", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
+def pruefe(k, **parameter):
+    p = {**STANDARD, **k.cfg.get("eingriffe", {}), **parameter}
+    w = dt.timedelta(minutes=p["fenster_min"])
+    out = []
+    for e in getattr(k, "eingriffe", []):
+        zeitpunkte = [("Schalten", e.beginn_utc)] + ([("Rückschalten", e.ende_utc)] if e.ende_utc else [])
+        for was, t in zeitpunkte:
+            for sp in k.spektren:
+                vor, n1 = _median(sp, t - w, t)
+                nach, n2 = _median(sp, t, t + w)
+                if min(n1, n2) < p["min_messungen"] or np.isnan(vor) or np.isnan(nach):
+                    continue
+                d = nach - vor
+                if abs(d) >= p["schwelle_db"]:
+                    bereich = f"{sp.frequenzen_hz[0] / 1e6:.2f}–{sp.frequenzen_hz[-1] / 1e6:.2f} MHz".replace(".", ",")
+                    out.append(fr.Finding("Wirkung Eingriff", "info",
+                                          f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {was}): Rauschpegel {bereich} "
+                                          f"{'sinkt' if d < 0 else 'steigt'} um {abs(d):.1f} dB".replace(".", ","),
+                                          [(t - w, t + w)], kategorie="EINGRIFF_WIRKUNG",
+                                          kennzahlen={"eingriff": e.buchstabe, "schaltvorgang": was, "differenz_db": round(d, 1),
+                                                      "vorher_db": round(vor, 1), "nachher_db": round(nach, 1),
+                                                      "messungen_vorher": n1, "messungen_nachher": n2,
+                                                      "von_mhz": round(sp.frequenzen_hz[0] / 1e6, 3), "bis_mhz": round(sp.frequenzen_hz[-1] / 1e6, 3)}))
+    return out

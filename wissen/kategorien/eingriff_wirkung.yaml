@@ -1,0 +1,31 @@
+schluessel: EINGRIFF_WIRKUNG
+titel: Messbare Wirkung eines Eingriffs vor Ort
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  Die Person am Standort hat ein Gerät ein- oder ausgeschaltet und das im Eingriffsprotokoll festgehalten
+  (Buchstabe A, B, C ... in den Diagrammen). Unmittelbar danach ändert sich der Rauschpegel in einem
+  Frequenzbereich deutlich. Das ist ein starker Hinweis, dass dieses Gerät zur Störung beiträgt; bleibt der
+  Pegel gleich, ist es als Quelle in diesem Bereich eher auszuschließen. Die Aussage ist umso sicherer,
+  je länger der Schaltzustand gehalten wurde und je öfter sich das Ergebnis beim Wiederholen bestätigt.
+merkmale:
+  - Pegeländerung von mindestens 3 dB zwischen 30 Minuten vor und 30 Minuten nach dem Schaltzeitpunkt
+  - Rückschalten (Ende des Eingriffs) kehrt die Änderung um
+ursachen:
+  - das geschaltete Gerät ist Störquelle oder Teil der Störquelle
+  - zufällige zeitliche Überlagerung mit einer anderen Änderung (Ausbreitung, anderer Störer)
+abgrenzung:
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: dort ist kein Eingriff protokolliert, die Quelle ist unbekannt
+massnahmen:
+  - Schaltvorgang wiederholen, um Zufall auszuschließen
+  - Gerät und Wirkung im Bericht nennen; bei Bestätigung Vorkommen in der Wissensdatenbank bestätigen
+erkennung:
+  funktion: enams.erkenner.eingriff_wirkung
+  helfer: eingriffe
+  status: umgesetzt
+  parameter: [eingriffe.fenster_min, eingriffe.schwelle_db, eingriffe.min_messungen]
+  liefert: [Eingriff (Buchstabe), Schaltvorgang, Differenz in dB, Pegel vorher und nachher, Frequenzbereich]
+beispiele: []
+version: 1
+geaendert: 2026-12-04

@@ -1,0 +1,31 @@
+schluessel: RUNDFUNK_RASTER
+titel: Rundfunk im Kanalraster (Nutzsignal)
+art: nutzsignal
+schwere_default: info
+beschreibung: >-
+  Träger von Rundfunksendern im festen Kanalraster, in Europa auf Lang- und Mittelwelle alle 9 kHz mit
+  Kanälen auf Vielfachen von 9 kHz. Nachts sind durch die Raumwelle viele entfernte Sender zu empfangen,
+  mittags kaum welche. Das ist kein Störer; es erklärt den hohen Pegel unterhalb der Amateurfunkbänder und
+  dient als Plausibilitätsprüfung für die Raster-Erkennung.
+merkmale:
+  - Raster 9 kHz, Versatz nahe 0 kHz, Bereich 148–284 kHz bzw. 522–1611 kHz
+  - nachts deutlich mehr Linien als mittags
+ursachen:
+  - Rundfunksender auf Lang- und Mittelwelle
+abgrenzung:
+  - kategorie: RASTERSTOERER
+    unterschied: Abstand oder Versatz passen auf kein bekanntes Kanalraster
+massnahmen:
+  - keine; im Bericht als Nutzsignal nennen
+erkennung:
+  funktion: enams.erkenner.rundfunk_raster
+  helfer: raster
+  status: umgesetzt
+  parameter: [raster.bekannte]
+  liefert: [Abstand in kHz, Anzahl Linien, Frequenzbereich]
+beispiele:
+  - station: 332
+    zeitraum: 2026-11-30 nachts, 0,531–1,638 MHz
+    notiz: Raster 9,000 kHz, Versatz 0, rund 80 Sender; mittags kein Raster
+version: 1
+geaendert: 2026-12-04

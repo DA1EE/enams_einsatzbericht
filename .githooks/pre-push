@@ -1,0 +1,16 @@
+#!/bin/sh
+# Prüft vor dem Push alle neuen Commits einzeln (zweite Sicherung, falls ein Commit ohne Hook entstand).
+pruefung="$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py"
+null=0000000000000000000000000000000000000000
+while read -r lokal_ref lokal_sha remote_ref remote_sha; do
+  [ "$lokal_sha" = "$null" ] && continue                         # Zweig wird gelöscht
+  if [ "$remote_sha" = "$null" ]; then
+    commits=$(git rev-list "$lokal_sha" --not --remotes)          # neuer Zweig: alles, was noch nicht auf dem Server ist
+  else
+    commits=$(git rev-list "$remote_sha..$lokal_sha")
+  fi
+  for c in $commits; do
+    python3 -I "$pruefung" --bereich "$c^!" || { echo "Push abgebrochen (Commit $c)." >&2; exit 1; }
+  done
+done
+exit 0

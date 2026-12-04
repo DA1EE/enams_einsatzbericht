@@ -1,0 +1,38 @@
+schluessel: KEINE_MESSDATEN
+titel: Keine Messdaten (Ausfall)
+art: datenqualitaet
+schwere_default: warnung
+beschreibung: >-
+  Für ein zusammenhängendes Zeitfenster fehlen alle Messungen der Station, das Raster
+  (2, 5 oder 10 Minuten) hat Lücken. Es gibt in diesem Fenster weder RMS- noch Peak-Spektren.
+  Aussagen über Störer oder den Rauschpegel sind für diese Zeit nicht möglich; Diagramme zeigen
+  das Fenster schraffiert als "keine Daten". Ein Ausfall ist kein Messwert und darf nicht als
+  ruhige Zeit gedeutet werden.
+merkmale:
+  - alle Frequenzen gleichzeitig ohne Werte
+  - Beginn und Ende fallen auf Rasterzeitpunkte
+  - kein Muster über die Wochentage (sonst siehe SYSTEMATISCHE_LUECKE)
+ursachen:
+  - Stromausfall oder Neustart des Geräts
+  - Netzwerkausfall beim Schreiben in die Datenbank
+  - Wartung oder Umbau am Standort
+abgrenzung:
+  - kategorie: SYSTEMATISCHE_LUECKE
+    unterschied: gleiches Uhrzeitfenster an vielen Tagen
+  - kategorie: GERAETEFEHLER_PEGELEINBRUCH
+    unterschied: dort sind Messwerte vorhanden, aber unplausibel niedrig
+massnahmen:
+  - Gerätelog und Stromversorgung am Standort prüfen
+  - bei wiederholten Ausfällen Verantwortlichen laut Gerätebuch informieren
+erkennung:
+  funktion: enams.erkenner.keine_messdaten
+  helfer: luecken
+  status: umgesetzt
+  parameter: [findings.systematisch_min_tage]
+  liefert: [Zeitbereiche, Dauer in Minuten]
+beispiele:
+  - station: 332
+    zeitraum: 2026-11-25 07:50–15:00 UTC
+    notiz: Ausfall am Vormittag, Testwoche KW 48
+version: 1
+geaendert: 2026-12-04

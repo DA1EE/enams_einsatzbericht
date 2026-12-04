@@ -1,0 +1,30 @@
+schluessel: NUTZSIGNAL_FT8
+titel: Nutzsignal FT8
+art: nutzsignal
+schwere_default: info
+beschreibung: >-
+  Dauerhafte Aktivität im FT8-Bereich eines Amateurfunkbandes (Dial-Frequenz bis +3 kHz). Das ist
+  Funkbetrieb und kein Störer. Im Spektrum eine hohe, schmale Spitze, im Wasserfall eine waagerechte Linie.
+  Der Bereich muss bei der Bewertung von Störern und beim Rauschboden ausgenommen werden.
+merkmale:
+  - erhöhter Pegel genau im Bereich laut ft8_khz
+  - tags und nachts, je nach Ausbreitung unterschiedlich stark
+ursachen:
+  - FT8-Betrieb von Funkamateuren
+abgrenzung:
+  - kategorie: SCHMALBANDIGER_DAUERTRAEGER
+    unterschied: liegt außerhalb bekannter Nutzfrequenzen
+massnahmen:
+  - keine; im Bericht als Nutzsignal kennzeichnen
+erkennung:
+  funktion: enams.erkenner.nutzsignal_ft8
+  status: geplant
+  verfahren: Pegel im FT8-Bereich gegen den Median des übrigen Bandes vergleichen.
+  parameter: [ft8_khz]
+  liefert: [Band, Anteil der Messzeitpunkte mit Aktivität]
+beispiele:
+  - station: 332
+    zeitraum: KW 48/2026, 3,573 MHz
+    notiz: dauerhafte Linie im 80-m-Wochenvergleich
+version: 1
+geaendert: 2026-12-04

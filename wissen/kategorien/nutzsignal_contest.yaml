@@ -1,0 +1,32 @@
+schluessel: NUTZSIGNAL_CONTEST
+titel: Nutzsignal Contestbetrieb
+art: nutzsignal
+schwere_default: info
+beschreibung: >-
+  Viele dichte Signale im CW- oder SSB-Teil eines Bandes, meist an einem Wochenende, oft rund um die Uhr.
+  Das ist Funkbetrieb während eines Wettbewerbs, kein Störer. Kennzahlen über das Band sind in dieser Zeit
+  nach oben verzerrt; für den Rauschpegel den Rauschboden (Perzentil) verwenden.
+merkmale:
+  - viele schmale Signale gleichzeitig im unteren Bandteil
+  - Wochenende, passend zu einem Contest-Kalender
+ursachen:
+  - Contestbetrieb (z. B. CQ WW DX CW am letzten vollen Novemberwochenende)
+abgrenzung:
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: dort steigt der Pegel lückenlos über das ganze Band
+massnahmen:
+  - Contest im Bericht nennen; Bewertung auf den Rauschboden stützen
+erkennung:
+  funktion: enams.erkenner.nutzsignal_contest
+  status: geplant
+  verfahren: >-
+    Anzahl schmaler Spitzen je Band und Messzeitpunkt zählen und mit Werktagen vergleichen; mit einem
+    Contest-Kalender abgleichen.
+  parameter: []
+  liefert: [Band, Zeitraum, Anzahl Signale]
+beispiele:
+  - station: 332
+    zeitraum: 2026-11-28/29, 80 m CW-Teil
+    notiz: CQ WW DX CW
+version: 1
+geaendert: 2026-12-04

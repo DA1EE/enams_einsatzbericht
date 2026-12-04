@@ -1,0 +1,6 @@
+# Laufzeit-Abhängigkeiten des Pakets enams
+numpy
+pandas
+pymysql
+pyyaml
+odfpy            # Gerätebuch (.ods) über pandas

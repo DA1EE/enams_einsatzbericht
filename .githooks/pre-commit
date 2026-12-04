@@ -1,0 +1,3 @@
+#!/bin/sh
+# Verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien.
+exec python3 -I "$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py" --staged

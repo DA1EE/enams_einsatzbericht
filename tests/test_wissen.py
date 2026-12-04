@@ -1,0 +1,51 @@
+"""Wissensdatenbank: Katalog, Erkennungsfunktionen, Vorkommen und Historie."""
+import datetime as dt
+import pandas as pd
+import pytest
+from conftest import WURZEL, KW48
+
+UTC = dt.timezone.utc
+
+
+@pytest.fixture(scope="module")
+def katalog():
+    from enams.wissen import lade_katalog
+    return lade_katalog(WURZEL / "wissen" / "kategorien")
+
+
+def test_katalog_konsistent(katalog):
+    from enams.wissen import pruefe_katalog
+    assert len(katalog) == 18
+    assert pruefe_katalog(katalog) == []
+    assert {k.status for k in katalog.values()} == {"umgesetzt", "geplant"}
+    assert all(len(k.beschreibung) > 150 for k in katalog.values())   # genug Text für die KI-Interpretation
+
+
+@pytest.mark.testdaten
+def test_kw48_mit_kategorien_und_historie(katalog, kw48_dcf_fenster, cfg, tmp_path):
+    from enams.dcf77 import kennzahlen
+    from enams.erkenner import Kontext
+    from enams.wissen import erkenne, oeffne, speichere, historie, bewerte, ki_kontext
+    zeilen = []
+    for sp in kw48_dcf_fenster.values():
+        k = kennzahlen(sp)
+        zeilen += [(z, k["traeger"][j], k["rauschen"][j], k["1.52 kHz"][j], k["9.15 kHz"][j]) for j, z in enumerate(sp.zeiten_utc)]
+    ktx = Kontext(cfg=cfg, tage=KW48, raster_min=10, vorhanden={z for sp in kw48_dcf_fenster.values() for z in sp.zeiten_utc},
+                  dcf=pd.DataFrame(zeilen, columns=["zeit", "traeger", "rauschen", "l152", "l915"]),
+                  standort=cfg["standort_default"], standort_ist_default=True)
+    f = erkenne(katalog, ktx)
+    assert [x.kategorie for x in f] == ["STANDORT_UNBEKANNT", "SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN",
+                                        "DCF77_BANDBREITENABWEICHUNG", "GERAETEFEHLER_PEGELEINBRUCH",
+                                        "KEINE_MESSDATEN", "DCF77_BANDBREITENABWEICHUNG"]
+    conn = oeffne(tmp_path / "wissen.sqlite")
+    assert speichere(conn, 332, "019aeb2c-6f3e-7c1a-9d2b-4e5f60718293", f) == 14   # je Zeitbereich: 7 + 1 + 1 + 1 + 1 + 1 + 2
+    assert speichere(conn, 332, "019aeb2c-6f3e-7c1a-9d2b-4e5f60718293", f) == 0                      # kein Doppel
+    h = historie(conn, "KEINE_MESSDATEN", 332)
+    assert h["n"] == 2 and h["erstes"] == "2026-11-25T07:50:00Z" and h["stationen"] == 1
+    vid = conn.execute("SELECT id FROM vorkommen WHERE kategorie = 'GERAETEFEHLER_PEGELEINBRUCH'").fetchone()[0]
+    bewerte(conn, vid, "bestaetigt", "Stecker feucht")
+    assert historie(conn, "GERAETEFEHLER_PEGELEINBRUCH")["bestaetigt"] == 1
+    assert all(x.helfer and x.helfer_version for x in f)                                    # jedes Finding nennt seinen Helfer
+    assert conn.execute("SELECT DISTINCT helfer_version FROM vorkommen").fetchall()[0][0] == "1.0.0"
+    text = ki_kontext(katalog, f, conn, 332)
+    assert "Antenne" in text and "historie_station" in text and "019aeb2c" not in text

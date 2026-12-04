@@ -1,0 +1,203 @@
+"""Wissensdatenbank: Kategorien von Störern und Findings mit Erfahrungen aus früheren Berichten.
+
+Zwei Teile:
+- Katalog (wissen/kategorien/*.yaml, im Repository): je Kategorie Schlagwort, KI-taugliche Beschreibung,
+  Merkmale, Ursachen, Abgrenzung, Maßnahmen und die Erkennungsfunktion, die sie analytisch findet.
+- Vorkommen (SQLite, lokal im Datenvolume, nicht im Repository): jedes gefundene Vorkommen mit Station,
+  Zeitraum, Bericht und Bewertung (offen / bestätigt / verworfen). Daraus entsteht die Historie,
+  auf die spätere Berichte und die KI-Interpretation zurückgreifen.
+"""
+from __future__ import annotations
+import datetime as dt, json, sqlite3
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+import yaml
+
+ARTEN = {"datenqualitaet", "geraet", "referenz", "konfiguration", "stoerer", "nutzsignal"}
+SCHWEREN = {"info", "warnung", "fehler"}
+STATUS = {"umgesetzt", "geplant"}
+BEWERTUNGEN = {"offen", "bestaetigt", "verworfen"}
+PFLICHT = ["schluessel", "titel", "art", "schwere_default", "beschreibung", "erkennung", "version"]
+
+
+@dataclass
+class Kategorie:
+    schluessel: str
+    titel: str
+    art: str
+    schwere_default: str
+    beschreibung: str
+    erkennung: dict
+    version: int
+    merkmale: list = field(default_factory=list)
+    ursachen: list = field(default_factory=list)
+    abgrenzung: list = field(default_factory=list)
+    massnahmen: list = field(default_factory=list)
+    beispiele: list = field(default_factory=list)
+    geaendert: str = ""
+
+    @property
+    def status(self) -> str:
+        return self.erkennung.get("status", "geplant")
+
+
+# ---------- Katalog ----------
+
+def lade_katalog(verzeichnis: str | Path) -> dict[str, Kategorie]:
+    katalog = {}
+    for datei in sorted(Path(verzeichnis).glob("*.yaml")):
+        d = yaml.safe_load(datei.read_text(encoding="utf-8"))
+        fehlend = [k for k in PFLICHT if not d.get(k)]
+        if fehlend:
+            raise ValueError(f"{datei.name}: Pflichtfelder fehlen: {', '.join(fehlend)}")
+        if d["schluessel"] in katalog:
+            raise ValueError(f"{datei.name}: Schlüssel {d['schluessel']} doppelt")
+        d["geaendert"] = str(d.get("geaendert", ""))
+        katalog[d["schluessel"]] = Kategorie(**d)
+    return katalog
+
+
+# Registry der Erkennungsfunktionen: Schlüssel -> Funktion(kontext) -> list[Finding]
+ERKENNER: dict[str, Callable] = {}
+
+
+def erkenner(schluessel: str):
+    def registrieren(funktion: Callable) -> Callable:
+        ERKENNER[schluessel] = funktion
+        return funktion
+    return registrieren
+
+
+def pruefe_katalog(katalog: dict[str, Kategorie]) -> list[str]:
+    """Konsistenz von Katalog und Code. Leere Liste = alles in Ordnung."""
+    from . import erkenner as _  # noqa: F401  registriert die umgesetzten Funktionen
+    fehler = []
+    for k in katalog.values():
+        if k.art not in ARTEN: fehler.append(f"{k.schluessel}: unbekannte Art {k.art}")
+        if k.schwere_default not in SCHWEREN: fehler.append(f"{k.schluessel}: unbekannte Schwere {k.schwere_default}")
+        if k.status not in STATUS: fehler.append(f"{k.schluessel}: unbekannter Status {k.status}")
+        for a in k.abgrenzung:
+            if a.get("kategorie") not in katalog: fehler.append(f"{k.schluessel}: Abgrenzung zu unbekannter Kategorie {a.get('kategorie')}")
+        f = ERKENNER.get(k.schluessel)
+        if k.status == "umgesetzt":
+            from .helfer import alle
+            h = alle().get(k.erkennung.get("helfer", ""))
+            if h is None:
+                fehler.append(f"{k.schluessel}: Helfer {k.erkennung.get('helfer')} nicht vorhanden")
+            elif k.schluessel not in h.kategorien:
+                fehler.append(f"{k.schluessel}: Helfer {h.name} führt die Kategorie nicht")
+            if f is None:
+                fehler.append(f"{k.schluessel}: als umgesetzt markiert, aber keine Erkennungsfunktion registriert")
+            elif f"{f.__module__}.{f.__name__}" != k.erkennung.get("funktion"):
+                fehler.append(f"{k.schluessel}: Funktion {f.__module__}.{f.__name__} statt {k.erkennung.get('funktion')}")
+        elif f is not None:
+            fehler.append(f"{k.schluessel}: Funktion vorhanden, Status aber noch 'geplant'")
+    for s in ERKENNER:
+        if s not in katalog: fehler.append(f"{s}: Erkennungsfunktion ohne Katalogeintrag")
+    return fehler
+
+
+def erkenne(katalog: dict[str, Kategorie], kontext) -> list:
+    """Alle umgesetzten Erkennungsfunktionen ausführen; Findings tragen ihre Kategorie."""
+    from . import erkenner as _  # noqa: F401
+    from .findings import nummerieren
+    alle = []
+    for schluessel, k in katalog.items():
+        if k.status == "umgesetzt" and schluessel in ERKENNER:
+            for f in ERKENNER[schluessel](kontext):
+                f.kategorie = schluessel
+                alle.append(f)
+    return nummerieren(alle)
+
+
+# ---------- Vorkommen und Historie (SQLite) ----------
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS vorkommen (
+  id          INTEGER PRIMARY KEY,
+  kategorie   TEXT NOT NULL,
+  station     INTEGER NOT NULL,
+  bericht_id  TEXT,
+  start_utc   TEXT NOT NULL,
+  ende_utc    TEXT NOT NULL,
+  schwere     TEXT NOT NULL,
+  text        TEXT,
+  helfer      TEXT,
+  helfer_version TEXT,
+  kennzahlen  TEXT,
+  bewertung   TEXT NOT NULL DEFAULT 'offen',
+  notiz       TEXT,
+  erfasst_utc TEXT NOT NULL,
+  UNIQUE (kategorie, station, start_utc, ende_utc)
+);
+CREATE INDEX IF NOT EXISTS vorkommen_kat ON vorkommen (kategorie, station);
+"""
+
+
+def oeffne(pfad: str | Path) -> sqlite3.Connection:
+    Path(pfad).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(pfad)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(SCHEMA)
+    vorhanden = {r[1] for r in conn.execute("PRAGMA table_info(vorkommen)")}
+    for spalte in ("helfer", "helfer_version", "kennzahlen"):             # ältere Datenbanken nachrüsten
+        if spalte not in vorhanden:
+            conn.execute(f"ALTER TABLE vorkommen ADD COLUMN {spalte} TEXT")
+    return conn
+
+
+def _iso(t: dt.datetime) -> str:
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def speichere(conn: sqlite3.Connection, station: int, bericht_id: str | None, findings: list) -> int:
+    """Vorkommen ablegen; ein erneut erzeugter Bericht legt dieselben Vorkommen nicht doppelt an."""
+    jetzt, neu = _iso(dt.datetime.now(dt.timezone.utc)), 0
+    for f in findings:
+        if not f.kategorie:
+            continue
+        for a, b in f.spans:
+            cur = conn.execute("INSERT OR IGNORE INTO vorkommen (kategorie, station, bericht_id, start_utc, ende_utc, schwere, text, "
+                               "helfer, helfer_version, kennzahlen, erfasst_utc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               (f.kategorie, station, bericht_id, _iso(a), _iso(b), f.schwere, f.text,
+                                f.helfer, f.helfer_version, json.dumps(f.kennzahlen, ensure_ascii=False), jetzt))
+            neu += cur.rowcount
+    conn.commit()
+    return neu
+
+
+def bewerte(conn: sqlite3.Connection, vorkommen_id: int, bewertung: str, notiz: str = "") -> None:
+    """Rückmeldung aus dem Review: bestätigt oder verworfen (Fehlalarm). Fließt in die Historie ein."""
+    if bewertung not in BEWERTUNGEN:
+        raise ValueError(f"Bewertung muss eine von {sorted(BEWERTUNGEN)} sein")
+    conn.execute("UPDATE vorkommen SET bewertung = ?, notiz = ? WHERE id = ?", (bewertung, notiz, vorkommen_id))
+    conn.commit()
+
+
+def historie(conn: sqlite3.Connection, kategorie: str, station: int | None = None) -> dict:
+    sql = ("SELECT COUNT(*) n, MIN(start_utc) erstes, MAX(start_utc) letztes, "
+           "SUM(bewertung = 'bestaetigt') bestaetigt, SUM(bewertung = 'verworfen') verworfen, "
+           "COUNT(DISTINCT station) stationen, COUNT(DISTINCT bericht_id) berichte FROM vorkommen WHERE kategorie = ?")
+    args: list = [kategorie]
+    if station is not None:
+        sql += " AND station = ?"; args.append(station)
+    r = dict(conn.execute(sql, args).fetchone())
+    return {k: (v or 0) if k not in ("erstes", "letztes") else v for k, v in r.items()}
+
+
+def ki_kontext(katalog: dict[str, Kategorie], findings: list, conn: sqlite3.Connection | None, station: int) -> str:
+    """Eingabe für das Sprachmodell: nur Katalogwissen, aktuelle Vorkommen und Historie, keine Rohdaten."""
+    eintraege = []
+    for schluessel in sorted({f.kategorie for f in findings if f.kategorie}):
+        k = katalog[schluessel]
+        eintraege.append({
+            "kategorie": schluessel, "titel": k.titel, "art": k.art, "beschreibung": k.beschreibung,
+            "merkmale": k.merkmale, "ursachen": k.ursachen, "abgrenzung": k.abgrenzung, "massnahmen": k.massnahmen,
+            "aktuell": [{"finding": f.nr, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
+                         "erkannt_durch": f"{f.helfer} {f.helfer_version}",
+                         "zeitbereiche": [[_iso(a), _iso(b)] for a, b in f.spans]} for f in findings if f.kategorie == schluessel],
+            "historie_station": historie(conn, schluessel, station) if conn else None,
+            "historie_alle_stationen": historie(conn, schluessel) if conn else None,
+        })
+    return json.dumps(eintraege, ensure_ascii=False, indent=1)

@@ -1,0 +1,27 @@
+schluessel: STANDORT_UNBEKANNT
+titel: Standort unbekannt – Ersatzstandort verwendet
+art: konfiguration
+schwere_default: warnung
+beschreibung: >-
+  Für den Einsatz fehlen Koordinaten oder Land im Gerätebuch. Sonnenstand und Wetterdaten wurden
+  deshalb für den Ersatzstandort (Default Baunatal) berechnet und gelten nicht für den Messort.
+  Aussagen über Tag/Nacht-Zusammenhänge sind entsprechend ungenau.
+merkmale:
+  - Einsatz ohne lat/lon
+ursachen:
+  - Gerätebuch-Eintrag unvollständig
+abgrenzung: []
+massnahmen:
+  - Koordinaten und Land im Gerätebuch nachtragen
+erkennung:
+  funktion: enams.erkenner.standort_unbekannt
+  helfer: standort
+  status: umgesetzt
+  parameter: [standort_default]
+  liefert: [Ersatzstandort]
+beispiele:
+  - station: 332
+    zeitraum: Einsatz Bayreuth ab 2026-11-16
+    notiz: Gerätebuch-Entwurf ohne Koordinaten
+version: 1
+geaendert: 2026-12-04

@@ -4,3 +4,4 @@
 *.jpg binary
 *.ods binary
 *.xlsx binary
+vorlagen/*.csv -text

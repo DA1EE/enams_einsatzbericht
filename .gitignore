@@ -1,30 +1,45 @@
-# --- Betriebssystem ---
+# Lokale Konfiguration mit Zugangsdaten – nie veröffentlichen
+config.local.json
+*.local.json
+.env
+secrets/
+
+# Mess- und Testdaten (personen- und standortbezogen, groß)
+testdaten/
+daten/
+berichte/
+*.zip
+*.sql
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Build-Ausgaben
+build/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Betriebssystem
 .DS_Store
 Thumbs.db
 desktop.ini
 *~
 .directory
 
-# --- Synology Drive ---
+# Synology Drive
 @eaDir/
 #recycle/
 .SynologyWorkingDirectory/
-*.SynologyWorkingDirectory
 *_Conflict*
-*Conflict*.*
 
-# --- Editoren ---
+# Editoren (gemeinsame VS-Code-Einstellungen bleiben versioniert)
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
 !.vscode/launch.json
-!.vscode/tasks.json
 .idea/
 *.swp
-
-# --- Lokale Daten / Geheimnisse ---
-.env
-.env.*
-!.env.example
-*.log
-tmp/

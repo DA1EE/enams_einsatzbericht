@@ -1,0 +1,30 @@
+schluessel: WIEDERKEHRENDER_STOERER
+titel: Wiederkehrender Störer (Tages- oder Wochenmuster)
+art: stoerer
+schwere_default: warnung
+beschreibung: >-
+  Derselbe Störer tritt an mehreren Tagen zu ähnlicher Uhrzeit und auf ähnlichen Frequenzen auf.
+  Das Muster ist der wichtigste Hinweis auf die Quelle: tägliche Zeiten deuten auf Zeitschaltuhren
+  oder Gewohnheiten, Wochentagsmuster auf Arbeits- oder Betriebszeiten. Die Kategorie verknüpft
+  einzelne Vorkommen anderer Störer-Kategorien über die Zeit.
+merkmale:
+  - gleiche Frequenzlage an mindestens zwei Tagen
+  - Beginn innerhalb eines Zeitfensters von etwa einer Stunde
+ursachen:
+  - Zeitschaltuhren, Betriebszeiten, Gewohnheiten der Anwohner
+abgrenzung:
+  - kategorie: SYSTEMATISCHE_LUECKE
+    unterschied: dort fehlen Daten, hier sind erhöhte Pegel gemessen
+massnahmen:
+  - Muster im Bericht mit Wochentagen und Uhrzeiten nennen
+erkennung:
+  funktion: enams.erkenner.wiederkehrender_stoerer
+  status: geplant
+  verfahren: >-
+    Vorkommen der Störer-Kategorien eines Zeitraums nach Frequenzlage und Uhrzeit gruppieren;
+    Gruppen mit mindestens zwei Tagen melden.
+  parameter: []
+  liefert: [Tage, Uhrzeitfenster, Frequenzbereich]
+beispiele: []
+version: 1
+geaendert: 2026-12-04

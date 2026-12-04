@@ -1,0 +1,43 @@
+# Lesefassung des Architekturdokuments: Markdown + PlantUML + Bilder -> HTML und PDF
+DOC    := docs/architektur.md
+BUILD  := build
+FILTER := docs/pipeline/plantuml.lua
+CSS    := docs/pipeline/stil.css
+TITEL  := ENAMS-Auswertung – Architektur
+PANDOC := pandoc $(DOC) --from=markdown --resource-path=docs:. --lua-filter=$(FILTER) \
+          --toc --toc-depth=2 --standalone --metadata title="$(TITEL)" --css=$(CSS)
+
+# Lokale Umgebungsvariablen (z. B. ENAMS_TESTDATEN) aus .env, falls vorhanden
+-include .env
+export
+
+.PHONY: docs bilder test clean hooks geheimnisse
+
+docs: $(BUILD)/architektur.html $(BUILD)/architektur.pdf
+
+$(BUILD)/architektur.html: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
+	mkdir -p $(BUILD)
+	$(PANDOC) --embed-resources -o $@
+
+$(BUILD)/architektur.pdf: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
+	mkdir -p $(BUILD)
+	$(PANDOC) --pdf-engine=weasyprint -o $@
+
+# Beispielbilder aus den Testdaten neu erzeugen (nur mit Ordner testdaten/)
+bilder:
+	for s in docs/skripte/*.py; do python3 -I "$$s" docs/bilder; done
+
+test:
+	python3 -m pytest -q
+
+clean:
+	rm -rf $(BUILD)
+
+# Git-Hooks aktivieren (einmal nach dem Klonen)
+hooks:
+	git config core.hooksPath .githooks
+	@echo "Git-Hooks aktiv: pre-commit und pre-push prüfen auf Passwörter und Schlüssel."
+
+# Alle versionierten Dateien prüfen
+geheimnisse:
+	python3 -I tools/geheimnis_pruefung.py --alle

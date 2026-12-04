@@ -1,0 +1,21 @@
+name: Dokumentation
+on:
+  push:
+    paths: ["docs/**", "Makefile", "Dockerfile.docs", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+jobs:
+  lesefassung:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Werkzeug-Image bauen
+        run: docker build -f Dockerfile.docs -t enams-docs .
+      - name: HTML und PDF erzeugen
+        run: docker run --rm -v "$PWD":/work enams-docs make docs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: architektur-lesefassung
+          path: |
+            build/architektur.html
+            build/architektur.pdf

@@ -1,0 +1,26 @@
+schluessel: ZEITVERSATZ_MSTART
+titel: Zeitversatz zwischen M_Start und Messzeit springt
+art: datenqualitaet
+schwere_default: warnung
+beschreibung: >-
+  In der Gerätedatenbank liegt M_Start bei Station 332 konstant eine Stunde vor der echten Messzeit
+  (Unix-Zeit in M_Times). Die Auswertung nutzt deshalb M_Times. Ändert sich der Versatz innerhalb des
+  Zeitraums, etwa bei der Umstellung auf Sommerzeit, können Messungen doppelt oder fehlend erscheinen,
+  wenn eine Quelle nach M_Start sortiert.
+merkmale:
+  - Versatz M_Times minus M_Start ist nicht über den ganzen Zeitraum gleich
+ursachen:
+  - Zeitzone der Datenbanksitzung auf dem Gerät
+  - Zeitumstellung, Neustart mit anderer Zeitzone
+abgrenzung: []
+massnahmen:
+  - Zeitzoneneinstellung des Geräts prüfen
+erkennung:
+  funktion: enams.erkenner.zeitversatz
+  helfer: zeitversatz
+  status: umgesetzt
+  parameter: []
+  liefert: [Zeitpunkt des Sprungs, neuer Versatz in Minuten]
+beispiele: []
+version: 1
+geaendert: 2026-12-04

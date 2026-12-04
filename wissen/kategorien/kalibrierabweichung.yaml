@@ -1,0 +1,25 @@
+schluessel: KALIBRIERABWEICHUNG
+titel: Datenbank und CSV-Export weichen ab
+art: geraet
+schwere_default: fehler
+beschreibung: >-
+  Für dieselben Messzeitpunkte stimmen die Datenbankwerte plus 106,99 dB nicht mit den kalibrierten
+  CSV-Werten überein (Toleranz 0,1 dB). Normal ist eine Übereinstimmung auf 0,01 dB. Eine Abweichung
+  heißt, dass eine der beiden Quellen anders kalibriert ist, etwa nach einem Update oder einer neuen
+  Kalibrierung. Alle Absolutwerte des Zeitraums sind dann fraglich.
+merkmale:
+  - maximale Differenz CSV minus Datenbank größer als 0,1 dB
+ursachen:
+  - neuer Kalibrierdatensatz, Firmware- oder Software-Update
+abgrenzung: []
+massnahmen:
+  - CAL_DATE und Software-Versionen (R_VERS, P_VERS) im Zeitraum vergleichen
+erkennung:
+  funktion: enams.erkenner.kalibrierabweichung
+  helfer: kalibrierung
+  status: umgesetzt
+  parameter: [findings.kalibrier_toleranz_db]
+  liefert: [maximale Abweichung in dB]
+beispiele: []
+version: 1
+geaendert: 2026-12-04

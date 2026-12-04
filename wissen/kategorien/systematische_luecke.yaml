@@ -1,0 +1,32 @@
+schluessel: SYSTEMATISCHE_LUECKE
+titel: Systematische Datenlücke
+art: datenqualitaet
+schwere_default: warnung
+beschreibung: >-
+  An vielen Tagen fehlt dasselbe Uhrzeitfenster. Das deutet auf einen festen Ablauf hin, nicht auf
+  zufällige Ausfälle, etwa einen Export, der vor Tagesende läuft. Die Messung selbst kann vollständig
+  sein; geprüft werden muss, ob die Lücke nur in der Datenquelle (z. B. CSV) besteht.
+merkmale:
+  - gleiche Uhrzeit, gleiche Dauer an mindestens N Tagen
+  - typisch am Tagesende oder zu einer vollen Stunde
+ursachen:
+  - Tagesdatei wird vor Mitternacht UTC erzeugt (bei Station 332 um 23:51 Ortszeit)
+  - geplanter Neustart oder Wartungsjob auf dem Gerät
+abgrenzung:
+  - kategorie: KEINE_MESSDATEN
+    unterschied: einmaliger Ausfall ohne Tagesmuster
+massnahmen:
+  - Datenbank als Quelle verwenden, sie war bei Station 332 vollständig
+  - Exportzeitpunkt am Gerät prüfen
+erkennung:
+  funktion: enams.erkenner.systematische_luecke
+  helfer: luecken
+  status: umgesetzt
+  parameter: [findings.systematisch_min_tage]
+  liefert: [Uhrzeitfenster, Anzahl Tage]
+beispiele:
+  - station: 332
+    zeitraum: KW 48/2026, täglich 23:00–00:00 UTC
+    notiz: nur im CSV-Export, Datenbank vollständig
+version: 1
+geaendert: 2026-12-04

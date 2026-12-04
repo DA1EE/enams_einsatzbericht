@@ -1,0 +1,108 @@
+{
+  "standort_default": {
+    "name": "Baunatal",
+    "lat": 51.2577,
+    "lon": 9.4183,
+    "land": "DE"
+  },
+  "datenbank": {
+    "datenbank": "ENAMSpublic",
+    "tabelle_messungen": "aligneddata",
+    "tabelle_kalibrierung": "alignmentdata",
+    "zugang": {
+      "host": "",
+      "port": 3306,
+      "benutzer": "",
+      "passwort": ""
+    }
+  },
+  "sprachmodell": {
+    "anbieter": "",
+    "modell": "",
+    "api_schluessel": ""
+  },
+  "bericht": {
+    "logo": "",
+    "rohdaten_zip_manuell": true,
+    "rohdaten_zip_automatisch": false
+  },
+  "wissen": {
+    "katalog": "wissen/kategorien",
+    "datenbank": "daten/wissen.sqlite"
+  },
+  "protokoll": {
+    "datenbank": "daten/protokoll.sqlite",
+    "zeitzone_erfassung": "Europe/Berlin"
+  },
+  "eingriffe": {
+    "fenster_min": 30,
+    "schwelle_db": 3.0,
+    "min_messungen": 2
+  },
+  "dcf77": {
+    "standort": "Süddeutschland",
+    "erwartung_dbuvm": 60.0,
+    "toleranz_db": 3.0,
+    "referenz_bandbreite": "1.52 kHz",
+    "bandbreiten_schwelle_db": 3.0
+  },
+  "raster": {
+    "min_khz": 2.0,
+    "max_khz": 200.0,
+    "boden_khz": 30.0,
+    "schwelle_db": 6.0,
+    "min_zaehne": 8,
+    "min_kohaerenz": 0.6,
+    "toleranz_abstand": 0.005,
+    "min_messungen": 2,
+    "bekannte": [
+      {
+        "name": "Rundfunk Mittelwelle",
+        "abstand_khz": 9.0,
+        "versatz_khz": 0.0,
+        "von_khz": 522,
+        "bis_khz": 1611
+      },
+      {
+        "name": "Rundfunk Langwelle",
+        "abstand_khz": 9.0,
+        "versatz_khz": 0.0,
+        "von_khz": 148,
+        "bis_khz": 284
+      }
+    ]
+  },
+  "findings": {
+    "systematisch_min_tage": 5,
+    "sender_aus_toleranz_db": 6.0,
+    "geraetefehler_abfall_db": 20.0,
+    "zusammenfassen_max_abstand_min": 30,
+    "kalibrier_toleranz_db": 0.1
+  },
+  "baender_khz": {
+    "2200 m": [135.7, 137.8],
+    "630 m": [472.0, 479.0],
+    "160 m": [1810.0, 2000.0],
+    "80 m": [3500.0, 3800.0],
+    "60 m": [5351.5, 5366.5],
+    "40 m": [7000.0, 7200.0],
+    "30 m": [10100.0, 10150.0],
+    "20 m": [14000.0, 14350.0],
+    "17 m": [18068.0, 18168.0],
+    "15 m": [21000.0, 21450.0],
+    "12 m": [24890.0, 24990.0],
+    "10 m": [28000.0, 29700.0]
+  },
+  "ft8_khz": {
+    "160 m": [1840.0, 1843.0],
+    "80 m": [3573.0, 3576.0],
+    "60 m": [5357.0, 5360.0],
+    "40 m": [7074.0, 7077.0],
+    "30 m": [10136.0, 10139.0],
+    "20 m": [14074.0, 14077.0],
+    "17 m": [18100.0, 18103.0],
+    "15 m": [21074.0, 21077.0],
+    "12 m": [24915.0, 24918.0],
+    "10 m": [28074.0, 28077.0]
+  }
+}

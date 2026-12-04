@@ -1,6 +1,10 @@
 {
   "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
     "editorconfig.editorconfig",
-    "davidanson.vscode-markdownlint"
+    "davidanson.vscode-markdownlint",
+    "jebbs.plantuml",
+    "redhat.vscode-yaml"
   ]
 }

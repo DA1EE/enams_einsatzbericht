@@ -1,0 +1,30 @@
+schluessel: SOLAR_WECHSELRICHTER
+titel: Störung durch Solar-Wechselrichter
+art: stoerer
+schwere_default: warnung
+beschreibung: >-
+  Der Rauschpegel ist tagsüber erhöht und folgt dem Sonnenstand: Anstieg nach Sonnenaufgang, Abfall vor
+  Sonnenuntergang, an sonnigen Tagen stärker als an trüben. Typisch sind breitbandige oder kammartige
+  Störungen im Kurzwellenbereich. Natürliche Ausbreitung kann ähnlich wirken; Hinweise auf Wechselrichter
+  sind Kammstrukturen, Abhängigkeit vom Wetter und das Merkmal "Solaranlage" im Gerätebuch.
+merkmale:
+  - Pegel zwischen Sonnenauf- und -untergang höher als nachts
+  - stärker an Tagen mit Sonne (Wetterdaten)
+ursachen:
+  - Photovoltaik-Wechselrichter, Optimierer
+abgrenzung:
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: feste Uhrzeiten statt Sonnenstand
+massnahmen:
+  - Tag/Nacht-Vergleich im Bericht; Abgleich mit Wetter und Gerätebuch-Merkmal Solaranlage
+erkennung:
+  funktion: enams.erkenner.solar_wechselrichter
+  status: geplant
+  verfahren: >-
+    Je Band Rauschboden tagsüber und nachts vergleichen (Sonnenstand-Modul), mit Sonnenscheindauer
+    aus den Wetterdaten korrelieren.
+  parameter: [standort_default]
+  liefert: [Band, Tag-Nacht-Differenz in dB, Korrelation mit Sonne]
+beispiele: []
+version: 1
+geaendert: 2026-12-04

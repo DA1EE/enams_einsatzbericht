@@ -1,0 +1,18 @@
+name: Geheimnis-Prüfung
+on: [push, pull_request]
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Versionierte Dateien prüfen
+        run: python3 -I tools/geheimnis_pruefung.py --alle
+      - name: Neue Commits prüfen
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: |
+          for c in $(git rev-list ${{ github.event.before }}..${{ github.sha }}); do
+            python3 -I tools/geheimnis_pruefung.py --bereich "$c^!"
+          done

@@ -1,0 +1,33 @@
+schluessel: SCHMALBANDIGER_DAUERTRAEGER
+titel: Schmalbandiger Dauerträger
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  Auf einer festen Frequenz liegt über viele Stunden ein schmales Signal ohne Modulation; im Wasserfall
+  eine waagerechte Linie. Kann ein Nutzsignal sein (Sender, Bake) oder eine Oberwelle eines Taktgebers
+  in einem Gerät. Liegt die Linie in einem Amateurfunkband und nicht auf einer bekannten Nutzfrequenz,
+  ist sie ein Störer-Kandidat.
+merkmale:
+  - Breite höchstens wenige Bins
+  - über mehrere Stunden auf gleicher Frequenz
+ursachen:
+  - Oberwellen von Taktgebern (Schaltnetzteile, Prozessoren), Bakensender
+abgrenzung:
+  - kategorie: NUTZSIGNAL_FT8
+    unterschied: liegt auf der FT8-Frequenz des Bandes
+massnahmen:
+  - Frequenz notieren und mit Kategorien anderer Einsätze vergleichen
+erkennung:
+  funktion: enams.erkenner.schmalbandiger_dauertraeger
+  status: geplant
+  verfahren: >-
+    Je Bin den Anteil der Messzeitpunkte über dem lokalen Rauschboden plus Schwellwert bestimmen;
+    Bins mit hohem Anteil und kleiner Breite melden, bekannte Nutzfrequenzen ausnehmen.
+  parameter: [ft8_khz]
+  liefert: [Frequenz, Dauer, Pegel über Rauschboden]
+beispiele:
+  - station: 332
+    zeitraum: 2026-11-30, ca. 22,3 MHz und 27,6 MHz
+    notiz: ganztägig im Wasserfall sichtbar
+version: 1
+geaendert: 2026-12-04
