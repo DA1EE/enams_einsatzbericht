@@ -1,0 +1,10 @@
+{
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "files.encoding": "utf8",
+  "files.exclude": {
+    "**/@eaDir": true,
+    "**/.SynologyWorkingDirectory": true
+  }
+}

@@ -1,0 +1,30 @@
+# --- Betriebssystem ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*~
+.directory
+
+# --- Synology Drive ---
+@eaDir/
+#recycle/
+.SynologyWorkingDirectory/
+*.SynologyWorkingDirectory
+*_Conflict*
+*Conflict*.*
+
+# --- Editoren ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+*.swp
+
+# --- Lokale Daten / Geheimnisse ---
+.env
+.env.*
+!.env.example
+*.log
+tmp/
