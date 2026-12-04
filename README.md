@@ -39,3 +39,7 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |
 | `make bilder` | Abbildungen in `docs/bilder/` aus Testdaten neu erzeugen |
+
+## Lizenz
+
+[MIT](LICENSE)
