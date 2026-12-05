@@ -17,6 +17,7 @@ from ..bericht_id import dateiname, sha256, uuid7
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
+from ..quellen import wetter as wetter_mod
 from ..wissen import lade_katalog
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod
 
@@ -45,6 +46,7 @@ class Auftrag:
     rohdaten_zip: bool | None = None          # None = Konfiguration bericht.rohdaten_zip_manuell
     pdf: bool = True
     erzeugt_utc: dt.datetime | None = None
+    wetter_datei: Path | None = None          # gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) statt neuem Abruf
 
 
 @dataclass
@@ -101,10 +103,12 @@ def _datei_uri(pfad: Path) -> str | None:
     return f"data:{mime};base64," + base64.b64encode(pfad.read_bytes()).decode("ascii")
 
 
-def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | None) -> None:
-    """Tagesdateien unverändert (bereits gepackt, daher ohne erneute Kompression), Konfiguration ohne Zugangsdaten
-    und – falls vorhanden – Kalibrierdatensatz."""
+def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | None, wetter=None) -> None:
+    """Tagesdateien unverändert (bereits gepackt, daher ohne erneute Kompression), Konfiguration ohne Zugangsdaten,
+    – falls vorhanden – Kalibrierdatensatz und die unveränderte Antwort des Wetterdienstes."""
     with zipfile.ZipFile(ziel, "w") as z:
+        if wetter is not None:
+            z.writestr(wetter.datei, wetter.roh, compress_type=zipfile.ZIP_DEFLATED)
         for tag, pfad in sorted(daten.zips.items()):
             z.write(pfad, f"tagesdateien/{pfad.name}", compress_type=zipfile.ZIP_STORED)
         z.writestr("konfiguration.json", json.dumps(ohne_geheimnisse(cfg), ensure_ascii=False, indent=2),
@@ -167,6 +171,19 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll)
     standort, ist_default = standort_bestimmen(d.einsatz, cfg)
 
+    wetter, wetter_fehler = None, None
+    try:
+        if a.wetter_datei:
+            wetter = wetter_mod.lade_datei(a.wetter_datei, tage[0], tage[-1])
+        elif wetter_mod.parameter(cfg)["aktiv"]:
+            fortschritt(f"Rufe Wetterdaten ab ({standort['lat']:.1f}°, {standort['lon']:.1f}°) …")
+            wetter = wetter_mod.abrufen(standort, tage[0], tage[-1], cfg, __version__)
+        else:
+            wetter_fehler = "Wetterabruf in der Konfiguration abgeschaltet (wetter.aktiv)"
+    except (wetter_mod.WetterFehler, OSError) as e:
+        wetter_fehler = str(e)
+        fortschritt(f"Wetterdaten nicht verfügbar: {wetter_fehler}")
+
     fortschritt("Prüfe Findings …")
     katalog = lade_katalog(WURZEL / cfg["wissen"]["katalog"])
     k = kz_mod.kontext(d, cfg, standort, ist_default)
@@ -181,6 +198,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                 "band": band, "woche": diagramme.wochen_titel(woche),
                 "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, findings, standort)),
                 "spektren": _bild(diagramme.wochen_spektren(d, band, woche, findings, cfg))})
+    bilder["tage"] = [{"tag": t, "bild": _bild(diagramme.tages_wasserfall(d, t, standort))} for t in tage]
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
     name = lambda inhalt, endung: dateiname(erzeugt, d.station, zeitraum_datei, bericht_id, a.version, inhalt, endung)  # noqa: E731
@@ -193,7 +211,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         fortschritt("Packe Rohdaten …")
         dateien["rohdaten"] = a.ausgabe / name("Rohdaten", "zip")
         kalibrierung = a.tageszips / "alignment.sql"
-        schreibe_rohdaten_zip(dateien["rohdaten"], d, cfg, kalibrierung)
+        schreibe_rohdaten_zip(dateien["rohdaten"], d, cfg, kalibrierung, wetter)
         rohdaten = {"datei": dateien["rohdaten"].name, "groesse_mb": dateien["rohdaten"].stat().st_size / 1e6,
                     "sha256": sha256(str(dateien["rohdaten"]))}
 
@@ -219,10 +237,13 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "kz": kz, "findings": _finding_zeilen(findings, katalog), "bilder": bilder,
         "dcf_cfg": cfg["dcf77"], "findings_cfg": cfg["findings"],
         "spektren_bandbreite": bc.get("spektren_bandbreite", "2.75 kHz"),
+        "uebersicht_block_khz": bc.get("uebersicht_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "eingriffe": d.eingriffe, "protokollstand": d.protokollstand,
         "rohdaten": rohdaten, "eingaben": eingaben,
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,
+        "wetter": None if wetter is None else {**dataclasses.asdict(wetter), "roh": None, "sha256": wetter.sha256,
+                                                "tage": wetter_mod.tageswerte(wetter)},
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
         "dateien": {"pdf": name("Bericht", "pdf"), "html": name("Bericht", "html"), "protokoll": name("Protokoll", "json"),
                     "pruefsummen": name("Pruefsummen", "sha256")},
@@ -239,6 +260,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "bericht_id": str(bericht_id), "version": a.version, "erzeugt_utc": erzeugt.isoformat(),
         "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()], "baender": baender,
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
+        "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),
         "findings": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,

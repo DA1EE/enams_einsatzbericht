@@ -27,7 +27,15 @@
     "rohdaten_zip_automatisch": false,
     "baender": ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"],
     "spektren_bandbreite": "2.75 kHz",
+    "uebersicht_block_khz": 30.0,
     "spektren_zeitpunkte_utc": ["00:00", "06:00", "12:00", "18:00"]
+  },
+  "wetter": {
+    "aktiv": true,
+    "max_abstand_km": 50,
+    "timeout_s": 20,
+    "brightsky_url": "https://api.brightsky.dev/weather",
+    "open_meteo_url": "https://archive-api.open-meteo.com/v1/archive"
   },
   "wissen": {
     "katalog": "wissen/kategorien",

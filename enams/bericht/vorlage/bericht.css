@@ -52,6 +52,10 @@ figcaption b { color: #111; }
 .titelseite .untertitel { font-size: 12pt; color: #333; margin-bottom: 8mm; }
 @media screen { .titelseite .fuss { font-size: 7.5pt; color: #555; margin-top: 10mm; } }
 @media print { .titelseite .fuss { display: none; } }   /* im PDF als Fußzeile der ersten Seite (@page :first) */
+/* Hinweis zur Reproduzierbarkeit: im PDF am unteren Rand der ersten Seite, über der Fußzeile; bewusst nicht blau (Blau = KI-Text) */
+.titelseite .disclaimer { font-size: 7.5pt; line-height: 1.35; color: #333; border-top: 0.75pt solid #999; padding-top: 2mm; margin-top: 10mm; }
+.titelseite .disclaimer .kopf { font-weight: bold; color: #111; margin-bottom: 0.8mm; }
+@media print { .titelseite .disclaimer { position: absolute; left: 0; right: 0; bottom: 0; margin-top: 0; } }
 
 /* Inhaltsverzeichnis mit Seitenzahlen und Sprungmarken */
 nav.inhalt ol { list-style: none; padding-left: 0; margin: 0; }

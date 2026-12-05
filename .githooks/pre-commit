@@ -1,3 +1,6 @@
 #!/bin/sh
-# Verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien.
-exec python3 -I "$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py" --staged
+# Verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien
+# und prüft, dass jede Versionsnummer je Commit höchstens einmal steigt.
+wurzel="$(git rev-parse --show-toplevel)"
+python3 -I "$wurzel/tools/geheimnis_pruefung.py" --staged || exit 1
+exec python3 -I "$wurzel/tools/versions_pruefung.py" --staged

@@ -35,6 +35,14 @@
     <tr><th>Einsatzort</th><td>{{ wert((einsatz or {}).get('standort')) }}{% if not standort_ist_default %} ({{ standort | koordinaten }}){% endif %}{% if standort_ist_default %} – <span class="vermerk">⚠ Standort unbekannt, Sonnenstand und Wetter für Ersatzstandort {{ standort.name }}</span>{% endif %}</td></tr>
     <tr><th>Verantwortliche Person</th><td data-herkunft="formular">{{ wert(formular.verantwortlich or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
   </table>
+  <div class="disclaimer" data-herkunft="system">
+    <div class="kopf">Hinweis</div>
+    Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst
+    führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen
+    Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. Programm- und Helferversionen sind in Abschnitt 3,
+    die Parameter in Anhang A und die Prüfsummen der Eingangsdaten im Protokoll dokumentiert. Interpretationen eines Sprachmodells
+    sind davon getrennt und im Bericht eigens gekennzeichnet.
+  </div>
   <div class="fuss">Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ vorlage.owner }} · erstellt mit ENAMS-Auswertung {{ programm_version }}</div>
 </section>
 
@@ -60,6 +68,7 @@
     <li><a href="#abschnitt-8">8. Qualitätssicherung und Archivierung</a></li>
     <li><a href="#anhang">Anhang A: Parameter der Auswertung</a></li>
     <li><a href="#findings-verzeichnis">Anhang B: Verzeichnis aller Findings</a></li>
+    <li><a href="#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
   </ol>
 </nav>
 
@@ -145,7 +154,24 @@
   <h2>Umgebungsbedingungen</h2>
   <p data-herkunft="system">Interne Gerätedaten (Außentemperatur, Feuchte, Luftdruck, Antennenspannung, CPU-Temperatur) stehen nur in der Datenbank des Geräts
     und sind im CSV-Modus nicht verfügbar. Hinweis: Diese Werte sind nicht kalibriert.</p>
+  {% if wetter %}
+  <h3>Wetter am Einsatzort</h3>
+  <p class="klein" data-herkunft="system">Quelle: {{ wetter.quelle }}{% if wetter.stationen %}, {% for s in wetter.stationen %}{{ s.name }}{% if s.abstand_km is not none %} ({{ s.abstand_km | zahl(1) }} km){% endif %}{% if wetter.stationen | length > 1 %} {{ (s.anteil * 100) | round | int }} %{% endif %}{{ ", " if not loop.last }}{% endfor %}{% endif %};
+    {{ wetter.abruf }}. <b>Abschätzung, nicht am Messort gemessen.</b>{% for h in wetter.hinweise %} {{ h }}{% endfor %}
+    Die unveränderte Antwort des Wetterdienstes liegt im Rohdaten-ZIP ({{ wetter.datei }}, SHA-256 im Protokoll).</p>
+  <table class="klein" data-herkunft="system">
+    <tr><th>Tag</th><th class="zahl">Temperatur min/max</th><th class="zahl">Niederschlag</th><th class="zahl">Wind max</th>
+      <th class="zahl">Böen max</th><th class="zahl">Gewitter</th><th class="zahl">Stunden</th></tr>
+    {% for t in wetter.tage %}<tr><td>{{ t.tag | datum }}</td><td class="zahl">{{ t.t_min | zahl(1) }} / {{ t.t_max | zahl(1, "°C") }}</td>
+      <td class="zahl">{{ t.niederschlag | zahl(1, "mm") }}</td><td class="zahl">{{ t.wind_max | zahl(0, "km/h") }}</td>
+      <td class="zahl">{{ t.boe_max | zahl(0, "km/h") }}</td><td class="zahl">{% if t.gewitter_h %}<b>{{ t.gewitter_h }} h</b>{% else %}–{% endif %}</td>
+      <td class="zahl">{{ t.stunden }}</td></tr>{% endfor %}
+  </table>
+  <p class="klein grau" data-herkunft="system">Gewitter erzeugen Impulsstörungen über weite Frequenzbereiche; Stunden mit Gewitter laut Wetterdienst.
+    Wind und Niederschlag können Antenne und Zuleitung beeinflussen. Stunden = Stunden mit Daten am Tag (vollständig: 24).</p>
+  {% else %}
   <p data-herkunft="system">{{ wetter_text }}</p>
+  {% endif %}
   <h2>Messaufbau und Ablauf</h2>
   <p data-herkunft="formular"><b>Aufbau:</b> {{ wert(formular.messaufbau) }}</p>
   <p data-herkunft="formular"><b>Ablauf:</b> {{ wert(formular.ablauf) }}</p>
@@ -256,7 +282,8 @@
   <figure style="break-before: page">
     <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
     <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC in {{ spektren_bandbreite | replace(".", ",") }} Bandbreite,
-      Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).</figcaption>
+      Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal). Nummern = Findings (Anhang B), die zu einem der gezeigten
+      Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.</figcaption>
   </figure>
   {% endfor %}
 
@@ -342,6 +369,21 @@
   {% else %}
   <p data-herkunft="system">Die automatischen Prüfungen haben keine Findings ergeben.</p>
   {% endif %}
+</section>
+
+{# ======================= Anhang C: Tages-Wasserfälle ======================= #}
+<section class="kapitel" id="tages-wasserfaelle">
+  <h1>Anhang C: Tages-Wasserfälle</h1>
+  <p class="klein grau" data-herkunft="system">Je Tag der gesamte Messbereich 66 kHz bis 31 MHz in dB über Rural (feste Skala −5 bis 40 dB).
+    Je {{ uebersicht_block_khz | zahl(0) }} kHz ist der Median der Bins dargestellt, also der Rauschboden; einzelne schmale Träger fallen dabei heraus.
+    Grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
+    rechts die Bänder des Berichts.</p>
+  {% for t in bilder.tage %}
+  <figure>
+    <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
+    <figcaption><b>Tages-Wasserfall {{ t.tag | datum }}.</b></figcaption>
+  </figure>
+  {% endfor %}
 </section>
 
 </body>

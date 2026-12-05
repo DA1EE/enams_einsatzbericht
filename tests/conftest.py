@@ -19,7 +19,9 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture(scope="session")
 def cfg():
     from enams.konfig import lade
-    return lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    c = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    c["wetter"]["aktiv"] = False                     # Tests rufen nie einen Wetterdienst im Internet ab
+    return c
 
 
 @pytest.fixture(scope="session")

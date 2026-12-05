@@ -32,6 +32,8 @@ def main(argv=None) -> int:
     z.add_argument("--mit-rohdaten", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen")
     z.add_argument("--ohne-rohdaten", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP")
     ap.add_argument("--nur-html", action="store_true", help="kein PDF erzeugen")
+    ap.add_argument("--wetter-datei", type=Path, help="gespeicherte Wetterdaten statt neuem Abruf: Rohdaten-ZIP eines früheren "
+                                                       "Berichts oder dessen wetter/*.json (für eine neue Version mit gleichen Daten)")
     a = ap.parse_args(argv)
 
     if not a.tageszips or not Path(a.tageszips).is_dir():
@@ -46,7 +48,7 @@ def main(argv=None) -> int:
     auftrag = Auftrag(tageszips=tageszips, von=a.von, bis=a.bis, ausgabe=a.ausgabe, cfg=cfg, baender=a.baender, station=a.station,
                       geraetebuch=a.geraetebuch or standard_geraetebuch(tageszips), protokoll=protokoll,
                       formular=lade_formular(a.formular), bericht_id=a.bericht_id, version=a.version,
-                      rohdaten_zip=a.rohdaten, pdf=not a.nur_html)
+                      rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei)
     start = time.time()
     try:
         e = erzeuge(auftrag, fortschritt=lambda t: print(t, file=sys.stderr, flush=True))

@@ -14,7 +14,7 @@ Details: [Architekturdokument](docs/architektur.md)
 | `wissen/kategorien/` | Wissensdatenbank: Kategorien von Störern und Findings (YAML) |
 | `tests/` | pytest-Tests |
 | `vorlagen/` | Vorlagen, z. B. Eingriffsprotokoll |
-| `tools/` | Geheimnis-Prüfung für Git-Hooks und CI |
+| `tools/` | Geheimnis- und Versions-Prüfung für Git-Hooks und CI |
 | `docs/` | Architektur, Abbildungen, Build-Pipeline für HTML/PDF |
 | `config.default.json` | Default-Konfiguration (ohne Zugangsdaten) |
 
@@ -24,7 +24,7 @@ Details: [Architekturdokument](docs/architektur.md)
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-dev.txt
-make hooks                 # Git-Hooks gegen versehentlich veröffentlichte Zugangsdaten
+make hooks                 # Git-Hooks: Zugangsdaten und Versionsnummern (je Commit höchstens eine Stufe)
 echo 'ENAMS_TESTDATEN=/pfad/zu/Messdaten' > .env   # Testdaten (nur lokal)
 ```
 

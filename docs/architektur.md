@@ -186,10 +186,20 @@ Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schl�
 - Ist ein Geheimnis doch veröffentlicht worden: Passwort bzw. Schlüssel sofort ändern, denn die Git-Historie behält alte Stände.
 - Das Skript `tools/geheimnis_pruefung.py` braucht nur Python und git; getestet mit 20 Fällen (Treffer, erlaubte Zeilen, Dateinamen) und in einem Test-Repository für Commit und Push.
 
+**Versions-Prüfung im selben Hook:** Nach der Geheimnis-Prüfung vergleicht `tools/versions_pruefung.py` die Versionsnummern im Index mit dem letzten Commit (Regeln in 7i):
+
+- Jede Nummer (Programm, Berichtsvorlage, jeder Analyse-Helfer) bleibt gleich oder steigt um genau eine Stufe: x+1.0.0, x.y+1.0 oder x.y.z+1. Springt oder sinkt sie, bricht der Commit ab.
+- Neue Helfer beginnen mit 0.1.0.
+- Ändern sich Dateien der Berichtsvorlage (`enams/bericht/vorlage/`) oder eines Helfers (seine Datei in `enams/helfer/`), muss dessen Version steigen. Bewusst ohne neue Version, z. B. bei reinen Kommentaränderungen: `ENAMS_VERSION_UNVERAENDERT=1 git commit …`. Die Programmversion steigt bei Releases und ist davon ausgenommen.
+- Der pre-push-Hook prüft Versionen nicht, weil ältere Commits vor Einführung der Regel entstanden sind. Einzelne Bereiche lassen sich manuell prüfen, z. B. `python3 -I tools/versions_pruefung.py --bereich HEAD~3..HEAD`.
+
 ```sh
 #!/bin/sh
 # .githooks/pre-commit: verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien
-exec python3 -I "$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py" --staged
+# und prüft, dass jede Versionsnummer je Commit höchstens einmal steigt.
+wurzel="$(git rev-parse --show-toplevel)"
+python3 -I "$wurzel/tools/geheimnis_pruefung.py" --staged || exit 1
+exec python3 -I "$wurzel/tools/versions_pruefung.py" --staged
 ```
 
 ```sh
@@ -478,6 +488,7 @@ Hauptheatmap als Wasserfall: X-Achse Zeit, Y-Achse Frequenz, Farbe = Pegel; ein 
 - Optional später: Tagesmuster-Heatmap pro Band (X Datum, Y Uhrzeit, Farbe = Abstand zur Rural-Kurve).
 - Zeitachse: bei Tagesdarstellung jede volle Stunde beschriftet, Hilfsstriche im Messraster (wie 7b).
 - Farbpalette: wie enams.de (Turbo, blau = niedrig, rot = hoch), Skala fest −5 bis 40 dB über Rural; gilt auch für den Wochenvergleich (7b). Fehlende Daten hellgrau schraffiert.
+- **Umsetzung im Bericht (Anhang C):** ein Wasserfall je Tag über 66 kHz bis 31 MHz, ohne Band-Fokus; rechts die Bänder des Berichts, gestrichelt Sonnenauf- und -untergang. Das Berichtsmodul liest jede Tagesdatei einmal vollständig (0,8 s je Tag, schneller als die Auswahl einzelner Zeilen beim Lesen) und verdichtet für die Übersicht je 30 kHz (`bericht.uebersicht_block_khz`) auf den Median der Bins. Das zeigt den Rauschboden wie die Diagramme auf enams.de; einzelne schmale Träger fallen dabei heraus, sie stehen in den Banddiagrammen. Speicherbedarf rund 0,4 MB je Tag statt 112 MB.
 
 ## 7b. Wochenvergleich pro Band
 
@@ -504,7 +515,7 @@ Ein Messzeitpunkt über den gesamten Messbereich, dargestellt als Abstand zur Ru
 - Die drei Bandbreiten sind konfigurierbar (festgelegt: 1,52 / 2,75 / 9,15 kHz). Referenz enams.de: 1,52 kHz und 2,75 kHz (5 bzw. 9 RMS-Bins à 305 Hz) sowie 9,15 kHz (30 RMS-Bins), dort jedoch als absolute Feldstärke in dBµV/m. Diagrammtitel enthält die Umweltdaten des Messzeitpunkts (Antennenspannung, CPU-Temperatur, Außentemperatur, Feuchte, Luftdruck).
 - Berechnung je Bandbreite als gleitende Leistungssumme über 5 / 9 / 30 RMS-Bins (zentriertes Fenster), verglichen mit der Rural-Kurve derselben Bandbreite. Breitbandiges Rauschen liegt dadurch in allen drei Bandbreiten gleich hoch; schmale Träger erscheinen in der breiten Bandbreite niedriger und verbreitert.
 - Feste Zeitpunkte: für jeden Tag 00, 06, 12 und 18 UTC (Liste konfigurierbar), je Band und Tag ein 2×2-Diagramm mit den drei Bandbreiten; zusätzlich auffällige Zeitpunkte. Feste y-Achse −5 bis 40 dB über Rural, Hilfslinien Rural, Residential, City. Fehlt eine Messung, steht „keine Daten“ im Feld; betroffene Findings stehen im Titel.
-- **Wochen-Spektrendiagramm** (analog zum Wochenvergleich 7b): je Band und Kalenderwoche ein Diagramm mit 7 Zeilen Montag bis Sonntag; jede Zeile zeigt die Spektren um 00, 06, 12 und 18 UTC als vier Linien in einer Bandbreite (konfigurierbar, Default 2,75 kHz). Farben nach Tageszeit (00z dunkelblau, 06z hellblau, 12z orange, 18z violett), gemeinsame Achsen, Tage ohne Daten bleiben als leeres Feld, fehlende Zeitpunkte und Findings im Zeilentitel.
+- **Wochen-Spektrendiagramm** (analog zum Wochenvergleich 7b): je Band und Kalenderwoche ein Diagramm mit 7 Zeilen Montag bis Sonntag; jede Zeile zeigt die Spektren um 00, 06, 12 und 18 UTC als vier Linien in einer Bandbreite (konfigurierbar, Default 2,75 kHz). Farben nach Tageszeit (00z dunkelblau, 06z hellblau, 12z orange, 18z violett), gemeinsame Achsen, Tage ohne Daten bleiben als leeres Feld, fehlende Zeitpunkte im Zeilentitel. Findings, die zu einem der gezeigten Zeitpunkte aktiv sind, erscheinen als nummerierte Marker über ihrem Frequenzbereich im Band (ohne Frequenzbezug über das ganze Band). Die Klammer trägt die Farbe des Zeitpunkts, wenn das Finding nur zu einem der gezeigten Zeitpunkte aktiv ist. Findings mit Kennzahl `bereiche` (z. B. geschalteter Breitbandstörer) erscheinen nur in den Bändern, die sie tatsächlich betreffen; das gilt auch für den Wochenvergleich (7b).
 - FT8-Bereich in allen Spektrumsdiagrammen: an der x-Achse als farbiger Balken mit eigener Beschriftung „FT8“ und Frequenzbereich (z. B. 3,573–3,576 MHz), im Diagramm hell hinterlegt. Damit ist die Dauerlinie bei FT8 sofort als Nutzsignal erkennbar. Bereiche je Band in der Konfiguration (`ft8_khz`, Dial-Frequenz bis +3 kHz).
 - Peak-Werte in allen Spektrumsdiagrammen als eigene Linie: gleiche Farbe wie die zugehörige RMS-Linie, aber gestrichelt; Stufenlinie im Peak-Raster (ca. 9,8 kHz), umgerechnet in dB über der Rural-Kurve derselben Bandbreite. Im Tagesspektrum (2×2) trägt Peak die Farbe der nächstliegenden RMS-Bandbreite (9,15 kHz), im Wochen-Spektrendiagramm die Farbe des Zeitpunkts. Peak liegt erwartungsgemäß rund 10 dB über RMS (Spitzen- statt Effektivwert) und ist nicht direkt mit der Rural-Kurve vergleichbar.
 
@@ -518,7 +529,7 @@ Ein Messzeitpunkt über den gesamten Messbereich, dargestellt als Abstand zur Ru
 
 ## 7d. Einsatzbericht – Struktur
 
-Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfolge: erste Seite mit Abschnitt 1, Inhaltsverzeichnis, Zusammenfassung, Abschnitte 2 bis 8, Anhang A (Parameter der Auswertung) und Anhang B (Verzeichnis aller Findings, nach Nummer; auf diese Nummern verweisen die Diagramme). Jeder Textbaustein trägt eine Herkunft – Formular, Messdaten oder KI-Interpretation –, und nur KI-Interpretationen erscheinen in blauer Schrift.
+Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfolge: erste Seite mit Abschnitt 1, Inhaltsverzeichnis, Zusammenfassung, Abschnitte 2 bis 8, Anhang A (Parameter der Auswertung) Anhang B (Verzeichnis aller Findings, nach Nummer; auf diese Nummern verweisen die Diagramme) und Anhang C (Tages-Wasserfälle über den gesamten Messbereich, 7a). Jeder Textbaustein trägt eine Herkunft – Formular, Messdaten oder KI-Interpretation –, und nur KI-Interpretationen erscheinen in blauer Schrift.
 
 | Abschnitt | Inhalte | Quelle |
 | --- | --- | --- |
@@ -539,6 +550,9 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 - **Einheiten und Stellen:** Feldstärkepegel in dB(µV/m) (Bezug 1 µV/m), Frequenzen in Hz, kHz oder MHz, Zeiten in UTC nach ISO 8601. Pegel mit 0,1 dB, Anteile mit 0,1 %, Frequenzen in Bin-Auflösung; Rundungsregeln zentral konfiguriert.
 - **Rohdaten-ZIP:** Das Berichtspaket besteht aus PDF und einem ZIP mit den Rohdaten des Zeitraums, die das Programm aus der Datenbank erzeugt (Tagesdateien im CSV-Format der Geräte, vollständig inklusive der letzten Stunde), dem Kalibrierdatensatz und der verwendeten Konfiguration; der Bericht nennt Dateiname, Größe und SHA-256-Prüfsumme (KW 48: ca. 350 MB gepackt). Um Speicherplatz zu sparen, legen die automatischen Wochenberichte kein Rohdaten-ZIP an; Abschnitt 5 nennt stattdessen Station, Zeitraum und Datenquelle, aus denen die Rohdaten jederzeit neu erzeugt werden können. Bei Berichten auf Knopfdruck ist das ZIP standardmäßig dabei und abwählbar (Konfiguration \`bericht.rohdaten\_zip\_manuell\` / \`bericht.rohdaten\_zip\_automatisch\`).
 - **Wetterdaten:** stündlich für die Koordinaten des Einsatzes beim Erstellen des Berichts abgerufen; Auswahl der Quelle nach dem Land des Einsatzes. Standort in Deutschland: Bright Sky (api.brightsky.dev, aufbereitete DWD-Stationsmessungen, Abfrage mit Koordinaten und Zeitraum, kein Schlüssel, maximaler Stationsabstand konfigurierbar, Default 50 km; es gelten die Nutzungsbedingungen des DWD). Standort außerhalb Deutschlands: Open-Meteo Historical Weather API (archive-api.open-meteo.com, weltweite stündliche Reanalyse-Modelldaten, kein Schlüssel für nicht-kommerzielle Nutzung, Namensnennung nach CC BY 4.0 im Bericht: „Weather data by Open-Meteo.com“), weil Bright Sky Beobachtungen fast nur für Deutschland liefert. Der Bericht nennt Quelle, Station bzw. Modell, Entfernung zum Einsatzort, Abrufzeit und den Hinweis „Abschätzung, nicht am Messort gemessen“, bei DWD-Daten zusätzlich „vorläufig“, solange die Qualitätskontrolle nicht abgeschlossen ist. Liefert die Quelle keine Daten, erscheint im Bericht nur der Textblock „Wetterdaten konnten nicht automatisch bestimmt werden.“ (Herkunft: System, schwarz). Der Container braucht Internetzugang zu beiden Diensten.
+  - **Umsetzung** (`enams/quellen/wetter.py`, nur Python-Standardbibliothek): Abruf mit den auf 0,1° gerundeten Einsatzkoordinaten, Timeout 20 s, Konfigurationsabschnitt `wetter` (`aktiv`, `max_abstand_km`, `timeout_s`, Dienst-URLs). Bright Sky: Zeitraum [erster Tag 00:00, letzter Tag + 1 00:00] UTC, überzählige Stunden werden verworfen; Stationen mit Anteil an den Stunden; Hinweis „vorläufig“, wenn Werte nicht aus dem qualitätsgeprüften Archiv (`historical`) stammen. Im Bericht (Abschnitt 4) eine Tagestabelle: Temperatur min/max, Niederschlag, Wind und Böen max, Stunden mit Gewitter, Stunden mit Daten.
+  - **Reproduzierbarkeit:** Die unveränderte Antwort kommt ins Rohdaten-ZIP (`wetter/brightsky.json` bzw. `wetter/open-meteo.json`), Prüfsumme, Stationen und Abrufzeit ins Protokoll (`wetter`; bei Ausfall der Grund). Eine neue Berichtsversion mit denselben Wetterdaten: `--wetter-datei <Rohdaten-ZIP des früheren Berichts>`. Tests rufen nie das Internet ab (`wetter.aktiv` aus, gespeicherte Beispielantworten).
+  - Geprüft 05.12.2026 mit KW 48, Station 332: DWD-Station Creußen-Bühl, 6,2 km, 168 von 168 Stunden, alle qualitätsgeprüft.
 - **Formular:** Web-Formular je Bericht für Rahmen, Aufbau, Ablauf und Bilder.
 - **Versionen:** Bericht-ID bleibt gleich, die Version steigt; jede Version wird archiviert, die Änderungshistorie entsteht automatisch und wird um einen Freitext ergänzt.
 - **Optional:** Tag/Nacht-Vergleich bei Solaranlage (Sonnenstand-Modul) als Teil der Bewertung.
@@ -603,11 +617,12 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
 | --- | --- |
 | Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile; offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`), wird nicht aus dem Internet geladen |
 | Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
-| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.3.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.1.0“; rechts: „Seite 1 von Y“ |
+| Hinweis zur Reproduzierbarkeit | am unteren Rand der ersten Seite über der Fußzeile, kleine Schrift, graue Trennlinie, Überschrift „Hinweis“, nicht blau: „Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. …“ mit Verweis auf Versionen (Abschnitt 3), Parameter (Anhang A) und Prüfsummen (Protokoll) |
+| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.4.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.1.0“; rechts: „Seite 1 von Y“ |
 | Fußzeile alle Seiten | rechts „Seite X von Y“ |
 | Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
 | Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`) |
-| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Findings, die keine Störer sind; alle Findings stehen in Anhang B |
+| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Findings, die keine Störer sind; alle Findings stehen in Anhang B. 0.4.0: Marker der Findings in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4 |
 
 - Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
 - Das Nutzungsrecht am DARC-Logo liegt beim DARC; die Logodatei wird vom Template Owner bereitgestellt.
@@ -744,7 +759,7 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 
 **Grundsätze**
 
-- Jeder Helfer hat einen Namen und eine Version nach Semantic Versioning: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar, MINOR = neue Erkennung oder Kennzahl, PATCH = Korrektur ohne geänderte Ergebnisse auf den Testdaten. Ändert sich ein Regressionstest-Ergebnis, muss die Version steigen.
+- Jeder Helfer hat einen Namen und eine Version nach Semantic Versioning: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar, MINOR = neue Erkennung oder Kennzahl, PATCH = Korrektur ohne geänderte Ergebnisse auf den Testdaten. Ändert sich ein Regressionstest-Ergebnis, muss die Version steigen. Für alle Versionsnummern (Programm, Berichtsvorlage, Helfer) gilt: Je Commit steigt jede Nummer höchstens einmal, gemessen am Stand des letzten Commits. Umfasst ein Commit mehrere Änderungen, bestimmt die gewichtigste die Stufe (z. B. eine neue Funktion und eine Korrektur: nur MINOR, 0.3.0 → 0.4.0). Weitere Änderungen vor dem Commit bleiben in derselben Version. Der pre-commit-Hook prüft das automatisch (3b).
 - Jedes Finding trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Findings-Liste („erkannt durch raster 0.3.0“), in Abschnitt 3 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
 - Jeder Helfer ist einzeln von der Kommandozeile aufrufbar und schreibt auf Wunsch ein JSON-Protokoll mit Programmversion, Helferversion, Parametern, Eingabedateien samt SHA-256 und allen Findings mit Kennzahlen.
 - Jeder Helfer bedient eine oder mehrere Kategorien des Wissenskatalogs (7h); der Katalogeintrag nennt den Helfer, ein Test prüft die Zuordnung.
@@ -1045,7 +1060,8 @@ enams-auswertung/
 │   │   ├── csv_dateien.py   Tages-ZIP mit RSFS/PSFS
 │   │   ├── datenbank.py     ENAMSpublic: aligneddata, alignmentdata
 │   │   ├── sqldump.py       Offline-Import aus mysqldump
-│   │   └── geraetebuch.py   ODS-Gerätebuch
+│   │   ├── geraetebuch.py   ODS-Gerätebuch
+│   │   └── wetter.py        Wetterdaten (Bright Sky / Open-Meteo)
 │   ├── referenz.py          Rural/ITU-R P.372, Bandbreiten, Sonnenstand
 │   ├── dcf77.py             Antennenprüfung
 │   ├── findings.py          Plausibilitätsprüfung
@@ -1060,6 +1076,7 @@ enams-auswertung/
 ├── wissen/kategorien/       18 Katalogeinträge (YAML)
 ├── vorlagen/                eingriffsprotokoll.csv zum Ausfüllen am Standort
 ├── tools/geheimnis_pruefung.py   Prüfung für Git-Hooks und CI
+├── tools/versions_pruefung.py    Versionsnummern je Commit (pre-commit-Hook)
 ├── .githooks/               pre-commit, pre-push
 ├── docs/                    Architektur, Bilder, Skripte, Pipeline
 └── tests/                   Regressionstests mit Station 332

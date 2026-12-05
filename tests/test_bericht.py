@@ -32,6 +32,32 @@ def test_ohne_geheimnisse_leert_zugangsdaten():
     assert cfg["datenbank"]["zugang"]["passwort"] == "geheim"          # Original unverändert
 
 
+def test_verdichten_und_auswahl():
+    """Übersicht: Median je Block, Bin-Bandbreite bleibt; Auswahl behält nur die Bereiche."""
+    import datetime as dt
+    import numpy as np
+    from enams.modell import Spektren
+    from enams.bericht.daten import verdichten, auswahl
+    f = 66e3 + BIN * np.arange(1000)
+    w = np.zeros((1000, 2)); w[5, :] = 80                                     # ein Träger im ersten Block
+    sp = Spektren(999, "RMS", f, [dt.datetime(2026, 11, 23, 0, 0, tzinfo=dt.timezone.utc)] * 2, w, BIN, "test")
+    v = verdichten(sp, 30e3)
+    assert v.werte_dbuvm.shape == (10, 2) and v.bin_breite_hz == BIN and float(v.werte_dbuvm.max()) == 0.0
+    assert v.frequenzen_hz[0] == pytest.approx(f[:98].mean())
+    a = auswahl(sp, [(70e3, 75e3), (200e3, 210e3)])
+    assert a.frequenzen_hz.min() >= 70e3 and a.frequenzen_hz.max() <= 210e3 and not ((a.frequenzen_hz > 75e3) & (a.frequenzen_hz < 200e3)).any()
+
+
+def test_frequenzbereiche_einzelner_baender():
+    """Geschalteter Breitbandstörer in 160 m und 80 m betrifft nicht das 120-m-Band dazwischen."""
+    from enams.bericht.diagramme import betrifft, frequenzbereiche
+    from enams.findings import Finding
+    f = Finding("Geschalteter Breitbandstörer", "warnung", "", kennzahlen={
+        "von_mhz": 1.81, "bis_mhz": 3.8, "bereiche": [{"von_mhz": 1.81, "bis_mhz": 2.0}, {"von_mhz": 3.5, "bis_mhz": 3.8}]})
+    assert frequenzbereiche(f) == [(1.81e6, 2.0e6), (3.5e6, 3.8e6)]
+    assert betrifft(f, 3.5e6, 3.8e6) and not betrifft(f, 2.3e6, 2.5e6)
+
+
 def test_marker_nur_bei_passendem_frequenzbereich():
     from enams.bericht.diagramme import betrifft
     from enams.findings import Finding
@@ -86,9 +112,12 @@ def synthetischer_bericht(tmp_path_factory):
     cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
     cfg["datenbank"]["zugang"]["passwort"] = "darf-nicht-ins-zip"
     ausgabe = tmp_path_factory.mktemp("berichte")
+    from test_wetter import brightsky_antwort                                # gespeicherte Antwort statt Internet
+    wetter = ordner / "brightsky.json"
+    wetter.write_bytes(brightsky_antwort(tage[0], 2, gewitter_stunde=15))
     a = Auftrag(tageszips=ordner, von=tage[0], bis=tage[1], ausgabe=ausgabe, cfg=cfg, baender=["80 m"],
                 formular={"titel": "Testbericht <Prüfung>", "verantwortlich": "DL0TST"}, rohdaten_zip=True, pdf=False,
-                erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC))
+                erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC), wetter_datei=wetter)
     return erzeuge(a)
 
 
@@ -109,10 +138,12 @@ def test_bericht_inhalt(synthetischer_bericht):
         assert f'id="abschnitt-{abschnitt}"' in html
     assert "Testbericht &lt;Prüfung&gt;" in html                              # Formularangaben werden maskiert
     assert "Interpretation nicht verfügbar" in html
-    assert "Wetterdaten konnten nicht automatisch bestimmt werden." in html
+    assert "Wetter am Einsatzort" in html and "Bayreuth (3,4 km)" in html and "Abschätzung, nicht am Messort gemessen" in html
+    assert "<b>1 h</b>" in html                                               # Gewitterstunde
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
-    assert html.count("data:image/png;base64,") == 3                          # DCF77 + Wasserfall + Spektren
+    assert html.count("data:image/png;base64,") == 5                          # DCF77 + Wasserfall + Spektren + 2 Tage (Anhang C)
+    assert 'id="tages-wasserfaelle"' in html and html.count("<figcaption><b>Tages-Wasserfall ") == 2
     teil51 = html.split('id="findings"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
     anhang_b = html.split('id="findings-verzeichnis"')[1]
     assert "Standort unbekannt" in teil51 and "Standort unbekannt" in anhang_b
@@ -135,6 +166,10 @@ def test_rohdaten_zip_ohne_zugangsdaten(synthetischer_bericht):
         namen = set(z.namelist())
         assert {"tagesdateien/999_2026-11-23.zip", "tagesdateien/999_2026-11-24.zip", "konfiguration.json"} <= namen
         assert "darf-nicht-ins-zip" not in z.read("konfiguration.json").decode()
+        roh = z.read("wetter/brightsky.json")
+    import hashlib
+    protokoll = json.loads(synthetischer_bericht.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert protokoll["wetter"]["verfuegbar"] and protokoll["wetter"]["sha256"] == hashlib.sha256(roh).hexdigest()
 
 
 def test_kommandozeile_fehlermeldungen(tmp_path):

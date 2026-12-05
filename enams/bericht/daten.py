@@ -1,10 +1,12 @@
 """Messdaten, Gerätebuch und Eingriffe für einen Berichtszeitraum laden (CSV-Modus: Tages-ZIPs).
 
-Jede Tagesdatei wird genau einmal gelesen, begrenzt auf die Frequenzbereiche, die der Bericht braucht:
-LF-Bereich 66–200 kHz (mit DCF77-Fenster) und die ausgewählten Bänder.
+Jede Tagesdatei wird genau einmal vollständig gelesen (schneller als zeilenweise Auswahl beim Lesen). Behalten werden
+- die Frequenzbereiche, die der Bericht im Detail braucht: LF-Bereich 66–200 kHz (mit DCF77-Fenster) und die Bänder,
+- eine Übersicht über den gesamten Messbereich, verdichtet auf Blöcke von bericht.uebersicht_block_khz (Median je
+  Block und Messung, also der Rauschboden; einzelne Träger fallen dabei heraus) für die Tages-Wasserfälle in Anhang C.
 """
 from __future__ import annotations
-import datetime as dt, re
+import datetime as dt, re, warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 import numpy as np
@@ -14,6 +16,7 @@ from ..quellen.csv_dateien import lese_tageszip
 from ..dcf77 import kennzahlen as dcf_kennzahlen
 
 DCF_FENSTER_HZ = (70e3, 85e3)
+UEBERSICHT_BLOCK_KHZ = 30.0                         # Default für bericht.uebersicht_block_khz
 LF_BEREICH_HZ = (66e3, 200e3)                       # LF-Oberwellen (Helfer linien), enthält das DCF77-Fenster
 ZIP_MUSTER = re.compile(r"^(?P<station>\d+)_(?P<datum>\d{4}-\d{2}-\d{2})\.zip$")
 
@@ -32,9 +35,32 @@ class Berichtsdaten:
     einsatz: dict | None = None
     eingriffe: list = field(default_factory=list)
     protokollstand: str | None = None
+    uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
 
     def ausschnitt(self, lo_hz: float, hi_hz: float) -> list[Spektren]:
         return [sp.band(lo_hz, hi_hz) for sp in self.rms.values()]
+
+
+def auswahl(sp: Spektren, bereiche: list[tuple[float, float]]) -> Spektren:
+    """Nur die Bins in den angegebenen Bereichen behalten (Reihenfolge der Frequenzen bleibt)."""
+    m = np.zeros(sp.frequenzen_hz.size, bool)
+    for lo, hi in bereiche:
+        m |= (sp.frequenzen_hz >= lo) & (sp.frequenzen_hz <= hi)
+    return Spektren(sp.station, sp.art, sp.frequenzen_hz[m], sp.zeiten_utc, sp.werte_dbuvm[m], sp.bin_breite_hz, sp.quelle, sp.meta)
+
+
+def verdichten(sp: Spektren, block_hz: float) -> Spektren:
+    """Je Block aus n benachbarten Bins den Median (Feldstärke je Bin). bin_breite_hz bleibt die Bandbreite eines Bins,
+    damit db_ueber_rural() richtig rechnet; der Frequenzabstand der Zeilen ist block_hz."""
+    n = max(1, int(round(block_hz / sp.bin_breite_hz)))
+    m = (sp.frequenzen_hz.size // n) * n
+    if m == 0:
+        return sp
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        werte = np.nanmedian(sp.werte_dbuvm[:m].reshape(m // n, n, -1), axis=1)
+    f = sp.frequenzen_hz[:m].reshape(m // n, n).mean(axis=1)
+    return Spektren(sp.station, sp.art, f, sp.zeiten_utc, werte, sp.bin_breite_hz, sp.quelle, sp.meta)
 
 
 def tage_im_zeitraum(von: dt.date, bis: dt.date) -> list[dt.date]:
@@ -76,7 +102,12 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
         raise FileNotFoundError(f"Keine Tagesdateien für {tage[0]}–{tage[-1]} in {ordner}")
     bd = band_bereiche(cfg, baender)
     bereiche = [LF_BEREICH_HZ, *bd.values()]
-    rms = {t: lese_tageszip(z, "RMS", bereiche) for t, z in sorted(zips.items())}
+    block_hz = cfg.get("bericht", {}).get("uebersicht_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
+    rms, uebersicht = {}, {}
+    for t, z in sorted(zips.items()):
+        voll = lese_tageszip(z, "RMS")
+        rms[t], uebersicht[t] = auswahl(voll, bereiche), verdichten(voll, block_hz)
+        del voll
     station_nr = next(iter(rms.values())).station
 
     zeilen = []
@@ -90,7 +121,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     raster_min = int(round(np.median(np.diff([t.timestamp() for t in zeiten])) / 60)) if len(zeiten) > 1 else 10
 
     daten = Berichtsdaten(station=station_nr, tage=tage, zips=zips, rms=rms, baender=bd,
-                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden)
+                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht)
     if geraetebuch_pfad and Path(geraetebuch_pfad).exists():
         from ..quellen.geraetebuch import lese_geraetebuch, einsatz_fuer
         daten.geraetebuch = lese_geraetebuch(str(geraetebuch_pfad))
