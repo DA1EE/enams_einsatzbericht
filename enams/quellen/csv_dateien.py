@@ -2,6 +2,10 @@
 
 Format (geprüft mit Station 332, 23.–30.11.2026): Semikolon, Dezimalkomma,
 Zeile = Frequenz in Hz, Spalte = Uhrzeit UTC (HH:MM), Wert = Feldstärke je Bin in dBµV/m.
+
+Ergänzung: Der CSV-Export des Geräts lässt die letzte Stunde des Tages weg (Spalten bis 22:50). Der Abgleich mit der
+Gerätedatenbank legt die fehlenden Messungen in <Station>_<Datum>_ergaenzung.zip neben die unveränderte Gerätedatei;
+lese_tageszip und zeiten_aus_tageszip führen beide zusammen (bei gleicher Messzeit gilt die Gerätedatei).
 """
 from __future__ import annotations
 import datetime as dt, io, re, zipfile
@@ -45,12 +49,45 @@ def lese_csv(quelle, name: str, bereiche_hz: list[tuple[float, float]] | None = 
                     bin_breite_hz=float(np.median(np.diff(f))), quelle="csv")
 
 
-def lese_tageszip(zip_pfad, art: str = "RMS", bereiche_hz=None) -> Spektren:
-    """Tages-ZIP (z. B. 332_2026-11-30.zip) öffnen und RMS- oder Peak-Datei lesen."""
+def ergaenzung_pfad(zip_pfad) -> Path:
+    """332_2026-11-30.zip -> 332_2026-11-30_ergaenzung.zip (fehlende Messungen aus der Gerätedatenbank)."""
+    p = Path(zip_pfad)
+    return p.with_name(f"{p.stem}_ergaenzung.zip")
+
+
+def _lese_einzeln(zip_pfad, art: str, bereiche_hz) -> Spektren:
     praefix = "RSFS" if art == "RMS" else "PSFS"
     with zipfile.ZipFile(zip_pfad) as z:
         name = next(n for n in z.namelist() if Path(n).name.startswith(praefix) and n.endswith(".csv"))
         return lese_csv(z, name, bereiche_hz)
+
+
+def zusammenfuehren(geraet: Spektren, ergaenzung: Spektren, name: str = "Ergänzung") -> Spektren:
+    """Messungen der Ergänzung, die in der Gerätedatei fehlen, zeitlich einsortieren. Frequenzachse muss gleich sein."""
+    if ergaenzung.station != geraet.station:
+        raise ValueError(f"{name}: Station {ergaenzung.station} statt {geraet.station}")
+    if ergaenzung.frequenzen_hz.shape != geraet.frequenzen_hz.shape or \
+            not np.allclose(ergaenzung.frequenzen_hz, geraet.frequenzen_hz, rtol=0, atol=1e-3):
+        raise ValueError(f"{name}: andere Frequenzachse als die Tagesdatei des Geräts – Datei löschen und neu abgleichen")
+    vorhanden = set(geraet.zeiten_utc)
+    neu = [i for i, t in enumerate(ergaenzung.zeiten_utc) if t not in vorhanden]
+    if not neu:
+        return geraet
+    zeiten = list(geraet.zeiten_utc) + [ergaenzung.zeiten_utc[i] for i in neu]
+    werte = np.column_stack([geraet.werte_dbuvm, ergaenzung.werte_dbuvm[:, neu]])
+    ordnung = np.argsort(np.array([t.timestamp() for t in zeiten]), kind="stable")
+    return Spektren(station=geraet.station, art=geraet.art, frequenzen_hz=geraet.frequenzen_hz,
+                    zeiten_utc=[zeiten[i] for i in ordnung], werte_dbuvm=werte[:, ordnung],
+                    bin_breite_hz=geraet.bin_breite_hz, quelle=geraet.quelle, meta=geraet.meta)
+
+
+def lese_tageszip(zip_pfad, art: str = "RMS", bereiche_hz=None, mit_ergaenzung: bool = True) -> Spektren:
+    """Tages-ZIP (z. B. 332_2026-11-30.zip) öffnen und RMS- oder Peak-Datei lesen, mit Ergänzung, falls vorhanden."""
+    sp = _lese_einzeln(zip_pfad, art, bereiche_hz)
+    erg = ergaenzung_pfad(zip_pfad)
+    if mit_ergaenzung and erg.exists():
+        sp = zusammenfuehren(sp, _lese_einzeln(erg, art, bereiche_hz), erg.name)
+    return sp
 
 
 def auf_tagesraster(sp: Spektren, tag: dt.date, raster_min: int | None = None):
@@ -66,8 +103,16 @@ def auf_tagesraster(sp: Spektren, tag: dt.date, raster_min: int | None = None):
     return grid, slots
 
 
-def zeiten_aus_tageszip(zip_pfad, art: str = "RMS") -> list[dt.datetime]:
-    """Nur die Messzeitpunkte (Kopfzeile) einer Tagesdatei lesen – schnell, ohne Messwerte."""
+def zeiten_aus_tageszip(zip_pfad, art: str = "RMS", mit_ergaenzung: bool = True) -> list[dt.datetime]:
+    """Nur die Messzeitpunkte (Kopfzeile) einer Tagesdatei lesen – schnell, ohne Messwerte; mit Ergänzung, falls vorhanden."""
+    erg = ergaenzung_pfad(zip_pfad)
+    zeiten = _zeiten_einzeln(zip_pfad, art)
+    if mit_ergaenzung and erg.exists():
+        zeiten = sorted(set(zeiten) | set(_zeiten_einzeln(erg, art)))
+    return zeiten
+
+
+def _zeiten_einzeln(zip_pfad, art: str) -> list[dt.datetime]:
     praefix = "RSFS" if art == "RMS" else "PSFS"
     with zipfile.ZipFile(zip_pfad) as z:
         name = next(n for n in z.namelist() if Path(n).name.startswith(praefix) and n.endswith(".csv"))

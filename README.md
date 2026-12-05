@@ -51,7 +51,7 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 Ein Container `enams` enthält Code, Default-Konfiguration, Katalog und Vorlagen (Python 3.14, WeasyPrint mit Pango,
 DejaVu-Schriften). Zugangsdaten, Messdaten und Berichte liegen außerhalb des Images in eingehängten Ordnern; welche das
 sind, steht in einer `.env` neben `docker-compose.yml` (Vorlage: `vorlagen/docker.env`). Der Bericht liest Tages-ZIPs;
-fehlende Tage holt `enams.abruf` bzw. `enams.bericht --aus-datenbank` aus der Datenbank des Empfängers.
+fehlende Tage holt `enams.abruf` bzw. `enams.bericht --aus-datenbank` aus der Datenbank des Empfängers; der Tagesdatei des Geräts fehlt die letzte Stunde (Export bis 22:50), sie kommt als `<Station>_<Datum>_ergaenzung.zip` daneben.
 
 | Ordner im Container | Inhalt | Variable in `.env` |
 | --- | --- | --- |

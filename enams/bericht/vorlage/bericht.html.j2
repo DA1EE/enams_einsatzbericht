@@ -259,12 +259,15 @@
   <h2>Rohdaten</h2>
   {% if rohdaten %}
   <p data-herkunft="system">Rohdaten des Zeitraums als ZIP-Anhang: <span class="mono">{{ rohdaten.datei }}</span>, {{ rohdaten.groesse_mb | zahl(1, "MB") }},
-    SHA-256 <span class="mono">{{ rohdaten.sha256 }}</span>. Inhalt: Tagesdateien im CSV-Format des Geräts (unverändert), Konfiguration der Auswertung
-    ohne Zugangsdaten und, falls vorhanden, der Kalibrierdatensatz.</p>
+    SHA-256 <span class="mono">{{ rohdaten.sha256 }}</span>. Inhalt: Tagesdateien im CSV-Format des Geräts (unverändert){% if ergaenzte_messungen %} mit den
+    Ergänzungsdateien aus der Gerätedatenbank{% endif %}, Konfiguration der Auswertung ohne Zugangsdaten und, falls vorhanden, der Kalibrierdatensatz.</p>
   {% else %}
   <p data-herkunft="system">Für diesen Bericht wurde kein Rohdaten-ZIP angelegt. Die Rohdaten lassen sich jederzeit aus den Tagesdateien
     der Station {{ station.id }} für {{ zeitraum.lesbar }} neu zusammenstellen (Quelle: CSV-Tagesdateien, siehe Eingabedateien).</p>
   {% endif %}
+  {% if ergaenzte_messungen %}<p data-herkunft="system">Der CSV-Export des Geräts enthält die letzte Stunde eines Tages nicht.
+    {{ ergaenzte_messungen }} Messungen, die in den Tagesdateien des Geräts fehlen, stammen aus der Gerätedatenbank
+    (Ergänzungsdateien <span class="mono">…_ergaenzung.zip</span>, gleiches Format; die Tagesdateien des Geräts bleiben unverändert).</p>{% endif %}
   <table class="klein">
     <tr><th>Eingabedatei</th><th class="zahl">Größe</th><th>SHA-256</th></tr>
     {% for e in eingaben %}<tr><td class="mono">{{ e.datei }}</td><td class="zahl">{{ e.groesse_mb | zahl(1, "MB") }}</td><td class="mono">{{ e.sha256 }}</td></tr>{% endfor %}

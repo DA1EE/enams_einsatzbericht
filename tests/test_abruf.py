@@ -12,15 +12,18 @@ TAG = dt.date(2026, 11, 30)
 def _messungen(tag=TAG, n=3, seed=0):
     rng = np.random.default_rng(seed)
     f_rms, f_pk = np.linspace(66222.0, 31103200.0, 50), np.linspace(73852.0, 31095600.0, 7)
-    return [{"station": 332, "messzeit_utc": dt.datetime.combine(tag, dt.time(0, 10 * i), UTC),
+    return [{"station": 332, "messzeit_utc": dt.datetime.combine(tag, dt.time(), UTC) + dt.timedelta(minutes=10 * i),
              "f_rms": f_rms, "rms_dbuvm": rng.normal(20, 5, 50), "f_peak": f_pk, "peak_dbuvm": rng.normal(40, 5, 7),
              "bin_breite": 305.176, "peak_bin_breite": 9765.62, "meta": {}} for i in range(n)]
 
 
-def _hole(messungen, aufrufe):
-    def hole(tag):
+def _hole(messungen, aufrufe, bereiche=None):
+    def hole(tag, von=None, bis=None):
         aufrufe.append(tag)
-        return [m for m in messungen if m["messzeit_utc"].date() == tag]
+        if bereiche is not None:
+            bereiche.append((von, bis))
+        return [m for m in messungen if m["messzeit_utc"].date() == tag
+                and (von is None or von <= m["messzeit_utc"] < bis)]
     return hole
 
 
@@ -55,19 +58,75 @@ def test_abgleich_regeln(tmp_path):
     aufrufe = []
     frueh = dt.datetime(2026, 11, 30, 18, tzinfo=UTC)                          # laufender Tag: unvollständig
     r = abgleich(tmp_path, tage, 332, _hole(m, aufrufe), frueh, "ENAMS-Auswertung x")
-    assert [x["status"] for x in r] == ["geschrieben", "geraet", "leer"] and aufrufe == [TAG, tage[2]]
+    assert [x["status"] for x in r] == ["geschrieben", "ergaenzt", "leer"] and aufrufe == tage   # Gerätedatei: 00:10, 00:20
+    assert r[1]["messungen"] == 2 and (tmp_path / "332_2026-12-01_ergaenzung.zip").exists()
     assert not (tmp_path / "332_2026-12-02.zip").exists()
     spaet = dt.datetime(2026, 12, 2, 12, tzinfo=UTC)
     aufrufe.clear()
     r = abgleich(tmp_path, tage[:2], 332, _hole(m, aufrufe), spaet, "ENAMS-Auswertung x")
-    assert [x["status"] for x in r] == ["aktualisiert", "geraet"]               # vorher vor Tagesende geholt
+    assert [x["status"] for x in r] == ["aktualisiert", "ergaenzt"]             # vorher vor Tagesende geholt
     aufrufe.clear()
     r = abgleich(tmp_path, tage[:2], 332, _hole(m, aufrufe), spaet, "ENAMS-Auswertung x")
     assert [x["status"] for x in r] == ["aktuell", "geraet"] and aufrufe == []  # vollständig: keine Abfrage
+    assert r[1]["ergaenzt"] == 2
     r = abgleich(tmp_path, tage[:2], 332, _hole(m, aufrufe), spaet, "ENAMS-Auswertung x", neu=True)
-    assert [x["status"] for x in r] == ["aktualisiert", "geraet"]               # --neu, Gerätedatei bleibt trotzdem
+    assert [x["status"] for x in r] == ["aktualisiert", "ergaenzt"]             # --neu, Gerätedatei bleibt trotzdem
     with zipfile.ZipFile(tmp_path / "332_2026-12-01.zip") as zf:
         assert zf.namelist() == ["RSFS332_2026-12-01_300.csv"]
+
+
+def _geraetedatei(ordner, messungen, bis_index):
+    """Tagesdatei wie vom Gerät (ohne Kennung im ZIP-Kommentar) mit den ersten bis_index Messungen."""
+    from enams.quellen.tagesdateien import csv_text
+    d = messungen[:bis_index]
+    zeiten = [x["messzeit_utc"] for x in d]
+    pfad = ordner / f"332_{TAG}.zip"
+    with zipfile.ZipFile(pfad, "w") as zf:
+        zf.writestr(f"RSFS332_{TAG}_300.csv", csv_text(d[0]["f_rms"], zeiten, np.column_stack([x["rms_dbuvm"] for x in d])))
+        zf.writestr(f"PSFS332_{TAG}_300.csv", csv_text(d[0]["f_peak"], zeiten, np.column_stack([x["peak_dbuvm"] for x in d])))
+    return pfad
+
+
+def test_ergaenzung_der_letzten_stunde(tmp_path):
+    """Der Export des Geräts endet um 22:50: nur 23:00–24:00 aus der Datenbank holen, Gerätedatei bleibt unverändert."""
+    from enams.quellen.tagesdateien import abgleich, herkunft
+    from enams.quellen.csv_dateien import lese_tageszip, zeiten_aus_tageszip, ergaenzung_pfad
+    from enams.bericht_id import sha256
+    m = _messungen(n=144)                                                    # Tagesraster 00:00 … 23:50
+    geraet = _geraetedatei(tmp_path, m, 138)
+    vorher = sha256(str(geraet))
+    aufrufe, bereiche = [], []
+    spaet = dt.datetime(2026, 12, 5, 12, tzinfo=UTC)
+    r = abgleich(tmp_path, [TAG], 332, _hole(m, aufrufe, bereiche), spaet, "ENAMS-Auswertung x")
+    assert [(x["status"], x["messungen"]) for x in r] == [("ergaenzt", 6)]
+    assert bereiche == [(dt.datetime(2026, 11, 30, 23, tzinfo=UTC), dt.datetime(2026, 12, 1, tzinfo=UTC))]
+    erg = ergaenzung_pfad(geraet)
+    assert erg.name == "332_2026-11-30_ergaenzung.zip" and herkunft(erg)["ergaenzt"] == geraet.name
+    assert sha256(str(geraet)) == vorher                                     # Gerätedatei unverändert
+    assert len(zeiten_aus_tageszip(geraet, mit_ergaenzung=False)) == 138 and len(zeiten_aus_tageszip(geraet)) == 144
+    for art, w in (("RMS", "rms_dbuvm"), ("Peak", "peak_dbuvm")):
+        sp = lese_tageszip(geraet, art)
+        assert sp.zeiten_utc == [x["messzeit_utc"] for x in m]
+        assert np.max(np.abs(sp.werte_dbuvm - np.column_stack([x[w] for x in m]))) < 1e-5
+    aufrufe.clear()
+    r = abgleich(tmp_path, [TAG], 332, _hole(m, aufrufe), spaet, "ENAMS-Auswertung x")
+    assert r[0]["status"] == "geraet" and r[0]["ergaenzt"] == 6 and aufrufe == []   # Ergänzung vollständig
+
+
+def test_ergaenzung_ohne_fehlende_zeiten_und_andere_frequenzachse(tmp_path):
+    from enams.quellen.tagesdateien import abgleich, schreibe_tageszip
+    from enams.quellen.csv_dateien import lese_tageszip, ergaenzung_pfad
+    m = _messungen(n=3)
+    geraet = _geraetedatei(tmp_path, m, 3)
+    aufrufe = []
+    r = abgleich(tmp_path, [TAG], 332, _hole(m, aufrufe), dt.datetime(2026, 12, 5, tzinfo=UTC), "ENAMS-Auswertung x")
+    assert r[0]["status"] == "geraet" and r[0]["fehlend"] == 141 and not ergaenzung_pfad(geraet).exists()  # DB hat nicht mehr
+    spaet = _messungen(n=1)
+    spaet[0].update(messzeit_utc=dt.datetime.combine(TAG, dt.time(23, 0), UTC), f_rms=spaet[0]["f_rms"] + 1.0)
+    schreibe_tageszip(ergaenzung_pfad(geraet), 332, TAG, spaet, dt.datetime(2026, 12, 5, tzinfo=UTC), "ENAMS-Auswertung x")
+    with pytest.raises(ValueError, match="Frequenzachse"):
+        lese_tageszip(geraet)
+    assert len(lese_tageszip(geraet, mit_ergaenzung=False).zeiten_utc) == 3
 
 
 def test_abgleichen_station_und_fehler(tmp_path, cfg, monkeypatch):
@@ -131,3 +190,17 @@ def test_frequenzachse_datenbank_wie_csv(db_messungen):
     from enams.quellen.csv_dateien import lese_tageszip
     for art, f in (("RMS", "f_rms"), ("Peak", "f_peak")):
         assert np.allclose(db_messungen[0][f], lese_tageszip(TESTDATEN / "332_2026-11-30.zip", art).frequenzen_hz, rtol=0, atol=1e-6)
+
+
+@pytest.mark.testdaten
+def test_ergaenzung_aus_dump(db_messungen, tmp_path):
+    """Gerätedatei 30.11. (bis 22:50) + Ergänzung aus dem Dump: 23:00–23:50 kommen dazu, Frequenzachse passt."""
+    import shutil
+    from enams.quellen.tagesdateien import abgleich
+    from enams.quellen.csv_dateien import lese_tageszip
+    shutil.copy(TESTDATEN / "332_2026-11-30.zip", tmp_path)
+    r = abgleich(tmp_path, [TAG], 332, _hole(db_messungen, []), dt.datetime(2026, 12, 5, tzinfo=UTC), "ENAMS-Auswertung test")
+    assert [(x["status"], x["messungen"]) for x in r] == [("ergaenzt", 6)]
+    for art in ("RMS", "Peak"):
+        sp = lese_tageszip(tmp_path / "332_2026-11-30.zip", art)
+        assert len(sp.zeiten_utc) == 144 and sp.zeiten_utc[-1] == dt.datetime(2026, 11, 30, 23, 50, tzinfo=UTC)

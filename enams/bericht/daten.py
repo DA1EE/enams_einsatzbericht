@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from ..modell import Spektren
-from ..quellen.csv_dateien import lese_tageszip
+from ..quellen.csv_dateien import ergaenzung_pfad, lese_tageszip
 from ..dcf77 import kennzahlen as dcf_kennzahlen
 
 DCF_FENSTER_HZ = (70e3, 85e3)
@@ -39,6 +39,7 @@ class Berichtsdaten:
     protokollstand: str | None = None
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
     traeger: dict[dt.date, dict] = field(default_factory=dict)          # je Tag Kandidaten für Dauerträger
+    ergaenzungen: dict[dt.date, Path] = field(default_factory=dict)     # Ergänzungen aus der Gerätedatenbank (Gerätedatei + …)
 
     def ausschnitt(self, lo_hz: float, hi_hz: float) -> list[Spektren]:
         return [sp.band(lo_hz, hi_hz) for sp in self.rms.values()]
@@ -127,7 +128,8 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     raster_min = int(round(np.median(np.diff([t.timestamp() for t in zeiten])) / 60)) if len(zeiten) > 1 else 10
 
     daten = Berichtsdaten(station=station_nr, tage=tage, zips=zips, rms=rms, baender=bd,
-                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger)
+                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger,
+                          ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()})
     if geraetebuch_pfad and Path(geraetebuch_pfad).exists():
         from ..quellen.geraetebuch import lese_geraetebuch, einsatz_fuer
         daten.geraetebuch = lese_geraetebuch(str(geraetebuch_pfad))

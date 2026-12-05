@@ -6,7 +6,8 @@
 
 Zugangsdaten stehen in config.local.json (datenbank.zugang) oder in ENAMS_DB_HOST, ENAMS_DB_USER, ENAMS_DB_PASSWORD.
 Ziel ist der Ordner der Tages-ZIPs (--ziel, Default ENAMS_TESTDATEN). Tagesdateien des Geräts werden nie überschrieben;
-selbst erzeugte gelten als vollständig, wenn sie nach Tagesende + datenbank.nachlauf_min geholt wurden. Der Bericht
+fehlen ihnen Messzeiten (der Export des Geräts endet um 22:50), kommen die Messungen aus der Datenbank in
+<Station>_<Datum>_ergaenzung.zip daneben. Selbst erzeugte Dateien gelten als vollständig, wenn sie nach Tagesende + datenbank.nachlauf_min geholt wurden. Der Bericht
 ruft denselben Abgleich mit der Option --aus-datenbank auf.
 """
 from __future__ import annotations
@@ -18,7 +19,8 @@ from .quellen import datenbank as db
 from .quellen.tagesdateien import abgleich
 
 UTC = dt.timezone.utc
-STATUS = {"geraet": "Tagesdatei des Geräts, bleibt unverändert", "aktuell": "vorhanden und vollständig",
+STATUS = {"geraet": "Tagesdatei des Geräts, bleibt unverändert",
+          "ergaenzt": "Tagesdatei des Geräts bleibt unverändert, fehlende Messungen aus der Datenbank ergänzt", "aktuell": "vorhanden und vollständig",
           "geschrieben": "neu geholt", "aktualisiert": "neu geholt (vorher unvollständig)", "leer": "keine Messungen in der Datenbank"}
 
 
@@ -41,10 +43,12 @@ def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None
                 raise AbrufFehler(f"Stationen in der Datenbank: {', '.join(map(str, vorhanden)) or 'keine'} – bitte --station angeben")
             station = vorhanden[0]
 
-        def hole(tag: dt.date) -> list[dict]:
-            von = dt.datetime.combine(tag, dt.time(), UTC)
-            ausgabe(f"  {tag}: lese Datenbank …")
-            return db.lese_messungen(conn, cfg, station, von, von + dt.timedelta(days=1))
+        def hole(tag: dt.date, von: dt.datetime | None = None, bis: dt.datetime | None = None) -> list[dict]:
+            anfang = dt.datetime.combine(tag, dt.time(), UTC)
+            von, bis = von or anfang, bis or anfang + dt.timedelta(days=1)
+            ausgabe(f"  {tag}: lese Datenbank {von:%H:%M}–{bis:%H:%M} UTC …" if (von, bis) != (anfang, anfang + dt.timedelta(days=1))
+                    else f"  {tag}: lese Datenbank …")
+            return db.lese_messungen(conn, cfg, station, von, bis)
 
         ergebnis = abgleich(Path(ordner), tage, station, hole, dt.datetime.now(UTC), f"ENAMS-Auswertung {__version__}",
                             c.get("nachlauf_min", 60), neu)
@@ -52,6 +56,10 @@ def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None
         conn.close()
     for e in ergebnis:
         n = f", {e['messungen']} Messungen" if e.get("messungen") else ""
+        if e["status"] == "geraet" and e.get("ergaenzt"):
+            n = f", Ergänzung mit {e['ergaenzt']} Messungen vorhanden"
+        elif e["status"] == "geraet" and e.get("fehlend"):
+            n = f", {e['fehlend']} Messzeiten fehlen auch in der Datenbank"
         ausgabe(f"  {e['tag']}: {STATUS[e['status']]}{n}")
     return station
 

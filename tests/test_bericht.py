@@ -233,6 +233,41 @@ def test_rohdaten_zip_ohne_zugangsdaten(synthetischer_bericht):
     assert protokoll["wetter"]["verfuegbar"] and protokoll["wetter"]["sha256"] == hashlib.sha256(roh).hexdigest()
 
 
+def test_bericht_mit_ergaenzung_der_letzten_stunde(tmp_path, cfg):
+    """Gerätedatei bis 22:50 + Ergänzung aus der Gerätedatenbank = vollständiger Tag, beide Dateien in Eingaben und Rohdaten."""
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    from enams.quellen.csv_dateien import lese_tageszip
+    from enams.quellen.tagesdateien import schreibe_tageszip
+    from test_wetter import brightsky_antwort
+    ordner = tmp_path / "zips"
+    ordner.mkdir()
+    tag = dt.date(2026, 11, 24)
+    _tages_zip(ordner, 999, tag, fehlend_ab=138, seed=2)
+    f = lese_tageszip(ordner / f"999_{tag}.zip").frequenzen_hz
+    rng = np.random.default_rng(3)
+    messungen = []
+    for minute in range(0, 60, 10):
+        rms = rng.normal(10, 1.5, f.size)
+        rms[np.argmin(np.abs(f - 77.5e3))] = 60.0
+        messungen.append({"station": 999, "messzeit_utc": dt.datetime.combine(tag, dt.time(23, minute), UTC), "f_rms": f,
+                          "rms_dbuvm": rms, "f_peak": f[:3], "peak_dbuvm": np.zeros(3)})
+    schreibe_tageszip(ordner / f"999_{tag}_ergaenzung.zip", 999, tag, messungen, dt.datetime(2026, 12, 5, tzinfo=UTC),
+                      "ENAMS-Auswertung test", ergaenzt=f"999_{tag}.zip")
+    wetter = ordner / "brightsky.json"
+    wetter.write_bytes(brightsky_antwort(tag, 1))
+    e = erzeuge(Auftrag(tageszips=ordner, von=tag, bis=tag, ausgabe=tmp_path / "berichte", cfg=cfg, baender=["80 m"],
+                        rohdaten_zip=True, pdf=False, wetter_datei=wetter))
+    assert e.kennzahlen.messungen == e.kennzahlen.erwartet == 144
+    assert not {"KEINE_MESSDATEN", "SYSTEMATISCHE_LUECKE"} & {f.kategorie for f in e.merkmale}
+    html = e.dateien["html"].read_text(encoding="utf-8")
+    assert "6 Messungen, die in den Tagesdateien des Geräts fehlen, stammen aus der Gerätedatenbank" in html
+    protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert [(x["datei"], x["ergaenzung"]) for x in protokoll["eingaben"]] == \
+        [(f"999_{tag}.zip", False), (f"999_{tag}_ergaenzung.zip", True)]
+    with zipfile.ZipFile(e.dateien["rohdaten"]) as z:
+        assert {f"tagesdateien/999_{tag}.zip", f"tagesdateien/999_{tag}_ergaenzung.zip"} <= set(z.namelist())
+
+
 def test_kommandozeile_fehlermeldungen(tmp_path):
     from enams.bericht.__main__ import main
     assert main(["--tageszips", str(tmp_path / "fehlt"), "--von", "2026-11-23", "--bis", "2026-11-23"]) == 2

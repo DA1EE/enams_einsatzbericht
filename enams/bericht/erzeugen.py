@@ -122,6 +122,8 @@ def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | Non
             z.writestr(wetter.datei, wetter.roh, compress_type=zipfile.ZIP_DEFLATED)
         for tag, pfad in sorted(daten.zips.items()):
             z.write(pfad, f"tagesdateien/{pfad.name}", compress_type=zipfile.ZIP_STORED)
+        for tag, pfad in sorted(daten.ergaenzungen.items()):                     # neben der Gerätedatei, wie im Ordner
+            z.write(pfad, f"tagesdateien/{pfad.name}", compress_type=zipfile.ZIP_STORED)
         z.writestr("konfiguration.json", json.dumps(ohne_geheimnisse(cfg), ensure_ascii=False, indent=2),
                    compress_type=zipfile.ZIP_DEFLATED)
         if kalibrierung and kalibrierung.exists():
@@ -310,7 +312,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         rohdaten = {"datei": dateien["rohdaten"].name, "groesse_mb": dateien["rohdaten"].stat().st_size / 1e6,
                     "sha256": sha256(str(dateien["rohdaten"]))}
 
-    eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6} for p in d.zips.values()]
+    eingabedateien = [p for t in sorted(d.zips) for p in (d.zips[t], d.ergaenzungen.get(t)) if p]   # Ergänzung nach ihrem Tag
+    eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6,
+                 "ergaenzung": p in d.ergaenzungen.values()} for p in eingabedateien]
     station_info = (d.geraetebuch or {}).get("station", {})
     kurztitel = f"ENAMS {d.station} · {zeitraum_lesbar}"
     logo_pfad = bc.get("logo") or ""
@@ -341,7 +345,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
         "eingriffe": d.eingriffe, "protokollstand": d.protokollstand,
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
-        "rohdaten": rohdaten, "eingaben": eingaben,
+        "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,
         "wetter": None if wetter is None else {**dataclasses.asdict(wetter), "roh": None, "sha256": wetter.sha256,
                                                 "tage": wetter_mod.tageswerte(wetter)},
@@ -388,6 +392,13 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     dateien["pruefsummen"].write_text("".join(f"{sha256(str(p))}  {p.name}\n" for s, p in dateien.items() if s != "pruefsummen"),
                                       encoding="utf-8")
     return Ergebnis(bericht_id, a.version, dateien, merkmale, kz)
+
+
+def _ergaenzte_messungen(d) -> int:
+    """Messungen, die aus den Ergänzungsdateien (Gerätedatenbank) statt aus den Tagesdateien des Geräts stammen."""
+    from ..quellen.csv_dateien import zeiten_aus_tageszip
+    return sum(len(set(zeiten_aus_tageszip(d.zips[t])) - set(zeiten_aus_tageszip(d.zips[t], mit_ergaenzung=False)))
+               for t in d.ergaenzungen)
 
 
 def koordinaten_text(st: dict) -> str:
