@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 import pandas as pd
-from .helfer import luecken, dcf77_pruefung, zeitversatz as h_zeitversatz, kalibrierung, standort, raster, eingriffe
+from .helfer import luecken, dcf77_pruefung, zeitversatz as h_zeitversatz, kalibrierung, standort, raster, eingriffe, aenderung, linien
 from .wissen import erkenner
 
 
@@ -25,6 +25,7 @@ class Kontext:
     standort_ist_default: bool = False
     spektren: list = field(default_factory=list)         # Spektren je Frequenzbereich (z. B. je Band) für Raster und Eingriffe
     eingriffe: list = field(default_factory=list)        # Eingriffsprotokoll vor Ort (enams.protokoll), mit Buchstaben
+    lf: list = field(default_factory=list)               # Spektren je Tag im LF-Bereich 66–200 kHz (Helfer linien)
 
 
 def _nur(findings, schluessel):
@@ -84,3 +85,13 @@ def rundfunk_raster(k: Kontext):
 @erkenner("EINGRIFF_WIRKUNG")
 def eingriff_wirkung(k: Kontext):
     return eingriffe.pruefe(k)
+
+
+@erkenner("GESCHALTETER_BREITBANDSTOERER")
+def geschalteter_breitbandstoerer(k: Kontext):
+    return aenderung.pruefe(k)
+
+
+@erkenner("OBERWELLEN_TAKTFREQUENZ")
+def oberwellen_taktfrequenz(k: Kontext):
+    return linien.pruefe(k)

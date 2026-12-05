@@ -24,15 +24,21 @@ massnahmen:
   - Zeiten mit Anwohnern oder Betreibern abgleichen
 erkennung:
   funktion: enams.erkenner.geschalteter_breitbandstoerer
-  status: geplant
+  helfer: aenderung
+  status: umgesetzt
   verfahren: >-
     Je Band Median über die Bins je Messzeitpunkt bilden (Rauschboden); Sprünge größer als ein Schwellwert
     zwischen zwei Messintervallen suchen; Paare aus Anstieg und Abfall zu Zeitbereichen verbinden.
-  parameter: []
-  liefert: [Zeitbereich, Frequenzbereich, Pegelanstieg in dB, Wochentag]
+    Gleiche Schaltzeiten in mehreren Bändern ergeben ein Finding; das Differenzspektrum wird auf eine
+    Periode (versteckter Kamm) geprüft.
+  parameter: [aenderung.schwelle_db, aenderung.fenster, aenderung.min_steilheit, aenderung.min_messungen]
+  liefert: [Zeitbereich, Frequenzbereiche mit Pegelanstieg in dB, Wochentag, Periode im Differenzspektrum]
 beispiele:
   - station: 332
     zeitraum: 2026-11-23 17:50–21:30 UTC und 2026-11-24 18:20–21:10 UTC
     notiz: 80 m, ganzes Band angehoben
-version: 1
-geaendert: 2026-12-04
+  - station: 332
+    zeitraum: 2026-11-29 14:40–16:30 UTC
+    notiz: ca. 0,2–18 MHz, bis +20 dB auf 160 und 80 m, Peak/RMS sinkt auf etwa 0 dB (Dauerrauschen)
+version: 2
+geaendert: 2026-12-05

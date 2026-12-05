@@ -10,7 +10,8 @@ UTC = dt.timezone.utc
 def test_registry_und_versionen():
     from enams.helfer import alle, SEMVER
     h = alle()
-    assert set(h) == {"luecken", "dcf77", "zeitversatz", "kalibrierung", "standort", "raster", "eingriffe"}
+    assert set(h) == {"luecken", "dcf77", "zeitversatz", "kalibrierung", "standort", "raster", "eingriffe",
+                      "aenderung", "linien"}
     assert all(SEMVER.match(x.version) for x in h.values())
     assert h["raster"].kategorien == ("RASTERSTOERER", "RUNDFUNK_RASTER")
 
@@ -39,7 +40,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.1.0"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.3.0"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -50,6 +51,88 @@ def test_raster_einzelmessung_wird_nicht_gemeldet():
     f0, v0 = _kammspektrum(20e3, 7e3, 0)
     sp = Spektren(332, "RMS", f0, [dt.datetime(2026, 11, 23, 18, tzinfo=UTC)], v0[:, None], 305.173, "test")
     assert raster.pruefe(Kontext(cfg={"raster": {}}, tage=[], raster_min=10, spektren=[sp])) == []
+
+
+def _kamm_reihe(abstaende_hz, versatz_hz, zeiten):
+    from enams.modell import Spektren
+    spalten = [_kammspektrum(d, v, i) for i, (d, v) in enumerate(zip(abstaende_hz, versatz_hz))]
+    return Spektren(332, "RMS", spalten[0][0], zeiten, np.column_stack([v for _, v in spalten]), 305.173, "test")
+
+
+def test_raster_drift_ueber_tage_ist_ein_finding():
+    """Gleiches Raster mit leichter Drift von Abstand und Versatz an zwei Tagen und mit Pause dazwischen:
+    ein Finding mit drei Zeitbereichen statt einem Finding je Abschnitt (Version 0.2.0)."""
+    from enams.helfer import raster
+    from enams.erkenner import Kontext
+    t1, t2 = dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC), dt.datetime(2026, 11, 24, 6, 0, tzinfo=UTC)
+    z = lambda t0, n: [t0 + dt.timedelta(minutes=10 * i) for i in range(n)]  # noqa: E731
+    tag1 = _kamm_reihe([20.00e3, 20.04e3, 20.06e3], [7e3, 5e3, 9e3], z(t1, 3))
+    tag1_spaeter = _kamm_reihe([20.03e3, 20.02e3], [6e3, 8e3], z(t1 + dt.timedelta(hours=2), 2))
+    tag2 = _kamm_reihe([19.98e3, 20.01e3], [4e3, 7e3], z(t2, 2))
+    f = raster.pruefe(Kontext(cfg={"raster": {}}, tage=[t1.date(), t2.date()], raster_min=10, spektren=[tag1, tag1_spaeter, tag2]))
+    assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
+    assert len(f[0].spans) == 3 and f[0].kennzahlen["messungen"] == 7 and f[0].kennzahlen["tage"] == 2
+    assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.02, abs=0.03)
+
+
+def test_raster_verschiedene_abstaende_bleiben_getrennt():
+    from enams.helfer import raster
+    from enams.erkenner import Kontext
+    t0 = dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC)
+    z = [t0 + dt.timedelta(minutes=10 * i) for i in range(2)]
+    f = raster.pruefe(Kontext(cfg={"raster": {}}, tage=[t0.date()], raster_min=10,
+                              spektren=[_kamm_reihe([20e3, 20e3], [7e3, 7e3], z), _kamm_reihe([35e3, 35e3], [3e3, 3e3], z)]))
+    assert sorted(round(x.kennzahlen["abstand_khz"]) for x in f) == [20, 35]
+
+
+def test_raster_einzeltreffer_an_verschiedenen_tagen_sind_zufall():
+    """Zwei einzelne Treffer mit gleichem Abstand an verschiedenen Tagen ergeben kein Finding."""
+    from enams.helfer import raster
+    from enams.erkenner import Kontext
+    t1, t2 = dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC), dt.datetime(2026, 11, 25, 9, 0, tzinfo=UTC)
+    f = raster.pruefe(Kontext(cfg={"raster": {}}, tage=[t1.date(), t2.date()], raster_min=10,
+                              spektren=[_kamm_reihe([20e3], [7e3], [t1]), _kamm_reihe([20e3], [7e3], [t2])]))
+    assert f == []
+
+
+def _breiter_kamm(abstand_hz, seed, hoehe_db=4.0, breite_hz=3.5e3):
+    """160-m-Band mit breiten, flachen Linien (Gaußform, 3,5 kHz breit, 4 dB hoch) und zackigem Rauschen."""
+    rng = np.random.default_rng(seed)
+    f = 1.81e6 + 305.173 * np.arange(622)
+    v = rng.normal(0, 1.2, len(f))
+    for fl in np.arange(1.8125e6, 2.0e6, abstand_hz):
+        v += hoehe_db * np.exp(-0.5 * ((f - fl) / (breite_hz / 2.355)) ** 2)
+    return f, v
+
+
+def test_raster_breite_flache_linien():
+    """Breite Linien knapp über dem Boden findet erst der geglättete Durchlauf (Version 0.3.0)."""
+    from enams.helfer import raster
+    from enams.helfer.raster import analysiere_spektrum, STANDARD
+    from enams.modell import Spektren
+    from enams.erkenner import Kontext
+    f, v = _breiter_kamm(15.97e3, 0)
+    assert analysiere_spektrum(f, v, {**STANDARD, "glatt_khz": 0})["unbekannt"] is None        # ohne Glättung: nichts
+    t0 = dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC)
+    spalten = [_breiter_kamm(15.97e3, s)[1] for s in range(4)]
+    sp = Spektren(332, "RMS", f, [t0 + dt.timedelta(minutes=10 * i) for i in range(4)], np.column_stack(spalten), 305.173, "test")
+    r = raster.pruefe(Kontext(cfg={"raster": {}}, tage=[t0.date()], raster_min=10, spektren=[sp]))
+    assert len(r) == 1 and r[0].kennzahlen["linienform"] == "breit" and r[0].kennzahlen["messungen"] == 4
+    assert r[0].kennzahlen["abstand_khz"] == pytest.approx(15.97, abs=0.15)
+    assert "breite Linien" in r[0].text
+
+
+@pytest.mark.testdaten
+def test_raster_160m_breiter_kamm():
+    """Echte Daten: 160 m, 29.11.2026 – Kamm mit ca. 15,97 kHz Abstand und breiten Linien von 11:00 bis 12:50 UTC."""
+    from enams.quellen.csv_dateien import lese_tageszip
+    from enams.helfer import raster
+    from enams.erkenner import Kontext
+    sp = lese_tageszip(TESTDATEN / "332_2026-11-29.zip", "RMS", [(1.81e6, 2.0e6)])
+    f = [x for x in raster.pruefe(Kontext(cfg={"raster": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[sp]))
+         if abs(x.kennzahlen["abstand_khz"] - 15.97) < 0.2]
+    assert len(f) == 1 and f[0].kennzahlen["linienform"] == "breit"
+    assert f[0].spans == [(dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 50, tzinfo=UTC))]
 
 
 @pytest.mark.testdaten
@@ -66,6 +149,124 @@ def test_raster_mittelwelle_9khz():
     assert e["bekannt"][0][0]["name"] == "Rundfunk Mittelwelle" and e["unbekannt"] is None
     mittag = sp.werte_dbuvm[:, sp.zeiten_utc.index(dt.datetime(2026, 11, 30, 12, 0, tzinfo=UTC))]
     assert analysiere_spektrum(sp.frequenzen_hz, mittag, None, bekannte)["bekannt"] == []
+
+
+# --- Helfer aenderung -------------------------------------------------------------------------------------------
+
+def _band_reihe(lo_hz, n_bins, pegel_db, seed=0, kamm_hz=None, kamm_an=(), t0=dt.datetime(2026, 11, 29, 12, 0, tzinfo=UTC)):
+    """Band mit Rauschboden je Messung (pegel_db) und optional einem Kamm, der in den Messungen kamm_an anliegt."""
+    from enams.modell import Spektren
+    rng = np.random.default_rng(seed)
+    f = lo_hz + 305.173 * np.arange(n_bins)
+    werte = np.column_stack([rng.normal(p, 1.0, n_bins) for p in pegel_db])
+    if kamm_hz:
+        zahn = (np.abs(((f - lo_hz) % kamm_hz) - kamm_hz / 2) > kamm_hz / 2 - 700)       # ca. 1,4 kHz breite Zähne
+        for j in kamm_an:
+            werte[zahn, j] += 6
+    return Spektren(332, "RMS", f, [t0 + dt.timedelta(minutes=10 * i) for i in range(len(pegel_db))], werte, 305.173, "test")
+
+
+def test_aenderung_rechteck_in_zwei_baendern_ist_ein_finding():
+    """Ein Gerät schaltet zwei Bänder gleichzeitig an und wieder aus -> ein Finding mit zwei Bereichen."""
+    from enams.helfer import aenderung
+    from enams.erkenner import Kontext
+    pegel = [0.0] * 8 + [8.0] * 6 + [0.0] * 8
+    an = range(8, 14)
+    b80 = _band_reihe(3.5e6, 984, pegel, 1, kamm_hz=10e3, kamm_an=an)
+    b40 = _band_reihe(7.0e6, 656, [p * 0.6 for p in pegel], 2)
+    f = aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[b80, b40]))
+    assert len(f) == 1 and f[0].kategorie == "GESCHALTETER_BREITBANDSTOERER" and f[0].helfer == "aenderung"
+    kz = f[0].kennzahlen
+    assert [b["von_mhz"] for b in kz["bereiche"]] == [3.5, 7.0] and kz["dauer_min"] == 60
+    assert f[0].spans == [(dt.datetime(2026, 11, 29, 13, 20, tzinfo=UTC), dt.datetime(2026, 11, 29, 14, 20, tzinfo=UTC))]
+    assert kz["bereiche"][0]["periode_khz"] == pytest.approx(10.0, abs=0.3) and "Kammspektrum" in f[0].text
+
+
+def test_aenderung_ignoriert_verlauf_spitzen_und_einbruch():
+    from enams.helfer import aenderung
+    from enams.erkenner import Kontext
+    rampe = list(np.linspace(0, 10, 22))                                     # allmählich (Ausbreitung)
+    spitzen = [0.0, 0, 0, 0, 0, 0, 9, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0]       # einzelne Spitzen, kein Plateau
+    einbruch = [0.0] * 6 + [-8.0] * 6 + [0.0] * 6                           # erst Abfall, dann Anstieg
+    for i, pegel in enumerate((rampe, spitzen, einbruch)):
+        sp = _band_reihe(3.5e6, 984, pegel, i)
+        assert aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[sp])) == []
+
+
+@pytest.mark.testdaten
+def test_aenderung_29_11_breitbandstoerer():
+    """Echte Daten: 29.11.2026 ca. 14:50–16:30 UTC, gleichzeitig in 160, 80, 60, 30, 17 und 15 m."""
+    from enams.quellen.csv_dateien import lese_tageszip
+    from enams.helfer import aenderung
+    from enams.erkenner import Kontext
+    import json
+    baender = json.loads((WURZEL / "config.default.json").read_text())["baender_khz"]
+    bereiche = [(baender[n][0] * 1e3, baender[n][1] * 1e3) for n in ("160 m", "80 m", "40 m", "30 m")]
+    sp = lese_tageszip(TESTDATEN / "332_2026-11-29.zip", "RMS", bereiche)
+    f = aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10,
+                                 spektren=[sp.band(lo, hi) for lo, hi in bereiche]))
+    gross = [x for x in f if len(x.kennzahlen["bereiche"]) >= 3]
+    assert len(gross) == 1 and gross[0].kennzahlen["anstieg_max_db"] > 15
+    (a, e), = gross[0].spans
+    assert dt.datetime(2026, 11, 29, 14, 30, tzinfo=UTC) <= a <= dt.datetime(2026, 11, 29, 15, 0, tzinfo=UTC)
+    assert dt.datetime(2026, 11, 29, 16, 20, tzinfo=UTC) <= e <= dt.datetime(2026, 11, 29, 16, 40, tzinfo=UTC)
+
+
+# --- Helfer linien ----------------------------------------------------------------------------------------------
+
+def _lf_reihe(f0_hz, an, n=20, seed=0):
+    """LF 66–200 kHz: DCF77 dauernd, Oberwellen von f0 nur in den Messungen an (+20 dB)."""
+    from enams.modell import Spektren
+    rng = np.random.default_rng(seed)
+    f = 66e3 + 305.173 * np.arange(440)
+    werte = rng.normal(0, 1.0, (f.size, n))
+    werte[np.argmin(np.abs(f - 77.5e3)), :] += 40
+    for k in range(int(66e3 // f0_hz) + 1, int(200e3 // f0_hz) + 1):
+        werte[np.argmin(np.abs(f - k * f0_hz)), list(an)] += 20
+    t0 = dt.datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
+    return Spektren(332, "RMS", f, [t0 + dt.timedelta(minutes=10 * i) for i in range(n)], werte, 305.173, "test")
+
+
+def test_linien_gemeinsam_schaltende_oberwellen():
+    """Oberwellen von 16 kHz schalten gemeinsam -> ein Finding; Kamm im 160-m-Band nachgewiesen; DCF77 bleibt außen vor."""
+    from enams.helfer import linien
+    from enams.erkenner import Kontext
+    an = range(6, 14)
+    lf = _lf_reihe(16e3, an)
+    band = _band_reihe(1.81e6, 622, [0.0] * 20, 3, kamm_hz=16e3, kamm_an=an, t0=lf.zeiten_utc[0])
+    f = linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[band], lf=[lf]))
+    assert len(f) == 1 and f[0].kategorie == "OBERWELLEN_TAKTFREQUENZ" and f[0].helfer == "linien"
+    kz = f[0].kennzahlen
+    assert kz["grundfrequenz_khz"] == pytest.approx(16.0, abs=0.1) and kz["messungen"] == 8
+    assert all(abs(l["f_khz"] - 77.5) > 1 for l in kz["linien"])
+    assert [n["von_mhz"] for n in kz["baender_nachgewiesen"]] == [1.81]
+    assert f[0].spans == [(dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 20, tzinfo=UTC))]
+
+
+def test_linien_dauerlinien_sind_kein_finding():
+    from enams.helfer import linien
+    from enams.erkenner import Kontext
+    lf = _lf_reihe(16e3, range(20))                                         # immer an: Dauerträger, kein Schaltvorgang
+    assert linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, lf=[lf])) == []
+
+
+@pytest.mark.testdaten
+def test_linien_16khz_quelle():
+    """Echte Daten: Quelle mit ca. 16 kHz Takt (Oberwellen 80 und 96 kHz) am 26.11. und 29.11.2026, Kamm im 160-m-Band."""
+    from enams.quellen.csv_dateien import lese_tageszip
+    from enams.helfer import linien
+    from enams.erkenner import Kontext
+    lf, band = [], []
+    for tag in ("2026-11-26", "2026-11-29"):
+        sp = lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
+        lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
+    f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 26), dt.date(2026, 11, 29)],
+                                          raster_min=10, spektren=band, lf=lf))
+         if abs(x.kennzahlen["grundfrequenz_khz"] - 16.0) < 0.2]
+    assert len(f) == 1 and f[0].kennzahlen["tage"] == 2
+    assert {round(l["f_khz"]) for l in f[0].kennzahlen["linien"]} >= {80, 96}
+    nachweis, = f[0].kennzahlen["baender_nachgewiesen"]
+    assert nachweis["von_mhz"] == 1.81 and {z[:6] for z in nachweis["zeitbereiche"]} == {"26.11.", "29.11."}
 
 
 @pytest.mark.testdaten

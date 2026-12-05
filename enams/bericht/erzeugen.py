@@ -1,0 +1,268 @@
+"""Bericht zusammensetzen: Kennzahlen, Findings und Diagramme in die HTML-Vorlage, daraus PDF mit WeasyPrint.
+
+Ausgabe je Bericht (Dateinamen nach Architektur 7d):
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Bericht.pdf   (und .html)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Rohdaten.zip  (optional)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Protokoll.json (Findings, Kennzahlen, Eingaben mit SHA-256)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Pruefsummen.sha256
+"""
+from __future__ import annotations
+import base64, copy, dataclasses, datetime as dt, json, os, uuid, zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+import yaml
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from .. import __version__
+from ..bericht_id import dateiname, sha256, uuid7
+from ..helfer import alle as alle_helfer
+from ..referenz import KATEGORIEN_DB_UEBER_RURAL
+from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
+from ..wissen import lade_katalog
+from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod
+
+UTC = dt.timezone.utc
+VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
+KI_NICHT_VERFUEGBAR = "Interpretation nicht verfügbar"
+WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
+FORMULAR_FELDER = ("titel", "ziel", "autoren", "verantwortlich", "auftraggeber", "messobjekt_herkunft", "messobjekt_zustand",
+                   "messaufbau", "ablauf", "durchfuehrung", "verfahrensanweisung", "abweichungen", "speicherort", "aenderungsnotiz")
+
+
+@dataclass
+class Auftrag:
+    tageszips: Path
+    von: dt.date
+    bis: dt.date
+    ausgabe: Path
+    cfg: dict
+    baender: list[str] | None = None
+    station: int | None = None
+    geraetebuch: Path | None = None
+    protokoll: Path | None = None
+    formular: dict = field(default_factory=dict)
+    bericht_id: uuid.UUID | None = None
+    version: int = 1
+    rohdaten_zip: bool | None = None          # None = Konfiguration bericht.rohdaten_zip_manuell
+    pdf: bool = True
+    erzeugt_utc: dt.datetime | None = None
+
+
+@dataclass
+class Ergebnis:
+    bericht_id: uuid.UUID
+    version: int
+    dateien: dict[str, Path]
+    findings: list
+    kennzahlen: kz_mod.Kennzahlen
+
+
+def lade_formular(pfad: Path | None) -> dict:
+    if not pfad:
+        return {}
+    d = yaml.safe_load(Path(pfad).read_text(encoding="utf-8")) or {}
+    unbekannt = sorted(set(d) - set(FORMULAR_FELDER))
+    if unbekannt:
+        raise ValueError(f"{pfad}: unbekannte Formularfelder {', '.join(unbekannt)} (erlaubt: {', '.join(FORMULAR_FELDER)})")
+    return d
+
+
+def zeitraum_text(tage: list[dt.date]) -> tuple[str, str]:
+    """(für Dateinamen, lesbar). Genau eine Kalenderwoche Mo–So -> KW48-2026 / KW 48/2026."""
+    a, b = tage[0], tage[-1]
+    j, kw, wt = a.isocalendar()
+    if wt == 1 and (b - a).days == 6:
+        return f"KW{kw:02d}-{j}", f"KW {kw:02d}/{j}"
+    if a == b:
+        return a.isoformat(), f"{a:%d.%m.%Y}"
+    return f"{a.isoformat()}-bis-{b.isoformat()}", f"{a:%d.%m.%Y}–{b:%d.%m.%Y}"
+
+
+def ohne_geheimnisse(cfg: dict) -> dict:
+    """Konfiguration für Bericht und Rohdaten-ZIP: Zugangsdaten werden geleert, nie weitergegeben."""
+    out = copy.deepcopy(cfg)
+    for pfad in geheimnisse_in(out):
+        ziel = out
+        teile = pfad.split(".")
+        for k in teile[:-1]:
+            ziel = ziel[k]
+        ziel[teile[-1]] = ""
+    return out
+
+
+def _bild(png: bytes) -> str:
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def _datei_uri(pfad: Path) -> str | None:
+    if not pfad.exists():
+        return None
+    endung = pfad.suffix.lower().lstrip(".")
+    mime = {"svg": "image/svg+xml", "jpg": "image/jpeg", "jpeg": "image/jpeg"}.get(endung, f"image/{endung}")
+    return f"data:{mime};base64," + base64.b64encode(pfad.read_bytes()).decode("ascii")
+
+
+def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | None) -> None:
+    """Tagesdateien unverändert (bereits gepackt, daher ohne erneute Kompression), Konfiguration ohne Zugangsdaten
+    und – falls vorhanden – Kalibrierdatensatz."""
+    with zipfile.ZipFile(ziel, "w") as z:
+        for tag, pfad in sorted(daten.zips.items()):
+            z.write(pfad, f"tagesdateien/{pfad.name}", compress_type=zipfile.ZIP_STORED)
+        z.writestr("konfiguration.json", json.dumps(ohne_geheimnisse(cfg), ensure_ascii=False, indent=2),
+                   compress_type=zipfile.ZIP_DEFLATED)
+        if kalibrierung and kalibrierung.exists():
+            z.write(kalibrierung, f"kalibrierung/{kalibrierung.name}", compress_type=zipfile.ZIP_DEFLATED)
+
+
+def _span_text(spans, tage_mehrere: bool, max_bereiche: int = 4) -> str:
+    """Zeitbereiche für die Findings-Tabelle; lange Listen (z. B. ein Raster über die ganze Woche) gekürzt."""
+    if len(spans) > max_bereiche:
+        return f"{len(spans)} Zeitbereiche, {spans[0][0]:%d.%m. %H:%M} bis {spans[-1][1]:%d.%m. %H:%M}"
+    teile = []
+    for a, b in spans:
+        if b - a >= dt.timedelta(days=1):
+            teile.append(f"{a:%d.%m. %H:%M}–{b:%d.%m. %H:%M}")
+        else:
+            teile.append(f"{a:%d.%m. }{a:%H:%M}–{b:%H:%M}" if tage_mehrere else f"{a:%H:%M}–{b:%H:%M}")
+    return ", ".join(teile)
+
+
+def _finding_zeilen(findings, katalog) -> list[dict]:
+    zeilen = []
+    for f in findings:
+        tage = sorted({a.date() for a, _ in f.spans})
+        k = katalog.get(f.kategorie)
+        zeilen.append({"nr": f.nr, "typ": f.typ, "kategorie": f.kategorie, "kategorie_titel": k.titel if k else f.kategorie,
+                       "schwere": f.schwere, "tage": ", ".join(f"{t:%d.%m.}" for t in tage) if len(tage) <= 3 else f"{len(tage)} Tage",
+                       "zeit": _span_text(f.spans, len(tage) > 1), "text": f.text,
+                       "helfer": f"{f.helfer} {f.helfer_version}".strip(), "art": k.art if k else ""})
+    return zeilen
+
+
+def _umgebung() -> Environment:
+    env = Environment(loader=FileSystemLoader(VORLAGE_ORDNER), autoescape=True, undefined=StrictUndefined,
+                      trim_blocks=True, lstrip_blocks=True)
+
+    def zahl(x, stellen=1, einheit=""):
+        if x is None:
+            return "–"
+        s = f"{x:.{stellen}f}".replace(".", ",").replace("-", "−")
+        return f"{s} {einheit}" if einheit else s
+    env.filters["zahl"] = zahl
+    env.filters["prozent"] = lambda x, stellen=1: "–" if x is None else f"{x * 100:.{stellen}f} %".replace(".", ",")
+    env.filters["datum"] = lambda t: t.strftime("%d.%m.%Y")
+    env.filters["utc"] = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    return env
+
+
+def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
+    cfg = a.cfg
+    bc = cfg.get("bericht", {})
+    erzeugt = (a.erzeugt_utc or dt.datetime.now(UTC)).astimezone(UTC)
+    bericht_id = a.bericht_id or uuid7(int(erzeugt.timestamp() * 1000))
+    tage = daten_mod.tage_im_zeitraum(a.von, a.bis)
+    baender = a.baender or bc.get("baender") or list(cfg["baender_khz"])
+
+    fortschritt(f"Lese Tagesdateien {tage[0]} bis {tage[-1]} …")
+    d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll)
+    standort, ist_default = standort_bestimmen(d.einsatz, cfg)
+
+    fortschritt("Prüfe Findings …")
+    katalog = lade_katalog(WURZEL / cfg["wissen"]["katalog"])
+    k = kz_mod.kontext(d, cfg, standort, ist_default)
+    findings = kz_mod.ermittle_findings(katalog, k)
+    kz = kz_mod.berechne(d, findings, katalog, cfg, standort)
+
+    fortschritt("Zeichne Diagramme …")
+    bilder = {"dcf77": _bild(diagramme.dcf77(d, findings, cfg)), "baender": []}
+    for band in baender:
+        for woche in diagramme.wochen(tage):
+            bilder["baender"].append({
+                "band": band, "woche": diagramme.wochen_titel(woche),
+                "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, findings, standort)),
+                "spektren": _bild(diagramme.wochen_spektren(d, band, woche, findings, cfg))})
+
+    zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
+    name = lambda inhalt, endung: dateiname(erzeugt, d.station, zeitraum_datei, bericht_id, a.version, inhalt, endung)  # noqa: E731
+    a.ausgabe.mkdir(parents=True, exist_ok=True)
+    dateien: dict[str, Path] = {}
+
+    mit_zip = bc.get("rohdaten_zip_manuell", True) if a.rohdaten_zip is None else a.rohdaten_zip
+    rohdaten = None
+    if mit_zip:
+        fortschritt("Packe Rohdaten …")
+        dateien["rohdaten"] = a.ausgabe / name("Rohdaten", "zip")
+        kalibrierung = a.tageszips / "alignment.sql"
+        schreibe_rohdaten_zip(dateien["rohdaten"], d, cfg, kalibrierung)
+        rohdaten = {"datei": dateien["rohdaten"].name, "groesse_mb": dateien["rohdaten"].stat().st_size / 1e6,
+                    "sha256": sha256(str(dateien["rohdaten"]))}
+
+    eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6} for p in d.zips.values()]
+    station_info = (d.geraetebuch or {}).get("station", {})
+    kurztitel = f"ENAMS {d.station} · {zeitraum_lesbar}"
+    logo_pfad = bc.get("logo") or ""
+    helfer = alle_helfer()
+    verwendete_helfer = sorted({(f.helfer, f.helfer_version) for f in findings if f.helfer} |
+                               {(h.name, h.version) for h in helfer.values()
+                                if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
+
+    kontext = {
+        "kurztitel": kurztitel, "bericht_id": str(bericht_id), "version": a.version, "erzeugt": erzeugt,
+        "programm_version": __version__, "vorlage": {"name": VORLAGE_NAME, "version": VORLAGE_VERSION, "owner": VORLAGE_OWNER},
+        "logo": _datei_uri(WURZEL / logo_pfad) if logo_pfad else None,
+        "formular": {f: a.formular.get(f) for f in FORMULAR_FELDER},
+        "station": {"id": d.station, "name": station_info.get("name"), "seriennummer": station_info.get("seriennummer")},
+        "einsatz": d.einsatz, "standort": standort, "standort_ist_default": ist_default,
+        "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
+                     "tage_mit_daten": len(d.zips)},
+        "raster_min": d.raster_min, "baender": baender,
+        "kz": kz, "findings": _finding_zeilen(findings, katalog), "bilder": bilder,
+        "dcf_cfg": cfg["dcf77"], "findings_cfg": cfg["findings"],
+        "spektren_bandbreite": bc.get("spektren_bandbreite", "2.75 kHz"),
+        "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
+        "eingriffe": d.eingriffe, "protokollstand": d.protokollstand,
+        "rohdaten": rohdaten, "eingaben": eingaben,
+        "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,
+        "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
+        "dateien": {"pdf": name("Bericht", "pdf"), "html": name("Bericht", "html"), "protokoll": name("Protokoll", "json"),
+                    "pruefsummen": name("Pruefsummen", "sha256")},
+        "geraetebuch_datei": a.geraetebuch.name if a.geraetebuch and a.geraetebuch.exists() else None,
+    }
+
+    fortschritt("Erzeuge HTML …")
+    html = _umgebung().get_template("bericht.html.j2").render(**kontext)
+    dateien["html"] = a.ausgabe / kontext["dateien"]["html"]
+    dateien["html"].write_text(html, encoding="utf-8")
+
+    protokoll = {
+        "programm": f"ENAMS-Auswertung {__version__}", "vorlage": f"{VORLAGE_NAME} {VORLAGE_VERSION}",
+        "bericht_id": str(bericht_id), "version": a.version, "erzeugt_utc": erzeugt.isoformat(),
+        "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()], "baender": baender,
+        "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
+        "konfiguration": ohne_geheimnisse(cfg),
+        "kennzahlen": dataclasses.asdict(kz),
+        "findings": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
+                      "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
+                      "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen} for f in findings],
+    }
+    dateien["protokoll"] = a.ausgabe / kontext["dateien"]["protokoll"]
+    dateien["protokoll"].write_text(json.dumps(protokoll, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+    if a.pdf:
+        fortschritt("Erzeuge PDF …")
+        from weasyprint import HTML
+        dateien["pdf"] = a.ausgabe / kontext["dateien"]["pdf"]
+        HTML(string=html, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
+
+    dateien["pruefsummen"] = a.ausgabe / kontext["dateien"]["pruefsummen"]
+    dateien["pruefsummen"].write_text("".join(f"{sha256(str(p))}  {p.name}\n" for s, p in dateien.items() if s != "pruefsummen"),
+                                      encoding="utf-8")
+    return Ergebnis(bericht_id, a.version, dateien, findings, kz)
+
+
+def standard_geraetebuch(ordner: Path) -> Path | None:
+    pfad = ordner / "ENAMS_Geraetebuch.ods"
+    return pfad if pfad.exists() else None
+
+
+def standard_ausgabe() -> Path:
+    return Path(os.environ.get("ENAMS_BERICHTE", WURZEL / "berichte"))

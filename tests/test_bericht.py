@@ -1,0 +1,164 @@
+"""Berichtsmodul: Hilfsfunktionen, Bericht aus synthetischen Tagesdateien, Regression mit Testdaten KW 48."""
+import datetime as dt, io, json, zipfile
+import numpy as np
+import pytest
+from conftest import WURZEL, TESTDATEN, KW48
+
+UTC = dt.timezone.utc
+BIN = 305.173
+
+
+def test_zeitraum_text():
+    from enams.bericht.erzeugen import zeitraum_text
+    assert zeitraum_text(KW48) == ("KW48-2026", "KW 48/2026")
+    assert zeitraum_text([dt.date(2026, 11, 30)]) == ("2026-11-30", "30.11.2026")
+    assert zeitraum_text(KW48[2:]) == ("2026-11-25-bis-2026-11-29", "25.11.2026–29.11.2026")
+
+
+def test_kategorie_aus_median():
+    from enams.bericht.kennzahlen import kategorie_aus_median
+    assert kategorie_aus_median(-2.0) == "rural"
+    assert kategorie_aus_median(5.3) == "residential"
+    assert kategorie_aus_median(12.0) == "city"
+    assert kategorie_aus_median(None) is None
+
+
+def test_ohne_geheimnisse_leert_zugangsdaten():
+    from enams.bericht.erzeugen import ohne_geheimnisse
+    cfg = {"datenbank": {"zugang": {"host": "h", "passwort": "geheim"}}, "sprachmodell": {"api_schluessel": "sk-1"}}  # Testwerte, geheimnis-pruefung: ignorieren
+    out = ohne_geheimnisse(cfg)
+    assert out["datenbank"]["zugang"] == {"host": "h", "passwort": ""}
+    assert out["sprachmodell"]["api_schluessel"] == ""
+    assert cfg["datenbank"]["zugang"]["passwort"] == "geheim"          # Original unverändert
+
+
+def test_marker_nur_bei_passendem_frequenzbereich():
+    from enams.bericht.diagramme import betrifft
+    from enams.findings import Finding
+    raster_mw = Finding("Rasterstörer", "warnung", "", kennzahlen={"von_mhz": 0.46, "bis_mhz": 1.7})
+    luecke = Finding("Datenlücke", "warnung", "")
+    assert not betrifft(raster_mw, 3.5e6, 3.8e6)
+    assert betrifft(raster_mw, 1.0e6, 2.0e6)
+    assert betrifft(luecke, 3.5e6, 3.8e6)
+
+
+def test_ungueltige_messungen_nur_schwere_fehler():
+    from enams.bericht.kennzahlen import ungueltige_messungen
+    from enams.findings import Finding
+    t0 = dt.datetime(2026, 11, 27, 7, 0, tzinfo=UTC)
+    vorhanden = {t0 + dt.timedelta(minutes=10 * i) for i in range(6)}
+    f = [Finding("Gerätefehler", "fehler", "", [(t0 + dt.timedelta(minutes=10), t0 + dt.timedelta(minutes=40))], nr=1),
+         Finding("Datenlücke", "warnung", "", [(t0, t0 + dt.timedelta(hours=1))], nr=2)]
+    alle, gruende = ungueltige_messungen(f, vorhanden)
+    assert len(alle) == 3
+    assert gruende == [{"grund": "Gerätefehler", "findings": [1], "messungen": 3}]
+
+
+# ---------- synthetische Tagesdateien ----------
+
+def _tages_zip(ordner, station, tag, fehlend_ab=None, seed=0):
+    """RSFS-Datei im Geräteformat: DCF77-Fenster und 80-m-Band, 10-Minuten-Raster, Semikolon, Dezimalkomma."""
+    rng = np.random.default_rng(seed)
+    f = np.concatenate([66222.0 + BIN * np.arange(int((70e3 - 66222) / BIN), int((85e3 - 66222) / BIN) + 1),
+                        66222.0 + BIN * np.arange(int((3.49e6 - 66222) / BIN), int((3.81e6 - 66222) / BIN) + 1)])
+    zeiten = [f"{h:02d}:{m:02d}" for h in range(24) for m in range(0, 60, 10)]
+    if fehlend_ab is not None:
+        zeiten = zeiten[:fehlend_ab]
+    werte = rng.normal(10, 1.5, (len(f), len(zeiten)))
+    werte[np.argmin(np.abs(f - 77.5e3))] = 60.0                               # DCF77-Träger
+    puffer = io.StringIO()
+    puffer.write(";" + ";".join(zeiten) + "\n")
+    for fi, zeile in zip(f, werte):
+        puffer.write(f"{fi:.3f}".replace(".", ",") + ";" + ";".join(f"{v:.2f}".replace(".", ",") for v in zeile) + "\n")
+    with zipfile.ZipFile(ordner / f"{station}_{tag}.zip", "w") as z:
+        z.writestr(f"RSFS{station}_{tag}_300.csv", puffer.getvalue())
+        z.writestr(f"PSFS{station}_{tag}.csv", ";00:00\n")
+
+
+@pytest.fixture(scope="module")
+def synthetischer_bericht(tmp_path_factory):
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    from enams.konfig import lade
+    ordner = tmp_path_factory.mktemp("tageszips")
+    tage = [dt.date(2026, 11, 23), dt.date(2026, 11, 24)]
+    _tages_zip(ordner, 999, tage[0], seed=1)
+    _tages_zip(ordner, 999, tage[1], fehlend_ab=138, seed=2)                 # 23:00–24:00 fehlt
+    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg["datenbank"]["zugang"]["passwort"] = "darf-nicht-ins-zip"
+    ausgabe = tmp_path_factory.mktemp("berichte")
+    a = Auftrag(tageszips=ordner, von=tage[0], bis=tage[1], ausgabe=ausgabe, cfg=cfg, baender=["80 m"],
+                formular={"titel": "Testbericht <Prüfung>", "autoren": "DL0TST"}, rohdaten_zip=True, pdf=False,
+                erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC))
+    return erzeuge(a)
+
+
+def test_bericht_dateien_und_namen(synthetischer_bericht):
+    e = synthetischer_bericht
+    assert set(e.dateien) == {"html", "protokoll", "rohdaten", "pruefsummen"}
+    for art, pfad in e.dateien.items():
+        assert pfad.exists()
+        assert pfad.name.startswith(f"2026-12-04_ENAMS-999_2026-11-23-bis-2026-11-24_{e.bericht_id}_v1_")
+    assert str(e.bericht_id)[14] == "7"                                       # UUID Version 7
+    namen = {z.split("  ")[1].strip() for z in e.dateien["pruefsummen"].read_text().splitlines()}
+    assert namen == {e.dateien[a].name for a in ("html", "protokoll", "rohdaten")}
+
+
+def test_bericht_inhalt(synthetischer_bericht):
+    html = synthetischer_bericht.dateien["html"].read_text(encoding="utf-8")
+    for abschnitt in range(1, 9):
+        assert f'id="abschnitt-{abschnitt}"' in html
+    assert "Testbericht &lt;Prüfung&gt;" in html                              # Formularangaben werden maskiert
+    assert "Interpretation nicht verfügbar" in html
+    assert "Wetterdaten konnten nicht automatisch bestimmt werden." in html
+    assert "Standort unbekannt – Ersatzstandort Baunatal" in html
+    assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
+    assert html.count("data:image/png;base64,") == 3                          # DCF77 + Wasserfall + Spektren
+
+
+def test_bericht_kennzahlen_und_findings(synthetischer_bericht):
+    e = synthetischer_bericht
+    assert e.kennzahlen.erwartet == 288 and e.kennzahlen.messungen == 282
+    kategorien = {f.kategorie for f in e.findings}
+    assert {"KEINE_MESSDATEN", "STANDORT_UNBEKANNT"} <= kategorien
+    assert e.kennzahlen.dcf["1.52 kHz"]["median"] == pytest.approx(60, abs=1.5)
+    assert e.kennzahlen.baender[0].band == "80 m" and e.kennzahlen.baender[0].median_gesamt is not None
+    protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert [f["nr"] for f in protokoll["findings"]] == list(range(1, len(e.findings) + 1))
+    assert protokoll["konfiguration"]["datenbank"]["zugang"]["passwort"] == ""
+
+
+def test_rohdaten_zip_ohne_zugangsdaten(synthetischer_bericht):
+    with zipfile.ZipFile(synthetischer_bericht.dateien["rohdaten"]) as z:
+        namen = set(z.namelist())
+        assert {"tagesdateien/999_2026-11-23.zip", "tagesdateien/999_2026-11-24.zip", "konfiguration.json"} <= namen
+        assert "darf-nicht-ins-zip" not in z.read("konfiguration.json").decode()
+
+
+def test_kommandozeile_fehlermeldungen(tmp_path):
+    from enams.bericht.__main__ import main
+    assert main(["--tageszips", str(tmp_path / "fehlt"), "--von", "2026-11-23", "--bis", "2026-11-23"]) == 2
+    assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--version", "2"]) == 2
+    assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--nur-html"]) == 1
+
+
+# ---------- Testdaten Station 332 ----------
+
+@pytest.mark.testdaten
+def test_bericht_kw48_pdf(tmp_path, cfg):
+    """Regression KW 48: Findings wie im Architekturdokument (7f), DCF77-Kennzahlen (7e), PDF entsteht."""
+    pytest.importorskip("weasyprint")
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    gb = TESTDATEN / "ENAMS_Geraetebuch.ods"
+    a = Auftrag(tageszips=TESTDATEN, von=KW48[0], bis=KW48[-1], ausgabe=tmp_path, cfg=cfg, baender=["80 m"],
+                geraetebuch=gb if gb.exists() else None, rohdaten_zip=False)
+    e = erzeuge(a)
+    assert e.dateien["pdf"].read_bytes()[:5] == b"%PDF-"
+    kz = e.kennzahlen
+    assert kz.abdeckung == pytest.approx(893 / 1008)
+    assert kz.dcf["1.52 kHz"]["median"] == pytest.approx(60.4, abs=0.1)
+    assert kz.dcf_plausibel
+    texte = {(f.kategorie, f.spans[0][0].strftime("%d.%m. %H:%M")) for f in e.findings}
+    assert ("GERAETEFEHLER_PEGELEINBRUCH", "27.11. 07:10") in texte
+    assert ("KEINE_MESSDATEN", "25.11. 07:50") in texte
+    assert ("SYSTEMATISCHE_LUECKE", "23.11. 23:00") in texte
+    assert kz.ungueltig == [{"grund": "Gerätefehler", "findings": [f.nr for f in e.findings if f.schwere == "fehler"], "messungen": 3}]

@@ -1,0 +1,80 @@
+/* Einsatzbericht ENAMS – CSS Paged Media für WeasyPrint; dieselbe Datei dient als Bildschirmvorschau.
+   Kopf- und Fußzeilentexte mit Bericht-Daten stehen im <style>-Block der Vorlage. */
+
+@page {
+  size: A4;
+  margin: 22mm 17mm 20mm 17mm;
+  @top-left { font: 7.5pt "DejaVu Sans", sans-serif; color: #555; vertical-align: bottom; padding-bottom: 3mm; }
+  @top-right { content: string(kapitel); font: 7.5pt "DejaVu Sans", sans-serif; color: #555; vertical-align: bottom; padding-bottom: 3mm; }
+  @bottom-right { content: "Seite " counter(page) " von " counter(pages); font: 7.5pt "DejaVu Sans", sans-serif; color: #555; }
+}
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+:root { --blau-ki: #1550a8; --grau: #666; --linie: #c8c8c8; }
+
+html { font: 9.5pt/1.42 "DejaVu Sans", "Liberation Sans", Arial, sans-serif; color: #111; }
+body { margin: 0; }
+@media screen {
+  body { max-width: 190mm; margin: 2em auto; padding: 0 1em; }
+  .seitenwechsel { border-top: 1px dashed #bbb; margin-top: 2em; }
+}
+
+h1, h2, h3 { font-weight: bold; line-height: 1.25; page-break-after: avoid; break-after: avoid; }
+h1 { font-size: 14pt; margin: 0 0 4mm; padding-bottom: 1.5mm; border-bottom: 1.5pt solid #111; string-set: kapitel content(text); }
+h2 { font-size: 11pt; margin: 6mm 0 2mm; }
+h3 { font-size: 9.5pt; margin: 4mm 0 1.5mm; }
+.kapitel { break-before: page; }
+p { margin: 0 0 2.2mm; }
+ul { margin: 0 0 2.2mm; padding-left: 5mm; }
+code, .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
+.klein { font-size: 8pt; }
+.grau { color: var(--grau); }
+.leer { color: var(--grau); font-style: italic; }
+
+table { border-collapse: collapse; width: 100%; margin: 1mm 0 3mm; font-size: 8.5pt; }
+th, td { border-bottom: 0.5pt solid var(--linie); padding: 1.1mm 1.6mm; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; font-weight: bold; }
+td.zahl, th.zahl { text-align: right; white-space: nowrap; }
+table.schluessel th { width: 34%; background: none; font-weight: normal; color: #333; }
+tr { break-inside: avoid; }
+
+figure { margin: 2mm 0 4mm; break-inside: avoid; }
+figure img { width: 100%; display: block; }
+figcaption { font-size: 8pt; color: #333; margin-top: 1.5mm; }
+figcaption b { color: #111; }
+
+/* Titelseite */
+.titelseite .logo { height: 22mm; margin-bottom: 8mm; }
+.titelseite .berichtstitel { font-size: 22pt; font-weight: bold; margin: 4mm 0 1mm; line-height: 1.15; border: none; string-set: none; }
+.titelseite .untertitel { font-size: 12pt; color: #333; margin-bottom: 8mm; }
+@media screen { .titelseite .fuss { font-size: 7.5pt; color: #555; margin-top: 10mm; } }
+@media print { .titelseite .fuss { display: none; } }   /* im PDF als Fußzeile der ersten Seite (@page :first) */
+
+/* Inhaltsverzeichnis mit Seitenzahlen und Sprungmarken */
+nav.inhalt ol { list-style: none; padding-left: 0; margin: 0; }
+nav.inhalt ol ol { padding-left: 6mm; }
+nav.inhalt li { margin: 1mm 0; }
+nav.inhalt a { color: #111; text-decoration: none; }
+@media print { nav.inhalt a::after { content: leader(".") target-counter(attr(href), page); } }
+
+/* Herkunft der Textblöcke: formular, messung, system schwarz; ki blau mit Randbalken und Kürzel */
+[data-herkunft="ki"] { color: var(--blau-ki); border-left: 2.5pt solid var(--blau-ki); padding-left: 3mm; position: relative; }
+[data-herkunft="ki"]::before { content: "KI"; position: absolute; left: -9mm; top: 0; font-size: 7pt; font-weight: bold; }
+.ki-beispiel { color: var(--blau-ki); font-weight: bold; }
+.herkunft-hinweis { font-size: 7.5pt; color: var(--grau); }
+
+/* Hinweiskasten Standort-Default: Rahmen, Warnsymbol, fette Überschrift – kein Blau */
+.hinweis { border: 1.5pt solid #111; padding: 2.5mm 3.5mm; margin: 2mm 0 4mm; break-inside: avoid; }
+.hinweis .kopf { font-weight: bold; margin-bottom: 1mm; }
+.hinweis .kopf::before { content: "⚠ "; }
+.vermerk { font-weight: bold; }
+
+.schwere-fehler { font-weight: bold; }
+.schwere-fehler::before { content: "■ "; color: #c62828; }
+.schwere-warnung::before { content: "▲ "; color: #555; }
+.schwere-info::before { content: "● "; color: #999; }
+.bewertung-ok { font-weight: bold; }
+.bewertung-auffaellig { font-weight: bold; text-decoration: underline; }

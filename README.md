@@ -10,7 +10,7 @@ Details: [Architekturdokument](docs/architektur.md)
 
 | Ordner / Datei | Inhalt |
 | --- | --- |
-| `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`) |
+| `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`), Berichtserzeugung (`bericht/`) |
 | `wissen/kategorien/` | Wissensdatenbank: Kategorien von Störern und Findings (YAML) |
 | `tests/` | pytest-Tests |
 | `vorlagen/` | Vorlagen, z. B. Eingriffsprotokoll |
@@ -35,6 +35,7 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 
 | Befehl | Wirkung |
 | --- | --- |
+| `python -m enams.bericht --von 2026-11-23 --bis 2026-11-29` | Einsatzbericht (PDF, HTML, Protokoll, Rohdaten-ZIP) nach `berichte/`; Daten aus `ENAMS_TESTDATEN` oder `--tageszips`, Optionen mit `--help` |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |

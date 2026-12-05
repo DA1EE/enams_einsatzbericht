@@ -12,16 +12,28 @@ Verfahren je Messzeitpunkt und Frequenzbereich:
    größte Abstand mit nahezu maximaler Kohärenz (= Grundraster).
 4. Abstand und Versatz verfeinern: Spitzen der nächsten Rasterlinie zuordnen und f = f0 + n·d anpassen.
 0. Vorab: Spitzen auf bekannten Kanalrastern (z. B. Mittelwellen-Rundfunk 9 kHz) zählen und aus der Suche nehmen.
-5. Aufeinanderfolgende Messzeitpunkte mit gleichem Raster zu einem Finding zusammenfassen; ein unbekanntes
-   Raster muss in mindestens min_messungen Messungen auftreten, sonst gilt es als Zufallstreffer.
+4b. Breite Linien: Findet der Durchlauf für schmale Linien kein Raster, folgt ein zweiter Durchlauf auf dem über
+   glatt_khz geglätteten Spektrum (Leistungsmittel) mit der niedrigeren Schwelle schwelle_breit_db. So ergibt
+   eine breite, flache Linie (z. B. 3–4 kHz breit, nur 3–6 dB über dem Boden) genau eine Spitze. Weil die Glättung
+   Linien mit kleinem Abstand verwischt, sucht dieser Durchlauf erst ab dem Dreifachen der Glättungsbreite.
+5. Treffer desselben Rasters über alle Messungen und Tage zu einem Finding zusammenfassen: gleiches Raster =
+   Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich. Die Toleranz ist
+   toleranz_abstand oder, falls größer, die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand));
+   bei breiten Linien streut der gemessene Abstand stärker. Der Versatz
+   zählt dabei nicht, weil er bei großen Abständen von Messung zu Messung stark schwankt. Zeitlich nahe Treffer
+   (höchstens 3 Messschritte Abstand) bilden einen Zeitbereich; ein Finding kann viele Zeitbereiche haben.
+   Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens min_messungen Treffern derselben
+   Linienform (schmal oder breit); einzelne Treffer gelten als Zufall, auch wenn an anderen Tagen oder im
+   anderen Durchlauf ein ähnlicher Abstand vorkommt.
 
 Geprüft: Mittelwelle 0,45–1,75 MHz, Station 332, 30.11.2026 nachts → 9,000 kHz, Versatz 0 (europäisches
-Kanalraster), mittags kein Raster (Dämpfung der Raumwelle).
+Kanalraster), mittags kein Raster (Dämpfung der Raumwelle). Breite Linien: 160 m, 29.11.2026 10:50–12:40 UTC
+→ 15,96 kHz, Linien ca. 3–4 kHz breit und 3–6 dB über dem Boden (erst ab Version 0.3.0 erkannt).
 """
 from __future__ import annotations
 import datetime as dt
 import numpy as np
-from scipy.ndimage import median_filter
+from scipy.ndimage import median_filter, uniform_filter1d
 from .. import findings as fr
 from . import helfer
 
@@ -30,7 +42,8 @@ def _z(x: float, n: int) -> str:
 
 
 STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "boden_khz": 30.0, "schwelle_db": 6.0, "min_zaehne": 8,
-            "min_kohaerenz": 0.6, "toleranz_abstand": 0.005, "min_messungen": 2}
+            "min_kohaerenz": 0.6, "toleranz_abstand": 0.005, "min_messungen": 2,
+            "glatt_khz": 2.7, "schwelle_breit_db": 3.0}
 
 
 def spitzen(f: np.ndarray, v: np.ndarray, p: dict) -> tuple[np.ndarray, np.ndarray, float]:
@@ -104,6 +117,17 @@ def analysiere_spektrum(f: np.ndarray, v: np.ndarray, p: dict | None = None, bek
     fk, erh, bw = spitzen(f, v, p)
     bekannt, maske = bekannte_raster(fk, erh, bw, p, list(bekannte))
     unbekannt = raster_suche(fk[~maske], erh[~maske], bw, p)
+    if unbekannt:
+        unbekannt.update(linienform="schmal", toleranz_rel=bw / (unbekannt["linien"] * unbekannt["abstand_khz"] * 1e3))
+    elif p["glatt_khz"] and len(f) > 3:
+        n = max(3, int(round(p["glatt_khz"] * 1e3 / bw)) | 1)
+        glatt = 10 * np.log10(uniform_filter1d(10 ** (np.asarray(v, float) / 10), n, mode="nearest"))
+        p2 = {**p, "schwelle_db": p["schwelle_breit_db"], "min_khz": max(p["min_khz"], 3 * n * bw / 1e3)}
+        fk2, erh2, _ = spitzen(f, glatt, p2)
+        _, maske2 = bekannte_raster(fk2, erh2, bw, p2, list(bekannte))
+        unbekannt = raster_suche(fk2[~maske2], erh2[~maske2], bw, p2)
+        if unbekannt:
+            unbekannt.update(linienform="breit", toleranz_rel=n * bw / (unbekannt["linien"] * unbekannt["abstand_khz"] * 1e3))
     for b in bekannte:                         # Rest eines bekannten Rasters (Vielfache/Teiler, Sender neben dem Kanal) nicht melden
         if unbekannt and unbekannt["von_mhz"] * 1e3 <= b["bis_khz"] and unbekannt["bis_mhz"] * 1e3 >= b["von_khz"]:
             q = max(unbekannt["abstand_khz"], b["abstand_khz"]) / min(unbekannt["abstand_khz"], b["abstand_khz"])
@@ -112,48 +136,99 @@ def analysiere_spektrum(f: np.ndarray, v: np.ndarray, p: dict | None = None, bek
     return {"bekannt": bekannt, "unbekannt": unbekannt}
 
 
-@helfer("raster", "0.1.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+def _zeitbereiche(zeiten: list[dt.datetime], schritt: dt.timedelta) -> list[list[dt.datetime]]:
+    """Treffer mit höchstens 3 Messschritten Abstand zu Zeitbereichen zusammenfassen; je Bereich die Trefferzeiten."""
+    out: list[list[dt.datetime]] = []
+    for t in sorted(set(zeiten)):
+        if out and t - out[-1][-1] <= 3 * schritt:
+            out[-1].append(t)
+        else:
+            out.append([t])
+    return out
+
+
+def _zeit_text(spans: list[tuple[dt.datetime, dt.datetime]]) -> str:
+    if len(spans) <= 3:
+        teile = [f"{a:%d.%m. %H:%M}–{b:%H:%M}" if a.date() == (b - dt.timedelta(seconds=1)).date()
+                 else f"{a:%d.%m. %H:%M}–{b:%d.%m. %H:%M}" for a, b in spans]
+        return ", ".join(teile) + " UTC"
+    return f"{len(spans)} Zeitbereiche zwischen {spans[0][0]:%d.%m. %H:%M} und {spans[-1][1]:%d.%m. %H:%M} UTC"
+
+
+def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float) -> list[tuple[str, list[tuple[dt.datetime, dict]]]]:
+    """Treffer (Schlüssel, Zeit, Kennzahlen) zu Rastern gruppieren: gleicher Schlüssel, Abstand innerhalb der Toleranz
+    um den Median der Gruppe, überlappender Frequenzbereich. Passen mehrere Gruppen, gewinnt der nächste Abstand."""
+    gruppen: list[dict] = []
+    for schluessel, t, e in sorted(treffer, key=lambda x: x[1]):
+        beste, best_abw = None, None
+        for g in gruppen:
+            if g["schluessel"] != schluessel or e["von_mhz"] > g["bis"] or e["bis_mhz"] < g["von"]:
+                continue
+            abw = abs(e["abstand_khz"] - g["median"]) / g["median"]
+            if abw <= max(toleranz, e.get("toleranz_rel", 0.0), g["toleranz"]) and (best_abw is None or abw < best_abw):
+                beste, best_abw = g, abw
+        if beste is None:
+            beste = {"schluessel": schluessel, "treffer": [], "von": e["von_mhz"], "bis": e["bis_mhz"], "toleranz": 0.0}
+            gruppen.append(beste)
+        beste["treffer"].append((t, e))
+        beste["von"], beste["bis"] = min(beste["von"], e["von_mhz"]), max(beste["bis"], e["bis_mhz"])
+        beste["median"] = float(np.median([x["abstand_khz"] for _, x in beste["treffer"]]))
+        beste["toleranz"] = float(np.median([x.get("toleranz_rel", 0.0) for _, x in beste["treffer"]]))
+    return [(g["schluessel"], g["treffer"]) for g in gruppen]
+
+
+@helfer("raster", "0.3.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
     p = {**STANDARD, **{x: y for x, y in cfg.items() if x in STANDARD}, **parameter}
     bekannte = cfg.get("bekannte", [])
     schritt = dt.timedelta(minutes=k.raster_min)
-    out = []
+    treffer: list[tuple[str, dt.datetime, dict]] = []
     for sp in k.spektren:
-        reihen: dict[str, list] = {}                                 # Schlüssel je Raster -> [(zeit, kennzahlen)]
         for j, t in enumerate(sp.zeiten_utc):
             e = analysiere_spektrum(sp.frequenzen_hz, sp.werte_dbuvm[:, j], p, bekannte)
-            for b, kz in e["bekannt"]:
-                reihen.setdefault("bekannt:" + b["name"], []).append((t, kz))
+            treffer += [("bekannt:" + b["name"], t, kz) for b, kz in e["bekannt"]]
             if e["unbekannt"]:
-                reihen.setdefault("unbekannt", []).append((t, e["unbekannt"]))
-        for schluessel, treffer in reihen.items():
-            gruppen: list[list] = []                                 # zeitlich zusammenhängend, gleicher Abstand
-            for t, e in treffer:
-                g = gruppen[-1] if gruppen else None
-                if g and t - g[-1][0] <= 3 * schritt and abs(e["abstand_khz"] - g[-1][1]["abstand_khz"]) / e["abstand_khz"] <= p["toleranz_abstand"]:
-                    g.append((t, e))
-                else:
-                    gruppen.append([(t, e)])
-            for g in gruppen:
-                if schluessel == "unbekannt" and len(g) < p["min_messungen"]:
-                    continue                                         # einzelne Messung: Zufallstreffer nicht melden
-                kz = {"abstand_khz": round(float(np.median([e["abstand_khz"] for _, e in g])), 3),
-                      "versatz_khz": round(float(np.median([e["versatz_khz"] for _, e in g])), 2),
-                      "zaehne_median": int(np.median([e["zaehne"] for _, e in g])),
-                      "von_mhz": min(e["von_mhz"] for _, e in g), "bis_mhz": max(e["bis_mhz"] for _, e in g),
-                      "anhebung_db": round(float(np.median([e["anhebung_db"] for _, e in g])), 1), "messungen": len(g)}
-                spans = [(g[0][0], g[-1][0] + schritt)]
-                bereich = f"{_z(kz['von_mhz'], 3)}–{_z(kz['bis_mhz'], 3)} MHz"
-                zeit = f"{g[0][0]:%d.%m. %H:%M}–{spans[0][1]:%H:%M} UTC"
-                if schluessel.startswith("bekannt:"):
-                    out.append(fr.Finding("Bekanntes Raster", "info",
-                                          f"{schluessel[8:]}: Raster {_z(kz['abstand_khz'], 3)} kHz, {kz['zaehne_median']} Linien, {bereich} ({zeit})",
-                                          spans, kategorie="RUNDFUNK_RASTER", kennzahlen=kz))
-                else:
-                    out.append(fr.Finding("Rasterstörer", "warnung",
-                                          f"Linien im Abstand {_z(kz['abstand_khz'], 3)} kHz (Versatz {_z(kz['versatz_khz'], 2)} kHz), "
-                                          f"{kz['zaehne_median']} Linien, {bereich}, {_z(kz['anhebung_db'], 1)} dB über Rauschboden ({zeit})",
-                                          spans, kategorie="RASTERSTOERER", kennzahlen=kz))
+                treffer.append(("unbekannt", t, e["unbekannt"]))
+    out = []
+    for schluessel, g in gruppiere(treffer, p["toleranz_abstand"]):
+        bereiche = _zeitbereiche([t for t, _ in g], schritt)
+        if schluessel == "unbekannt":
+            # Zufall ausschließen: je Zeitbereich mindestens min_messungen Treffer derselben Linienform
+            form = {}
+            for t, e in g:
+                form.setdefault(t, set()).add(e.get("linienform", "schmal"))
+            bereiche = [b for b in bereiche
+                        if max(sum(lf in form[t] for t in b) for lf in ("schmal", "breit")) >= p["min_messungen"]]
+            if not bereiche:
+                continue
+            behalten = {t for b in bereiche for t in b}
+            g = [(t, e) for t, e in g if t in behalten]
+        zeiten = sorted({t for b in bereiche for t in b})
+        spans = [(b[0], b[-1] + schritt) for b in bereiche]
+        abstaende = [e["abstand_khz"] for _, e in g]
+        kz = {"abstand_khz": round(float(np.median(abstaende)), 3),
+              "abstand_min_khz": round(float(min(abstaende)), 3), "abstand_max_khz": round(float(max(abstaende)), 3),
+              "versatz_khz": round(float(np.median([e["versatz_khz"] for _, e in g])), 2),
+              "zaehne_median": int(np.median([e["zaehne"] for _, e in g])),
+              "von_mhz": min(e["von_mhz"] for _, e in g), "bis_mhz": max(e["bis_mhz"] for _, e in g),
+              "anhebung_db": round(float(np.median([e["anhebung_db"] for _, e in g])), 1),
+              "messungen": len(zeiten), "tage": len({t.date() for t in zeiten}), "zeitbereiche": len(spans),
+              "linienform": "breit" if sum(e.get("linienform") == "breit" for _, e in g) > len(g) / 2 else "schmal"}
+        bereich = f"{_z(kz['von_mhz'], 3)}–{_z(kz['bis_mhz'], 3)} MHz"
+        abstand = _z(kz["abstand_khz"], 3) + " kHz"
+        if kz["abstand_max_khz"] - kz["abstand_min_khz"] >= 0.001:
+            abstand += f" ({_z(kz['abstand_min_khz'], 3)}–{_z(kz['abstand_max_khz'], 3)})"
+        umfang = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}; {_zeit_text(spans)}"
+        if schluessel.startswith("bekannt:"):
+            out.append(fr.Finding("Bekanntes Raster", "info",
+                                  f"{schluessel[8:]}: Raster {abstand}, {kz['zaehne_median']} Linien, {bereich} ({umfang})",
+                                  spans, kategorie="RUNDFUNK_RASTER", kennzahlen=kz))
+        else:
+            breit = " breite" if kz["linienform"] == "breit" else ""
+            out.append(fr.Finding("Rasterstörer", "warnung",
+                                  f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
+                                  f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang})",
+                                  spans, kategorie="RASTERSTOERER", kennzahlen=kz))
     return out

@@ -675,7 +675,7 @@ Ein Finding beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank s
 | `beispiele` | bekannte Vorkommen als Orientierung |
 | `version`, `geaendert` | Änderungsstand des Eintrags |
 
-**Startkatalog (18 Kategorien)**
+**Startkatalog (19 Kategorien)**
 
 | Schlüssel | Art | Erkennung |
 | --- | --- | --- |
@@ -687,7 +687,7 @@ Ein Finding beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank s
 | REFERENZSENDER\_AUS | referenz | umgesetzt |
 | DCF77\_BANDBREITENABWEICHUNG | stoerer | umgesetzt |
 | STANDORT\_UNBEKANNT | konfiguration | umgesetzt |
-| GESCHALTETER\_BREITBANDSTOERER | stoerer | geplant |
+| GESCHALTETER\_BREITBANDSTOERER | stoerer | umgesetzt |
 | WIEDERKEHRENDER\_STOERER | stoerer | geplant |
 | KURZER\_BREITBANDIMPULS | stoerer | geplant |
 | SCHMALBANDIGER\_DAUERTRAEGER | stoerer | geplant |
@@ -695,7 +695,7 @@ Ein Finding beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank s
 | NUTZSIGNAL\_FT8 | nutzsignal | geplant |
 | NUTZSIGNAL\_CONTEST | nutzsignal | geplant |
 
-Dazu kommen RASTERSTOERER (stoerer) und RUNDFUNK\_RASTER (nutzsignal), beide umgesetzt durch den Helfer raster (7i), sowie EINGRIFF\_WIRKUNG (stoerer), umgesetzt durch den Helfer eingriffe (7j). Jeder umgesetzte Eintrag nennt unter `erkennung.helfer` den Analyse-Helfer, der ihn prüft.
+Dazu kommen RASTERSTOERER (stoerer) und RUNDFUNK\_RASTER (nutzsignal), beide umgesetzt durch den Helfer raster (7i), EINGRIFF\_WIRKUNG (stoerer), umgesetzt durch den Helfer eingriffe (7j), sowie OBERWELLEN\_TAKTFREQUENZ (stoerer), umgesetzt durch den Helfer linien (7i). GESCHALTETER\_BREITBANDSTOERER prüft der Helfer aenderung. Jeder umgesetzte Eintrag nennt unter `erkennung.helfer` den Analyse-Helfer, der ihn prüft.
 
 **Zusammenspiel**
 
@@ -741,7 +741,7 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 **Grundsätze**
 
 - Jeder Helfer hat einen Namen und eine Version nach Semantic Versioning: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar, MINOR = neue Erkennung oder Kennzahl, PATCH = Korrektur ohne geänderte Ergebnisse auf den Testdaten. Ändert sich ein Regressionstest-Ergebnis, muss die Version steigen.
-- Jedes Finding trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Findings-Liste („erkannt durch raster 0.1.0“), in Abschnitt 3 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
+- Jedes Finding trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Findings-Liste („erkannt durch raster 0.3.0“), in Abschnitt 3 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
 - Jeder Helfer ist einzeln von der Kommandozeile aufrufbar und schreibt auf Wunsch ein JSON-Protokoll mit Programmversion, Helferversion, Parametern, Eingabedateien samt SHA-256 und allen Findings mit Kennzahlen.
 - Jeder Helfer bedient eine oder mehrere Kategorien des Wissenskatalogs (7h); der Katalogeintrag nennt den Helfer, ein Test prüft die Zuordnung.
 
@@ -752,8 +752,10 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 | zeitversatz | 1.0.0 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
 | kalibrierung | 1.0.0 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
 | standort | 1.0.0 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
-| raster | 0.1.0 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
+| raster | 0.3.0 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
 | eingriffe | 0.1.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
+| aenderung | 0.1.0 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen |
+| linien | 0.1.0 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz |
 
 **Helfer „raster“: Störer im Frequenzraster**
 
@@ -763,11 +765,43 @@ Viele Störquellen erzeugen Linien im festen Abstand, etwa alle 20 kHz als Oberw
 2. Spitzen auf bekannten Kanalrastern (Rundfunk Lang- und Mittelwelle, 9 kHz) zählen und aus der weiteren Suche nehmen.
 3. Für jeden Kandidatenabstand die Phasenkohärenz der übrigen Spitzen berechnen, gewichtet mit ihrer Leistung; der größte Abstand mit nahezu maximaler Kohärenz ist das Grundraster (Teiler sind ebenfalls kohärent).
 4. Abstand und Lage durch Anpassen einer Geraden f = f0 + n·d an die zugeordneten Linien verfeinern.
-5. Messungen mit gleichem Raster zeitlich zusammenfassen; ein unbekanntes Raster muss in mindestens zwei Messungen auftreten, Vielfache eines bekannten Rasters werden nicht gemeldet.
+4b. Breite Linien: Findet dieser Durchlauf kein Raster, folgt ein zweiter auf dem über 2,7 kHz geglätteten Spektrum (`raster.glatt_khz`) mit einer Schwelle von 3 dB (`raster.schwelle_breit_db`), ab einem Abstand vom Dreifachen der Glättungsbreite. So ergibt eine breite, flache Linie genau eine Spitze.
+5. Treffer desselben Rasters über alle Messungen und Tage zu einem Finding mit mehreren Zeitbereichen zusammenfassen. Gleiches Raster heißt: Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich; die Toleranz ist `raster.toleranz_abstand` (Default 0,5 %) oder die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand)), je nachdem, was größer ist; der Versatz zählt nicht, weil er bei großen Abständen von Messung zu Messung schwankt. Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens zwei aufeinanderfolgenden Treffern derselben Linienform (schmal oder breit), einzelne Treffer gelten als Zufall. Vielfache eines bekannten Rasters werden nicht gemeldet.
 
-Kennzahlen je Finding: Abstand in kHz, Versatz, erste und letzte Linie, Anzahl Linien, Anhebung über dem Rauschboden, Kohärenz, Anzahl Messungen.
+Kennzahlen je Finding: Abstand in kHz (Median, kleinster und größter Wert), Versatz, erste und letzte Linie, Anzahl Linien, Anhebung über dem Rauschboden, Anzahl Messungen, Tage und Zeitbereiche.
 
-Geprüft: Ohne Vorwissen findet der Helfer auf der Mittelwelle nachts (30.11.2026, Station 332) ein Raster von 9,000 kHz mit Versatz 0 und rund 70–90 Sendern – genau das europäische Kanalraster; mittags verschwindet es, weil die Raumwelle gedämpft ist. Ein künstlicher Störer mit Linien alle 20 kHz wird mit 20,00 kHz und richtiger erster Linie erkannt. In den Amateurfunkbändern der Testdaten fand sich kein Rasterstörer.
+Version 0.2.0: Bis 0.1.0 entstand bei jeder kleinen Drift von Abstand oder Versatz ein neues Finding; auf den Testdaten (KW 48, Bänder 160–10 m) waren das 103 Findings, davon die meisten für ein einziges Raster von rund 61 kHz auf 10 m. Seit 0.2.0 ist dieses Raster ein Finding (625 Messungen an 7 Tagen), insgesamt bleiben 23.
+
+Version 0.3.0: Breite, flache Linien werden erkannt. Testfall 160 m, 29.11.2026 11:00–12:50 UTC: Linien im Abstand 15,97 kHz, jeweils 3–4 kHz breit und nur 3–6 dB über dem Rauschboden; bis 0.2.0 lagen sie unter der Schwelle von 6 dB. Auf KW 48 (Bänder 160–10 m) kommt dieses Finding hinzu, zwei Findings mit rund 76 kHz auf 160 m werden zu einem (breite Linien, 11 Messungen an 2 Tagen); weitere neue Findings entstehen nicht.
+
+Geprüft: Ohne Vorwissen findet der Helfer auf der Mittelwelle nachts (30.11.2026, Station 332) ein Raster von 9,000 kHz mit Versatz 0 und rund 70–90 Sendern – genau das europäische Kanalraster; mittags verschwindet es, weil die Raumwelle gedämpft ist. Ein künstlicher Störer mit Linien alle 20 kHz wird mit 20,00 kHz und richtiger erster Linie erkannt. Im Berichtsmodul untersucht der Helfer die ausgewählten Bänder des Berichts.
+
+**Helfer „aenderung“: geschaltete Breitbandstörer**
+
+Ein Gerät, das ein- und ausgeschaltet wird, hebt den Rauschboden eines oder mehrerer Bänder schlagartig an und senkt ihn später ebenso schlagartig wieder ab; im Wasserfall erscheint ein Rechteck. Ausbreitung ändert sich dagegen allmählich. Der Raster-Helfer sieht solche Störer nicht, weil er Linien innerhalb einer Messung sucht und keine Änderungen über die Zeit.
+
+1. Pegel je Messung und Band = Median über alle Bins (robust gegen einzelne Signale).
+2. Kanten: Median der 3 Messungen nach einem Zeitpunkt minus Median der 3 davor (`aenderung.fenster`). Kandidat ab 3 dB (`aenderung.schwelle_db`), wenn beide Fenster lückenlos sind und der größte Einzelschritt mindestens 40 % des Sprungs ausmacht (`aenderung.min_steilheit`). Die Kante liegt beim größten Einzelschritt.
+3. Ereignis = Anstieg und der nächste Abfall, nach dem der Pegel wieder beim Ausgangswert liegt (Abweichung höchstens 1,5 dB oder 30 % des Anstiegs). Dauer mindestens 3 Messungen und höchstens 12 Stunden (`aenderung.max_dauer_h`). Dazwischen liegt der Pegel im Median mindestens 3 dB über dem Ausgangswert, und mindestens 80 % der Messungen liegen über der halben Sprunghöhe (`aenderung.min_plateau`). So bleiben einzelne Spitzen in unruhigen Phasen außen vor.
+4. Ereignisse mehrerer Bänder mit gleichen Schaltzeiten (± 2 Messschritte) werden ein Finding.
+5. Differenzspektrum je Band (während minus davor und danach): Hat es eine deutliche Periode (Autokorrelation ≥ 0,4 über mindestens 8 Perioden), steckt im Störer ein Kammspektrum; die Periode steht in Kennzahlen und Text.
+
+Kennzahlen: Bereiche mit Anstieg (und Periode), größter Anstieg, Frequenzumfang, Dauer, Wochentag, Messungen.
+
+Ergebnis auf KW 48 (Bänder 160–10 m): 11 Findings. Darunter sind die Katalogbeispiele 80 m 23.11. 17:50–21:30 und 24.11. 18:20–21:10 sowie 80 m 26.11. 10:20–11:30. Dazu kommt das Ereignis 29.11. 14:50–16:30 gleichzeitig in 160, 80, 60, 30, 17 und 15 m mit bis zu 19 dB. Im Differenzspektrum hat es eine Periode von 2,10 kHz. Abends schaltet auf 80 m und 40 m häufig etwas für 1–3 Stunden. Weil die Schaltzeiten zwischen den Bändern um mehr als 20 Minuten abweichen, bleiben das getrennte Findings.
+
+**Helfer „linien“: Oberwellen einer Taktfrequenz im LF-Bereich**
+
+Schaltnetzteile und Motorsteuerungen takten typischerweise mit 5–100 kHz. Ihre Oberwellen erscheinen im LF-Bereich 66–200 kHz als einzelne schmale Linien, die gemeinsam ein- und ausschalten; in den Bändern bilden dieselben Oberwellen einen Kamm, der dort oft nur wenige dB über dem Rauschen liegt. Der Helfer erkennt die Quelle im LF-Bereich und prüft den Kamm in den Bändern gegen.
+
+1. Linien: Bins mindestens 10 dB über dem gleitenden Median (10 kHz) (`linien.schwelle_db`), ±1 Bin Toleranz. Bekannte Sender (DCF77, DCF49, Langwellen-Rundfunk; `linien.bekannte_khz`) werden ausgelassen. Eine Linie muss zeitweise fehlen (höchstens 80 % der Messungen, `linien.max_anteil`) und mindestens einmal 3 Messungen am Stück anliegen; Dauerträger meldet sie nicht.
+2. Linien, die gemeinsam schalten (Jaccard-Ähnlichkeit der An-Zeiten ≥ 0,6, `linien.min_gleichlauf`), bilden eine Gruppe.
+3. Grundfrequenz: größte Frequenz 2–100 kHz, deren Vielfache mindestens zwei Linien der Gruppe auf 1,5 Bins genau erklären. Gruppen mit bis zu 1 % abweichender Grundfrequenz gehören zur selben, leicht driftenden Quelle.
+4. Gegenprobe je Band und Zeitbereich: Differenzspektrum (während minus bis zu 6 Messungen davor und danach am selben Tag). Ist die Autokorrelation bei der Grundfrequenz um mindestens 0,5 höher als in den Tälern bei der halben und anderthalbfachen Grundfrequenz (`linien.min_band_r`), gilt der Kamm im Band als nachgewiesen.
+
+Kennzahlen: Grundfrequenz (Median, kleinster und größter Wert), Linien mit Ordnung und Anhebung, Bänder mit Nachweis und Zeitbereichen, Messungen, Tage, Zeitbereiche.
+
+Ergebnis auf KW 48: 3 Findings. Das wichtigste ist eine Quelle mit 16,0 kHz Takt (15,98–16,09 kHz, Oberwellen bei 80 und 96 kHz) am 25.11. 15:50–16:40, am 26.11. 11:10–14:10 und am 29.11. 10:50–13:40 und 14:20–17:10. Ihr Kamm ist im 160-m-Band am 26.11. und 29.11. nachgewiesen. Es ist derselbe Kamm, den der Raster-Helfer am 29.11. mit 15,97 kHz und breiten Linien findet; am 26.11. liegt er dort unter dessen Schwelle. Die Quelle erklärt auch die DCF77-Bandbreitenabweichung an diesen Tagen (80 kHz liegt im 9,15-kHz-Fenster). Dazu kommen eine 30-kHz-Quelle (90 und 120 kHz) am 23.11. 08:20–15:20 und eine 5,31-kHz-Quelle mit sechs Oberwellen am 23. und 24.11. morgens, beide ohne Nachweis in den Bändern.
 
 **Kommandozeile**
 
@@ -775,15 +809,18 @@ Geprüft: Ohne Vorwissen findet der Helfer auf der Mittelwelle nachts (30.11.202
 python -m enams.helfer liste
 python -m enams.helfer luecken --tageszips testdaten --von 2026-11-23 --bis 2026-11-29
 python -m enams.helfer raster  --tageszips testdaten --von 2026-11-30 --bis 2026-11-30 --bereich 0.45-1.75 --json
+python -m enams.helfer aenderung --tageszips testdaten --von 2026-11-29 --bis 2026-11-29        # Bänder aus bericht.baender
+python -m enams.helfer linien    --tageszips testdaten --von 2026-11-26 --bis 2026-11-26 --bereich 1.81-2.0
 ```
 
 ```text
-raster 0.1.0: 2 Finding(s), 1 Tag(e)
-  1  RUNDFUNK_RASTER   info  Rundfunk Mittelwelle: Raster 9,000 kHz, 70 Linien, 0,531–1,602 MHz (30.11. 00:00–08:50 UTC)
-  2  RUNDFUNK_RASTER   info  Rundfunk Mittelwelle: Raster 9,000 kHz, 81 Linien, 0,531–1,602 MHz (30.11. 12:10–23:00 UTC)
+raster 0.3.0: 1 Finding(s), 1 Tag(e)
+  1  RUNDFUNK_RASTER   info  Rundfunk Mittelwelle: Raster 9,000 kHz, 72 Linien, 0,531–1,602 MHz (118 Messungen an 1 Tag; 30.11. 00:00–08:50, 30.11. 12:10–23:00 UTC)
+linien 0.1.0: 1 Finding(s), 1 Tag(e)
+  1  OBERWELLEN_TAKTFREQUENZ  warnung  Oberwellen einer Taktfrequenz von 15,98 kHz schalten gemeinsam (5. 80,0 kHz +18 dB, 6. 95,8 kHz +15 dB; 26.11. 11:10–14:10 UTC); Kamm auch nachweisbar in 1,81–2,00 MHz (26.11. 11:10–14:10)
 ```
 
-**Weitere Helfer** (geplant, je Kategorie des Katalogs): geschalteter Breitbandstörer, kurzer Breitbandimpuls, schmalbandiger Dauerträger, Solar-Wechselrichter (Tag/Nacht mit Sonnenstand und Wetter), FT8 und Contestbetrieb. Jeder neue Helfer startet mit Version 0.1.0 und einem Regressionstest auf den Testdaten.
+**Weitere Helfer** (geplant, je Kategorie des Katalogs): kurzer Breitbandimpuls, schmalbandiger Dauerträger, Solar-Wechselrichter (Tag/Nacht mit Sonnenstand und Wetter), FT8 und Contestbetrieb. Jeder neue Helfer startet mit Version 0.1.0 und einem Regressionstest auf den Testdaten.
 
 ## 7j. Eingriffsprotokoll vor Ort
 

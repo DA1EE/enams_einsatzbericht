@@ -1,0 +1,40 @@
+schluessel: OBERWELLEN_TAKTFREQUENZ
+titel: Geschaltete Oberwellen einer Taktfrequenz
+art: stoerer
+schwere_default: warnung
+beschreibung: >-
+  Im LF-Bereich (66–200 kHz) erscheinen mehrere schmale, kräftige Linien, die gemeinsam ein- und ausschalten
+  und Vielfache derselben Grundfrequenz sind. Die Grundfrequenz ist die Taktfrequenz eines Schaltnetzteils
+  oder Umrichters, typisch 10–100 kHz. In den Amateurfunkbändern zeigt sich derselbe Störer oft nur als
+  flacher Kamm mit breiten Linien im Abstand der Grundfrequenz, der für die Raster-Erkennung zu schwach ist.
+  Die LF-Linien sind dann die deutlichste Spur, liefern die genauen Schaltzeiten und eignen sich zur Peilung.
+merkmale:
+  - mindestens zwei schmale Linien im LF-Bereich auf Vielfachen derselben Grundfrequenz
+  - alle Linien schalten zur gleichen Zeit ein und aus
+  - im Differenzspektrum eines Bandes (Gerät an minus aus) Periode gleich der Grundfrequenz
+ursachen:
+  - Schaltnetzteile, Umrichter von Wärmepumpen, Ladegeräten oder Haushaltsgeräten
+  - Induktionskochfelder, Motorsteuerungen
+abgrenzung:
+  - kategorie: RASTERSTOERER
+    unterschied: dort ist der Kamm in einem Band selbst deutlich, hier ist die Taktfrequenz aus den LF-Oberwellen bestimmt
+  - kategorie: SCHMALBANDIGER_DAUERTRAEGER
+    unterschied: einzelne Linie ohne Schaltverhalten und ohne Oberwellenbezug
+  - kategorie: REFERENZSENDER_AUS
+    unterschied: bekannte LF-Sender wie DCF77 und Langwellen-Rundfunk werden nicht als Oberwellen gewertet
+massnahmen:
+  - Grundfrequenz und Schaltzeiten im Bericht nennen und mit Anwohnern oder Betreibern abgleichen
+  - zur Peilung die stärkste LF-Oberwelle verwenden
+  - Wochenvergleich auf Wiederholung nach Wochentag und Uhrzeit prüfen
+erkennung:
+  funktion: enams.erkenner.oberwellen_taktfrequenz
+  helfer: linien
+  status: umgesetzt
+  parameter: [linien.schwelle_db, linien.min_messungen, linien.min_gleichlauf, linien.bekannte_khz]
+  liefert: [Grundfrequenz in kHz, Oberwellen mit Ordnung und Anhebung, Zeitbereiche, Bänder mit nachgewiesenem Kamm]
+beispiele:
+  - station: 332
+    zeitraum: 2026-11-26 11:10–14:20 UTC und 2026-11-29 10:50–17:10 UTC
+    notiz: Grundfrequenz ca. 15,97 kHz, Oberwellen bei 80,0 und 95,8 kHz; auf 160 m nur 2–4 dB flacher Kamm
+version: 1
+geaendert: 2026-12-05

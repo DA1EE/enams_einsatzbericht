@@ -24,7 +24,10 @@
   "bericht": {
     "logo": "",
     "rohdaten_zip_manuell": true,
-    "rohdaten_zip_automatisch": false
+    "rohdaten_zip_automatisch": false,
+    "baender": ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"],
+    "spektren_bandbreite": "2.75 kHz",
+    "spektren_zeitpunkte_utc": ["00:00", "06:00", "12:00", "18:00"]
   },
   "wissen": {
     "katalog": "wissen/kategorien",
@@ -44,7 +47,8 @@
     "erwartung_dbuvm": 60.0,
     "toleranz_db": 3.0,
     "referenz_bandbreite": "1.52 kHz",
-    "bandbreiten_schwelle_db": 3.0
+    "bandbreiten_schwelle_db": 3.0,
+    "min_anteil_gueltig": 0.8
   },
   "raster": {
     "min_khz": 2.0,
@@ -55,6 +59,8 @@
     "min_kohaerenz": 0.6,
     "toleranz_abstand": 0.005,
     "min_messungen": 2,
+    "glatt_khz": 2.7,
+    "schwelle_breit_db": 3.0,
     "bekannte": [
       {
         "name": "Rundfunk Mittelwelle",
@@ -71,6 +77,26 @@
         "bis_khz": 284
       }
     ]
+  },
+  "aenderung": {
+    "schwelle_db": 3.0,
+    "fenster": 3,
+    "min_steilheit": 0.4,
+    "rueckkehr_db": 1.5,
+    "rueckkehr_anteil": 0.3,
+    "min_messungen": 3,
+    "max_dauer_h": 12.0,
+    "min_plateau": 0.8,
+    "toleranz_schritte": 2,
+    "min_periode_r": 0.4
+  },
+  "linien": {
+    "schwelle_db": 10.0,
+    "min_messungen": 3,
+    "max_anteil": 0.8,
+    "min_gleichlauf": 0.6,
+    "min_band_r": 0.5,
+    "bekannte_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0]
   },
   "findings": {
     "systematisch_min_tage": 5,

@@ -15,7 +15,7 @@ def katalog():
 
 def test_katalog_konsistent(katalog):
     from enams.wissen import pruefe_katalog
-    assert len(katalog) == 18
+    assert len(katalog) == 19
     assert pruefe_katalog(katalog) == []
     assert {k.status for k in katalog.values()} == {"umgesetzt", "geplant"}
     assert all(len(k.beschreibung) > 150 for k in katalog.values())   # genug Text für die KI-Interpretation

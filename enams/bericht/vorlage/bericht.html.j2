@@ -1,0 +1,336 @@
+{#- Vorlage „Einsatzbericht ENAMS“ (Architektur 7d/7g). Jeder Textblock trägt data-herkunft:
+    formular | messung | system (schwarz) oder ki (blau, Randbalken, Kürzel „KI“). -#}
+{% macro wert(x) %}{% if x %}{{ x }}{% else %}<span class="leer">nicht angegeben</span>{% endif %}{% endmacro %}
+{% macro css_text(x) %}{{ x | replace('\\', '') | replace('"', "'") }}{% endmacro %}
+{% set ref_bw = dcf_cfg.referenz_bandbreite %}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>{{ kurztitel }} – Einsatzbericht</title>
+<meta name="author" content="{{ formular.autoren or 'ENAMS-Auswertung' }}">
+<meta name="description" content="Bericht-ID {{ bericht_id }}, Version {{ version }}">
+<meta name="generator" content="ENAMS-Auswertung {{ programm_version }}">
+<style>
+{% include "bericht.css" %}
+@page { @top-left { content: "{{ css_text(kurztitel) }} · {{ bericht_id }}"; } }
+@page :first { @bottom-left { content: "Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ css_text(vorlage.owner) }} · erstellt mit ENAMS-Auswertung {{ programm_version }}"; font: 6.5pt "DejaVu Sans", sans-serif; color: #555; width: 82%; } }
+</style>
+</head>
+<body>
+
+{# ======================= 1. Rahmen und Identifikation (erste Seite) ======================= #}
+<section class="titelseite" id="abschnitt-1">
+  {% if logo %}<img class="logo" src="{{ logo }}" alt="Logo">{% endif %}
+  <div class="berichtstitel" data-herkunft="formular">{{ formular.titel or "Einsatzbericht ENAMS-Station " ~ station.id }}</div>
+  <div class="untertitel">{{ kurztitel }}</div>
+
+  <h1>1. Rahmen und Identifikation</h1>
+  <table class="schluessel">
+    <tr><th>Bericht-ID</th><td class="mono">{{ bericht_id }}</td></tr>
+    <tr><th>Version</th><td>{{ version }}</td></tr>
+    <tr><th>Erstellt</th><td>{{ erzeugt | utc }}</td></tr>
+    <tr><th>Berichtszeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC ({{ zeitraum.tage }} Tage)</td></tr>
+    <tr><th>Station</th><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td></tr>
+    <tr><th>Einsatzort</th><td>{{ wert((einsatz or {}).get('standort')) }}{% if standort_ist_default %} – <span class="vermerk">⚠ Standort unbekannt, Sonnenstand und Wetter für Ersatzstandort {{ standort.name }}</span>{% endif %}</td></tr>
+    <tr><th>Autor:innen</th><td data-herkunft="formular">{{ wert(formular.autoren) }}</td></tr>
+    <tr><th>Verantwortliche Person</th><td data-herkunft="formular">{{ wert(formular.verantwortlich or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
+    <tr><th>Auftraggeber</th><td data-herkunft="formular">{{ wert(formular.auftraggeber) }}</td></tr>
+  </table>
+  <h3>Ziel und Fragestellung</h3>
+  <p data-herkunft="formular">{{ wert(formular.ziel) }}</p>
+  <div class="fuss">Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ vorlage.owner }} · erstellt mit ENAMS-Auswertung {{ programm_version }}</div>
+</section>
+
+{# ======================= Inhaltsverzeichnis ======================= #}
+<nav class="inhalt kapitel">
+  <h1>Inhalt</h1>
+  <ol>
+    <li><a href="#abschnitt-1">1. Rahmen und Identifikation</a></li>
+    <li><a href="#zusammenfassung">Zusammenfassung</a></li>
+    <li><a href="#abschnitt-2">2. Messobjekt</a></li>
+    <li><a href="#abschnitt-3">3. Methode und Messmittel</a></li>
+    <li><a href="#abschnitt-4">4. Messbedingungen und Durchführung</a>
+      <ol><li><a href="#dcf77">4.1 Antennenprüfung mit DCF77</a></li><li><a href="#eingriffe">4.2 Eingriffe vor Ort</a></li></ol></li>
+    <li><a href="#abschnitt-5">5. Daten und Auswertung</a>
+      <ol><li><a href="#findings">5.1 Findings der Plausibilitätsprüfung</a></li><li><a href="#verworfen">5.2 Ungültige Messungen</a></li></ol></li>
+    <li><a href="#abschnitt-6">6. Ergebnisse</a>
+      <ol>
+        <li><a href="#kennzahlen-baender">6.1 Kennzahlen je Band</a></li>
+        {% for b in bilder.baender %}<li><a href="#band-{{ loop.index }}">6.{{ loop.index + 1 }} {{ b.band }}, {{ b.woche }}</a></li>{% endfor %}
+        <li><a href="#stoerer">6.{{ bilder.baender | length + 2 }} Störer</a></li>
+      </ol></li>
+    <li><a href="#abschnitt-7">7. Bewertung</a></li>
+    <li><a href="#abschnitt-8">8. Qualitätssicherung und Archivierung</a></li>
+    <li><a href="#anhang">Anhang A: Parameter der Auswertung</a></li>
+  </ol>
+</nav>
+
+{# ======================= Zusammenfassung ======================= #}
+<section class="kapitel" id="zusammenfassung">
+  <h1>Zusammenfassung</h1>
+  {% if standort_ist_default %}
+  <div class="hinweis" data-herkunft="system"><div class="kopf">Standort unbekannt – Ersatzstandort {{ standort.name }}</div>
+    Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für {{ standort.name }}, nicht für den Messort.</div>
+  {% endif %}
+  <table class="schluessel" data-herkunft="messung">
+    <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | datum }}{% endif %}</td></tr>
+    <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} ({{ kz.messungen }} von {{ kz.erwartet }} Messungen im {{ raster_min }}-Minuten-Raster; {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen mit Daten)</td></tr>
+    <tr><th>Findings</th><td><span class="schwere-fehler">{{ kz.findings_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.findings_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.findings_je_schwere.info }} Hinweise</span> (<a href="#findings">Abschnitt 5.1</a>)</td></tr>
+    <tr><th>DCF77-Antennenprüfung</th><td>{% if kz.dcf %}Median {{ kz.dcf[ref_bw].median | zahl(1, "dB(µV/m)") }} bei {{ ref_bw | replace(".", ",") }}, {{ kz.dcf[ref_bw].anteil_gueltig | prozent }} gültig ({{ kz.dcf.gueltig_von | zahl(0) }}–{{ kz.dcf.gueltig_bis | zahl(0) }} dB(µV/m)) → {% if kz.dcf_plausibel %}<span class="bewertung-ok">plausibel</span>{% else %}<span class="bewertung-auffaellig">auffällig</span>{% endif %}{% else %}<span class="leer">keine DCF77-Daten</span>{% endif %}</td></tr>
+    <tr><th>Einordnung</th><td>laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}; gemessen: {{ kz.kategorie_gemessen or "–" }} (Median aller Bänder {{ kz.kategorie_median | zahl(1, "dB") }} über Rural)</td></tr>
+    <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }}</td></tr>
+  </table>
+  <h3>Median je Band in dB über Rural</h3>
+  <table data-herkunft="messung">
+    <tr><th>Band</th><th class="zahl">Tag</th><th class="zahl">Nacht</th><th class="zahl">gesamt</th></tr>
+    {% for b in kz.baender %}<tr><td>{{ b.band }}</td><td class="zahl">{{ b.median_tag | zahl }}</td><td class="zahl">{{ b.median_nacht | zahl }}</td><td class="zahl">{{ b.median_gesamt | zahl }}</td></tr>{% endfor %}
+  </table>
+  <h3>Kernaussagen</h3>
+  <p data-herkunft="system">{{ ki_text }}</p>
+</section>
+
+{# ======================= 2. Messobjekt ======================= #}
+<section class="kapitel" id="abschnitt-2">
+  <h1>2. Messobjekt</h1>
+  <table class="schluessel">
+    <tr><th>ENAMS-ID</th><td>{{ station.id }}</td></tr>
+    <tr><th>Gerätename</th><td>{{ wert(station.name) }}</td></tr>
+    <tr><th>Seriennummer</th><td>{{ wert(station.seriennummer) }}</td></tr>
+    <tr><th>Herkunft</th><td data-herkunft="formular">{{ wert(formular.messobjekt_herkunft) }}</td></tr>
+    <tr><th>Zustand</th><td data-herkunft="formular">{{ wert(formular.messobjekt_zustand) }}</td></tr>
+    {% if einsatz %}<tr><th>Einsatz laut Gerätebuch</th><td>{{ einsatz.von | datum }} bis {{ einsatz.bis | datum if einsatz.bis else "laufend" }}, {{ wert(einsatz.standort) }}, Einordnung {{ wert(einsatz.einordnung) }}{% if einsatz.merkmale.solaranlage %}, Solaranlage: {{ einsatz.merkmale.solaranlage }}{% endif %}</td></tr>{% endif %}
+  </table>
+  <p class="klein grau">Quelle: {% if geraetebuch_datei %}Gerätebuch ({{ geraetebuch_datei }}){% else %}kein Gerätebuch angegeben{% endif %}; Fotos und Beschreibung des Aufbaus siehe Abschnitt 4.</p>
+</section>
+
+{# ======================= 3. Methode und Messmittel ======================= #}
+<section class="kapitel" id="abschnitt-3">
+  <h1>3. Methode und Messmittel</h1>
+  <h2>Messprinzip</h2>
+  <p data-herkunft="system">Das ENAMS-Gerät misst die elektrische Feldstärke von ca. 66 kHz bis 31 MHz als Spektrum mit {{ raster_min }}-Minuten-Raster:
+    RMS-Werte mit einer Bin-Breite von ca. 305 Hz und Peak-Werte mit ca. 9,8 kHz, jeweils in dB(µV/m). Die Auswertung vergleicht
+    die Messwerte mit der Rauschkategorie „Rural“ nach ITU-R P.372 bei gleicher Bandbreite.</p>
+  <h2>Verfahrensanweisung und Abweichungen</h2>
+  <p data-herkunft="formular">{{ wert(formular.verfahrensanweisung) }}</p>
+  <p data-herkunft="formular"><b>Abweichungen:</b> {{ wert(formular.abweichungen) }}</p>
+  <h2>Messwerte und Interpretation</h2>
+  <p data-herkunft="system">Texte in schwarzer Schrift beruhen auf Formularangaben, Messdaten oder festen Regeln des Auswerteprogramms.
+    Interpretationen eines Sprachmodells erscheinen <span class="ki-beispiel">in blauer Schrift</span> mit Randbalken und dem Kürzel „KI“,
+    damit die Trennung auch im Schwarzweißdruck erhalten bleibt. In dieser Version des Berichts sind keine KI-Texte enthalten.</p>
+  <h2>Messmittel</h2>
+  <table>
+    <tr><th>Gerät</th><th>Typ</th><th>S/N</th><th>Kalibrierstatus</th></tr>
+    <tr><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td><td>ENAMS-Messsystem</td><td>{{ wert(station.seriennummer) }}</td>
+      <td><span class="leer">im CSV-Modus nicht verfügbar (Kalibrierdatensatz der Datenbank)</span></td></tr>
+  </table>
+  <h2>Software</h2>
+  <table>
+    <tr><th>Programm</th><th>Version</th><th>Aufgabe</th></tr>
+    <tr><td>ENAMS-Auswertung</td><td>{{ programm_version }}</td><td>Auswertung und Berichtserzeugung</td></tr>
+    <tr><td>Vorlage {{ vorlage.name }}</td><td>{{ vorlage.version }}</td><td>Berichtslayout</td></tr>
+    {% for h in helfer %}<tr><td>Analyse-Helfer {{ h.name }}</td><td>{{ h.version }}</td><td>{{ h.beschreibung }}</td></tr>{% endfor %}
+    <tr><td>Gerätesoftware</td><td colspan="2"><span class="leer">im CSV-Modus nicht verfügbar</span></td></tr>
+  </table>
+  <p class="klein grau">Relevante Einstellungen der Auswertung stehen in Anhang A.</p>
+</section>
+
+{# ======================= 4. Messbedingungen und Durchführung ======================= #}
+<section class="kapitel" id="abschnitt-4">
+  <h1>4. Messbedingungen und Durchführung</h1>
+  {% if standort_ist_default %}
+  <div class="hinweis" data-herkunft="system"><div class="kopf">Standort unbekannt – Ersatzstandort {{ standort.name }}</div>
+    Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für {{ standort.name }}, nicht für den Messort.</div>
+  {% endif %}
+  <table class="schluessel">
+    <tr><th>Ort</th><td>{{ wert((einsatz or {}).get('standort')) }}</td></tr>
+    <tr><th>Koordinaten (Sonnenstand)</th><td>{{ standort.lat | zahl(2) }}° N, {{ standort.lon | zahl(2) }}° E ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %})</td></tr>
+    <tr><th>Zeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC</td></tr>
+    <tr><th>Durchführende Person</th><td data-herkunft="formular">{{ wert(formular.durchfuehrung or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
+  </table>
+  <h2>Umgebungsbedingungen</h2>
+  <p data-herkunft="system">Interne Gerätedaten (Außentemperatur, Feuchte, Luftdruck, Antennenspannung, CPU-Temperatur) stehen nur in der Datenbank des Geräts
+    und sind im CSV-Modus nicht verfügbar. Hinweis: Diese Werte sind nicht kalibriert.</p>
+  <p data-herkunft="system">{{ wetter_text }}</p>
+  <h2>Messaufbau und Ablauf</h2>
+  <p data-herkunft="formular"><b>Aufbau:</b> {{ wert(formular.messaufbau) }}</p>
+  <p data-herkunft="formular"><b>Ablauf:</b> {{ wert(formular.ablauf) }}</p>
+
+  <h2 id="dcf77">4.1 Antennenprüfung mit DCF77</h2>
+  <figure>
+    <img src="{{ bilder.dcf77 }}" alt="DCF77-Referenzsignal">
+    <figcaption><b>Abbildung 1 – DCF77-Referenzsignal, {{ zeitraum.lesbar }}.</b> Pegel bei 77,5 kHz in drei Bandbreiten; gültiger Bereich
+      {{ kz.dcf.gueltig_von | zahl(0) if kz.dcf else "–" }}–{{ kz.dcf.gueltig_bis | zahl(0) if kz.dcf else "–" }} dB(µV/m) grün ({{ dcf_cfg.standort }}).
+      Die drei Linien sollen nahezu übereinanderliegen. Nummern = Findings (Abschnitt 5.1), Buchstaben = Eingriffe (4.2).</figcaption>
+  </figure>
+  {% if kz.dcf %}
+  <table data-herkunft="messung">
+    <tr><th>Bandbreite</th><th class="zahl">Median</th><th class="zahl">gültig</th><th class="zahl">darunter</th><th class="zahl">darüber</th></tr>
+    {% for bw in ["1.52 kHz", "2.75 kHz", "9.15 kHz"] %}<tr><td>{{ bw | replace(".", ",") }}{% if bw == ref_bw %} (Referenz){% endif %}</td>
+      <td class="zahl">{{ kz.dcf[bw].median | zahl(1, "dB(µV/m)") }}</td><td class="zahl">{{ kz.dcf[bw].anteil_gueltig | prozent }}</td>
+      <td class="zahl">{{ kz.dcf[bw].anteil_darunter | prozent }}</td><td class="zahl">{{ kz.dcf[bw].anteil_darueber | prozent }}</td></tr>{% endfor %}
+  </table>
+  <p data-herkunft="messung">Differenz 9,15 − 1,52 kHz: Median {{ kz.dcf.differenz_915_152.median | zahl(1, "dB") }}, 95-%-Quantil {{ kz.dcf.differenz_915_152.p95 | zahl(1, "dB") }}.
+    Messungen mit Schweregrad „fehler“ (Abschnitt 5.2) sind in diesen Kennzahlen nicht enthalten, im Diagramm aber sichtbar.</p>
+  {% endif %}
+
+  <h2 id="eingriffe">4.2 Eingriffe vor Ort</h2>
+  {% if eingriffe %}
+  <table>
+    <tr><th></th><th>Beginn (UTC)</th><th>Ende (UTC)</th><th>Art</th><th>Gerät</th><th>Ort</th><th>Person</th></tr>
+    {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td><td>{{ e.beginn_utc | utc }}</td><td>{{ e.ende_utc | utc if e.ende_utc else "–" }}</td>
+      <td>{{ e.art }}</td><td>{{ e.geraet }}</td><td>{{ e.ort }}</td><td>{{ e.person }}</td></tr>{% endfor %}
+  </table>
+  <p class="klein grau">Protokollstand: {{ protokollstand or "–" }}</p>
+  {% else %}
+  <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>
+  {% endif %}
+</section>
+
+{# ======================= 5. Daten und Auswertung ======================= #}
+<section class="kapitel" id="abschnitt-5">
+  <h1>5. Daten und Auswertung</h1>
+  <h2>Rohdaten</h2>
+  {% if rohdaten %}
+  <p data-herkunft="system">Rohdaten des Zeitraums als ZIP-Anhang: <span class="mono">{{ rohdaten.datei }}</span>, {{ rohdaten.groesse_mb | zahl(1, "MB") }},
+    SHA-256 <span class="mono">{{ rohdaten.sha256 }}</span>. Inhalt: Tagesdateien im CSV-Format des Geräts (unverändert), Konfiguration der Auswertung
+    ohne Zugangsdaten und, falls vorhanden, der Kalibrierdatensatz.</p>
+  {% else %}
+  <p data-herkunft="system">Für diesen Bericht wurde kein Rohdaten-ZIP angelegt. Die Rohdaten lassen sich jederzeit aus den Tagesdateien
+    der Station {{ station.id }} für {{ zeitraum.lesbar }} neu zusammenstellen (Quelle: CSV-Tagesdateien, siehe Eingabedateien).</p>
+  {% endif %}
+  <table class="klein">
+    <tr><th>Eingabedatei</th><th class="zahl">Größe</th><th>SHA-256</th></tr>
+    {% for e in eingaben %}<tr><td class="mono">{{ e.datei }}</td><td class="zahl">{{ e.groesse_mb | zahl(1, "MB") }}</td><td class="mono">{{ e.sha256 }}</td></tr>{% endfor %}
+  </table>
+  <h2>Auswerteverfahren</h2>
+  <ul data-herkunft="system">
+    <li><b>Rural-Referenz</b> nach ITU-R P.372: F<sub>a</sub> = 67,2 − 27,7·log<sub>10</sub>(f/MHz) dB; Feldstärke bei Bandbreite b:
+      E = F<sub>a</sub> + 20·log<sub>10</sub>(f/MHz) + 10·log<sub>10</sub>(b/Hz) − 95,5 dB(µV/m). Residential liegt {{ kategorien_rural.residential | zahl }} dB, City {{ kategorien_rural.city | zahl }} dB über Rural.</li>
+    <li><b>Bandbreitenumrechnung:</b> Leistungssumme benachbarter RMS-Bins (1,52 kHz = 5, 2,75 kHz = 9, 9,15 kHz = 30 Bins à 305,17 Hz),
+      verglichen mit der Rural-Kurve derselben Bandbreite.</li>
+    <li><b>Wasserfälle und Kennzahlen je Band</b> in dB über Rural bei Bin-Bandbreite; Tag = zwischen Sonnenauf- und -untergang am Standort.</li>
+    <li><b>DCF77-Pegel:</b> Leistungssumme um 77,5 kHz in drei Bandbreiten; Träger = stärkster Bin 77,3–77,7 kHz, Rauschen = Median 75,5–77,0 und 78,0–79,5 kHz.</li>
+    <li><b>Einordnung:</b> Median aller Bänder in dB über Rural; höchste Kategorie, deren Abstand erreicht ist.</li>
+  </ul>
+
+  <h2 id="findings">5.1 Findings der Plausibilitätsprüfung</h2>
+  {% if findings %}
+  <table data-herkunft="messung">
+    <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
+    {% for f in findings %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
+      <td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
+  </table>
+  {% else %}
+  <p data-herkunft="system">Die Plausibilitätsprüfung hat keine Findings ergeben.</p>
+  {% endif %}
+
+  <h2 id="verworfen">5.2 Ungültige Messungen</h2>
+  <p data-herkunft="system">Auffällige oder ungültige Messungen werden markiert, nie gelöscht, und bleiben in den Diagrammen sichtbar.
+    Messungen in Zeitbereichen von Findings mit Schweregrad „fehler“ zählen nicht zu den Kennzahlen.</p>
+  {% if kz.ungueltig %}
+  <table data-herkunft="messung">
+    <tr><th>Grund</th><th>Findings</th><th class="zahl">Messungen</th></tr>
+    {% for u in kz.ungueltig %}<tr><td>{{ u.grund }}</td><td>{{ u.findings | join(", ") }}</td><td class="zahl">{{ u.messungen }}</td></tr>{% endfor %}
+  </table>
+  {% else %}
+  <p data-herkunft="messung">Keine Messungen als ungültig markiert.</p>
+  {% endif %}
+</section>
+
+{# ======================= 6. Ergebnisse ======================= #}
+<section class="kapitel" id="abschnitt-6">
+  <h1>6. Ergebnisse</h1>
+  <h2 id="kennzahlen-baender">6.1 Kennzahlen je Band</h2>
+  <table data-herkunft="messung">
+    <tr><th>Band</th><th class="zahl">Median Tag</th><th class="zahl">Messungen</th><th class="zahl">Median Nacht</th><th class="zahl">Messungen</th><th class="zahl">gesamt</th></tr>
+    {% for b in kz.baender %}<tr><td>{{ b.band }}</td><td class="zahl">{{ b.median_tag | zahl(1, "dB") }}</td><td class="zahl">{{ b.messungen_tag }}</td>
+      <td class="zahl">{{ b.median_nacht | zahl(1, "dB") }}</td><td class="zahl">{{ b.messungen_nacht }}</td><td class="zahl">{{ b.median_gesamt | zahl(1, "dB") }}</td></tr>{% endfor %}
+  </table>
+  <p class="klein grau">Alle Werte in dB über Rural bei Bin-Bandbreite (305 Hz).</p>
+
+  {% for b in bilder.baender %}
+  <h2 id="band-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>6.{{ loop.index + 1 }} {{ b.band }}, {{ b.woche }}</h2>
+  <figure>
+    <img src="{{ b.wasserfall }}" alt="Wochenvergleich {{ b.band }}">
+    <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural (feste Skala −5 bis 40 dB);
+      grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).</figcaption>
+  </figure>
+  <figure style="break-before: page">
+    <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
+    <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC in {{ spektren_bandbreite | replace(".", ",") }} Bandbreite,
+      Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).</figcaption>
+  </figure>
+  {% endfor %}
+
+  <h2 id="stoerer" class="kapitel">6.{{ bilder.baender | length + 2 }} Störer</h2>
+  {% set stoerer = findings | selectattr("art", "equalto", "stoerer") | list %}
+  {% if stoerer %}
+  <table data-herkunft="messung">
+    <tr><th class="zahl">Finding</th><th>Kategorie</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th></tr>
+    {% for f in stoerer %}<tr><td class="zahl">{{ f.nr }}</td><td>{{ f.kategorie_titel }}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td></tr>{% endfor %}
+  </table>
+  {% else %}
+  <p data-herkunft="messung">Die automatischen Prüfungen haben im Berichtszeitraum keine Störer erkannt.</p>
+  {% endif %}
+  <p class="klein grau">Tagesspektren für einzelne Zeitpunkte (Anhang nach Abschnitt 8) sind in dieser Version der Vorlage noch nicht enthalten.</p>
+</section>
+
+{# ======================= 7. Bewertung ======================= #}
+<section class="kapitel" id="abschnitt-7">
+  <h1>7. Bewertung</h1>
+  <h2>Plausibilitätsprüfung</h2>
+  <ul data-herkunft="messung">
+    <li>Datenabdeckung {{ kz.abdeckung | prozent }}; {{ kz.findings_je_schwere.fehler }} Findings mit Schweregrad „fehler“, {{ kz.findings_je_schwere.warnung }} Warnungen.</li>
+    {% if kz.dcf %}<li>DCF77 bei {{ ref_bw | replace(".", ",") }}: Median {{ kz.dcf[ref_bw].median | zahl(1, "dB(µV/m)") }}, Erwartung {{ dcf_cfg.erwartung_dbuvm | zahl(0) }} ± {{ dcf_cfg.toleranz_db | zahl(0) }} dB(µV/m);
+      {{ kz.dcf[ref_bw].anteil_gueltig | prozent }} der Messungen im gültigen Bereich → Antennenaufbau {% if kz.dcf_plausibel %}plausibel{% else %}auffällig{% endif %}.</li>{% endif %}
+  </ul>
+  <h2>Vergleich mit Erwartungswerten</h2>
+  <p data-herkunft="messung">Einordnung laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}. Gemessen (Median aller Bänder): {{ kz.kategorie_median | zahl(1, "dB") }} über Rural
+    → {{ kz.kategorie_gemessen or "–" }}{% if kz.einordnung_geraetebuch and kz.kategorie_gemessen %}{% if kz.einordnung_geraetebuch | lower == kz.kategorie_gemessen %} – stimmt mit dem Gerätebuch überein{% else %} – weicht vom Gerätebuch ab{% endif %}{% endif %}.</p>
+  <h2>Einschränkungen und Auffälligkeiten</h2>
+  <ul data-herkunft="messung">
+    {% for f in findings if f.schwere in ("fehler", "warnung") %}<li>Finding {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
+    <li data-herkunft="system">Auswertung im CSV-Modus: Umgebungsdaten, Kalibrierstatus und Gerätesoftware stehen nicht zur Verfügung.</li>
+    {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
+  </ul>
+  <h2>Interpretation</h2>
+  <p data-herkunft="system">{{ ki_text }}</p>
+</section>
+
+{# ======================= 8. Qualitätssicherung und Archivierung ======================= #}
+<section class="kapitel" id="abschnitt-8">
+  <h1>8. Qualitätssicherung und Archivierung</h1>
+  <h2>Änderungshistorie</h2>
+  <table>
+    <tr><th>Version</th><th>Erstellt (UTC)</th><th>Änderung</th></tr>
+    <tr><td>{{ version }}</td><td>{{ erzeugt | utc }}</td><td data-herkunft="formular">{{ formular.aenderungsnotiz or ("Ersterstellung" if version == 1 else "nicht angegeben") }}</td></tr>
+  </table>
+  {% if version > 1 %}<p class="klein grau">Frühere Versionen sind unter derselben Bericht-ID archiviert.</p>{% endif %}
+  <h2>Archivierung</h2>
+  <table class="schluessel">
+    <tr><th>Speicherort</th><td data-herkunft="formular">{{ wert(formular.speicherort) }}</td></tr>
+    <tr><th>Bericht (PDF)</th><td class="mono">{{ dateien.pdf }}</td></tr>
+    <tr><th>Bericht (HTML)</th><td class="mono">{{ dateien.html }}</td></tr>
+    <tr><th>Protokoll</th><td class="mono">{{ dateien.protokoll }}</td></tr>
+    {% if rohdaten %}<tr><th>Rohdaten</th><td class="mono">{{ rohdaten.datei }}<br>SHA-256 {{ rohdaten.sha256 }}</td></tr>{% endif %}
+  </table>
+  <p class="klein" data-herkunft="system">Die Prüfsummen aller Dateien des Berichtspakets, auch dieses Berichts, stehen in <span class="mono">{{ dateien.pruefsummen }}</span>.
+    Das Protokoll enthält Findings, Kennzahlen, Parameter und die Prüfsummen der Eingabedateien in maschinenlesbarer Form.</p>
+</section>
+
+{# ======================= Anhang ======================= #}
+<section class="kapitel" id="anhang">
+  <h1>Anhang A: Parameter der Auswertung</h1>
+  <table class="klein">
+    <tr><th>Parameter</th><th>Wert</th></tr>
+    <tr><td class="mono">dcf77</td><td>Standort {{ dcf_cfg.standort }}, Erwartung {{ dcf_cfg.erwartung_dbuvm | zahl(1) }} dB(µV/m), Toleranz ± {{ dcf_cfg.toleranz_db | zahl(1) }} dB,
+      Referenzbandbreite {{ ref_bw | replace(".", ",") }}, Bandbreitenschwelle {{ dcf_cfg.bandbreiten_schwelle_db | zahl(1) }} dB</td></tr>
+    {% for k, v in findings_cfg.items() %}<tr><td class="mono">findings.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+    <tr><td class="mono">bänder</td><td>{{ baender | join(", ") }}</td></tr>
+    <tr><td class="mono">messraster</td><td>{{ raster_min }} min (aus den Daten bestimmt)</td></tr>
+  </table>
+</section>
+
+</body>
+</html>

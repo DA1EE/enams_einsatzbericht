@@ -1,5 +1,4 @@
 -r requirements.txt
 # Tests und Abbildungsskripte (docs/skripte)
 pytest
-matplotlib
 scipy

@@ -49,8 +49,10 @@ def baue_kontext(helfer_name: str, ordner: Path, tage: list[dt.date], bereiche: 
             kz = kennzahlen(sp)
             zeilen += [(t, kz["traeger"][j], kz["rauschen"][j], kz["1.52 kHz"][j], kz["9.15 kHz"][j]) for j, t in enumerate(sp.zeiten_utc)]
         k.dcf = pd.DataFrame(zeilen, columns=["zeit", "traeger", "rauschen", "l152", "l915"])
-    if helfer_name == "raster":
+    if helfer_name in ("raster", "aenderung", "linien"):
         k.spektren = [lese_tageszip(z, "RMS", [(lo * 1e6, hi * 1e6)]) for lo, hi in bereiche for z in zips.values()]
+    if helfer_name == "linien":
+        k.lf = [lese_tageszip(z, "RMS", [(66e3, 200e3)]) for z in zips.values()]
     return k, zips
 
 
@@ -72,7 +74,12 @@ def main(argv=None) -> int:
     if not (a.tageszips and a.von and a.bis):
         print("Bitte --tageszips, --von und --bis angeben.", file=sys.stderr); return 2
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
-    bereiche = [tuple(float(x) for x in b.split("-")) for b in a.bereich] or [(0.45, 1.75)]
+    if a.bereich:
+        bereiche = [tuple(float(x) for x in b.split("-")) for b in a.bereich]
+    elif a.helfer in ("aenderung", "linien"):                 # Default: Bänder des Berichts
+        bereiche = [tuple(x / 1e3 for x in cfg["baender_khz"][n]) for n in cfg.get("bericht", {}).get("baender", [])]
+    else:
+        bereiche = [(0.45, 1.75)]
     k, zips = baue_kontext(a.helfer, a.tageszips, _tage(a.von, a.bis), bereiche, cfg)
     h = helfer[a.helfer]
     findings = h.funktion(k)
@@ -80,8 +87,8 @@ def main(argv=None) -> int:
     if a.json:
         print(json.dumps({
             "programm": f"ENAMS-Auswertung {__version__}", "helfer": h.name, "version": h.version, "kategorien": h.kategorien,
-            "zeitraum": [a.von, a.bis], "bereiche_mhz": bereiche if a.helfer == "raster" else None,
-            "parameter": {s: cfg.get(s) for s in ("findings", "dcf77", "raster")},
+            "zeitraum": [a.von, a.bis], "bereiche_mhz": bereiche if a.helfer in ("raster", "aenderung", "linien") else None,
+            "parameter": {s: cfg.get(s) for s in ("findings", "dcf77", "raster", "aenderung", "linien")},
             "eingaben": [{"datei": z.name, "sha256": sha256(str(z))} for z in zips.values()],
             "findings": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
                           "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],

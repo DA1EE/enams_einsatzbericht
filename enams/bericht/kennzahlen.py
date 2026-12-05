@@ -1,0 +1,132 @@
+"""Findings und Kennzahlen eines Berichts (nur aus Messdaten, ohne KI)."""
+from __future__ import annotations
+import datetime as dt
+from dataclasses import dataclass, field
+import numpy as np
+from ..dcf77 import bewertung as dcf_bewertung
+from ..erkenner import Kontext
+from ..findings import Finding
+from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc
+from ..wissen import Kategorie, erkenne
+from .daten import Berichtsdaten
+
+UTC = dt.timezone.utc
+
+
+@dataclass
+class Bandkennzahl:
+    band: str
+    median_tag: float | None
+    median_nacht: float | None
+    median_gesamt: float | None
+    messungen_tag: int
+    messungen_nacht: int
+
+
+@dataclass
+class Kennzahlen:
+    abdeckung: float                                  # Anteil vorhandener Messzeitpunkte im Raster
+    messungen: int
+    erwartet: int
+    findings_je_schwere: dict[str, int]
+    dcf: dict                                         # Bewertung je Bandbreite, siehe dcf77.bewertung
+    dcf_plausibel: bool | None
+    baender: list[Bandkennzahl]
+    kategorie_gemessen: str | None
+    kategorie_median: float | None
+    einordnung_geraetebuch: str | None
+    stoerer: int
+    ungueltig: list[dict] = field(default_factory=list)   # Grund, Finding-Nummern, Anzahl Messungen
+
+
+def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool) -> Kontext:
+    k = Kontext(cfg=cfg, tage=daten.tage, raster_min=daten.raster_min, vorhanden=daten.vorhanden)
+    k.dcf = daten.dcf[["zeit", "traeger", "rauschen", "l152", "l915"]]
+    k.standort, k.standort_ist_default = standort, ist_default
+    k.spektren = [sp for lo, hi in daten.baender.values() for sp in daten.ausschnitt(lo, hi) if sp.frequenzen_hz.size]
+    k.eingriffe = daten.eingriffe
+    from .daten import LF_BEREICH_HZ
+    k.lf = [sp for sp in daten.ausschnitt(*LF_BEREICH_HZ) if sp.frequenzen_hz.size]
+    return k
+
+
+def ermittle_findings(katalog: dict[str, Kategorie], k: Kontext) -> list[Finding]:
+    """Alle umgesetzten Kategorien des Katalogs prüfen. Frequenzbezogene Helfer (Raster, Eingriffe) untersuchen
+    nur die ausgewählten Bänder des Berichts."""
+    return erkenne(katalog, k)
+
+
+def ist_tag(t: dt.datetime, lat: float, lon: float) -> bool:
+    """Zwischen Sonnenaufgang und -untergang am Standort. Ohne Auf-/Untergang (Polargebiet) gilt der Zeitpunkt als Nacht."""
+    auf, unter = sonnenzeiten_utc(t.date(), lat, lon)
+    return auf is not None and auf <= t < unter
+
+
+def kategorie_aus_median(db_ueber_rural_median: float | None) -> str | None:
+    """Einordnung nach ITU-R P.372: höchste Kategorie, deren Abstand zu Rural erreicht ist."""
+    if db_ueber_rural_median is None or np.isnan(db_ueber_rural_median):
+        return None
+    passend = [n for n, d in KATEGORIEN_DB_UEBER_RURAL.items() if db_ueber_rural_median >= d]
+    return max(passend, key=lambda n: KATEGORIEN_DB_UEBER_RURAL[n]) if passend else "rural"
+
+
+def _median(werte: list[np.ndarray]) -> float | None:
+    if not werte:
+        return None
+    v = np.concatenate([w.ravel() for w in werte])
+    v = v[~np.isnan(v)]
+    return float(np.median(v)) if v.size else None
+
+
+def bandkennzahlen(daten: Berichtsdaten, standort: dict, ausgeschlossen: set[dt.datetime]) -> list[Bandkennzahl]:
+    """Median je Band in dB über Rural (Bin-Bandbreite), getrennt nach Tag und Nacht am Standort.
+    Ungültige Messungen (Findings mit Schweregrad fehler) zählen nicht mit, bleiben aber in den Diagrammen."""
+    out = []
+    for name, (lo, hi) in daten.baender.items():
+        tag, nacht = [], []
+        for sp in daten.ausschnitt(lo, hi):
+            if sp.frequenzen_hz.size == 0:
+                continue
+            d = db_ueber_rural(sp.werte_dbuvm, sp.frequenzen_hz, sp.bin_breite_hz)
+            for j, t in enumerate(sp.zeiten_utc):
+                if t in ausgeschlossen:
+                    continue
+                (tag if ist_tag(t, standort["lat"], standort["lon"]) else nacht).append(d[:, j])
+        out.append(Bandkennzahl(name, _median(tag), _median(nacht), _median(tag + nacht), len(tag), len(nacht)))
+    return out
+
+
+def ungueltige_messungen(findings: list[Finding], vorhanden: set[dt.datetime]) -> tuple[set[dt.datetime], list[dict]]:
+    """Messungen in Zeitbereichen von Findings mit Schweregrad 'fehler' gelten als ungültig (markiert, nie gelöscht)."""
+    alle: set[dt.datetime] = set()
+    gruende: dict[str, dict] = {}
+    for f in findings:
+        if f.schwere != "fehler":
+            continue
+        betroffen = {t for t in vorhanden for a, b in f.spans if a <= t < b}
+        alle |= betroffen
+        g = gruende.setdefault(f.typ, {"grund": f.typ, "findings": [], "messungen": 0})
+        g["findings"].append(f.nr)
+        g["messungen"] += len(betroffen)
+    return alle, list(gruende.values())
+
+
+def berechne(daten: Berichtsdaten, findings: list[Finding], katalog: dict[str, Kategorie], cfg: dict, standort: dict) -> Kennzahlen:
+    erwartet = len(daten.tage) * 24 * 60 // daten.raster_min
+    ausgeschlossen, ungueltig = ungueltige_messungen(findings, daten.vorhanden)
+    dcf = daten.dcf[~daten.dcf.zeit.isin(ausgeschlossen)]
+    dcf_res = dcf_bewertung({"1.52 kHz": dcf.l152.to_numpy(), "2.75 kHz": dcf.l275.to_numpy(),
+                             "9.15 kHz": dcf.l915.to_numpy()}, cfg) if len(dcf) else {}
+    ref = cfg["dcf77"].get("referenz_bandbreite", "1.52 kHz")
+    min_anteil = cfg["dcf77"].get("min_anteil_gueltig", 0.8)
+    baender = bandkennzahlen(daten, standort, ausgeschlossen)
+    gesamt = [b.median_gesamt for b in baender if b.median_gesamt is not None]
+    kat_median = float(np.median(gesamt)) if gesamt else None
+    schweren = {s: sum(f.schwere == s for f in findings) for s in ("fehler", "warnung", "info")}
+    stoerer = sum(1 for f in findings if f.kategorie in katalog and katalog[f.kategorie].art == "stoerer")
+    return Kennzahlen(
+        abdeckung=len(daten.vorhanden) / erwartet if erwartet else 0.0, messungen=len(daten.vorhanden), erwartet=erwartet,
+        findings_je_schwere=schweren, dcf=dcf_res,
+        dcf_plausibel=(dcf_res[ref]["anteil_gueltig"] >= min_anteil) if dcf_res else None,
+        baender=baender, kategorie_gemessen=kategorie_aus_median(kat_median), kategorie_median=kat_median,
+        einordnung_geraetebuch=(daten.einsatz or {}).get("einordnung"), stoerer=stoerer, ungueltig=ungueltig)

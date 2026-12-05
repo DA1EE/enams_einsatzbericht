@@ -1,0 +1,250 @@
+"""Diagramme des Berichts (matplotlib, ohne Bildschirm). Rückgabe jeweils als PNG-Bytes.
+
+- DCF77-Referenzsignal über den Berichtszeitraum (Architektur 7e)
+- Wochenvergleich je Band: 7 Tages-Wasserfälle Mo–So in dB über Rural (7b)
+- Wochen-Spektrendiagramm je Band: 00/06/12/18 UTC je Tag in einer Bandbreite (7c)
+Findings erscheinen als nummerierte Marker oben, Eingriffe als Buchstaben unten (7f, 7j).
+"""
+from __future__ import annotations
+import datetime as dt, io
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt                 # noqa: E402
+import matplotlib.dates as mdates               # noqa: E402
+import matplotlib.transforms as mtrans          # noqa: E402
+from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
+from ..findings import Finding                         # noqa: E402
+from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
+from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc  # noqa: E402
+from ..spektrum import BANDBREITEN_BINS, db_ueber_rural_bandbreite  # noqa: E402
+from .daten import Berichtsdaten, DCF_FENSTER_HZ                       # noqa: E402
+
+UTC = dt.timezone.utc
+WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+SKALA = (-5, 40)                                  # feste Farbskala dB über Rural (7a/7b)
+FARBE_FEHLER, FARBE_MARKER = "#c62828", "#424242"
+FARBEN_BANDBREITE = {"1.52 kHz": "#1f77b4", "2.75 kHz": "#ff7f0e", "9.15 kHz": "#2ca02c"}
+FARBEN_ZEITPUNKT = {"00:00": "#0d2b6b", "06:00": "#5fa8e8", "12:00": "#f28e1c", "18:00": "#7b3fa0"}
+DPI = 150
+
+
+def _png(fig) -> bytes:
+    puffer = io.BytesIO()
+    fig.savefig(puffer, format="png", dpi=DPI, bbox_inches="tight")
+    plt.close(fig)
+    return puffer.getvalue()
+
+
+def _z(x: float, stellen: int = 1) -> str:
+    return f"{x:.{stellen}f}".replace(".", ",")
+
+
+# ---------- Marker ----------
+
+def betrifft(f: Finding, lo_hz: float, hi_hz: float) -> bool:
+    """Findings mit Frequenzbereich (Kennzahlen von_mhz/bis_mhz, z. B. Raster oder Eingriffe) gehören nur in Diagramme,
+    die diesen Bereich zeigen; Findings ohne Frequenzbezug (Lücken, Gerätefehler) gehören in alle."""
+    a, b = f.kennzahlen.get("von_mhz"), f.kennzahlen.get("bis_mhz")
+    return a is None or b is None or (a * 1e6 <= hi_hz and b * 1e6 >= lo_hz)
+
+
+def _marker_findings(ax, findings: list[Finding], von: dt.datetime, bis: dt.datetime, nach_x, min_abstand: float,
+                     frequenz: tuple[float, float]):
+    """Nummerierte Marker für Findings, deren Zeitbereiche [von, bis) berühren. Bereiche über einen ganzen Tag
+    oder länger (z. B. Standort unbekannt) betreffen jede Messung und erhalten keinen Marker."""
+    trans = mtrans.blended_transform_factory(ax.transData, ax.transAxes)
+    positionen = []
+    for f in findings:
+        if not betrifft(f, *frequenz):
+            continue
+        spans = [(max(a, von), min(b, bis)) for a, b in f.spans if a < bis and b > von and b - a < dt.timedelta(days=1)]
+        if not spans:
+            continue
+        farbe = FARBE_FEHLER if f.schwere == "fehler" else FARBE_MARKER
+        for x0, x1 in zusammenfassen([(nach_x(a), nach_x(b)) for a, b in spans], min_abstand):
+            positionen.append(((x0 + x1) / 2, (f.nr, x0, x1, farbe)))
+    for x, ebene, (nr, x0, x1, farbe) in ebenen(positionen, min_abstand):
+        y = 0.93 - 0.13 * ebene
+        ax.plot([x0, x0, x1, x1], [y - 0.04, y, y, y - 0.04], transform=trans, color=farbe, lw=1, clip_on=False)
+        ax.text(x, y, str(nr), transform=trans, ha="center", va="center", fontsize=6.5, color="white", fontweight="bold",
+                bbox=dict(boxstyle="circle,pad=0.25", fc=farbe, ec="none"), clip_on=False, zorder=5)
+
+
+def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, nach_x):
+    trans = mtrans.blended_transform_factory(ax.transData, ax.transAxes)
+    for e in eingriffe:
+        a, b = e.beginn_utc, e.ende_utc or e.beginn_utc
+        if a >= bis or b < von:
+            continue
+        x0, x1 = nach_x(max(a, von)), nach_x(min(b, bis))
+        if x1 > x0:
+            ax.axvspan(x0, x1, color="#ffe082", alpha=0.25, lw=0)
+        else:
+            ax.axvline(x0, color="#8d6e00", lw=0.8)
+        ax.text(x0, 0.16, e.buchstabe, transform=trans, ha="center", va="bottom", fontsize=6.5, fontweight="bold",
+                bbox=dict(boxstyle="square,pad=0.2", fc="white", ec="#8d6e00"), zorder=5)
+
+
+# ---------- DCF77 ----------
+
+def dcf77(daten: Berichtsdaten, findings: list[Finding], cfg: dict) -> bytes:
+    c = cfg["dcf77"]
+    lo, hi = c["erwartung_dbuvm"] - c["toleranz_db"], c["erwartung_dbuvm"] + c["toleranz_db"]
+    von = dt.datetime.combine(daten.tage[0], dt.time(), UTC)
+    bis = von + dt.timedelta(days=len(daten.tage))
+    raster = dt.timedelta(minutes=daten.raster_min)
+    slots = [von + raster * i for i in range(int((bis - von) / raster))]
+    df = daten.dcf.set_index("zeit").reindex(slots)           # Lücken bleiben NaN -> Linie unterbrochen
+    x = mdates.date2num(slots)
+
+    fig, ax = plt.subplots(figsize=(11, 3.6))
+    ax.axhspan(0, lo, color="#ffcdd2", alpha=0.5, lw=0)
+    ax.axhspan(lo, hi, color="#c8e6c9", alpha=0.7, lw=0)
+    ax.axhspan(hi, 80, color="#ffcdd2", alpha=0.5, lw=0)
+    for spalte, name in (("l152", "1.52 kHz"), ("l275", "2.75 kHz"), ("l915", "9.15 kHz")):
+        ax.plot(x, df[spalte].to_numpy(float), lw=0.9, color=FARBEN_BANDBREITE[name], label=name.replace(".", ","))
+    for t in daten.tage[1:]:
+        ax.axvline(mdates.date2num(dt.datetime.combine(t, dt.time(), UTC)), color="#757575", lw=0.6, ls=":")
+    ax.set_xlim(x[0], mdates.date2num(bis))
+    ax.set_ylim(0, 80)
+    ax.set_ylabel("Pegel in dB(µV/m)")
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
+    if len(daten.tage) <= 7:
+        ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[6, 12, 18]))
+    ax.grid(axis="y", color="white", lw=0.6)
+    ax.legend(loc="lower left", fontsize=7, ncol=3, title="Bandbreite", title_fontsize=7, framealpha=0.9)
+    ax.set_title(f"DCF77 (77,5 kHz), gültig {_z(lo, 0)}–{_z(hi, 0)} dB(µV/m), Zeit in UTC", fontsize=9)
+    _marker_findings(ax, findings, von, bis, lambda t: mdates.date2num(t), min_abstand=len(daten.tage) * 0.04,
+                     frequenz=DCF_FENSTER_HZ)
+    _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t))
+    return _png(fig)
+
+
+# ---------- Wochen ----------
+
+def wochen(tage: list[dt.date]) -> list[list[dt.date]]:
+    """Kalenderwochen (Mo–So), die den Zeitraum berühren; je Woche die 7 Tage."""
+    montage = sorted({t - dt.timedelta(days=t.weekday()) for t in tage})
+    return [[m + dt.timedelta(days=i) for i in range(7)] for m in montage]
+
+
+def wochen_titel(woche: list[dt.date]) -> str:
+    j, kw, _ = woche[0].isocalendar()
+    return f"KW {kw:02d}/{j}"
+
+
+def _stunden(tag: dt.date):
+    start = dt.datetime.combine(tag, dt.time(), UTC)
+    return lambda t: (t - start).total_seconds() / 3600
+
+
+def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], findings: list[Finding], standort: dict) -> bytes:
+    lo, hi = daten.baender[band]
+    fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
+    bild = None
+    for ax, tag in zip(achsen, woche):
+        ax.set_facecolor("#eeeeee")
+        ax.set_ylabel(f"{WOCHENTAGE[tag.weekday()]} {tag:%d.%m.}", fontsize=8)
+        sp = daten.rms.get(tag) if tag in daten.tage else None
+        if sp is not None:
+            sp = sp.band(lo, hi)
+        if sp is None or sp.frequenzen_hz.size == 0 or not sp.zeiten_utc:
+            ax.text(12, (lo + hi) / 2e6, "keine Daten", ha="center", va="center", fontsize=9, color="#616161")
+        else:
+            gitter, slots = auf_tagesraster(sp, tag, daten.raster_min)
+            d = db_ueber_rural(gitter, sp.frequenzen_hz, sp.bin_breite_hz)
+            x = np.arange(len(slots) + 1) * daten.raster_min / 60
+            f = sp.frequenzen_hz / 1e6
+            y = np.concatenate([f - sp.bin_breite_hz / 2e6, [f[-1] + sp.bin_breite_hz / 2e6]])
+            bild = ax.pcolormesh(x, y, np.ma.masked_invalid(d), cmap="turbo", vmin=SKALA[0], vmax=SKALA[1], shading="flat",
+                                 rasterized=True)
+            auf, unter = sonnenzeiten_utc(tag, standort["lat"], standort["lon"])
+            for t, zeichen in ((auf, "↑"), (unter, "↓")):
+                if t is not None:
+                    h = _stunden(tag)(t)
+                    ax.axvline(h, color="white", lw=0.9, ls="--")
+                    ax.text(h, 0.03, f"{zeichen} {t:%H:%M}", transform=mtrans.blended_transform_factory(ax.transData, ax.transAxes),
+                            fontsize=6, color="white", ha="center", va="bottom",
+                            bbox=dict(boxstyle="round,pad=0.15", fc="black", alpha=0.4, ec="none"))
+        start = dt.datetime.combine(tag, dt.time(), UTC)
+        _marker_findings(ax, findings, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
+        _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
+        ax.set_xlim(0, 24)
+        ax.set_ylim(lo / 1e6, hi / 1e6)
+        ax.set_xticks(range(0, 25, 1))
+        ax.set_xticks(np.arange(0, 24, daten.raster_min / 60), minor=True)
+        ax.tick_params(labelbottom=True, labelsize=6.5)
+        ax.tick_params(axis="x", which="minor", length=1.5)
+    achsen[-1].set_xlabel("Uhrzeit (UTC)")
+    fig.supylabel("Frequenz in MHz", fontsize=9)
+    fig.suptitle(f"Wochenvergleich {band}, {wochen_titel(woche)}, Station {daten.station} – Pegel in dB über Rural", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 0.93, 0.98))
+    if bild is not None:
+        cax = fig.add_axes((0.94, 0.15, 0.012, 0.7))
+        fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)
+    return _png(fig)
+
+
+def _ft8(ax, band: str, cfg: dict):
+    if band not in cfg.get("ft8_khz", {}):
+        return
+    a, b = (x / 1e3 for x in cfg["ft8_khz"][band])
+    ax.axvspan(a, b, color="#fff59d", alpha=0.6, lw=0)
+    ax.text((a + b) / 2, 0.02, f"FT8 {_z(a, 3)}–{_z(b, 3)}", transform=mtrans.blended_transform_factory(ax.transData, ax.transAxes),
+            fontsize=5.5, ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.15", fc="#fdd835", ec="none"))
+
+
+def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], findings: list[Finding], cfg: dict) -> bytes:
+    lo, hi = daten.baender[band]
+    bc = cfg.get("bericht", {})
+    bandbreite = bc.get("spektren_bandbreite", "2.75 kHz")
+    zeitpunkte = bc.get("spektren_zeitpunkte_utc", list(FARBEN_ZEITPUNKT))
+    n_bins = BANDBREITEN_BINS[bandbreite]
+    fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
+    for ax, tag in zip(achsen, woche):
+        titel = f"{WOCHENTAGE[tag.weekday()]} {tag:%d.%m.}"
+        ax.set_ylabel(titel, fontsize=8)
+        for name, d in KATEGORIEN_DB_UEBER_RURAL.items():
+            ax.axhline(d, color="#9e9e9e", lw=0.6, ls="-" if d == 0 else ":")
+            ax.text(hi / 1e6, d, f" {name}", fontsize=5.5, color="#757575", va="center", ha="left")
+        _ft8(ax, band, cfg)
+        sp = daten.rms.get(tag) if tag in daten.tage else None
+        if sp is not None:
+            sp = sp.band(lo - n_bins * sp.bin_breite_hz, hi + n_bins * sp.bin_breite_hz)
+        if sp is None or sp.frequenzen_hz.size == 0:
+            ax.text((lo + hi) / 2e6, 17, "keine Daten", ha="center", va="center", fontsize=9, color="#616161")
+        else:
+            index = {t.strftime("%H:%M"): j for j, t in enumerate(sp.zeiten_utc)}
+            fehlend, nrn = [], set()
+            for zp in zeitpunkte:
+                if zp not in index:
+                    fehlend.append(zp[:2] + "z")
+                    continue
+                j = index[zp]
+                werte = db_ueber_rural_bandbreite(sp.frequenzen_hz, sp.werte_dbuvm[:, [j]], sp.bin_breite_hz, n_bins)[:, 0]
+                m = (sp.frequenzen_hz >= lo) & (sp.frequenzen_hz <= hi)
+                ax.plot(sp.frequenzen_hz[m] / 1e6, werte[m], lw=0.7, color=FARBEN_ZEITPUNKT.get(zp, None), label=f"{zp[:2]}z")
+                t = sp.zeiten_utc[j]
+                nrn |= {f.nr for f in findings for a, b in f.spans
+                        if a <= t < b and b - a < dt.timedelta(days=1) and betrifft(f, lo, hi)}
+            zusatz = []
+            if fehlend:
+                zusatz.append("keine Daten " + ", ".join(fehlend))
+            if nrn:
+                zusatz.append("Findings " + ", ".join(map(str, sorted(nrn))))
+            if zusatz:
+                ax.set_title(titel + " – " + "; ".join(zusatz), fontsize=7, loc="left")
+        ax.set_xlim(lo / 1e6, hi / 1e6)
+        ax.set_ylim(*SKALA)
+        ax.grid(color="#eeeeee", lw=0.5)
+        ax.tick_params(labelbottom=True, labelsize=6.5)
+    handles = [plt.Line2D([], [], color=c, lw=1.2, label=f"{z[:2]}z") for z, c in FARBEN_ZEITPUNKT.items() if z in zeitpunkte]
+    achsen[0].legend(handles=handles, fontsize=6.5, ncol=len(handles), loc="upper right", framealpha=0.9)
+    achsen[-1].set_xlabel("Frequenz in MHz")
+    fig.supylabel("dB über Rural", fontsize=9)
+    fig.suptitle(f"Wochen-Spektren {band}, {wochen_titel(woche)}, Station {daten.station} – Bandbreite "
+                 f"{bandbreite.replace('.', ',')}, Zeit in UTC", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.98))
+    return _png(fig)
