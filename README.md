@@ -42,6 +42,59 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |
 | `make bilder` | Abbildungen in `docs/bilder/` aus Testdaten neu erzeugen |
 
+## Betrieb mit Docker
+
+Ein Container `enams` enthält Code, Default-Konfiguration, Katalog und Vorlagen (Python 3.14, WeasyPrint mit Pango,
+DejaVu-Schriften). Zugangsdaten, Messdaten und Berichte liegen außerhalb des Images in eingehängten Ordnern; welche das
+sind, steht in einer `.env` neben `docker-compose.yml` (Vorlage: `vorlagen/docker.env`). Heute liest der Bericht die
+Tages-ZIPs; der direkte Zugriff auf die Datenbank des Empfängers ist noch nicht angeschlossen.
+
+| Ordner im Container | Inhalt | Variable in `.env` |
+| --- | --- | --- |
+| `/tageszips` (nur lesend) | Tages-ZIPs und `ENAMS_Geraetebuch.ods` | `ENAMS_ORDNER_TAGESZIPS` |
+| `/app/daten` | Wissensdatenbank, Eingriffsprotokoll (SQLite) | `ENAMS_ORDNER_DATEN` (Default `./daten`) |
+| `/app/berichte` | erzeugte Berichte | `ENAMS_ORDNER_BERICHTE` (Default `./berichte`) |
+| `/konfig` | `config.local.json` mit Zugangsdaten, Logo, Formular-YAML | `ENAMS_ORDNER_KONFIG` (Default `./konfig`) |
+
+**Test auf dem eigenen Rechner (Linux Mint)**
+
+```sh
+sudo apt install docker-compose-v2            # einmalig, falls „docker compose“ fehlt
+echo 'ENAMS_ORDNER_TAGESZIPS=/pfad/zu/den/tageszips' >> .env   # z. B. derselbe Ordner wie ENAMS_TESTDATEN
+mkdir -p daten berichte konfig                # vorher anlegen, sonst legt Docker sie mit root als Besitzer an
+docker compose build
+docker compose run --rm enams enams.helfer liste
+docker compose run --rm enams enams.bericht --von 2026-11-23 --bis 2026-11-29
+```
+
+Die Berichte landen in `berichte/` wie beim Aufruf ohne Container. Ohne `-m` öffnet eine neue Berichtsversion im
+Container den Editor nano.
+
+**Synology NAS**
+
+Voraussetzungen: DSM 7.2 mit Container Manager und ein Modell mit x86_64 oder ARMv8 (64 Bit); für 32-Bit-ARM gibt es die
+Python-Pakete nicht fertig gebaut. Der Projektordner wird per Synology Drive auf die NAS synchronisiert. Die `.env` darf
+aber nicht im Projektordner liegen, denn Rechner und NAS brauchen verschiedene Pfade. Deshalb bekommt die NAS einen
+eigenen Betriebsordner:
+
+1. In der File Station `docker/enams/` mit den Unterordnern `daten`, `berichte` und `konfig` anlegen.
+2. `docker-compose.yml` aus dem Projektordner dorthin kopieren und `vorlagen/docker.env` als `.env` daneben legen.
+   Darin den Quellordner (`ENAMS_QUELLCODE`), den Ordner der Tages-ZIPs und die Benutzerkennung eintragen.
+   Die Benutzerkennung zeigt `id BENUTZER` per SSH; DSM-Benutzer beginnen meist bei 1026, die Gruppe users ist 100.
+3. Per SSH bauen und aufrufen:
+
+   ```sh
+   cd /volume1/docker/enams
+   sudo docker compose build          # holt Python-Image und Pakete aus dem Internet, dauert einige Minuten
+   sudo docker compose run --rm enams enams.bericht --von 2026-11-23 --bis 2026-11-29
+   ```
+
+   Auf älteren DSM-Versionen heißt der Befehl `docker-compose`.
+
+Alternativ lässt sich das Image auf dem Rechner bauen und übertragen, wenn die NAS ebenfalls x86_64 hat:
+`docker save enams-auswertung:latest | ssh BENUTZER@NAS sudo docker load`.
+Nach jedem Update des Codes: `docker compose build` erneut ausführen.
+
 ## Lizenz
 
 [MIT](LICENSE)

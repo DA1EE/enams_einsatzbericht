@@ -1,0 +1,12 @@
+# Positivliste: Ins Image kommen nur Code, Default-Konfiguration, Katalog und Vorlagen.
+# Zugangsdaten (config.local.json, .env), Mess- und Testdaten, Berichte, .git und .venv bleiben draußen.
+*
+!enams/
+!wissen/
+!vorlagen/
+!config.default.json
+!requirements.txt
+**/__pycache__
+**/*.pyc
+**/*.local.json
+**/.env

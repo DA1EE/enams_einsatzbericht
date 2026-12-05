@@ -122,6 +122,8 @@ Das Projekt soll auf GitHub veröffentlicht werden können, ohne Passwörter ode
 
 **Abbildung 2 – Deployment.** Zwei Container teilen sich ein Konfigurations- und ein Datenvolume; die Gerätedatenbank wird nur lesend angesprochen, die lokale Konfiguration liegt außerhalb des Images.
 
+Stand der Umsetzung (05.12.2026): Es gibt einen Container `enams` (`Dockerfile`, `docker-compose.yml`) für Helfer und Berichte über die Kommandozeile, getestet auf einem Linux-Rechner im Netz des Empfängers; vorgesehen ist zusätzlich eine Synology NAS (Container Manager, x86\_64 oder ARMv8). Eingehängt werden der Ordner der Tages-ZIPs (nur lesend), `daten/`, `berichte/` und ein Konfigurationsordner mit `config.local.json` (`ENAMS_CONFIG_LOCAL=/konfig/config.local.json`). Das Image enthält nur Code, Default-Konfiguration, Katalog und Vorlagen (Positivliste in `.dockerignore`). Noch offen: Container `web`, Zeitplan für die Wochenberichte, Parquet-Cache und der Bericht direkt aus der Gerätedatenbank (der Adapter `quellen/datenbank.py` ist vorhanden, aber noch nicht an Bericht und Helfer angeschlossen).
+
 ```plantuml
 @startuml deployment
 title Abbildung 2 – Deployment mit Docker Compose

@@ -3,6 +3,7 @@ config.local.json
 *.local.json
 .env
 secrets/
+konfig/
 
 # Mess- und Testdaten (personen- und standortbezogen, groß)
 testdaten/

@@ -1,0 +1,24 @@
+# ENAMS-Auswertung mit Docker Compose (Rechner im lokalen Netz oder Synology NAS, siehe README „Betrieb mit Docker“).
+# Ordner auf dem Host stehen in .env neben dieser Datei (Vorlage: vorlagen/docker.env):
+#   ENAMS_QUELLCODE         Ordner mit Dockerfile und Code (Build-Kontext)       Default .
+#   ENAMS_ORDNER_TAGESZIPS  Tages-ZIPs <Station>_<Datum>.zip und ENAMS_Geraetebuch.ods (nur lesend)
+#   ENAMS_ORDNER_DATEN      Wissensdatenbank und Eingriffsprotokoll (SQLite)     Default ./daten
+#   ENAMS_ORDNER_BERICHTE   erzeugte Berichte (PDF, HTML, Protokoll, ZIP)        Default ./berichte
+#   ENAMS_ORDNER_KONFIG     config.local.json mit Zugangsdaten, ggf. Logo        Default ./konfig
+#   ENAMS_UID, ENAMS_GID    Benutzerkennung, unter der die Dateien entstehen     Default 1000
+# Aufruf:
+#   docker compose build
+#   docker compose run --rm enams enams.bericht --von 2026-11-23 --bis 2026-11-29
+#   docker compose run --rm enams enams.helfer liste
+name: enams
+
+services:
+  enams:
+    build: ${ENAMS_QUELLCODE:-.}
+    image: enams-auswertung:latest
+    user: "${ENAMS_UID:-1000}:${ENAMS_GID:-1000}"
+    volumes:
+      - ${ENAMS_ORDNER_TAGESZIPS:?ENAMS_ORDNER_TAGESZIPS in .env setzen (Ordner mit den Tages-ZIPs)}:/tageszips:ro
+      - ${ENAMS_ORDNER_DATEN:-./daten}:/app/daten
+      - ${ENAMS_ORDNER_BERICHTE:-./berichte}:/app/berichte
+      - ${ENAMS_ORDNER_KONFIG:-./konfig}:/konfig
