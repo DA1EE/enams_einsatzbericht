@@ -54,6 +54,7 @@ class Auftrag:
     wetter_datei: Path | None = None          # gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) statt neuem Abruf
     historie: list[dict] = field(default_factory=list)   # Änderungshistorie der Vorgängerversion (Version > 1)
     aenderung: str | None = None              # Beschreibung dieser Version; None = Formular, bei Version 1 „Ersterstellung“
+    einsatz: dict | None = None               # Einsatz aus dem Gerätebuch (None = Einsatz zum ersten Messzeitpunkt)
 
 
 @dataclass
@@ -192,7 +193,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     baender = a.baender or bc.get("baender") or list(cfg["baender_khz"])
 
     fortschritt(f"Lese Tagesdateien {tage[0]} bis {tage[-1]} …")
-    d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll)
+    d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll, a.einsatz)
     standort, ist_default = standort_bestimmen(d.einsatz, cfg)
 
     wetter, wetter_fehler = None, None

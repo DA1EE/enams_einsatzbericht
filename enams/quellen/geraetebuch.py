@@ -61,9 +61,63 @@ def lese_geraetebuch(pfad: str) -> dict:
     return {"station": station, "einsaetze": einsaetze}
 
 
+def einsatz_ende(einsatz: dict) -> dt.datetime | None:
+    """Ende eines Einsatzes (ausschließlich). Bis ohne Uhrzeit ist ein Datum und zählt einschließlich: „Bis 30.11.“
+    endet am 01.12. 00:00 UTC. Mit Uhrzeit endet der Einsatz genau dann. None = laufend."""
+    bis = einsatz.get("bis")
+    if bis is None:
+        return None
+    return bis + dt.timedelta(days=1) if bis.time() == dt.time() else bis
+
+
 def einsatz_fuer(geraetebuch: dict, zeitpunkt_utc: dt.datetime) -> dict | None:
-    """Einsatz, zu dem ein Messzeitpunkt gehört; None = Messung außerhalb aller Einsätze (wird gemeldet)."""
+    """Einsatz, zu dem ein Messzeitpunkt gehört (bei einem Wechsel am selben Tag der zuerst eingetragene);
+    None = Messung außerhalb aller Einsätze (wird gemeldet)."""
     for e in geraetebuch["einsaetze"]:
-        if e["von"] <= zeitpunkt_utc and (e["bis"] is None or zeitpunkt_utc < e["bis"]):
+        ende = einsatz_ende(e)
+        if e["von"] <= zeitpunkt_utc and (ende is None or zeitpunkt_utc < ende):
             return e
     return None
+
+
+def einsatz_abschnitte(geraetebuch: dict, tage: list[dt.date]) -> list[dict]:
+    """Berichtszeitraum nach Einsätzen aufteilen (je Einsatz ein eigener Bericht).
+
+    Ein Tag (UTC) gehört zu jedem Einsatz, der einen Teil von ihm abdeckt; am Tag eines Wechsels also zu beiden
+    Berichten. Tage ohne Einsatz bilden Abschnitte mit einsatz = None. teiltage nennt die Tage, die der Einsatz nur
+    teilweise abdeckt oder mit einem anderen Einsatz teilt (Auf- oder Abbau, Wechsel des Standorts).
+    Rückgabe: [{"einsatz": dict | None, "tage": [date, …], "teiltage": [date, …]}, …], sortiert nach dem ersten Tag."""
+    einsaetze = geraetebuch.get("einsaetze", [])
+    je_tag: dict[dt.date, list[tuple[int, dt.timedelta]]] = {}
+    for tag in tage:
+        a = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
+        b = a + dt.timedelta(days=1)
+        for i, e in enumerate(einsaetze):
+            dauer = min(b, einsatz_ende(e) or b) - max(a, e["von"])
+            if dauer > dt.timedelta(0):
+                je_tag.setdefault(tag, []).append((i, dauer))
+    out: list[dict] = []
+    for i, e in enumerate(einsaetze):
+        offen = None
+        for tag in tage:
+            treffer = [d for j, d in je_tag.get(tag, []) if j == i]
+            if not treffer:
+                offen = None
+                continue
+            if offen is None:
+                offen = {"einsatz": e, "tage": [], "teiltage": []}
+                out.append(offen)
+            offen["tage"].append(tag)
+            if treffer[0] < dt.timedelta(days=1) or len(je_tag[tag]) > 1:
+                offen["teiltage"].append(tag)
+    ohne: dict | None = None
+    for tag in tage:
+        if tag in je_tag:
+            ohne = None
+        elif ohne is None:
+            ohne = {"einsatz": None, "tage": [tag], "teiltage": []}
+            out.append(ohne)
+        else:
+            ohne["tage"].append(tag)
+    anfang = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    return sorted(out, key=lambda x: (x["tage"][0], x["einsatz"]["von"] if x["einsatz"] else anfang))

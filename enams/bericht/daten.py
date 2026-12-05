@@ -99,7 +99,9 @@ def band_bereiche(cfg: dict, namen: list[str]) -> dict[str, tuple[float, float]]
 
 
 def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], station: int | None = None,
-         geraetebuch_pfad: Path | None = None, protokoll_pfad: Path | None = None) -> Berichtsdaten:
+         geraetebuch_pfad: Path | None = None, protokoll_pfad: Path | None = None, einsatz: dict | None = None) -> Berichtsdaten:
+    """einsatz: Einsatz aus dem Gerätebuch, zu dem der Zeitraum gehört (Aufteilung im Aufruf); ohne Angabe der Einsatz
+    zum ersten Messzeitpunkt."""
     zips = finde_zips(ordner, tage, station)
     if not zips:
         raise FileNotFoundError(f"Keine Tagesdateien für {tage[0]}–{tage[-1]} in {ordner}")
@@ -131,7 +133,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
         daten.geraetebuch = lese_geraetebuch(str(geraetebuch_pfad))
         if daten.geraetebuch["station"].get("id") not in (None, station_nr):
             raise ValueError(f"Gerätebuch gehört zu Station {daten.geraetebuch['station']['id']}, Messdaten zu {station_nr}")
-        daten.einsatz = einsatz_fuer(daten.geraetebuch, zeiten[0]) if zeiten else None
+        daten.einsatz = einsatz or (einsatz_fuer(daten.geraetebuch, zeiten[0]) if zeiten else None)
     if protokoll_pfad and Path(protokoll_pfad).exists():
         from .. import protokoll
         conn = protokoll.oeffne(protokoll_pfad)

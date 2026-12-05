@@ -12,12 +12,16 @@ wenn sie nicht angegeben sind. Die Beschreibung der Änderung kommt aus -m (mehr
 Ohne --tageszips gilt ENAMS_TESTDATEN. Mit --aus-datenbank holt der Bericht fehlende Tage vorher aus der
 Gerätedatenbank (Zugangsdaten in config.local.json) und schreibt sie als Tages-ZIPs in diesen Ordner. Ausgabe nach --ausgabe, Default berichte/ (oder ENAMS_BERICHTE).
 Das Gerätebuch wird als ENAMS_Geraetebuch.ods im Ordner der Tagesdateien gesucht, wenn --geraetebuch fehlt.
+Umfasst der Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht mit Standort und Angaben aus dem
+Gerätebuch; ein Tag mit Wechsel des Einsatzes gehört zu beiden Berichten („Bis“ ohne Uhrzeit zählt einschließlich).
+Tage ohne Einsatz werden nicht ausgewertet (Hinweis in der Ausgabe). Ohne Gerätebuch entsteht ein Bericht mit Ersatzstandort.
 """
 from __future__ import annotations
 import argparse, datetime as dt, os, sys, time, uuid
 from pathlib import Path
 from ..konfig import lade, LOKAL_PFAD, DEFAULT_PFAD, WURZEL
 from .erzeugen import Auftrag, erzeuge, lade_formular, standard_ausgabe, standard_geraetebuch
+from .daten import tage_im_zeitraum
 from . import historie as hist
 
 
@@ -72,35 +76,80 @@ def main(argv=None) -> int:
         return 1
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
     tageszips = Path(a.tageszips)
+    geraetebuch = a.geraetebuch or standard_geraetebuch(tageszips)
+    try:
+        abschnitte = _abschnitte(geraetebuch, tage_im_zeitraum(von, bis))
+    except (ValueError, OSError) as fehler:
+        print(f"Fehler im Gerätebuch: {fehler}", file=sys.stderr)
+        return 1
+    hat_geraetebuch = bool(geraetebuch) and Path(geraetebuch).exists()
+    mit_einsatz = [x for x in abschnitte if x["einsatz"] is not None or not hat_geraetebuch]
+    if not mit_einsatz:
+        print(f"Fehler: Kein Einsatz im Gerätebuch für {von} bis {bis} – Einsatz im Gerätebuch eintragen.", file=sys.stderr)
+        return 1
+    if a.bericht_id and len(mit_einsatz) > 1:
+        print("Fehler: Der Zeitraum umfasst mehrere Einsätze; eine neue Version gilt für genau einen Bericht. "
+              "Bitte --von/--bis auf einen Einsatz begrenzen.", file=sys.stderr)
+        return 1
+
     station = a.station
     if a.aus_datenbank:
         from ..abruf import abgleichen, AbrufFehler
-        from .daten import tage_im_zeitraum
-        print(f"Abgleich mit der Gerätedatenbank {von} bis {bis} …")
+        tage_db = sorted({t for x in mit_einsatz for t in x["tage"]})
+        print(f"Abgleich mit der Gerätedatenbank {tage_db[0]} bis {tage_db[-1]} …")
         try:
-            station = abgleichen(cfg, tageszips, tage_im_zeitraum(von, bis), station)
+            station = abgleichen(cfg, tageszips, tage_db, station)
         except AbrufFehler as e:
             print(f"Fehler: {e}", file=sys.stderr)
             return 1
     protokoll = a.protokoll or WURZEL / cfg["protokoll"]["datenbank"]
     baender = a.baender or (vorgaenger or {}).get("baender")
-    auftrag = Auftrag(tageszips=tageszips, von=von, bis=bis, ausgabe=a.ausgabe, cfg=cfg, baender=baender, station=station,
-                      geraetebuch=a.geraetebuch or standard_geraetebuch(tageszips), protokoll=protokoll,
-                      formular=formular, bericht_id=a.bericht_id, version=version,
-                      rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei,
-                      historie=historie, aenderung=aenderung)
-    start = time.time()
-    try:
-        e = erzeuge(auftrag, fortschritt=lambda t: print(t, file=sys.stderr, flush=True))
-    except (FileNotFoundError, ValueError) as fehler:
-        print(f"Fehler: {fehler}", file=sys.stderr)
-        return 1
-    s = e.kennzahlen.merkmale_je_schwere
-    print(f"Bericht {e.bericht_id} v{e.version}: {len(e.merkmale)} Merkmale ({s['fehler']} Fehler, {s['warnung']} Warnungen, "
-          f"{s['info']} Hinweise), Datenabdeckung {e.kennzahlen.abdeckung * 100:.1f} %, {time.time() - start:.0f} s")
-    for art, pfad in e.dateien.items():
-        print(f"  {art:<12} {pfad}")
-    return 0
+    if len(abschnitte) > 1:
+        print(f"Zeitraum {von} bis {bis} nach dem Gerätebuch:")
+        for x in abschnitte:
+            print(f"  {_tage_text(x['tage'])}: " + (f"Einsatz {x['einsatz'].get('standort') or '?'} – eigener Bericht" if x["einsatz"]
+                                                     else "kein Einsatz im Gerätebuch – nicht ausgewertet"))
+    for tag in sorted({t for x in mit_einsatz for t in x["teiltage"]}):
+        orte = [x["einsatz"].get("standort") or "?" for x in mit_einsatz if tag in x["teiltage"]]
+        if len(orte) > 1:
+            print(f"Hinweis: Der {tag:%d.%m.%Y} gehört zu den Berichten {' und '.join(orte)} (Wechsel des Einsatzes); "
+                  "beide enthalten den ganzen Tag, also auch Messungen vom jeweils anderen Standort.", file=sys.stderr)
+        else:
+            print(f"Hinweis: Am {tag:%d.%m.%Y} deckt der Einsatz {orte[0]} nur einen Teil des Tages ab (Auf- oder Abbau); "
+                  "der Bericht enthält den ganzen Tag.", file=sys.stderr)
+    rc = 0
+    for x in mit_einsatz:
+        auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
+                          station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
+                          formular=formular, bericht_id=a.bericht_id, version=version,
+                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei,
+                          historie=historie, aenderung=aenderung)
+        start = time.time()
+        try:
+            e = erzeuge(auftrag, fortschritt=lambda t: print(t, file=sys.stderr, flush=True))
+        except (FileNotFoundError, ValueError) as fehler:
+            print(f"Fehler ({_tage_text(x['tage'])}): {fehler}", file=sys.stderr)
+            rc = 1
+            continue
+        s = e.kennzahlen.merkmale_je_schwere
+        print(f"Bericht {e.bericht_id} v{e.version} ({_tage_text(x['tage'])}): {len(e.merkmale)} Merkmale ({s['fehler']} Fehler, "
+              f"{s['warnung']} Warnungen, {s['info']} Hinweise), Datenabdeckung {e.kennzahlen.abdeckung * 100:.1f} %, "
+              f"{time.time() - start:.0f} s")
+        for art, pfad in e.dateien.items():
+            print(f"  {art:<12} {pfad}")
+    return rc
+
+
+def _abschnitte(geraetebuch: Path | None, tage: list[dt.date]) -> list[dict]:
+    """Zeitraum nach den Einsätzen im Gerätebuch aufteilen; ohne Gerätebuch ein Abschnitt ohne Einsatz (Ersatzstandort)."""
+    if not geraetebuch or not Path(geraetebuch).exists():
+        return [{"einsatz": None, "tage": tage, "teiltage": []}]
+    from ..quellen.geraetebuch import lese_geraetebuch, einsatz_abschnitte
+    return einsatz_abschnitte(lese_geraetebuch(str(geraetebuch)), tage)
+
+
+def _tage_text(tage: list[dt.date]) -> str:
+    return f"{tage[0]:%d.%m.%Y}" if len(tage) == 1 else f"{tage[0]:%d.%m.}–{tage[-1]:%d.%m.%Y}"
 
 
 def _tag(protokoll: dict | None, i: int) -> dt.date | None:

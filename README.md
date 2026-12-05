@@ -39,6 +39,7 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 | `python -m enams.bericht --bericht-id <ID> -m "Was geändert wurde"` | Neue Version eines vorhandenen Berichts; Zeitraum, Bänder und Änderungshistorie von der Vorgängerversion. Ohne `-m` öffnet sich ein Texteditor für die Beschreibung (wie `git commit`) |
 | `python -m enams.abruf --von 2026-11-23 --bis 2026-11-29` | Tage aus der Datenbank des Empfängers als Tages-ZIPs nach `ENAMS_TESTDATEN` (oder `--ziel`) holen; ohne Datum die letzten 7 Tage. Dateien des Geräts werden nie überschrieben |
 | `python -m enams.bericht --aus-datenbank --von … --bis …` | wie oben, fehlende Tage vorher aus der Datenbank holen |
+|  | Umfasst der Zeitraum mehrere Einsätze laut Gerätebuch, entsteht je Einsatz ein eigener Bericht; der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |
