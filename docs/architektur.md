@@ -190,6 +190,7 @@ Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schl�
 
 - Jede Nummer (Programm, Berichtsvorlage, jeder Analyse-Helfer) bleibt gleich oder steigt um genau eine Stufe: x+1.0.0, x.y+1.0 oder x.y.z+1. Springt oder sinkt sie, bricht der Commit ab.
 - Neue Helfer beginnen mit 0.1.0.
+- Einmalige, bewusste Rücksetzungen stehen fest im Skript (`RUECKSETZUNGEN`, genau ein Schritt alt → neu, siehe Versionsstand in 7i); sie gelten auch bei der Prüfung von Bereichen.
 - Ändern sich Dateien der Berichtsvorlage (`enams/bericht/vorlage/`) oder eines Helfers (seine Datei in `enams/helfer/`), muss dessen Version steigen. Bewusst ohne neue Version, z. B. bei reinen Kommentaränderungen: `ENAMS_VERSION_UNVERAENDERT=1 git commit …`. Die Programmversion steigt bei Releases und ist davon ausgenommen.
 - Der pre-push-Hook prüft Versionen nicht, weil ältere Commits vor Einführung der Regel entstanden sind. Einzelne Bereiche lassen sich manuell prüfen, z. B. `python3 -I tools/versions_pruefung.py --bereich HEAD~3..HEAD`.
 
@@ -769,17 +770,19 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 
 | Helfer | Version | Kategorien | Prüft |
 | --- | --- | --- | --- |
-| luecken | 1.0.1 | KEINE\_MESSDATEN, SYSTEMATISCHE\_LUECKE | fehlende Messzeitpunkte im Raster, einzeln und als Tagesmuster |
-| dcf77 | 1.0.1 | GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG | DCF77-Träger, Rauschen daneben, Pegel 1,52/9,15 kHz |
-| zeitversatz | 1.0.1 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
-| kalibrierung | 1.0.1 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
-| standort | 1.0.1 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
+| luecken | 0.1.1 | KEINE\_MESSDATEN, SYSTEMATISCHE\_LUECKE | fehlende Messzeitpunkte im Raster, einzeln und als Tagesmuster |
+| dcf77 | 0.1.1 | GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG | DCF77-Träger, Rauschen daneben, Pegel 1,52/9,15 kHz |
+| zeitversatz | 0.1.1 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
+| kalibrierung | 0.1.1 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
+| standort | 0.1.1 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
 | raster | 0.3.1 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
 | eingriffe | 0.2.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
 | aenderung | 0.1.1 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen |
 | linien | 0.1.1 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz |
 
 Versionsstand 05.12.2026: PATCH-Stufe für luecken, dcf77, zeitversatz, kalibrierung, standort, raster, aenderung und linien, weil im Code „Finding“ zu „Merkmal“ umbenannt wurde (7k); die Ergebnisse sind unverändert. eingriffe 0.2.0: Eingriffe im Text und in der Kennzahl `eingriff` mit Kleinbuchstaben.
+
+Rücksetzung 05.12.2026: luecken, dcf77, zeitversatz, kalibrierung und standort standen seit dem ersten Commit auf 1.0.0 und gehen einmalig von 1.0.1 auf 0.1.1 zurück. Alle Helfer sind noch in Erprobung; 1.0.0 bekommt ein Helfer erst, wenn seine Ergebnisse auf mehreren Einsätzen bestätigt sind. Ältere Berichte und Einträge der Wissensdatenbank nennen noch 1.0.0 bzw. 1.0.1; sie entsprechen inhaltlich 0.1.0 bzw. 0.1.1.
 
 **Helfer „raster“: Störer im Frequenzraster**
 

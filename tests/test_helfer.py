@@ -274,6 +274,6 @@ def test_kommandozeile_json():
     r = subprocess.run([sys.executable, "-m", "enams.helfer", "luecken", "--tageszips", str(TESTDATEN),
                         "--von", "2026-11-23", "--bis", "2026-11-29", "--json"], cwd=WURZEL, capture_output=True, text=True, check=True)
     d = json.loads(r.stdout)
-    assert d["helfer"] == "luecken" and d["version"] == "1.0.1" and len(d["eingaben"]) == 7
+    assert d["helfer"] == "luecken" and d["version"] == "0.1.1" and len(d["eingaben"]) == 7
     assert [f["kategorie"] for f in d["merkmale"]] == ["SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN", "KEINE_MESSDATEN"]
-    assert all(f["helfer_version"] == "1.0.1" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])
+    assert all(f["helfer_version"] == "0.1.1" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])

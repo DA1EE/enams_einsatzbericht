@@ -18,6 +18,13 @@ def test_erlaubte_schritte():
     assert "keine Versionsnummer" in vp.pruefe_schritt("Vorlage", "0.3.0", "0.4")
 
 
+def test_einmalige_ruecksetzung():
+    assert vp.pruefe_schritt("Helfer luecken", "1.0.1", "0.1.1") is None              # eingetragen
+    assert "höchstens um eine Stufe" in vp.pruefe_schritt("Helfer luecken", "1.0.0", "0.1.1")
+    assert "höchstens um eine Stufe" in vp.pruefe_schritt("Helfer luecken", "1.0.1", "0.1.0")
+    assert "höchstens um eine Stufe" in vp.pruefe_schritt("Helfer raster", "1.0.1", "0.1.1")
+
+
 def test_neue_und_entfernte_komponenten():
     assert vp.pruefe_schritt("Helfer neu", None, "0.1.0") is None
     assert "beginnt mit 0.1.0" in vp.pruefe_schritt("Helfer neu", None, "1.0.0")

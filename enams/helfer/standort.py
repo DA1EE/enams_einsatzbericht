@@ -4,7 +4,7 @@ from .. import merkmale as mm
 from . import helfer
 
 
-@helfer("standort", "1.0.1", "Prüft, ob Koordinaten für Sonnenstand und Wetter vorliegen", ("STANDORT_UNBEKANNT",))
+@helfer("standort", "0.1.1", "Prüft, ob Koordinaten für Sonnenstand und Wetter vorliegen", ("STANDORT_UNBEKANNT",))
 def pruefe(k):
     if not k.tage:
         return []

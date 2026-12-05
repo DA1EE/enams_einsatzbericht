@@ -8,6 +8,7 @@ Regeln (Architektur 7i):
 3. Ändern sich Dateien einer Komponente, muss ihre Version steigen
    (Berichtsvorlage: enams/bericht/vorlage/; Helfer: seine Datei in enams/helfer/).
    Für die Programmversion gilt diese Regel nicht, sie steigt bei Releases.
+4. Ausnahme: die in RUECKSETZUNGEN eingetragenen, einmaligen Rücksetzungen (genau dieser Schritt alt -> neu).
 
 Geprüfte Nummern: Programm (enams/__init__.py, __version__), Berichtsvorlage (enams/bericht/__init__.py,
 VORLAGE_VERSION) und jeder Analyse-Helfer (@helfer("name", "x.y.z") in enams/helfer/*.py).
@@ -29,6 +30,9 @@ VORLAGE = ("Berichtsvorlage", "enams/bericht/__init__.py", re.compile(r'^VORLAGE
 HELFER_ORDNER = "enams/helfer/"
 HELFER = re.compile(r'@helfer\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
 OHNE_ERHOEHUNG = "ENAMS_VERSION_UNVERAENDERT"
+# Einmalige, bewusste Rücksetzungen (Architektur 7i): (Komponente, alte Version) -> neue Version.
+# 05.12.2026: Helfer der ersten Stunde von 1.0.x auf 0.x, weil sie noch in Erprobung sind (vor 1.0.0).
+RUECKSETZUNGEN = {(f"Helfer {h}", "1.0.1"): "0.1.1" for h in ("luecken", "dcf77", "zeitversatz", "kalibrierung", "standort")}
 
 
 def _git(*args: str) -> str:
@@ -78,6 +82,8 @@ def pruefe_schritt(name: str, alt: str | None, neu: str | None) -> str | None:
         return None
     if not SEMVER.match(neu):
         return f"{name}: „{neu}“ ist keine Versionsnummer der Form x.y.z"
+    if RUECKSETZUNGEN.get((name, alt)) == neu:
+        return None
     if alt is None:
         return None if neu == "0.1.0" else f"{name}: neue Komponente beginnt mit 0.1.0, nicht {neu}"
     if neu not in erlaubte_schritte(alt):
