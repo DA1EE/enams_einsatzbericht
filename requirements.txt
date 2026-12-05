@@ -1,5 +1,6 @@
 # Laufzeit-Abhängigkeiten des Pakets enams
 numpy
+scipy            # Filter (raster, aenderung, linien), Rangkorrelation (tagesgang, wetterbezug)
 pandas
 pymysql
 pyyaml

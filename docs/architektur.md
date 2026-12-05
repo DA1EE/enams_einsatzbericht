@@ -100,7 +100,7 @@ Alle Werte aus Gerät, Datenbank, Dateien und Gerätebuch ermittelt das Programm
 ## 3. Technologie-Stack (Vorschlag)
 
 - Sprache: Python
-- Datenverarbeitung: pandas, NumPy
+- Datenverarbeitung: pandas, NumPy, SciPy (Filter und Rangkorrelation in den Analyse-Helfern)
 - Web-Backend: FastAPI
 - Diagramme: Plotly (interaktiv im Web, statisch als Bild im PDF)
 - Deployment: Docker / Docker Compose; getrennte Container für Web-Anwendung und Berichtserzeugung mit gemeinsamem Analysekern
