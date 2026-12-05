@@ -8,7 +8,7 @@ Zwei Teile:
   auf die spätere Berichte und die KI-Interpretation zurückgreifen.
 """
 from __future__ import annotations
-import datetime as dt, json, sqlite3
+import datetime as dt, json, re, sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -36,6 +36,7 @@ class Kategorie:
     massnahmen: list = field(default_factory=list)
     beispiele: list = field(default_factory=list)
     geaendert: str = ""
+    farbe: str = ""                  # Art stoerer: Farbe der Störbilder dieser Kategorie (#rrggbb, Architektur 7k)
 
     @property
     def status(self) -> str:
@@ -95,6 +96,14 @@ def pruefe_katalog(katalog: dict[str, Kategorie]) -> list[str]:
             fehler.append(f"{k.schluessel}: Funktion vorhanden, Status aber noch 'geplant'")
     for s in ERKENNER:
         if s not in katalog: fehler.append(f"{s}: Erkennungsfunktion ohne Katalogeintrag")
+    farben: dict[str, str] = {}
+    for k in katalog.values():
+        if k.art == "stoerer" and not re.fullmatch(r"#[0-9a-f]{6}", k.farbe or ""):
+            fehler.append(f"{k.schluessel}: Störer-Kategorie ohne Farbe der Form #rrggbb")
+        elif k.farbe and k.farbe in farben:
+            fehler.append(f"{k.schluessel}: Farbe {k.farbe} schon bei {farben[k.farbe]}")
+        elif k.farbe:
+            farben[k.farbe] = k.schluessel
     return fehler
 
 

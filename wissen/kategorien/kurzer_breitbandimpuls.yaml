@@ -1,6 +1,7 @@
 schluessel: KURZER_BREITBANDIMPULS
 titel: Kurzer breitbandiger Impuls
 art: stoerer
+farbe: "#9a60cf"
 schwere_default: info
 beschreibung: >-
   Für ein bis zwei Messintervalle ist das Spektrum über viele MHz angehoben; im Wasserfall erscheint
@@ -33,5 +34,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-20 07:10 UTC
     notiz: eine Messung, über den gesamten Messbereich angehoben (Kalibrierlauf mit den Testdaten 13.11.–03.12.2026)
-version: 2
+version: 3
 geaendert: 2026-12-05

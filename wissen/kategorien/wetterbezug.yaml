@@ -1,6 +1,7 @@
 schluessel: WETTERBEZUG
 titel: Pegel hängt mit dem Wetter zusammen
 art: stoerer
+farbe: "#5e38a8"
 schwere_default: info
 beschreibung: >-
   Abweichungen des Rauschpegels eines Bandes vom üblichen Tagesgang gehen mit Abweichungen einer Wettergröße einher
@@ -31,5 +32,5 @@ erkennung:
               wetterbezug.hochpass_h]
   liefert: [Band, Wettergröße, Korrelation bzw. Differenz in dB, Anzahl Stunden]
 beispiele: []
-version: 1
+version: 2
 geaendert: 2026-12-05

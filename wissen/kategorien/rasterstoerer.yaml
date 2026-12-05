@@ -1,6 +1,7 @@
 schluessel: RASTERSTOERER
 titel: Störer im regelmäßigen Frequenzraster (Kammspektrum)
 art: stoerer
+farbe: "#ccc81a"
 schwere_default: warnung
 beschreibung: >-
   Viele schmale Linien im gleichen Frequenzabstand, z. B. alle 20 kHz, oft über mehrere hundert kHz bis MHz.
@@ -30,5 +31,5 @@ erkennung:
   parameter: [raster.min_khz, raster.max_khz, raster.schwelle_db, raster.min_zaehne, raster.min_kohaerenz]
   liefert: [Abstand in kHz, Versatz in kHz, Anzahl Linien, Frequenzbereich, Anhebung über Rauschboden, Kohärenz]
 beispiele: []
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-05

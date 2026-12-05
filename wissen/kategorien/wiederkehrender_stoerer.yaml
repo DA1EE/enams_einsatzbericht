@@ -1,6 +1,7 @@
 schluessel: WIEDERKEHRENDER_STOERER
 titel: Wiederkehrender Störer (Tages- oder Wochenmuster)
 art: stoerer
+farbe: "#465f09"
 schwere_default: warnung
 beschreibung: >-
   Derselbe Störer tritt an mehreren Tagen zu ähnlicher Uhrzeit und auf ähnlichen Frequenzen auf.
@@ -28,5 +29,5 @@ erkennung:
   parameter: [tagesgang.schwelle_db, tagesgang.min_anteil_tage, tagesgang.min_dauer_min, tagesgang.zeitzone]
   liefert: [Band, Uhrzeitfenster in Ortszeit, Anstieg in dB, Anteil der Tage]
 beispiele: []
-version: 2
+version: 3
 geaendert: 2026-12-05

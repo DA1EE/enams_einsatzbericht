@@ -40,6 +40,7 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 | `python -m enams.abruf --von 2026-11-23 --bis 2026-11-29` | Tage aus der Datenbank des Empfängers als Tages-ZIPs nach `ENAMS_TESTDATEN` (oder `--ziel`) holen; ohne Datum die letzten 7 Tage. Dateien des Geräts werden nie überschrieben |
 | `python -m enams.bericht --aus-datenbank --von … --bis …` | wie oben, fehlende Tage vorher aus der Datenbank holen |
 |  | Umfasst der Zeitraum mehrere Einsätze laut Gerätebuch, entsteht je Einsatz ein eigener Bericht; der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet |
+|  | Störer-Merkmale werden zu Störbildern A, B … zusammengefasst: gleichzeitig (Korrelation ≥ `stoerbilder.korrelation_min`, Default 0,8) und wiederkehrend (gleiche Kategorie, Frequenzbereiche decken sich zu ≥ `stoerbilder.frequenz_ueberdeckung_min`, Default 0,5); die Diagramme zeigen die Störbilder in der Farbe ihrer Kategorie, der Bericht sortiert sie nach Priorität (Dauer in h × Erhöhung des Rauschbodens in dB) |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |

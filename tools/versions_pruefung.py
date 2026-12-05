@@ -6,12 +6,13 @@ Regeln (Architektur 7i):
    Sinkt eine Nummer oder springt sie weiter, bricht die Prüfung ab.
 2. Neue Komponenten beginnen mit 0.1.0.
 3. Ändern sich Dateien einer Komponente, muss ihre Version steigen
-   (Berichtsvorlage: enams/bericht/vorlage/; Helfer: seine Datei in enams/helfer/).
+   (Berichtsvorlage: enams/bericht/vorlage/; Helfer: seine Datei in enams/helfer/; Störbild-Verfahren: enams/stoerbilder.py).
    Für die Programmversion gilt diese Regel nicht, sie steigt bei Releases.
 4. Ausnahme: die in RUECKSETZUNGEN eingetragenen, einmaligen Rücksetzungen (genau dieser Schritt alt -> neu).
 
 Geprüfte Nummern: Programm (enams/__init__.py, __version__), Berichtsvorlage (enams/bericht/__init__.py,
-VORLAGE_VERSION) und jeder Analyse-Helfer (@helfer("name", "x.y.z") in enams/helfer/*.py).
+VORLAGE_VERSION), Störbild-Verfahren (enams/stoerbilder.py, VERSION) und jeder Analyse-Helfer
+(@helfer("name", "x.y.z") in enams/helfer/*.py).
 
   --staged          vorgemerkte Änderungen gegen HEAD (pre-commit-Hook)
   --bereich A..B    jeden Commit des Bereichs gegen seinen Vorgänger (manuell oder CI)
@@ -27,6 +28,8 @@ SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 PROGRAMM = ("Programm", "enams/__init__.py", re.compile(r'^__version__\s*=\s*"([^"]+)"', re.M), None)
 VORLAGE = ("Berichtsvorlage", "enams/bericht/__init__.py", re.compile(r'^VORLAGE_VERSION\s*=\s*"([^"]+)"', re.M),
            "enams/bericht/vorlage/")
+STOERBILDER = ("Störbild-Verfahren", "enams/stoerbilder.py", re.compile(r'^VERSION\s*=\s*"([^"]+)"', re.M),
+               "enams/stoerbilder.py")
 HELFER_ORDNER = "enams/helfer/"
 HELFER = re.compile(r'@helfer\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
 OHNE_ERHOEHUNG = "ENAMS_VERSION_UNVERAENDERT"
@@ -52,7 +55,7 @@ def _inhalt(rev: str | None, pfad: str) -> str | None:
 def versionen(rev: str | None) -> dict[str, tuple[str, tuple[str, ...]]]:
     """Komponente -> (Version, zugehörige Dateien bzw. Ordner) in einem Stand."""
     out = {}
-    for name, pfad, muster, besitz in (PROGRAMM, VORLAGE):
+    for name, pfad, muster, besitz in (PROGRAMM, VORLAGE, STOERBILDER):
         text = _inhalt(rev, pfad)
         m = muster.search(text) if text else None
         if m:

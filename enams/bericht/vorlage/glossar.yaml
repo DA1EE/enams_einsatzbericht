@@ -159,7 +159,22 @@
   formen: [Störern, Störers]
   erklaerung: >-
     Merkmal, das auf ein unerwünschtes Signal einer technischen Quelle hinweist, z. B. Schaltnetzteil oder
-    Wechselrichter. Die Störer des Zeitraums stehen in der Störertabelle in Abschnitt 6.
+    Wechselrichter. Störer werden in Abschnitt 6 zu Störbildern zusammengefasst.
+
+- begriff: Störbild
+  formen: [Störbilder, Störbildern, Störbilds, Störbildes]
+  erklaerung: >-
+    Gruppe von Störer-Merkmalen, die vermutlich dieselbe Ursache haben: Merkmale, die gleichzeitig auftreten (stark
+    korrelierte Aktivität), und Merkmale derselben Kategorie im gleichen Frequenzbereich, die wiederkehren. Ein
+    Störbild ist eine Hypothese, keine bestätigte Störquelle. Störbilder sind mit Großbuchstaben gekennzeichnet (A, B …
+    Z, dann AA, AB …), chronologisch nach erstem Auftreten, und tragen in Tabellen und Diagrammen die Farbe ihrer
+    Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich (Abschnitt 6).
+
+- begriff: Priorität
+  erklaerung: >-
+    Kennzahl eines Störbilds in dB h: Dauer in Stunden, in der das Störbild aktiv ist, mal Erhöhung des Pegels in dB
+    gegenüber den Messungen ohne das Störbild zur selben Uhrzeit. Je größer der Wert, desto stärker und länger stört
+    es; Abschnitt 6 sortiert die Störbilder danach.
 
 - begriff: Tag und Nacht
   formen: [Tag/Nacht]

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
-from .. import __version__
+from .. import __version__, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
@@ -30,6 +30,8 @@ UTC = dt.timezone.utc
 VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
 KI_NICHT_VERFUEGBAR = "Interpretation nicht verfügbar"
 WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
+SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
+                   "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich); Großbuchstaben A, B …, Hypothese gleicher Ursache")
 FORMULAR_FELDER = ("titel", "verantwortlich", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "speicherort",
                    "aenderungsnotiz")
 
@@ -138,16 +140,71 @@ def _span_text(spans, tage_mehrere: bool, max_bereiche: int = 4) -> str:
     return ", ".join(teile)
 
 
-def _merkmal_zeilen(merkmale, katalog) -> list[dict]:
+def _kategorie(katalog, schluessel: str) -> dict:
+    """Kategorie für Tabellen: Titel und, bei Störern, ihre Farbe aus dem Wissenskatalog (7k)."""
+    k = katalog.get(schluessel)
+    farbe = getattr(k, "farbe", "") or ""
+    return {"titel": k.titel if k else schluessel, "farbe": farbe}
+
+
+def _merkmal_zeilen(merkmale, katalog, stoerbilder=()) -> list[dict]:
+    zu_sb = {f.nr: x for x in stoerbilder for f in x.merkmale}
+    rang = {x.kennung: i for i, x in enumerate(stoerbilder)}
     zeilen = []
     for f in merkmale:
         tage = sorted({a.date() for a, _ in f.spans})
         k = katalog.get(f.kategorie)
+        sb = zu_sb.get(f.nr)
         zeilen.append({"nr": f.nr, "typ": f.typ, "kategorie": f.kategorie, "kategorie_titel": k.titel if k else f.kategorie,
+                       "kategorie_farbe": _kategorie(katalog, f.kategorie)["farbe"],
                        "schwere": f.schwere, "tage": ", ".join(f"{t:%d.%m.}" for t in tage) if len(tage) <= 3 else f"{len(tage)} Tage",
                        "zeit": _span_text(f.spans, len(tage) > 1), "text": f.text,
-                       "helfer": f"{f.helfer} {f.helfer_version}".strip(), "art": k.art if k else ""})
+                       "helfer": f"{f.helfer} {f.helfer_version}".strip(), "art": k.art if k else "",
+                       "stoerbild": sb.kennung if sb else "", "stoerbild_farbe": sb.farbe if sb else "",
+                       "stoerbild_schrift": sb_mod.schriftfarbe(sb.farbe) if sb else "",
+                       "stoerbild_rang": (rang[sb.kennung] if sb else len(rang), f.nr)})
     return zeilen
+
+
+def _stoerbilder_cfg(cfg: dict) -> dict:
+    c = cfg.get("stoerbilder") or {}
+    return {"korrelation_min": float(c.get("korrelation_min", sb_mod.KORRELATION_MIN)),
+            "wiederkehr": bool(c.get("wiederkehr", True)),
+            "frequenz_ueberdeckung_min": float(c.get("frequenz_ueberdeckung_min", sb_mod.FREQUENZ_UEBERDECKUNG_MIN))}
+
+
+def _mhz(x: float) -> str:
+    return f"{x:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
+    """Zeilen der Störbild-Tabelle (Abschnitt 6), nach Priorität absteigend (ohne Priorität am Ende, nach Kennung):
+    Kategorien mit Farbe und Beschreibung, Merkmale mit Grundlage, Zeit- und Frequenzbereiche, Dauer, Erhöhung."""
+    zeilen = []
+    for x in stoerbilder:
+        spans = x.spans
+        bereiche: list[list[float]] = []                           # Frequenzbereiche der Merkmale, überlappende verbunden
+        for a, b in sorted(fb for f in x.merkmale for fb in (sb_mod.frequenzen_mhz(f) or [])):
+            if bereiche and a <= bereiche[-1][1]:
+                bereiche[-1][1] = max(bereiche[-1][1], b)
+            else:
+                bereiche.append([a, b])
+        kategorien: dict[str, dict] = {}                           # je Kategorie: Beschreibung des ersten Merkmals
+        for f in x.merkmale:
+            if f.kategorie not in kategorien:
+                kategorien[f.kategorie] = {**_kategorie(katalog, f.kategorie), "text": f.text, "weitere": 0}
+            else:
+                kategorien[f.kategorie]["weitere"] += 1
+        zeilen.append({"kennung": x.kennung, "farbe": x.farbe, "schrift": sb_mod.schriftfarbe(x.farbe),
+                       "merkmale": ", ".join(map(str, x.nummern)), "anzahl": len(x.merkmale),
+                       "kategorien": list(kategorien.values()),
+                       "hauptkategorie": _kategorie(katalog, x.hauptkategorie)["titel"],
+                       "zeit": _span_text(spans, True),              # immer mit Datum
+                       "frequenz": ", ".join(f"{_mhz(a)}–{_mhz(b)}" for a, b in bereiche) if bereiche else "ohne Frequenzbezug",
+                       "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
+                       "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
+                       "prioritaet_dbh": x.prioritaet_dbh})
+    return sorted(zeilen, key=lambda z: (z["prioritaet_dbh"] is None, -(z["prioritaet_dbh"] or 0)))
 
 
 def _umgebung() -> Environment:
@@ -164,6 +221,7 @@ def _umgebung() -> Environment:
     env.filters["prozent"] = lambda x, stellen=1: "–" if x is None else f"{x * 100:.{stellen}f} %".replace(".", ",")
     env.filters["datum"] = lambda t: t.strftime("%d.%m.%Y")
     env.filters["utc"] = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    env.filters["zeitbereiche"] = lambda spans: _span_text(spans, True) if spans else "–"      # immer mit Datum
     return env
 
 
@@ -214,15 +272,26 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     k = kz_mod.kontext(d, cfg, standort, ist_default, wetter)
     merkmale = kz_mod.ermittle_merkmale(katalog, k)
     kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
+    stoerbilder = sb_mod.bilde(merkmale, katalog, d.vorhanden, cfg)
+    pegel_cache: dict[tuple[float, float], dict | None] = {}
+
+    def pegel(lo_mhz: float, hi_mhz: float):
+        if (lo_mhz, hi_mhz) not in pegel_cache:
+            pegel_cache[lo_mhz, hi_mhz] = kz_mod.pegelreihe(d, lo_mhz * 1e6, hi_mhz * 1e6)
+        return pegel_cache[lo_mhz, hi_mhz]
+    ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden)
+    sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
+    kz.stoerbilder = len(stoerbilder)
+    kennzeichen = sb_mod.fuer_diagramme(merkmale, stoerbilder)
 
     fortschritt("Zeichne Diagramme …")
-    bilder = {"dcf77": _bild(diagramme.dcf77(d, merkmale, cfg)), "baender": []}
+    bilder = {"dcf77": _bild(diagramme.dcf77(d, kennzeichen, cfg)), "baender": []}
     for band in baender:
         for woche in diagramme.wochen(tage):
             bilder["baender"].append({
                 "band": band, "woche": diagramme.wochen_titel(woche),
-                "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, merkmale, standort)),
-                "spektren": _bild(diagramme.wochen_spektren(d, band, woche, merkmale, cfg))})
+                "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, kennzeichen, standort)),
+                "spektren": _bild(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg))})
     bilder["tage"] = [{"tag": t, "bild": _bild(diagramme.tages_wasserfall(d, t, standort))} for t in tage]
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
@@ -262,11 +331,13 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
                      "tage_mit_daten": len(d.zips)},
         "raster_min": d.raster_min, "baender": baender,
-        "kz": kz, "merkmale": _merkmal_zeilen(merkmale, katalog), "bilder": bilder, "glossar": glossar,
-        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["merkmale"],
+        "kz": kz, "merkmale": _merkmal_zeilen(merkmale, katalog, stoerbilder), "bilder": bilder, "glossar": glossar,
+        "stoerbilder": _stoerbild_zeilen(stoerbilder, katalog),
+        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["merkmale"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
         "spektren_bandbreite": bc.get("spektren_bandbreite", "2.75 kHz"),
         "uebersicht_block_khz": bc.get("uebersicht_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
+        "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
         "eingriffe": d.eingriffe, "protokollstand": d.protokollstand,
         "rohdaten": rohdaten, "eingaben": eingaben,
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,
@@ -289,6 +360,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         dateien["pdf"] = a.ausgabe / kontext["dateien"]["pdf"]
         HTML(string=html, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
 
+    zu_sb = sb_mod.zuordnung(stoerbilder)
     protokoll = {
         "programm": f"ENAMS-Auswertung {__version__}", "vorlage": f"{VORLAGE_NAME} {VORLAGE_VERSION}",
         "bericht_id": str(bericht_id), "version": a.version, "erzeugt_utc": erzeugt.isoformat(),
@@ -300,7 +372,11 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "kennzahlen": dataclasses.asdict(kz),
         "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
                       "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
-                      "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen} for f in merkmale],
+                      "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen,
+                      "stoerbild": zu_sb.get(f.nr)} for f in merkmale],
+        "stoerbilder": {"verfahren": f"stoerbilder {sb_mod.VERSION}", **_stoerbilder_cfg(cfg),
+                        "liste": [{"kennung": x.kennung, **x.kennzahlen,
+                                   "zeitbereiche": [[a.isoformat(), b.isoformat()] for a, b in x.spans]} for x in stoerbilder]},
     }
     dateien["protokoll"] = a.ausgabe / kontext["dateien"]["protokoll"]
     dateien["protokoll"].write_text(json.dumps(protokoll, ensure_ascii=False, indent=2, default=str), encoding="utf-8")

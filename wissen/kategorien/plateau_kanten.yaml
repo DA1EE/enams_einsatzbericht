@@ -1,6 +1,7 @@
 schluessel: PLATEAU_KANTEN
 titel: Plateau, Kanten oder Notches im Rauschboden
 art: stoerer
+farbe: "#18c376"
 schwere_default: warnung
 beschreibung: >-
   Der Rauschboden zeigt scharfe Kanten: Er springt innerhalb weniger 30-kHz-Blöcke um mehrere dB, bildet ein Plateau
@@ -32,5 +33,5 @@ erkennung:
   parameter: [kanten.kante_db, kanten.fenster_bloecke, kanten.min_anteil_tage, kanten.notch_db, rundfunk_khz]
   liefert: [Kanten mit Frequenz und Höhe, Plateaus, Notches je Band]
 beispiele: []
-version: 1
+version: 2
 geaendert: 2026-12-05

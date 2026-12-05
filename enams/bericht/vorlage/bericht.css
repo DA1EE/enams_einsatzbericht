@@ -104,3 +104,9 @@ a.begriff { color: inherit; text-decoration: underline dotted #888; text-decorat
     text-align: left; text-decoration: none;
   }
 }
+
+/* Störbilder (Architektur 7k): Kennzeichen und Kategorie in der Farbe der Kategorie */
+.sb-marke { display: inline-block; min-width: 1.4em; padding: 0 0.3em; border-radius: 3px; font-weight: bold; text-align: center; }
+.kat-farbe { font-size: 1.1em; }
+table.stoerbilder { table-layout: fixed; width: 100%; }
+table.stoerbilder td { overflow-wrap: break-word; hyphens: auto; }

@@ -1,6 +1,7 @@
 schluessel: OBERWELLEN_TAKTFREQUENZ
 titel: Geschaltete Oberwellen einer Taktfrequenz
 art: stoerer
+farbe: "#8a2078"
 schwere_default: warnung
 beschreibung: >-
   Im LF-Bereich (66–200 kHz) erscheinen mehrere schmale, kräftige Linien, die gemeinsam ein- und ausschalten
@@ -36,5 +37,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-26 11:10–14:20 UTC und 2026-11-29 10:50–17:10 UTC
     notiz: Grundfrequenz ca. 15,97 kHz, Oberwellen bei 80,0 und 95,8 kHz; auf 160 m nur 2–4 dB flacher Kamm
-version: 1
+version: 2
 geaendert: 2026-12-05

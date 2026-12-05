@@ -1,6 +1,7 @@
 schluessel: ERHOEHTE_STREUUNG
 titel: Stark schwankender Pegel (Impuls- oder Lastquelle)
 art: stoerer
+farbe: "#a3862e"
 schwere_default: info
 beschreibung: >-
   An einem Tag schwankt der Rauschpegel eines Bandes von Messung zu Messung (alle 10 Minuten) deutlich stärker als
@@ -29,5 +30,5 @@ erkennung:
   parameter: [streuung.faktor, streuung.min_db, streuung.min_tage]
   liefert: [Tag, Bänder mit Streuung und typischem Wert in dB]
 beispiele: []
-version: 1
+version: 2
 geaendert: 2026-12-05

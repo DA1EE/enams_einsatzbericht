@@ -1,6 +1,7 @@
 schluessel: SOLAR_WECHSELRICHTER
 titel: Störung durch Solar-Wechselrichter
 art: stoerer
+farbe: "#f97094"
 schwere_default: warnung
 beschreibung: >-
   Der Rauschpegel ist tagsüber erhöht und folgt dem Sonnenstand: Anstieg nach Sonnenaufgang, Abfall vor
@@ -29,5 +30,5 @@ erkennung:
   parameter: [tagesgang.schwelle_db, tagesgang.min_r_sonne, tagesgang.min_r_einstrahlung, tagesgang.min_tage]
   liefert: [Band, Tag-Nacht-Differenz in dB, Korrelation mit dem Sonnenstand, Korrelation mit Sonnenschein]
 beispiele: []
-version: 2
+version: 3
 geaendert: 2026-12-05

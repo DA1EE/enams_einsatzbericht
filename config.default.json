@@ -191,6 +191,11 @@
     "zusammenfassen_max_abstand_min": 30,
     "kalibrier_toleranz_db": 0.1
   },
+  "stoerbilder": {
+    "korrelation_min": 0.8,
+    "wiederkehr": true,
+    "frequenz_ueberdeckung_min": 0.5
+  },
   "baender_khz": {
     "2200 m": [135.7, 137.8],
     "630 m": [472.0, 479.0],

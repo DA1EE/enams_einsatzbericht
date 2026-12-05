@@ -1,0 +1,339 @@
+"""Störbilder: Störer-Merkmale, die vermutlich dieselbe Ursache haben, zu einer Gruppe zusammenfassen (Architektur 7k).
+
+Verfahren (deterministisch, ohne KI):
+1. Je Störer-Merkmal (Art „stoerer“ im Wissenskatalog) eine Aktivitätsreihe auf den vorhandenen Messzeitpunkten:
+   1 = Messzeitpunkt liegt in einem Zeitbereich des Merkmals, sonst 0. Zeitpunkte ohne Messung zählen nicht.
+2. Paarweise Korrelation dieser Reihen (Pearson; bei 0/1-Reihen der Phi-Koeffizient).
+3. Gruppierung mit vollständiger Verknüpfung (complete linkage): Merkmale bilden nur dann ein gemeinsames Störbild,
+   wenn JEDES Paar darin mindestens die Schwelle stoerbilder.korrelation_min erreicht. Ketten (A ähnlich B,
+   B ähnlich C, A aber nicht C) werden so nicht zusammengefasst.
+   Merkmale, deren Reihe sich nicht ändert (an allen Messzeitpunkten aktiv oder an keinem), haben keine bestimmte
+   Korrelation; eine Kopplung lässt sich zeitlich nicht nachweisen.
+4. Wiederkehr (abschaltbar mit stoerbilder.wiederkehr): Viele Helfer melden jedes Auftreten als eigenes Merkmal, etwa
+   den abendlichen Breitbandstörer in 80 m an jedem Tag. Zwei Merkmale gelten als Wiederholung, wenn sie dieselbe
+   Kategorie haben und ihre Frequenzbereiche sich überwiegend decken (Schnitt / Vereinigung mindestens
+   stoerbilder.frequenz_ueberdeckung_min). Die Gruppen aus Schritt 3, die eine Wiederholung verbindet, werden
+   zusammengeführt (transitiv). Merkmale ohne Frequenzbereich werden so nicht verbunden.
+   Merkmale ohne Partner bilden ein Störbild mit nur einem Merkmal.
+5. Kennzeichnung mit Großbuchstaben A … Z, AA, AB …, chronologisch nach erstem Auftreten (Merkmalsnummern sind
+   ebenfalls chronologisch, daher hat Störbild A das Merkmal mit der kleinsten Nummer).
+
+6. Farbe: die Farbe der Hauptkategorie aus dem Wissenskatalog (Kategorie mit den meisten Merkmalen im Störbild,
+   bei Gleichstand die des ersten Merkmals); dieselbe Farbe in Tabellen und Diagrammen.
+7. Priorität in dB·h (bewerte): Dauer × Erhöhung. Dauer = aktive Messzeitpunkte des Störbilds × Messraster.
+   Erhöhung = Median über die aktiven Messzeitpunkte der Pegelerhöhung gegenüber der Ruhe: je Frequenzbereich eines
+   aktiven Merkmals Rauschboden (Median über die Bins) minus Ruhepegel desselben Bereichs, bei mehreren Bereichen
+   der größte Wert. Ruhepegel aus den Messungen ohne aktives Merkmal des Störbilds (Ruhemessungen): bevorzugt die
+   innerhalb ±2 h (vor dem Einschalten, nach dem Ausschalten), sonst dieselbe Uhrzeit an anderen Tagen, sonst alle
+   (siehe _ruhepegel). Ohne Frequenzbereich oder ohne genug Ruhemessungen bleibt die Erhöhung offen.
+
+Ein Störbild ist eine Hypothese (gleiche Ursache), keine bestätigte Störquelle.
+Versionsregel wie bei den Analyse-Helfern (tools/versions_pruefung.py prüft VERSION).
+"""
+from __future__ import annotations
+import datetime as dt
+from dataclasses import dataclass, field
+import numpy as np
+from .merkmale import Merkmal
+
+VERSION = "0.1.0"
+KORRELATION_MIN = 0.8                      # Default für stoerbilder.korrelation_min
+FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für stoerbilder.frequenz_ueberdeckung_min
+RUHE_MIN = 6                               # Ruhemessungen, ohne die kein Ruhepegel bestimmt wird
+RUHE_MIN_JE_UHRZEIT = 2                    # Ruhemessungen zur selben Uhrzeit für den Ruhepegel je Uhrzeit
+RUHE_UMGEBUNG = np.timedelta64(2, "h")     # Ruhemessungen vor dem Einschalten und nach dem Ausschalten …
+RUHE_MIN_UMGEBUNG = 3                      # … mindestens so viele, sonst Ruhepegel je Uhrzeit
+FARBE_OHNE_KATALOG = "#283593"
+
+
+@dataclass
+class Stoerbild:
+    kennung: str                           # A, B, … Z, AA, AB …
+    merkmale: list[Merkmal]                # nach Nummer sortiert
+    korrelation_min: float | None = None   # kleinste Korrelation in den gleichzeitigen Gruppen (None: keine)
+    gleichzeitig: list[list[int]] = field(default_factory=list)    # Gruppen aus Schritt 3 mit mehr als einem Merkmal
+    wiederkehrend: list[dict] = field(default_factory=list)        # je Kategorie: Merkmale, Tage (Schritt 4)
+    aktive_messungen: int = 0              # Messzeitpunkte, an denen mindestens ein Merkmal aktiv ist
+    hauptkategorie: str = ""
+    farbe: str = FARBE_OHNE_KATALOG
+    dauer_h: float | None = None           # aus bewerte()
+    erhoehung_db: float | None = None      # ≥ 0; ohne messbaren Anstieg 0
+    erhoehung_roh_db: float | None = None  # gemessen, auch negativ (Protokoll)
+    prioritaet_dbh: float | None = None
+    kennzahlen: dict = field(default_factory=dict)
+
+    @property
+    def nummern(self) -> list[int]:
+        return [f.nr for f in self.merkmale]
+
+    @property
+    def spans(self) -> list[tuple[dt.datetime, dt.datetime]]:
+        """Vereinigung der Zeitbereiche aller Merkmale (überlappende und aneinanderstoßende Bereiche verbunden)."""
+        out: list[list[dt.datetime]] = []
+        for a, b in sorted(s for f in self.merkmale for s in f.spans):
+            if out and a <= out[-1][1]:
+                out[-1][1] = max(out[-1][1], b)
+            else:
+                out.append([a, b])
+        return [(a, b) for a, b in out]
+
+
+def schriftfarbe(farbe: str) -> str:
+    """Schwarz oder Weiß, je nachdem, was auf der Hintergrundfarbe den höheren Kontrast hat (WCAG)."""
+    def kanal(x):
+        x = int(x, 16) / 255
+        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+    r, g, b = (kanal(farbe[i:i + 2]) for i in (1, 3, 5))
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "#000000" if (y + 0.05) / 0.05 > 1.05 / (y + 0.05) else "#ffffff"
+
+
+def kennung(n: int) -> str:
+    """1 -> A, 26 -> Z, 27 -> AA, 28 -> AB (wie Tabellenspalten)."""
+    if n < 1:
+        raise ValueError("Störbilder werden ab 1 gezählt")
+    s = ""
+    while n > 0:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def ist_stoerer(f: Merkmal, katalog: dict) -> bool:
+    k = katalog.get(f.kategorie)
+    return k is not None and k.art == "stoerer"
+
+
+def aktivitaet(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
+    """Matrix Merkmale × Messzeitpunkte (bool): Messzeitpunkt t liegt in einem Zeitbereich [a, b) des Merkmals."""
+    z = np.array(sorted(_naiv(t) for t in zeiten), dtype="datetime64[us]")
+    x = np.zeros((len(merkmale), z.size), bool)
+    for i, f in enumerate(merkmale):
+        for a, b in f.spans:
+            lo = np.searchsorted(z, np.datetime64(_naiv(a), "us"), side="left")
+            hi = np.searchsorted(z, np.datetime64(_naiv(b), "us"), side="left")
+            x[i, lo:hi] = True
+    return x
+
+
+def _naiv(t: dt.datetime) -> dt.datetime:
+    """UTC ohne Zeitzonenangabe (numpy datetime64 kennt keine Zeitzonen)."""
+    return t.astimezone(dt.timezone.utc).replace(tzinfo=None) if t.tzinfo else t
+
+
+def korrelation(x: np.ndarray) -> np.ndarray:
+    """Paarweise Pearson-Korrelation der Zeilen; nicht bestimmbar (Reihe ohne Änderung) = NaN, Diagonale 1."""
+    n = x.shape[0]
+    if n == 0:
+        return np.zeros((0, 0))
+    v = x.astype(float)
+    v -= v.mean(axis=1, keepdims=True)
+    norm = np.sqrt((v * v).sum(axis=1))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r = (v @ v.T) / np.outer(norm, norm)
+    r[norm == 0, :] = np.nan
+    r[:, norm == 0] = np.nan
+    np.fill_diagonal(r, 1.0)
+    return r
+
+
+def _gruppen(r: np.ndarray, schwelle: float) -> list[list[int]]:
+    """Vollständige Verknüpfung: Gruppen, in denen jedes Paar r >= schwelle hat."""
+    n = r.shape[0]
+    if n <= 1:
+        return [[i] for i in range(n)]
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.spatial.distance import squareform
+    d = 1.0 - np.where(np.isnan(r), -1.0, r)               # nicht bestimmbar wie völlig gegenläufig: nie gemeinsam
+    d = np.clip((d + d.T) / 2, 0.0, 2.0)
+    np.fill_diagonal(d, 0.0)
+    marke = fcluster(linkage(squareform(d, checks=False), method="complete"), t=1.0 - schwelle + 1e-9,
+                     criterion="distance")
+    gruppen: dict[int, list[int]] = {}
+    for i, g in enumerate(marke):
+        gruppen.setdefault(int(g), []).append(i)
+    return list(gruppen.values())
+
+
+def frequenzen_mhz(f: Merkmal) -> list[tuple[float, float]] | None:
+    """Frequenzbereiche eines Merkmals in MHz (Kennzahl bereiche vor von_mhz/bis_mhz); None = ohne Frequenzbezug."""
+    if f.kennzahlen.get("bereiche"):
+        return [(b["von_mhz"], b["bis_mhz"]) for b in f.kennzahlen["bereiche"]]
+    a, b = f.kennzahlen.get("von_mhz"), f.kennzahlen.get("bis_mhz")
+    return None if a is None or b is None else [(a, b)]
+
+
+def _laenge(bereiche: list[tuple[float, float]]) -> float:
+    summe, ende = 0.0, None
+    for a, b in sorted(bereiche):
+        if ende is None or a > ende:
+            summe += b - a
+            ende = b
+        elif b > ende:
+            summe += b - ende
+            ende = b
+    return summe
+
+
+def ueberdeckung(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> float:
+    """Schnitt / Vereinigung zweier Frequenzbereichsmengen (1 = gleich, 0 = getrennt)."""
+    vereinigung = _laenge(a + b)
+    if vereinigung <= 0:
+        return 1.0 if sorted(a) == sorted(b) else 0.0
+    schnitt = _laenge(a) + _laenge(b) - vereinigung
+    return max(0.0, schnitt) / vereinigung
+
+
+def wiederholung(f: Merkmal, g: Merkmal, min_ueberdeckung: float = FREQUENZ_UEBERDECKUNG_MIN) -> bool:
+    """Gleiche Kategorie und überwiegend gleicher Frequenzbereich: vermutlich dieselbe Quelle, erneut aufgetreten."""
+    if f.kategorie != g.kategorie:
+        return False
+    a, b = frequenzen_mhz(f), frequenzen_mhz(g)
+    return a is not None and b is not None and ueberdeckung(a, b) >= min_ueberdeckung
+
+
+def _z(x: float, stellen: int = 2) -> str:
+    return f"{x:.{stellen}f}".replace(".", ",")
+
+
+def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | list[dt.datetime],
+          cfg: dict | None = None) -> list[Stoerbild]:
+    """Störbilder aus den Störer-Merkmalen eines Berichts. Die Merkmale müssen nummeriert sein."""
+    c = (cfg or {}).get("stoerbilder") or {}
+    schwelle = float(c.get("korrelation_min", KORRELATION_MIN))
+    mit_wiederkehr = bool(c.get("wiederkehr", True))
+    min_ueberdeckung = float(c.get("frequenz_ueberdeckung_min", FREQUENZ_UEBERDECKUNG_MIN))
+    stoerer = sorted((f for f in merkmale if ist_stoerer(f, katalog)), key=lambda f: f.nr)
+    if not stoerer:
+        return []
+    x = aktivitaet(stoerer, list(vorhanden))
+    r = korrelation(x)
+    gleichzeitig = [sorted(g) for g in _gruppen(r, schwelle)]          # Indizes; Reihenfolge = Nummern
+
+    # Schritt 4: Gruppen über Wiederholungen verbinden (Union-Find über die Gruppen)
+    gruppe_von = {i: k for k, g in enumerate(gleichzeitig) for i in g}
+    eltern = list(range(len(gleichzeitig)))
+
+    def wurzel(k):
+        while eltern[k] != k:
+            eltern[k] = eltern[eltern[k]]
+            k = eltern[k]
+        return k
+    verbunden: set[int] = set()
+    if mit_wiederkehr:
+        for i in range(len(stoerer)):
+            for j in range(i + 1, len(stoerer)):
+                if wiederholung(stoerer[i], stoerer[j], min_ueberdeckung):
+                    verbunden |= {i, j}
+                    a, b = wurzel(gruppe_von[i]), wurzel(gruppe_von[j])
+                    if a != b:
+                        eltern[max(a, b)] = min(a, b)
+    zusammen: dict[int, list[list[int]]] = {}
+    for k, g in enumerate(gleichzeitig):
+        zusammen.setdefault(wurzel(k), []).append(g)
+    bilder = sorted(zusammen.values(), key=lambda gs: min(i for g in gs for i in g))   # chronologisch
+
+    out = []
+    for n, teile in enumerate(bilder, start=1):
+        alle = sorted(i for g in teile for i in g)
+        mehrere = [g for g in teile if len(g) > 1]
+        r_min = [min(r[i, j] for k, i in enumerate(g) for j in g[k + 1:]) for g in mehrere]
+        wieder = {}
+        for i in alle:
+            if i in verbunden and any(wiederholung(stoerer[i], stoerer[j], min_ueberdeckung) for j in alle if j != i):
+                wieder.setdefault(stoerer[i].kategorie, []).append(i)
+        zahl: dict[str, int] = {}
+        for i in alle:
+            zahl[stoerer[i].kategorie] = zahl.get(stoerer[i].kategorie, 0) + 1
+        haupt = max(zahl, key=lambda k: (zahl[k], -min(stoerer[i].nr for i in alle if stoerer[i].kategorie == k)))
+        farbe = getattr(katalog.get(haupt), "farbe", "") or FARBE_OHNE_KATALOG
+        sb = Stoerbild(kennung(n), [stoerer[i] for i in alle], hauptkategorie=haupt, farbe=farbe,
+                       korrelation_min=round(float(min(r_min)), 3) if r_min else None,
+                       gleichzeitig=[[stoerer[i].nr for i in g] for g in mehrere],
+                       wiederkehrend=[{"kategorie": kat, "merkmale": [stoerer[i].nr for i in idx],
+                                       "tage": len({a.date() for i in idx for a, _ in stoerer[i].spans})}
+                                      for kat, idx in wieder.items()],
+                       aktive_messungen=int(x[alle].any(axis=0).sum()))
+        sb.kennzahlen = {"merkmale": sb.nummern, "hauptkategorie": haupt, "farbe": farbe,
+                         "korrelation_min": sb.korrelation_min, "gleichzeitig": sb.gleichzeitig,
+                         "wiederkehrend": sb.wiederkehrend, "aktive_messungen": sb.aktive_messungen}
+        out.append(sb)
+    return out
+
+
+def _ruhepegel(reihe: dict, ruhe: list[dt.datetime]):
+    """Ruhepegel zu einem Messzeitpunkt t, in dieser Reihenfolge: Median der Ruhemessungen innerhalb ±RUHE_UMGEBUNG
+    um t (mindestens RUHE_MIN_UMGEBUNG; vor dem Einschalten und nach dem Ausschalten), Median der Ruhemessungen zur
+    selben Uhrzeit an anderen Tagen (mindestens RUHE_MIN_JE_UHRZEIT), Median aller Ruhemessungen (mindestens RUHE_MIN).
+    None, wenn es insgesamt zu wenige Ruhemessungen gibt."""
+    werte = sorted((t, reihe[t]) for t in ruhe if t in reihe and np.isfinite(reihe[t]))
+    if len(werte) < RUHE_MIN:
+        return None
+    zeiten = np.array([_naiv(t) for t, _ in werte], dtype="datetime64[us]")
+    w = np.array([x for _, x in werte])
+    gesamt = float(np.median(w))
+    je_uhrzeit: dict[tuple[int, int], list[float]] = {}
+    for t, x in werte:
+        je_uhrzeit.setdefault((t.hour, t.minute), []).append(x)
+    median = {k: float(np.median(v)) for k, v in je_uhrzeit.items() if len(v) >= RUHE_MIN_JE_UHRZEIT}
+
+    def basis(t: dt.datetime) -> float:
+        mitte = np.datetime64(_naiv(t), "us")
+        i0, i1 = np.searchsorted(zeiten, [mitte - RUHE_UMGEBUNG, mitte + RUHE_UMGEBUNG], side="left")
+        if i1 - i0 >= RUHE_MIN_UMGEBUNG:
+            return float(np.median(w[i0:i1]))
+        return median.get((t.hour, t.minute), gesamt)
+    return basis
+
+
+def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> None:
+    """Dauer, Erhöhung und Priorität (dB·h) je Störbild. pegel(lo_mhz, hi_mhz) liefert {Messzeitpunkt: Pegel in
+    dB(µV/m)} (Rauschboden des Frequenzbereichs) oder None, wenn der Bereich nicht in den Daten liegt. zeiten: gültige
+    Messzeitpunkte (ohne die ungültigen aus Merkmalen mit Schweregrad fehler). Eine negative Erhöhung (kein
+    messbarer Anstieg) zählt als 0."""
+    z = sorted(zeiten)
+    for sb in stoerbilder:
+        x = aktivitaet(sb.merkmale, z)
+        aktiv = x.any(axis=0)
+        ruhe = [t for t, a in zip(z, aktiv) if not a]
+        sb.dauer_h = round(float(aktiv.sum()) * raster_min / 60, 2)
+        erhoehung: dict[dt.datetime, float] = {}
+        for f, akt in zip(sb.merkmale, x):
+            for lo, hi in frequenzen_mhz(f) or []:
+                reihe = pegel(lo, hi)
+                basis = _ruhepegel(reihe, ruhe) if reihe else None
+                if basis is None:
+                    continue
+                for t, a in zip(z, akt):
+                    if a and t in reihe and np.isfinite(reihe[t]):
+                        d = reihe[t] - basis(t)
+                        erhoehung[t] = max(erhoehung.get(t, -np.inf), d)
+        sb.erhoehung_roh_db = round(float(np.median(list(erhoehung.values()))), 1) if erhoehung else None
+        sb.erhoehung_db = None if sb.erhoehung_roh_db is None else max(0.0, sb.erhoehung_roh_db)
+        sb.prioritaet_dbh = None if sb.erhoehung_db is None else round(sb.dauer_h * sb.erhoehung_db)
+        sb.kennzahlen.update(dauer_h=sb.dauer_h, erhoehung_db=sb.erhoehung_db, erhoehung_roh_db=sb.erhoehung_roh_db,
+                             prioritaet_dbh=sb.prioritaet_dbh)
+
+
+def begruendung(sb: Stoerbild, titel=lambda kategorie: kategorie) -> list[str]:
+    """Lesbare Grundlage eines Störbilds für den Bericht."""
+    out = []
+    if len(sb.gleichzeitig) == 1:
+        out.append(f"gleichzeitig: Merkmale {', '.join(map(str, sb.gleichzeitig[0]))} (r ≥ {_z(sb.korrelation_min)})")
+    elif sb.gleichzeitig:
+        out.append(f"gleichzeitig: {len(sb.gleichzeitig)} Gruppen (r ≥ {_z(sb.korrelation_min)})")
+    for w in sb.wiederkehrend:
+        out.append(f"wiederkehrend: {titel(w['kategorie'])}, {len(w['merkmale'])} Merkmale an {w['tage']} "
+                   f"{'Tag' if w['tage'] == 1 else 'Tagen'}")
+    return out or ["unabhängig"]
+
+
+def zuordnung(stoerbilder: list[Stoerbild]) -> dict[int, str]:
+    """Merkmalsnummer -> Kennung des Störbilds."""
+    return {f.nr: sb.kennung for sb in stoerbilder for f in sb.merkmale}
+
+
+def fuer_diagramme(merkmale: list[Merkmal], stoerbilder: list[Stoerbild]) -> list[Merkmal | Stoerbild]:
+    """Was die Diagramme kennzeichnen: Störbilder statt ihrer Störer-Merkmale, alle übrigen Merkmale mit Nummer."""
+    in_stoerbild = {id(f) for sb in stoerbilder for f in sb.merkmale}
+    return [f for f in merkmale if id(f) not in in_stoerbild] + list(stoerbilder)

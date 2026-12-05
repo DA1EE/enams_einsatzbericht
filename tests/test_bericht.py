@@ -124,7 +124,8 @@ def test_ungueltige_messungen_nur_schwere_fehler():
          Merkmal("Datenlücke", "warnung", "", [(t0, t0 + dt.timedelta(hours=1))], nr=2)]
     alle, gruende = ungueltige_messungen(f, vorhanden)
     assert len(alle) == 3
-    assert gruende == [{"grund": "Gerätefehler", "merkmale": [1], "messungen": 3}]
+    assert gruende == [{"grund": "Gerätefehler", "merkmale": [1], "messungen": 3,
+                        "zeitbereiche": [(t0 + dt.timedelta(minutes=10), t0 + dt.timedelta(minutes=40))]}]
 
 
 # ---------- synthetische Tagesdateien ----------
@@ -335,7 +336,8 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
     assert ("GERAETEFEHLER_PEGELEINBRUCH", "27.11. 07:10") in texte
     assert ("KEINE_MESSDATEN", "25.11. 07:50") in texte
     assert ("SYSTEMATISCHE_LUECKE", "23.11. 23:00") in texte
-    assert kz.ungueltig == [{"grund": "Gerätefehler", "merkmale": [f.nr for f in e.merkmale if f.schwere == "fehler"], "messungen": 3}]
+    assert kz.ungueltig == [{"grund": "Gerätefehler", "merkmale": [f.nr for f in e.merkmale if f.schwere == "fehler"], "messungen": 3,
+                             "zeitbereiche": [(dt.datetime(2026, 11, 27, 7, 10, tzinfo=UTC), dt.datetime(2026, 11, 27, 7, 40, tzinfo=UTC))]}]
     if gb.exists():                                                           # Koordinaten laut Gerätebuch, gerundet
         assert "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.merkmale}
         html = e.dateien["html"].read_text(encoding="utf-8")
@@ -347,3 +349,21 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert anhang_b.count('<td class="zahl"><b>') == len(e.merkmale)
         protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
         assert (protokoll["standort"]["lat"], protokoll["standort"]["lon"]) == (49.9, 11.6)
+        # Störbilder (7k): jedes Störer-Merkmal in genau einem Störbild; der geschaltete Breitbandstörer in 80 m kehrt an
+        # mehreren Tagen wieder (ein Störbild), das Breitband-Ereignis 29.11. tritt gleichzeitig mit ihm auf
+        sb = protokoll["stoerbilder"]["liste"]
+        stoerer = [f["nr"] for f in protokoll["merkmale"] if f["stoerbild"]]
+        assert len(stoerer) == kz.stoerer and sorted(n for x in sb for n in x["merkmale"]) == stoerer
+        assert [x["kennung"] for x in sb][:3] == ["A", "B", "C"] and kz.stoerbilder == len(sb) < kz.stoerer
+        nr = {f["nr"]: f for f in protokoll["merkmale"]}
+        schalter = [x for x in sb if any(w["kategorie"] == "GESCHALTETER_BREITBANDSTOERER" and w["tage"] >= 3
+                                         for w in x["wiederkehrend"])]
+        assert len(schalter) == 1 and "BREITBAND_EREIGNIS" in {nr[n]["kategorie"] for n in schalter[0]["merkmale"]}
+        assert 'id="stoerbilder"' in html and "<th>Störbild</th>" in anhang_b
+        assert 'id="stoerer-merkmale"' in anhang_b and 'class="sb-marke" style="background: #' in anhang_b
+        zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="abschnitt-2"')[0]
+        assert "<h3>Störbilder</h3>" in zusammenfassung and zusammenfassung.count('class="sb-marke"') == 5
+        teil52 = html.split('id="verworfen"')[1].split("</table>")[0]
+        assert "27.11. 07:10–07:40" in teil52                                   # Zeitbereich mit Datum
+        schalter_zeile = next(x for x in sb if x in schalter)
+        assert schalter_zeile["prioritaet_dbh"] > 0 and schalter_zeile["farbe"] == "#0667b8"

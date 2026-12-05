@@ -190,10 +190,10 @@ Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schl�
 
 **Versions-Prüfung im selben Hook:** Nach der Geheimnis-Prüfung vergleicht `tools/versions_pruefung.py` die Versionsnummern im Index mit dem letzten Commit (Regeln in 7i):
 
-- Jede Nummer (Programm, Berichtsvorlage, jeder Analyse-Helfer) bleibt gleich oder steigt um genau eine Stufe: x+1.0.0, x.y+1.0 oder x.y.z+1. Springt oder sinkt sie, bricht der Commit ab.
+- Jede Nummer (Programm, Berichtsvorlage, Störbild-Verfahren, jeder Analyse-Helfer) bleibt gleich oder steigt um genau eine Stufe: x+1.0.0, x.y+1.0 oder x.y.z+1. Springt oder sinkt sie, bricht der Commit ab.
 - Neue Helfer beginnen mit 0.1.0.
 - Einmalige, bewusste Rücksetzungen stehen fest im Skript (`RUECKSETZUNGEN`, genau ein Schritt alt → neu, siehe Versionsstand in 7i); sie gelten auch bei der Prüfung von Bereichen.
-- Ändern sich Dateien der Berichtsvorlage (`enams/bericht/vorlage/`) oder eines Helfers (seine Datei in `enams/helfer/`), muss dessen Version steigen. Bewusst ohne neue Version, z. B. bei reinen Kommentaränderungen: `ENAMS_VERSION_UNVERAENDERT=1 git commit …`. Die Programmversion steigt bei Releases und ist davon ausgenommen.
+- Ändern sich Dateien der Berichtsvorlage (`enams/bericht/vorlage/`), des Störbild-Verfahrens (`enams/stoerbilder.py`, 7k) oder eines Helfers (seine Datei in `enams/helfer/`), muss dessen Version steigen. Bewusst ohne neue Version, z. B. bei reinen Kommentaränderungen: `ENAMS_VERSION_UNVERAENDERT=1 git commit …`. Die Programmversion steigt bei Releases und ist davon ausgenommen.
 - Der pre-push-Hook prüft Versionen nicht, weil ältere Commits vor Einführung der Regel entstanden sind. Einzelne Bereiche lassen sich manuell prüfen, z. B. `python3 -I tools/versions_pruefung.py --bereich HEAD~3..HEAD`.
 
 ```sh
@@ -605,6 +605,7 @@ Die Plausibilitätsprüfung erzeugt eine nummerierte Liste von Merkmalen; jede N
 - Nummerierung fortlaufend je Bericht, chronologisch nach erstem Auftreten; dieselbe Nummer in Liste, Wasserfall, Wochenvergleich und Web-Oberfläche.
 - Ein Merkmal kann mehrere Zeitbereiche haben (z. B. systematische Lücke an jedem Tag); jeder Bereich trägt dieselbe Nummer.
 - Marker: Klammer über dem Zeitbereich mit nummeriertem Kreis am oberen Diagrammrand; Farbe nach Schweregrad (fehler rot, sonst dunkelgrau), nie Farbe allein – Nummer und Typ stehen immer in der Liste.
+- Störer-Merkmale erscheinen seit Programmversion 0.7.0 nicht einzeln, sondern als ihr Störbild: Großbuchstabe in einem abgerundeten Quadrat in der Farbe der Kategorie (Wissenskatalog, Feld `farbe`; bei fehler mit rotem Rand) über der Vereinigung der Zeitbereiche seiner Merkmale im gezeigten Frequenzbereich (7k).
 - Eingriffe vor Ort (7j) erscheinen in denselben Diagrammen mit Kleinbuchstaben statt Zahlen: Buchstabe im Quadrat am unteren Rand, Bereich hell hinterlegt.
 - Diagramme mit Frequenzachse (Banddiagramm, Spektrum) zeigen keine Marker, aber im Titel die Nummern der Merkmale, die den dargestellten Messzeitpunkt betreffen.
 - Liste je Eintrag: Nummer, Typ, Schweregrad, betroffene Tage, Zeitbereich, Beschreibung, Kategorie und erzeugender Helfer mit Version (7i); im Bericht unter Daten und Auswertung (7d, Abschnitt 5), im Web als Tabelle neben den Diagrammen; Klick auf ein Merkmal springt zur Zeit, Hover auf einen Marker zeigt den Eintrag.
@@ -624,11 +625,11 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
 | Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile; offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`), wird nicht aus dem Internet geladen |
 | Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
 | Hinweis zur Reproduzierbarkeit | am unteren Rand der ersten Seite über der Fußzeile, kleine Schrift, graue Trennlinie, Überschrift „Hinweis“, nicht blau: „Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. …“ mit Verweis auf Versionen (Abschnitt 3), Parameter (Anhang A) und Prüfsummen (Protokoll) |
-| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.6.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.6.0“; rechts: „Seite 1 von Y“ |
+| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.7.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.7.0“; rechts: „Seite 1 von Y“ |
 | Fußzeile alle Seiten | rechts „Seite X von Y“ |
 | Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
-| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein. 0.4.0: Muster-Helfer tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger (7i); Wetterdaten mit Bewölkung, Luftfeuchte und Sonnenscheindauer. 0.5.0: Abgleich mit der Gerätedatenbank (`python -m enams.abruf`, `--aus-datenbank`), Frequenzachse der Datenbank korrigiert (4a), Betrieb mit Docker (Abb. 2). 0.6.0: je Einsatz im Gerätebuch ein eigener Bericht, der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet, „Bis“ ohne Uhrzeit zählt einschließlich (4d) |
-| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Merkmale, die keine Störer sind; alle Merkmale stehen in Anhang B. 0.4.0: Marker der Merkmale in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4. 0.5.0: Anhang D Glossar, Begriffe im Text mit Sprungmarke zum Glossar (HTML: Erklärung beim Darüberfahren); „Merkmal“ statt „Finding“; Eingriffe mit Kleinbuchstaben, Hinweis dazu in Abschnitt 4.2. 0.6.0: Änderungshistorie in Abschnitt 8 mit allen Versionen (Erstellzeit, Software, Beschreibung), Glossarbegriff „Änderungshistorie“ |
+| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein. 0.4.0: Muster-Helfer tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger (7i); Wetterdaten mit Bewölkung, Luftfeuchte und Sonnenscheindauer. 0.5.0: Abgleich mit der Gerätedatenbank (`python -m enams.abruf`, `--aus-datenbank`), Frequenzachse der Datenbank korrigiert (4a), Betrieb mit Docker (Abb. 2). 0.6.0: je Einsatz im Gerätebuch ein eigener Bericht, der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet, „Bis“ ohne Uhrzeit zählt einschließlich (4d). 0.7.0: Störer-Merkmale werden zu Störbildern zusammengefasst, die Diagramme zeigen Störbilder (7k) |
+| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Merkmale, die keine Störer sind; alle Merkmale stehen in Anhang B. 0.4.0: Marker der Merkmale in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4. 0.5.0: Anhang D Glossar, Begriffe im Text mit Sprungmarke zum Glossar (HTML: Erklärung beim Darüberfahren); „Merkmal“ statt „Finding“; Eingriffe mit Kleinbuchstaben, Hinweis dazu in Abschnitt 4.2. 0.6.0: Änderungshistorie in Abschnitt 8 mit allen Versionen (Erstellzeit, Software, Beschreibung), Glossarbegriff „Änderungshistorie“. 0.7.0: Abschnitt „Störbilder“ statt „Störer“ in Abschnitt 6 mit Priorität (Dauer × Erhöhung) und Kategoriefarben, Störer-Merkmale nach Störbild in Anhang B.1, die fünf wichtigsten Störbilder in der Zusammenfassung, Großbuchstaben der Störbilder in den Diagrammen (Farbe der Kategorie) statt der Nummern der Störer-Merkmale, Spalte Störbild in Anhang B, Zeitbereiche der ungültigen Messungen in 5.2, Verfahren in Abschnitt 5, Parameter in Anhang A, Glossarbegriffe „Störbild“ und „Priorität“ |
 
 - Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
 - Das Nutzungsrecht am DARC-Logo liegt beim DARC; die Logodatei wird vom Template Owner bereitgestellt.
@@ -706,6 +707,7 @@ Ein Merkmal beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank s
 | `abgrenzung` | Verweise auf ähnliche Kategorien mit dem Unterschied |
 | `erkennung` | `funktion` (Python-Pfad), `status` (umgesetzt / geplant), `verfahren` (Plan für geplante Funktionen), `parameter` (Konfigurationsschlüssel), `liefert` (Kennzahlen) |
 | `beispiele` | bekannte Vorkommen als Orientierung |
+| `farbe` | nur Art stoerer, Pflicht: Farbe der Störbilder dieser Kategorie in Tabellen und Diagrammen (`#rrggbb`, je Kategorie verschieden, 7k) |
 | `version`, `geaendert` | Änderungsstand des Eintrags |
 
 **Katalog (27 Kategorien, Stand 05.12.2026)**
@@ -985,23 +987,52 @@ Seit Programmversion 0.2.0 und Template-Version 0.5.0 heißt das Ergebnis einer 
 | --- | --- | --- |
 | Zahlen 1, 2, 3 … | Merkmale, chronologisch nach erstem Auftreten (7f) | Merkmal 12 |
 | Kleinbuchstaben a, b, … z, aa, ab … | Eingriffe vor Ort, chronologisch nach Beginn (7j) | Eingriff c |
-| Großbuchstaben A, B, … | Störbilder (geplant, siehe unten) | Störbild A |
+| Großbuchstaben A, B, … Z, AA, AB … | Störbilder, chronologisch nach erstem Auftreten (seit Programmversion 0.7.0) | Störbild A |
 
 **Begriffsordnung**
 
 | Begriff | Bedeutung | Stand |
 | --- | --- | --- |
 | **Merkmal** | Ergebnis einer automatischen Prüfung: beobachtete Eigenschaft eines Signals (Linie, Raster, Kamm, Breitband-Anstieg, Periodizität, Eingriffswirkung) oder Aussage zu Datenqualität, Gerät, Referenz und Konfiguration | umgesetzt |
-| **Störbild** | Gruppe von Merkmalen, die zeitlich gekoppelt auftreten und deshalb vermutlich dieselbe Ursache haben; Kennzeichnung mit Großbuchstaben (Störbild A, B …), ausdrücklich als Hypothese | geplant |
+| **Störbild** | Gruppe von Merkmalen, die zeitlich gekoppelt auftreten und deshalb vermutlich dieselbe Ursache haben; Kennzeichnung mit Großbuchstaben (Störbild A, B …), ausdrücklich als Hypothese | umgesetzt (0.7.0) |
 | **Störquelle** | einem Störbild zugeordnetes Gerät, erst nach Bestätigung durch einen Eingriff (7j) | geplant |
 
 Eine einzelne Störquelle zeigt sich meist in mehreren Merkmalen zugleich, etwa als Linienkamm und als Breitband-Anstieg. Störbilder fassen solche Merkmale zusammen.
 
-**Geplante Schritte**
+**Störbilder (Programmversion 0.7.0, Template-Version 0.7.0, Verfahren `stoerbilder` 0.1.0)**
 
-1. Neuer Analyse-Helfer `stoerbilder` (Start 0.1.0, deterministisch): je Merkmal eine Aktivitätsreihe auf dem Messraster; Hauptkriterium sind gleichzeitige Schaltflanken (Ein- und Ausschalten im selben Rasterschritt, mehrfach und an mehreren Tagen; Mindestzahlen in der Konfiguration). Überlappung der Aktivität zählt nur als Zusatzkriterium und nur, wenn sie deutlich über der Erwartung bei um ganze Tage verschobenen Reihen liegt, damit ein gemeinsamer Tagesrhythmus (Ausbreitung, abendliche Nutzung) keine Kopplung vortäuscht. Dauerhaft aktive Merkmale ohne Flanken lassen sich zeitlich nicht zuordnen; der Bericht nennt sie gesondert. Kennzahlen je Störbild: beteiligte Merkmale, Zahl gemeinsamer Flanken, Tage, Frequenzbereiche, Beweisstufe (zeitlich gekoppelt / durch Eingriff bestätigt).
-2. Bericht: eigener Abschnitt „Störbilder“ in Abschnitt 6, der die heutige Störertabelle zusammenfasst; Glossar um Störbild und Störquelle ergänzen.
-3. Prüfung mit KW 48 (Station 332): Kandidaten sind der 16-kHz-Kamm am 26.11. und 29.11. und das Breitband-Ereignis am 29.11. 14:50–16:30 UTC in sechs Bändern.
+Konzept des Template Owners (05.12.2026): Die Merkmale der Art „stoerer“ (Wissenskatalog, 7h) werden paarweise auf Korrelation geprüft. Ist sie sehr hoch, bilden die Merkmale ein gemeinsames Störbild; unabhängige Merkmale bilden ein Störbild mit nur einem Merkmal. Die Diagramme zeigen statt der Störer-Merkmale die Störbilder. Ergänzt am selben Tag: Wiederkehrende Ereignisse derselben Quelle (gleiche Kategorie, gleicher Frequenzbereich) werden ebenfalls zu einem Störbild zusammengeführt.
+
+Umsetzung in `enams/stoerbilder.py` (deterministisch, ohne KI; eigene Versionsnummer `VERSION`, geprüft von `tools/versions_pruefung.py`):
+
+1. Je Störer-Merkmal eine Aktivitätsreihe über die vorhandenen Messzeitpunkte des Berichts: 1, wenn der Zeitpunkt in einem Zeitbereich des Merkmals liegt, sonst 0. Zeitpunkte ohne Messung zählen nicht.
+2. Paarweise Korrelation nach Pearson (bei 0/1-Reihen der Phi-Koeffizient).
+3. Gruppierung mit vollständiger Verknüpfung (complete linkage, scipy): Ein Störbild entsteht nur, wenn **jedes** Paar darin mindestens `stoerbilder.korrelation_min` erreicht (Default 0,8). Ketten (A ähnlich B, B ähnlich C, A aber nicht C) werden nicht zusammengefasst.
+4. Merkmale, deren Reihe sich nicht ändert (an allen Messzeitpunkten aktiv oder an keinem, z. B. Dauerträger oder Kanten über den ganzen Zeitraum), haben keine bestimmbare Korrelation.
+5. Wiederkehr (`stoerbilder.wiederkehr`, Default an): Zwei Merkmale gelten als erneutes Auftreten derselben Quelle, wenn sie dieselbe Kategorie haben und sich ihre Frequenzbereiche überwiegend decken (Schnitt durch Vereinigung mindestens `stoerbilder.frequenz_ueberdeckung_min`, Default 0,5; Kennzahl `bereiche` vor `von_mhz`/`bis_mhz`). Die Gruppen aus Schritt 3, die eine solche Wiederholung verbindet, werden zusammengeführt, auch über mehrere Schritte (transitiv). Merkmale ohne Frequenzbereich werden so nicht verbunden. Ohne Verbindung bildet ein Merkmal ein Störbild für sich.
+6. Kennzeichnung A … Z, dann AA, AB …, chronologisch nach erstem Auftreten (Störbild A enthält das Merkmal mit der kleinsten Nummer). Jedes Störer-Merkmal gehört zu genau einem Störbild.
+7. Farbe: die der Hauptkategorie (Kategorie mit den meisten Merkmalen im Störbild, bei Gleichstand die des ersten Merkmals). Jede der 17 Störer-Kategorien hat im Wissenskatalog eine eigene Farbe (`farbe`, geprüft von `pruefe_katalog`). Die Farben sind nach größtem Farbabstand (OKLab) gewählt; die häufigsten Kategorien haben die deutlichsten. Bei 17 Farben sind nicht alle Paare für farbfehlsichtige Leser unterscheidbar, deshalb stehen Buchstabe und Kategoriename immer dabei. Die Schrift auf dem Kennzeichen ist schwarz oder weiß, je nach Kontrast.
+8. Priorität in dB h = Dauer × Erhöhung (`bewerte`). Dauer: gültige Messungen (ohne die ungültigen aus 5.2), in denen ein Merkmal des Störbilds aktiv ist, × Messraster. Erhöhung: Median über diese Messungen; je Messung der größte Wert über die Frequenzbereiche der aktiven Merkmale von Rauschboden (Median über die Bins, `kennzahlen.pegelreihe`; volle Bins, wenn sie 80 % des Bereichs abdecken, sonst die Übersicht) minus Ruhepegel. Ruhepegel aus Messungen ohne das Störbild: innerhalb ±2 h (mindestens 3, vor dem Einschalten und nach dem Ausschalten), sonst zur selben Uhrzeit an anderen Tagen (mindestens 2), sonst alle (mindestens 6). Ein Absinken zählt als 0 (gemessener Wert im Protokoll als `erhoehung_roh_db`). Ohne Frequenzbereich oder ohne Ruhemessungen bleibt die Priorität offen („–“).
+
+Darstellung:
+
+- Diagramme (DCF77, Wochenvergleich, Wochen-Spektren): Großbuchstabe in einem abgerundeten Quadrat in der Farbe des Störbilds (bei Schweregrad fehler mit rotem Rand) statt der Zahl im Kreis; die Klammer in derselben Farbe mit Kontur, damit sie auf dem Wasserfall sichtbar bleibt. In einem Banddiagramm trägt die Klammer nur die Zeit- und Frequenzbereiche der Merkmale des Störbilds, die dieses Band betreffen. Merkmale anderer Art (Datenqualität, Gerät, Referenz) behalten ihre Nummer.
+- Bericht, Abschnitt 6 „Störbilder“: zuerst die Erläuterung der Priorität mit Beispiel, dann die Störbild-Tabelle, nach Priorität sortiert. Spalten: Störbild (farbiges Kennzeichen); Kategorie und Beschreibung (je Kategorie farbiges Quadrat, Titel und Beschreibung des ersten Merkmals, „und n weitere“); Merkmale und Grundlage („gleichzeitig“ mit kleinster Korrelation bzw. „wiederkehrend“ mit Zahl der Merkmale und Tage); Zeitbereich immer mit Datum; Frequenz; Priorität ohne Einheit, darunter klein und grau Dauer in h und Erhöhung in dB.
+- Zusammenfassung: Absatz „Störbilder“ mit den fünf Störbildern höchster Priorität (gleiche Spalten ohne Beschreibung und Grundlage).
+- Anhang B: Spalte Störbild mit farbigem Kennzeichen; B.1 „Störer-Merkmale nach Störbild“ (früher in Abschnitt 6). Verfahren und Priorität in Abschnitt 5, Parameter in Anhang A, Verfahren mit Version in Abschnitt 3; Kurzfassung „N Merkmale in M Störbildern“; Glossarbegriffe „Störbild“ und „Priorität“.
+- Protokoll: `stoerbilder` (Verfahren mit Version, Parameter, je Störbild Kennung, Merkmalsnummern, gleichzeitige Gruppen mit kleinster Korrelation, wiederkehrende Merkmale je Kategorie, aktive Messungen, Zeitbereiche) und je Merkmal `stoerbild`.
+
+Grenzen (bewusst so umgesetzt, Stand 05.12.2026):
+
+- Ergebnis Station 332 (alle Bänder): KW 48 ergibt aus 46 Störer-Merkmalen 18 Störbilder, 01.11.–04.12. aus 149 Merkmalen 65. Der abendliche geschaltete Breitbandstörer in 80 m und 40 m ist ein Störbild (KW 48: 10 Merkmale an 5 Tagen), ebenso das Raster in 10 m, in 80 m und in 160 m.
+- Die Zusammenführung ist transitiv: Ein einziges gleichzeitiges Paar verbindet zwei wiederkehrende Gruppen. In KW 48 verbindet das gleichzeitige Raster in 10 m und 15 m am 26.11. beide Raster zu einem Störbild.
+- Das Ergebnis hängt von den ausgewählten Bändern ab: Mit nur 80 m ist der geschaltete Breitbandstörer am 29.11. ein 80-m-Ereignis und kehrt damit wieder; das gleichzeitige Breitband-Ereignis landet dann im abendlichen Störbild. Mit allen Bändern reicht derselbe Störer von 1,81 bis 21,45 MHz und bildet mit dem Breitband-Ereignis ein eigenes Störbild.
+- Die DCF77-Bandbreitenabweichung hat keinen Frequenzbereich und wird deshalb nicht als wiederkehrend verbunden; jede bildet ein eigenes Störbild.
+- Ein gemeinsamer Tagesrhythmus (Ausbreitung, abendliche Nutzung) kann bei Merkmalen mit vielen Zeitbereichen eine Kopplung vortäuschen. Ein Vergleich mit um ganze Tage verschobenen Reihen oder gemeinsame Schaltflanken als Kriterium (früherer Entwurf) sind nicht umgesetzt.
+- Zeitbereiche haben je nach Helfer unterschiedliche Bedeutung: ein Rasterschritt beim Pegelsprung, ganze Tage bei Streuung und Breitband-Neigung, der ganze Zeitraum bei Kanten, Wochenmuster und Wetterbezug. Die Korrelation behandelt alle gleich.
+- Die Priorität misst den Rauschboden. Schmale Linien und Kämme heben ihn kaum und erhalten eine niedrige Priorität (KW 48: Raster in 10 m über 136 h mit Erhöhung 0). Das Leistungsmittel über die Bins war als Maß ungeeignet, weil Amateurfunkverkehr und Contest-Betrieb es dominieren (der abendliche 80-m-Störer erschien mit −6,6 dB).
+- Der Ruhepegel aus denselben Uhrzeiten anderer Tage ist bei wenigen Tagen und Contest-Wochenenden unzuverlässig; deshalb haben die Messungen unmittelbar vor und nach dem Störbild Vorrang. KW 48: abendlicher Störer J 19,0 h × 3,9 dB = 74, Breitband-Ereignis 29.11. 1,7 h × 19,6 dB = 33.
+- Störquelle (ein Störbild, durch einen Eingriff bestätigt, 7j) ist noch nicht umgesetzt.
 
 ## 8. Offene Punkte
 
@@ -1019,7 +1050,7 @@ Eine einzelne Störquelle zeigt sich meist in mehreren Merkmalen zugleich, etwa 
 - Dokumentation: Abbildungsskripte in `docs/skripte/` auf das Paket `enams` umstellen (week80.py und dcf\_plot.py nutzen noch Prototyp-Hilfsfunktionen und feste Pfade)
 
 * Glättungsverfahren der Übersichtsdiagramme in der Referenz klären
-* Störbilder: Helfer `stoerbilder` und Berichtsabschnitt umsetzen (7k)
+* Störbilder (7k): Tagesrhythmus als Scheinkopplung ausschließen; Priorität für Linien und Kämme (Anhebung über den Rauschboden statt Rauschboden); Störquelle nach Bestätigung durch einen Eingriff
 * Muster-Helfer (7i): Schwellen an weiteren Einsätzen prüfen, vor allem mit bekannten Quellen (PV-Anlage, PLC, Gewerbe); bisher nur Station 332 über drei Wochen
 * Zerlegung in Teilquellen (F12, nichtnegative Matrixfaktorisierung) aus dem Nachschlagewerk: optional, noch nicht umgesetzt
 * Vergleich mehrerer Stationen (M10): braucht mehrere ENAMS-Empfänger, bewusst ausgenommen
@@ -1190,6 +1221,7 @@ enams-auswertung/
 │   │                        vorlage/ mit bericht.html.j2, bericht.css, glossar.yaml
 │   ├── zeitreihen.py        Bandpegel, Tagesgang-Basislinie, Übersicht über den Messbereich (Muster-Helfer)
 │   ├── abruf.py             Abgleich Gerätedatenbank -> Tages-ZIPs (Kommandozeile)
+│   ├── stoerbilder.py       Störer-Merkmale zu Störbildern zusammenfassen (Korrelation, 7k)
 │   └── helfer/              versionierte Analyse-Helfer + Kommandozeile (luecken, dcf77, zeitversatz,
 │                            kalibrierung, standort, raster, eingriffe, aenderung, linien, tagesgang,
 │                            wochengang, streuung, sprung, wetterbezug, breitband, kanten, dauertraeger)
@@ -1231,6 +1263,11 @@ enams-auswertung/
     "geraetefehler_abfall_db": 20.0,
     "zusammenfassen_max_abstand_min": 30,
     "kalibrier_toleranz_db": 0.1
+  },
+  "stoerbilder": {
+    "korrelation_min": 0.8,
+    "wiederkehr": true,
+    "frequenz_ueberdeckung_min": 0.5
   },
   "baender_khz": {
     "2200 m": [135.7, 137.8], "630 m": [472.0, 479.0], "160 m": [1810.0, 2000.0],

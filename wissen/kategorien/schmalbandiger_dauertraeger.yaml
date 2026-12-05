@@ -1,6 +1,7 @@
 schluessel: SCHMALBANDIGER_DAUERTRAEGER
 titel: Schmalbandiger Dauerträger
 art: stoerer
+farbe: "#18c2e2"
 schwere_default: info
 beschreibung: >-
   Auf einer festen Frequenz liegt über viele Stunden ein schmales Signal ohne Modulation; im Wasserfall
@@ -32,5 +33,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-30, ca. 22,3 MHz und 27,6 MHz
     notiz: ganztägig im Wasserfall sichtbar
-version: 2
+version: 3
 geaendert: 2026-12-05

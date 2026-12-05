@@ -1,6 +1,7 @@
 schluessel: DAEMMERUNGSSTOERER
 titel: Störer von Dämmerung zu Dämmerung
 art: stoerer
+farbe: "#039e93"
 schwere_default: warnung
 beschreibung: >-
   Der Rauschpegel eines Bandes liegt nachts deutlich höher als tagsüber, und der Anstieg am Abend ist eine scharfe
@@ -31,5 +32,5 @@ erkennung:
   parameter: [tagesgang.schwelle_db, tagesgang.daemmerung_toleranz_min, tagesgang.min_steilheit, tagesgang.min_anteil_tage]
   liefert: [Band, Nacht-Tag-Differenz in dB, Beginn relativ zum Sonnenuntergang, Anzahl Tage mit Kante]
 beispiele: []
-version: 1
+version: 2
 geaendert: 2026-12-05

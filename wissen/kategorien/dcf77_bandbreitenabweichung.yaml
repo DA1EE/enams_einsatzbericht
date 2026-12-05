@@ -1,6 +1,7 @@
 schluessel: DCF77_BANDBREITENABWEICHUNG
 titel: DCF77 – zusätzliche Energie im breiten Messfenster
 art: stoerer
+farbe: "#ec8ef4"
 schwere_default: warnung
 beschreibung: >-
   DCF77 ist schmalbandig; seine Pegel in 1,52, 2,75 und 9,15 kHz Bandbreite sind normalerweise fast gleich.
@@ -28,5 +29,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-29 12:50–13:40 UTC
     notiz: zwei kurze Ereignisse am Sonntagmittag
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-05

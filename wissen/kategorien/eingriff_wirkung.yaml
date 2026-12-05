@@ -1,6 +1,7 @@
 schluessel: EINGRIFF_WIRKUNG
 titel: Messbare Wirkung eines Eingriffs vor Ort
 art: stoerer
+farbe: "#fea988"
 schwere_default: info
 beschreibung: >-
   Die Person am Standort hat ein Gerät ein- oder ausgeschaltet und das im Eingriffsprotokoll festgehalten
@@ -27,5 +28,5 @@ erkennung:
   parameter: [eingriffe.fenster_min, eingriffe.schwelle_db, eingriffe.min_messungen]
   liefert: [Eingriff (Buchstabe), Schaltvorgang, Differenz in dB, Pegel vorher und nachher, Frequenzbereich]
 beispiele: []
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-05

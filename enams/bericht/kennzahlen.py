@@ -1,6 +1,6 @@
 """Merkmale und Kennzahlen eines Berichts (nur aus Messdaten, ohne KI)."""
 from __future__ import annotations
-import datetime as dt
+import datetime as dt, warnings
 from dataclasses import dataclass, field
 import numpy as np
 from ..dcf77 import bewertung as dcf_bewertung
@@ -37,6 +37,7 @@ class Kennzahlen:
     einordnung_geraetebuch: str | None
     stoerer: int
     ungueltig: list[dict] = field(default_factory=list)   # Grund, Merkmalsnummern, Anzahl Messungen
+    stoerbilder: int = 0                              # Störbilder aus den Störer-Merkmalen (stoerbilder.py)
 
 
 def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Kontext:
@@ -99,6 +100,29 @@ def bandkennzahlen(daten: Berichtsdaten, standort: dict, ausgeschlossen: set[dt.
     return out
 
 
+def pegelreihe(daten: Berichtsdaten, lo_hz: float, hi_hz: float) -> dict[dt.datetime, float] | None:
+    """Rauschboden eines Frequenzbereichs je Messung in dB(µV/m): Median über die Bins. Einzelne starke Signale
+    (Amateurfunkverkehr, Contest, Rundfunk) verschieben ihn kaum; schmale Linien eines Störers zählen deshalb kaum mit.
+    Aus den vollen Bins (Bänder, LF-Bereich), wenn sie mindestens 80 % des Bereichs abdecken, sonst aus der Übersicht
+    über den gesamten Messbereich (Median je Block, mindestens zwei Blöcke). None = Bereich nicht in den Daten."""
+    out: dict[dt.datetime, float] = {}
+    for tag in sorted(daten.rms):
+        sp = daten.rms[tag]
+        m = (sp.frequenzen_hz >= lo_hz) & (sp.frequenzen_hz <= hi_hz)
+        if not (m.any() and m.sum() * sp.bin_breite_hz >= 0.8 * (hi_hz - lo_hz)):
+            sp = daten.uebersicht.get(tag)
+            if sp is None:
+                continue
+            m = (sp.frequenzen_hz >= lo_hz) & (sp.frequenzen_hz <= hi_hz)
+            if m.sum() < 2:
+                continue
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            p = np.nanmedian(sp.werte_dbuvm[m], axis=0)
+        out.update(zip(sp.zeiten_utc, p.tolist()))
+    return out or None
+
+
 def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime]) -> tuple[set[dt.datetime], list[dict]]:
     """Messungen in Zeitbereichen von Merkmalen mit Schweregrad 'fehler' gelten als ungültig (markiert, nie gelöscht)."""
     alle: set[dt.datetime] = set()
@@ -108,10 +132,21 @@ def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime]) -
             continue
         betroffen = {t for t in vorhanden for a, b in f.spans if a <= t < b}
         alle |= betroffen
-        g = gruende.setdefault(f.typ, {"grund": f.typ, "merkmale": [], "messungen": 0})
+        g = gruende.setdefault(f.typ, {"grund": f.typ, "merkmale": [], "messungen": 0, "zeitbereiche": []})
         g["merkmale"].append(f.nr)
         g["messungen"] += len(betroffen)
+        g["zeitbereiche"] = _vereinigen(g["zeitbereiche"] + list(f.spans))
     return alle, list(gruende.values())
+
+
+def _vereinigen(spans: list[tuple[dt.datetime, dt.datetime]]) -> list[tuple[dt.datetime, dt.datetime]]:
+    out: list[list[dt.datetime]] = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
 
 
 def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, Kategorie], cfg: dict, standort: dict) -> Kennzahlen:

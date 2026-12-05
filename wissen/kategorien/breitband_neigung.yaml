@@ -1,6 +1,7 @@
 schluessel: BREITBAND_NEIGUNG
 titel: Breitband-Rauschen mit Abfall zu hohen Frequenzen
 art: stoerer
+farbe: "#4a91f8"
 schwere_default: info
 beschreibung: >-
   Der Rauschboden liegt über einen großen Frequenzbereich über der Rural-Kurve und fällt zu hohen Frequenzen deutlich
@@ -28,5 +29,5 @@ erkennung:
   parameter: [breitband.neigung_schwelle_db, breitband.neigung_min_niveau_db, rundfunk_khz]
   liefert: [Neigung in dB je Dekade, Niveau über Rural, Tage]
 beispiele: []
-version: 1
+version: 2
 geaendert: 2026-12-05

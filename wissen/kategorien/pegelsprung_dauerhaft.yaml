@@ -1,6 +1,7 @@
 schluessel: PEGELSPRUNG_DAUERHAFT
 titel: Dauerhafter Pegelsprung
 art: stoerer
+farbe: "#f77e35"
 schwere_default: warnung
 beschreibung: >-
   Ab einem bestimmten Zeitpunkt liegt der Rauschpegel eines Bandes dauerhaft höher oder niedriger als vorher, über
@@ -34,5 +35,5 @@ beispiele:
   - station: 332
     zeitraum: ab 2026-11-15 13:40 UTC, ab 2026-11-23 20:40 UTC und ab 2026-11-24 21:50 UTC
     notiz: 630 m, Rauschboden erst etwa 7 dB tiefer, dann in zwei Stufen von je etwa 4 dB höher (Kalibrierlauf mit den Testdaten 13.11.–03.12.2026)
-version: 1
+version: 2
 geaendert: 2026-12-05

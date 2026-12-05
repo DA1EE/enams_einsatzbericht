@@ -1,6 +1,7 @@
 schluessel: GESCHALTETER_BREITBANDSTOERER
 titel: Geschalteter Breitbandstörer
 art: stoerer
+farbe: "#0667b8"
 schwere_default: warnung
 beschreibung: >-
   Über ein ganzes Band oder mehrere MHz steigt der Rauschpegel plötzlich an und fällt später ebenso
@@ -40,5 +41,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-29 14:40–16:30 UTC
     notiz: ca. 0,2–18 MHz, bis +20 dB auf 160 und 80 m, Peak/RMS sinkt auf etwa 0 dB (Dauerrauschen)
-version: 2
+version: 3
 geaendert: 2026-12-05
