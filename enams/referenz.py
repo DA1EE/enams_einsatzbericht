@@ -59,3 +59,16 @@ def sonnenzeiten_utc(tag: dt.date, lat: float, lon: float):
     auf = mitternacht + dt.timedelta(minutes=720 - 4 * (lon + ha) - eqtime)
     unter = mitternacht + dt.timedelta(minutes=720 - 4 * (lon - ha) - eqtime)
     return auf, unter
+
+
+def sonnenhoehe(t: dt.datetime, lat: float, lon: float) -> float:
+    """Höhe der Sonne über dem Horizont in Grad zum Zeitpunkt t (UTC), NOAA-Näherung ohne Refraktion."""
+    t = t.astimezone(dt.timezone.utc)
+    g = 2 * math.pi / 365 * (t.timetuple().tm_yday - 1 + (t.hour - 12) / 24)
+    eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                       - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    wahre_zeit = t.hour * 60 + t.minute + t.second / 60 + eqtime + 4 * lon
+    ha, phi = math.radians(wahre_zeit / 4 - 180), math.radians(lat)
+    return math.degrees(math.asin(math.sin(phi) * math.sin(decl) + math.cos(phi) * math.cos(decl) * math.cos(ha)))

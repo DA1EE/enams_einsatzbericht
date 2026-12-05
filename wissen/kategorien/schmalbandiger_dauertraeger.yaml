@@ -19,15 +19,18 @@ massnahmen:
   - Frequenz notieren und mit Kategorien anderer Einsätze vergleichen
 erkennung:
   funktion: enams.erkenner.schmalbandiger_dauertraeger
-  status: geplant
+  helfer: dauertraeger
+  status: umgesetzt
   verfahren: >-
-    Je Bin den Anteil der Messzeitpunkte über dem lokalen Rauschboden plus Schwellwert bestimmen;
-    Bins mit hohem Anteil und kleiner Breite melden, bekannte Nutzfrequenzen ausnehmen.
-  parameter: [ft8_khz]
-  liefert: [Frequenz, Dauer, Pegel über Rauschboden]
+    Je Tag Rauschboden als Median von 64 Bins, ein Bin ist aktiv bei 6 dB darüber; Anteil aktiver Messungen je Bin
+    über den Zeitraum gemittelt. Gruppen von höchstens 3 Bins mit Anteil ab 80 % sind Dauerträger. Ausgenommen sind
+    Rundfunkbänder, FT8-Bereiche, bekannte Sender und Linien eines Kamms (Helfer raster). In Amateurfunkbändern ein
+    Merkmal je Linie, sonst ein zusammenfassendes Merkmal.
+  parameter: [dauertraeger.schwelle_db, dauertraeger.min_anteil, dauertraeger.max_breite_bins, rundfunk_khz, ft8_khz]
+  liefert: [Frequenz, Anteil der Messungen, Pegel über Rauschboden, Tage]
 beispiele:
   - station: 332
     zeitraum: 2026-11-30, ca. 22,3 MHz und 27,6 MHz
     notiz: ganztägig im Wasserfall sichtbar
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-05

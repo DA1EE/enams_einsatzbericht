@@ -1,0 +1,35 @@
+schluessel: WOCHENMUSTER
+titel: Unterschied zwischen Werktagen und Wochenende
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  Der Rauschpegel eines Bandes ist zu Arbeitszeiten an Werktagen deutlich anders als am Wochenende. Werktags höher
+  spricht für Gewerbe, Industrie oder Büros (Maschinen, Beleuchtung, Netzteile im Betrieb), am Wochenende höher für
+  Haushalte. Photovoltaik, Powerline und Dauerverbraucher unterscheiden nicht zwischen Werktag und Wochenende. Das
+  Muster ist ein Hinweis auf die Quellenklasse, nicht auf ein bestimmtes Gerät.
+merkmale:
+  - Median werktags 6–18 Uhr Ortszeit mindestens 3 dB über oder unter dem Wochenende
+  - in den meisten Stunden des Fensters dieselbe Richtung
+ursachen:
+  - Gewerbe und Industrie im Umkreis (werktags), Haushaltsgeräte und Unterhaltungselektronik (Wochenende)
+abgrenzung:
+  - kategorie: WIEDERKEHRENDER_STOERER
+    unterschied: dort ein festes tägliches Uhrzeitfenster, hier der Unterschied der Wochentage
+  - kategorie: SOLAR_WECHSELRICHTER
+    unterschied: Photovoltaik ist am Wochenende wie werktags
+massnahmen:
+  - Betriebe im Umkreis und ihre Arbeitszeiten ermitteln; Feiertage beachten
+erkennung:
+  funktion: enams.erkenner.wochenmuster
+  helfer: wochengang
+  status: umgesetzt
+  verfahren: >-
+    Je Band und Stunde der Ortszeit (6–18 Uhr) Median der Werktage minus Median von Samstag und Sonntag; Merkmal, wenn
+    der Median dieser Differenzen mindestens 3 dB beträgt und mindestens 70 % der Stunden dieselbe Richtung zeigen.
+    Mindestens 3 Werktage und 2 Wochenenden mit Daten; jede Woche für sich muss mindestens die halbe Schwelle in
+    dieselbe Richtung erreichen (ein einzelnes Wochenende ist nicht von einer Änderung im Lauf der Woche zu trennen).
+  parameter: [wochengang.schwelle_db, wochengang.stunden, wochengang.min_anteil, wochengang.min_wochenenden, wochengang.zeitzone]
+  liefert: [Band, Differenz Werktag minus Wochenende in dB, Anzahl Werktage und Wochenendtage]
+beispiele: []
+version: 1
+geaendert: 2026-12-05

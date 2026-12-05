@@ -19,12 +19,14 @@ massnahmen:
   - Muster im Bericht mit Wochentagen und Uhrzeiten nennen
 erkennung:
   funktion: enams.erkenner.wiederkehrender_stoerer
-  status: geplant
+  helfer: tagesgang
+  status: umgesetzt
   verfahren: >-
-    Vorkommen der Störer-Kategorien eines Zeitraums nach Frequenzlage und Uhrzeit gruppieren;
-    Gruppen mit mindestens zwei Tagen melden.
-  parameter: []
-  liefert: [Tage, Uhrzeitfenster, Frequenzbereich]
+    Je Band Pegel relativ zum Tagesmedian; Ortszeit-Fenster, in denen er an mindestens 60 % der Tage (mindestens 3)
+    um 3 dB oder mehr höher liegt, mindestens 60 Minuten lang und mit scharfen Kanten im mittleren Tagesprofil.
+    Fenster, die dem Sonnenstand folgen, meldet SOLAR_WECHSELRICHTER bzw. DAEMMERUNGSSTOERER.
+  parameter: [tagesgang.schwelle_db, tagesgang.min_anteil_tage, tagesgang.min_dauer_min, tagesgang.zeitzone]
+  liefert: [Band, Uhrzeitfenster in Ortszeit, Anstieg in dB, Anteil der Tage]
 beispiele: []
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-05

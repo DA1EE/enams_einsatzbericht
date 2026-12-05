@@ -1,0 +1,35 @@
+schluessel: BREITBAND_EREIGNIS
+titel: Breitbandiges Ereignis über viele MHz
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  Über mehrere Messungen ist der Rauschboden über einen großen Teil des Messbereichs gegenüber dem üblichen Wert zur
+  selben Tageszeit angehoben. Die Ereignisform unterscheidet die Ursache: eine scharfe Kante am Anfang und Ende
+  spricht für einen Schaltvorgang (Gerät), ein allmähliches Auf und Ab für Wetter oder Ausbreitung. Fällt die
+  Anhebung zu hohen Frequenzen stark ab und meldet der Wetterdienst Gewitter, sind Blitze die wahrscheinliche Ursache.
+merkmale:
+  - mehr als die Hälfte der Frequenzblöcke ab 1,5 MHz über ihrer Basislinie, über mindestens 3 MHz
+  - mindestens drei Messungen in Folge
+ursachen:
+  - Gewitter (allmählich, Abfall zu hohen Frequenzen), Geräte mit breitbandiger Störung (scharf), Ausbreitung
+abgrenzung:
+  - kategorie: KURZER_BREITBANDIMPULS
+    unterschied: dort höchstens zwei Messungen
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: dort je Band mit gepaarten Kanten, hier über den ganzen Messbereich gegen die Basislinie
+massnahmen:
+  - Zeitraum mit Gewitterstunden des Wetterdienstes und mit Blitzdaten vergleichen
+erkennung:
+  funktion: enams.erkenner.breitband_ereignis
+  helfer: breitband
+  status: umgesetzt
+  verfahren: >-
+    Übersicht ab 1,5 MHz ohne Rundfunkbänder und belegte Blöcke; Residuum gegen den Median je Block und Tageszeit (ab 5
+    Tagen, sonst gegen den Median des Zeitraums). Anteil der Blöcke über 3 · MAD (mindestens 1,5 dB) über 50 % für
+    mindestens drei Messungen in Folge. Ereignisform aus der Steilheit des Breitbandpegels an Beginn und Ende, Neigung aus der
+    Regression gegen log f, Gewitterstunden aus den Wetterdaten.
+  parameter: [breitband.faktor_mad, breitband.min_anteil, breitband.min_breite_mhz, breitband.ereignis_min_messungen]
+  liefert: [Zeitbereich, Anteil und Breite, Anhebung in dB, Ereignisform, Neigung, Gewitterstunden]
+beispiele: []
+version: 1
+geaendert: 2026-12-05

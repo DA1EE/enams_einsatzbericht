@@ -18,14 +18,20 @@ massnahmen:
   - Häufigkeit über die Woche beobachten
 erkennung:
   funktion: enams.erkenner.kurzer_breitbandimpuls
-  status: geplant
+  helfer: breitband
+  status: umgesetzt
   verfahren: >-
-    Median über alle Bins je Messzeitpunkt; Ausreißer nach oben gegenüber den Nachbarzeitpunkten finden.
-  parameter: []
-  liefert: [Zeitpunkt, Pegelanstieg in dB, betroffene Bandbreite]
+    Übersicht des gesamten Messbereichs ab 1,5 MHz ohne Rundfunkbänder (Median je 30-kHz-Block); Residuum gegen den
+    Median der 6 Messungen davor und danach. Anteil der Blöcke über 3 · MAD (mindestens 1,5 dB) über 50 % für höchstens
+    zwei Messungen in Folge, betroffene Blöcke über mindestens 3 MHz: Impuls. Je Tag ein Merkmal.
+  parameter: [breitband.faktor_mad, breitband.min_anteil, breitband.min_breite_mhz, breitband.impuls_max_messungen]
+  liefert: [Zeitpunkt, Pegelanstieg in dB, Anteil und Breite der betroffenen Frequenzen, Neigung]
 beispiele:
   - station: 332
     zeitraum: 2026-11-30 12:15 und 20:50 UTC
     notiz: senkrechte Striche im Wasserfall
-version: 1
-geaendert: 2026-12-04
+  - station: 332
+    zeitraum: 2026-11-20 07:10 UTC
+    notiz: eine Messung, über den gesamten Messbereich angehoben (Kalibrierlauf mit den Testdaten 13.11.–03.12.2026)
+version: 2
+geaendert: 2026-12-05

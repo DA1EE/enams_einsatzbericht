@@ -1,0 +1,35 @@
+schluessel: DAEMMERUNGSSTOERER
+titel: Störer von Dämmerung zu Dämmerung
+art: stoerer
+schwere_default: warnung
+beschreibung: >-
+  Der Rauschpegel eines Bandes liegt nachts deutlich höher als tagsüber, und der Anstieg am Abend ist eine scharfe
+  Kante kurz nach Sonnenuntergang. Weil sich der Sonnenuntergang von Tag zu Tag verschiebt, wandert auch der Beginn
+  mit; eine Zeitschaltuhr schaltet dagegen immer zur selben Uhrzeit. Typisch sind Straßen- und Außenbeleuchtung mit
+  Dämmerungsschalter und LED-Treibern. Die natürliche Zunahme des Rauschens nachts auf den unteren Bändern
+  (Raumwelle) steigt allmählich an und hat keine scharfe Kante.
+merkmale:
+  - nachts mindestens 3 dB über tagsüber
+  - Anstieg als scharfe Kante innerhalb von etwa 45 Minuten nach Sonnenuntergang, an den meisten Tagen
+ursachen:
+  - Straßenbeleuchtung, Außenleuchten, Werbeanlagen mit Dämmerungsschalter (LED-Treiber, Vorschaltgeräte)
+abgrenzung:
+  - kategorie: WIEDERKEHRENDER_STOERER
+    unterschied: dort beginnt die Störung jeden Tag zur selben Uhrzeit, hier mit dem Sonnenuntergang
+  - kategorie: SOLAR_WECHSELRICHTER
+    unterschied: Photovoltaik stört tagsüber, Beleuchtung nachts
+massnahmen:
+  - Beginn mit der Dämmerungstabelle vergleichen; Leuchten in der Umgebung abschalten lassen (Netzbetreiber, Gemeinde)
+erkennung:
+  funktion: enams.erkenner.daemmerungsstoerer
+  helfer: tagesgang
+  status: umgesetzt
+  verfahren: >-
+    Je Band Median nachts (Sonnenhöhe unter −6°) minus tagsüber (über 5°); ab 3 dB je Tag im Fenster um den
+    Sonnenuntergang den größten Einzelschritt suchen. Merkmal, wenn er an mindestens 60 % der Tage (mindestens 3)
+    höchstens 45 Minuten vom Sonnenuntergang entfernt liegt und mindestens 40 % des Anstiegs ausmacht.
+  parameter: [tagesgang.schwelle_db, tagesgang.daemmerung_toleranz_min, tagesgang.min_steilheit, tagesgang.min_anteil_tage]
+  liefert: [Band, Nacht-Tag-Differenz in dB, Beginn relativ zum Sonnenuntergang, Anzahl Tage mit Kante]
+beispiele: []
+version: 1
+geaendert: 2026-12-05

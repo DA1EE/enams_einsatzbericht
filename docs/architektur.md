@@ -551,7 +551,7 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 - **Einheiten und Stellen:** Feldstärkepegel in dB(µV/m) (Bezug 1 µV/m), Frequenzen in Hz, kHz oder MHz, Zeiten in UTC nach ISO 8601. Pegel mit 0,1 dB, Anteile mit 0,1 %, Frequenzen in Bin-Auflösung; Rundungsregeln zentral konfiguriert.
 - **Rohdaten-ZIP:** Das Berichtspaket besteht aus PDF und einem ZIP mit den Rohdaten des Zeitraums, die das Programm aus der Datenbank erzeugt (Tagesdateien im CSV-Format der Geräte, vollständig inklusive der letzten Stunde), dem Kalibrierdatensatz und der verwendeten Konfiguration; der Bericht nennt Dateiname, Größe und SHA-256-Prüfsumme (KW 48: ca. 350 MB gepackt). Um Speicherplatz zu sparen, legen die automatischen Wochenberichte kein Rohdaten-ZIP an; Abschnitt 5 nennt stattdessen Station, Zeitraum und Datenquelle, aus denen die Rohdaten jederzeit neu erzeugt werden können. Bei Berichten auf Knopfdruck ist das ZIP standardmäßig dabei und abwählbar (Konfiguration \`bericht.rohdaten\_zip\_manuell\` / \`bericht.rohdaten\_zip\_automatisch\`).
 - **Wetterdaten:** stündlich für die Koordinaten des Einsatzes beim Erstellen des Berichts abgerufen; Auswahl der Quelle nach dem Land des Einsatzes. Standort in Deutschland: Bright Sky (api.brightsky.dev, aufbereitete DWD-Stationsmessungen, Abfrage mit Koordinaten und Zeitraum, kein Schlüssel, maximaler Stationsabstand konfigurierbar, Default 50 km; es gelten die Nutzungsbedingungen des DWD). Standort außerhalb Deutschlands: Open-Meteo Historical Weather API (archive-api.open-meteo.com, weltweite stündliche Reanalyse-Modelldaten, kein Schlüssel für nicht-kommerzielle Nutzung, Namensnennung nach CC BY 4.0 im Bericht: „Weather data by Open-Meteo.com“), weil Bright Sky Beobachtungen fast nur für Deutschland liefert. Der Bericht nennt Quelle, Station bzw. Modell, Entfernung zum Einsatzort, Abrufzeit und den Hinweis „Abschätzung, nicht am Messort gemessen“, bei DWD-Daten zusätzlich „vorläufig“, solange die Qualitätskontrolle nicht abgeschlossen ist. Liefert die Quelle keine Daten, erscheint im Bericht nur der Textblock „Wetterdaten konnten nicht automatisch bestimmt werden.“ (Herkunft: System, schwarz). Der Container braucht Internetzugang zu beiden Diensten.
-  - **Umsetzung** (`enams/quellen/wetter.py`, nur Python-Standardbibliothek): Abruf mit den auf 0,1° gerundeten Einsatzkoordinaten, Timeout 20 s, Konfigurationsabschnitt `wetter` (`aktiv`, `max_abstand_km`, `timeout_s`, Dienst-URLs). Bright Sky: Zeitraum [erster Tag 00:00, letzter Tag + 1 00:00] UTC, überzählige Stunden werden verworfen; Stationen mit Anteil an den Stunden; Hinweis „vorläufig“, wenn Werte nicht aus dem qualitätsgeprüften Archiv (`historical`) stammen. Im Bericht (Abschnitt 4) eine Tagestabelle: Temperatur min/max, Niederschlag, Wind und Böen max, Stunden mit Gewitter, Stunden mit Daten.
+  - **Umsetzung** (`enams/quellen/wetter.py`, nur Python-Standardbibliothek): Abruf mit den auf 0,1° gerundeten Einsatzkoordinaten, Timeout 20 s, Konfigurationsabschnitt `wetter` (`aktiv`, `max_abstand_km`, `timeout_s`, Dienst-URLs). Bright Sky: Zeitraum [erster Tag 00:00, letzter Tag + 1 00:00] UTC, überzählige Stunden werden verworfen; Stationen mit Anteil an den Stunden; Hinweis „vorläufig“, wenn Werte nicht aus dem qualitätsgeprüften Archiv (`historical`) stammen. Im Bericht (Abschnitt 4) eine Tagestabelle: Temperatur min/max, Niederschlag, Wind und Böen max, Stunden mit Gewitter, Stunden mit Daten. Für die Muster-Helfer (7i) zusätzlich je Stunde Bewölkung (%), relative Luftfeuchte (%) und Sonnenscheindauer (min); bei Open-Meteo `cloud_cover`, `relative_humidity_2m` und `sunshine_duration`.
   - **Reproduzierbarkeit:** Die unveränderte Antwort kommt ins Rohdaten-ZIP (`wetter/brightsky.json` bzw. `wetter/open-meteo.json`), Prüfsumme, Stationen und Abrufzeit ins Protokoll (`wetter`; bei Ausfall der Grund). Eine neue Berichtsversion mit denselben Wetterdaten: `--wetter-datei <Rohdaten-ZIP des früheren Berichts>`. Tests rufen nie das Internet ab (`wetter.aktiv` aus, gespeicherte Beispielantworten).
   - Geprüft 05.12.2026 mit KW 48, Station 332: DWD-Station Creußen-Bühl, 6,2 km, 168 von 168 Stunden, alle qualitätsgeprüft.
 - **Formular:** Web-Formular je Bericht für Rahmen, Aufbau, Ablauf und Bilder.
@@ -619,10 +619,10 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
 | Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile; offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`), wird nicht aus dem Internet geladen |
 | Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
 | Hinweis zur Reproduzierbarkeit | am unteren Rand der ersten Seite über der Fußzeile, kleine Schrift, graue Trennlinie, Überschrift „Hinweis“, nicht blau: „Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. …“ mit Verweis auf Versionen (Abschnitt 3), Parameter (Anhang A) und Prüfsummen (Protokoll) |
-| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.6.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.3.0“; rechts: „Seite 1 von Y“ |
+| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.6.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.4.0“; rechts: „Seite 1 von Y“ |
 | Fußzeile alle Seiten | rechts „Seite X von Y“ |
 | Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
-| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein |
+| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein. 0.4.0: Muster-Helfer tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger (7i); Wetterdaten mit Bewölkung, Luftfeuchte und Sonnenscheindauer |
 | Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Merkmale, die keine Störer sind; alle Merkmale stehen in Anhang B. 0.4.0: Marker der Merkmale in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4. 0.5.0: Anhang D Glossar, Begriffe im Text mit Sprungmarke zum Glossar (HTML: Erklärung beim Darüberfahren); „Merkmal“ statt „Finding“; Eingriffe mit Kleinbuchstaben, Hinweis dazu in Abschnitt 4.2. 0.6.0: Änderungshistorie in Abschnitt 8 mit allen Versionen (Erstellzeit, Software, Beschreibung), Glossarbegriff „Änderungshistorie“ |
 
 - Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
@@ -703,7 +703,7 @@ Ein Merkmal beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank s
 | `beispiele` | bekannte Vorkommen als Orientierung |
 | `version`, `geaendert` | Änderungsstand des Eintrags |
 
-**Startkatalog (19 Kategorien)**
+**Katalog (27 Kategorien, Stand 05.12.2026)**
 
 | Schlüssel | Art | Erkennung |
 | --- | --- | --- |
@@ -716,14 +716,22 @@ Ein Merkmal beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank s
 | DCF77\_BANDBREITENABWEICHUNG | stoerer | umgesetzt |
 | STANDORT\_UNBEKANNT | konfiguration | umgesetzt |
 | GESCHALTETER\_BREITBANDSTOERER | stoerer | umgesetzt |
-| WIEDERKEHRENDER\_STOERER | stoerer | geplant |
-| KURZER\_BREITBANDIMPULS | stoerer | geplant |
-| SCHMALBANDIGER\_DAUERTRAEGER | stoerer | geplant |
-| SOLAR\_WECHSELRICHTER | stoerer | geplant |
+| WIEDERKEHRENDER\_STOERER | stoerer | umgesetzt |
+| KURZER\_BREITBANDIMPULS | stoerer | umgesetzt |
+| SCHMALBANDIGER\_DAUERTRAEGER | stoerer | umgesetzt |
+| SOLAR\_WECHSELRICHTER | stoerer | umgesetzt |
+| DAEMMERUNGSSTOERER | stoerer | umgesetzt |
+| WOCHENMUSTER | stoerer | umgesetzt |
+| ERHOEHTE\_STREUUNG | stoerer | umgesetzt |
+| PEGELSPRUNG\_DAUERHAFT | stoerer | umgesetzt |
+| WETTERBEZUG | stoerer | umgesetzt |
+| BREITBAND\_EREIGNIS | stoerer | umgesetzt |
+| BREITBAND\_NEIGUNG | stoerer | umgesetzt |
+| PLATEAU\_KANTEN | stoerer | umgesetzt |
 | NUTZSIGNAL\_FT8 | nutzsignal | geplant |
 | NUTZSIGNAL\_CONTEST | nutzsignal | geplant |
 
-Dazu kommen RASTERSTOERER (stoerer) und RUNDFUNK\_RASTER (nutzsignal), beide umgesetzt durch den Helfer raster (7i), EINGRIFF\_WIRKUNG (stoerer), umgesetzt durch den Helfer eingriffe (7j), sowie OBERWELLEN\_TAKTFREQUENZ (stoerer), umgesetzt durch den Helfer linien (7i). GESCHALTETER\_BREITBANDSTOERER prüft der Helfer aenderung. Jeder umgesetzte Eintrag nennt unter `erkennung.helfer` den Analyse-Helfer, der ihn prüft.
+Dazu kommen RASTERSTOERER (stoerer) und RUNDFUNK\_RASTER (nutzsignal), beide umgesetzt durch den Helfer raster (7i), EINGRIFF\_WIRKUNG (stoerer), umgesetzt durch den Helfer eingriffe (7j), sowie OBERWELLEN\_TAKTFREQUENZ (stoerer), umgesetzt durch den Helfer linien (7i). GESCHALTETER\_BREITBANDSTOERER prüft der Helfer aenderung. Die Kategorien ab WIEDERKEHRENDER\_STOERER prüfen die Muster-Helfer (7i, „Muster in den Messdaten“). Jeder umgesetzte Eintrag nennt unter `erkennung.helfer` den Analyse-Helfer, der ihn prüft.
 
 **Zusammenspiel**
 
@@ -784,6 +792,14 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 | eingriffe | 0.2.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
 | aenderung | 0.1.1 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen |
 | linien | 0.1.1 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz |
+| tagesgang | 0.1.0 | SOLAR\_WECHSELRICHTER, DAEMMERUNGSSTOERER, WIEDERKEHRENDER\_STOERER | Tagesprofil je Band: folgt der Sonne, Dämmerung zu Dämmerung, feste Uhrzeiten |
+| wochengang | 0.1.0 | WOCHENMUSTER | Werktage gegen Wochenende je Band |
+| streuung | 0.1.0 | ERHOEHTE\_STREUUNG | Kurzzeitschwankung von Messung zu Messung je Band und Tag |
+| sprung | 0.1.0 | PEGELSPRUNG\_DAUERHAFT | Dauerhafte Pegelstufe ab einem Zeitpunkt je Band |
+| wetterbezug | 0.1.0 | WETTERBEZUG | Pegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag |
+| breitband | 0.1.0 | KURZER\_BREITBANDIMPULS, BREITBAND\_EREIGNIS, BREITBAND\_NEIGUNG | Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform, Neigung |
+| kanten | 0.1.0 | PLATEAU\_KANTEN | Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden |
+| dauertraeger | 0.1.0 | SCHMALBANDIGER\_DAUERTRAEGER | Schmale Linien über lange Zeit auf derselben Frequenz |
 
 Versionsstand 05.12.2026: PATCH-Stufe für luecken, dcf77, zeitversatz, kalibrierung, standort, raster, aenderung und linien, weil im Code „Finding“ zu „Merkmal“ umbenannt wurde (7k); die Ergebnisse sind unverändert. eingriffe 0.2.0: Eingriffe im Text und in der Kennzahl `eingriff` mit Kleinbuchstaben.
 
@@ -843,6 +859,8 @@ python -m enams.helfer luecken --tageszips testdaten --von 2026-11-23 --bis 2026
 python -m enams.helfer raster  --tageszips testdaten --von 2026-11-30 --bis 2026-11-30 --bereich 0.45-1.75 --json
 python -m enams.helfer aenderung --tageszips testdaten --von 2026-11-29 --bis 2026-11-29        # Bänder aus bericht.baender
 python -m enams.helfer linien    --tageszips testdaten --von 2026-11-26 --bis 2026-11-26 --bereich 1.81-2.0
+python -m enams.helfer tagesgang --tageszips testdaten --von 2026-11-13 --bis 2026-12-03 --wetter-datei <Rohdaten-ZIP>
+python -m enams.helfer breitband --tageszips testdaten --von 2026-11-23 --bis 2026-11-29     # gesamter Messbereich
 ```
 
 ```text
@@ -852,7 +870,50 @@ linien 0.1.1: 1 Merkmal(e), 1 Tag(e)
   1  OBERWELLEN_TAKTFREQUENZ  warnung  Oberwellen einer Taktfrequenz von 15,98 kHz schalten gemeinsam (5. 80,0 kHz +18 dB, 6. 95,8 kHz +15 dB; 26.11. 11:10–14:10 UTC); Kamm auch nachweisbar in 1,81–2,00 MHz (26.11. 11:10–14:10)
 ```
 
-**Weitere Helfer** (geplant, je Kategorie des Katalogs): kurzer Breitbandimpuls, schmalbandiger Dauerträger, Solar-Wechselrichter (Tag/Nacht mit Sonnenstand und Wetter), FT8 und Contestbetrieb. Jeder neue Helfer startet mit Version 0.1.0 und einem Regressionstest auf den Testdaten.
+**Muster in den Messdaten (Nachschlagewerk „Kurzwellen-Störungen in ENAMS-Messreihen“)**
+
+Das Nachschlagewerk zur Klassifikation beschreibt elf Muster (M1–M11) und die Funktionen, mit denen sie sich aus den Messreihen berechnen lassen. Umgesetzt ist alles, was eine einzelne Station braucht; Muster, die mehrere ENAMS-Empfänger voraussetzen, bleiben außen vor.
+
+| Muster | Inhalt | Helfer | Stand |
+| --- | --- | --- | --- |
+| M1 | Breitbandanhebung und Neigung des Rauschbodens gegen die Rural-Kurve (F1, F2) | breitband | neu 05.12.2026 |
+| M2 | Schmalbandige Dauerträger (F3) | dauertraeger | neu 05.12.2026 |
+| M3 | Kammspektren, Oberwellen einer Taktfrequenz | raster, linien, aenderung (Periode im Differenzspektrum) | vorhanden |
+| M4 | Plateaus, scharfe Kanten, Notches an Amateurfunkbändern (PLC, VDSL; F5) | kanten | neu 05.12.2026 |
+| M5 | Tagesgang: Sonne, Dämmerung, feste Uhrzeiten (F6, F7) | tagesgang | neu 05.12.2026 |
+| M6 | Wochengang (F8) | wochengang | neu 05.12.2026 |
+| M7 | Ereignisform: kurzer Impuls, scharf geschaltet oder allmählich | breitband (über den gesamten Messbereich), aenderung (je Band, gepaart) | breitband neu, aenderung vorhanden |
+| M8 | Erhöhte Streuung (F9) | streuung | neu 05.12.2026 |
+| M9 | Wetterbezug | wetterbezug | neu 05.12.2026 |
+| M10 | Vergleich mehrerer Stationen | – | ausgenommen (mehrere Empfänger) |
+| M11 | Dauerhafter Pegelsprung (F10) | sprung | neu 05.12.2026 |
+
+Die Zerlegung des Spektrogramms in Teilquellen (F12, nichtnegative Matrixfaktorisierung) ist im Nachschlagewerk optional und noch nicht umgesetzt (8).
+
+Gemeinsame Grundlagen stehen in `enams/zeitreihen.py`: Bandpegel je Messung (Median über die Bins eines Bandes), Tagesgang-Basislinie (Median je Tageszeit), MAD, die verdichtete Übersicht über den gesamten Messbereich in dB über Rural (ab 1,5 MHz, ohne Rundfunkbänder und dauerhaft belegte Blöcke) und die Liste der Rundfunkbänder (`rundfunk_khz`). `referenz.sonnenhoehe()` liefert die Sonnenhöhe je Zeitpunkt (NOAA). Der Kontext der Erkenner hat dafür drei neue Felder: `uebersicht` (verdichtete Tagesspektren), `traeger` (Linienkandidaten je Tag aus dem vollen Spektrum, beim Einlesen berechnet, weil nur dann alle Bins im Speicher sind) und `wetter` (stündliche Wetterdaten, falls abgerufen). Alle Parameter stehen im gleichnamigen Abschnitt von `config.default.json`; die Muster-Helfer melden Kategorien der Art stoerer und erscheinen im Bericht in der Störer-Tabelle.
+
+- **tagesgang:** Tagsüber (Sonnenhöhe über 5°) gegen nachts (unter −6°). *Folgt der Sonne:* mindestens 3 dB höher am Tag und Korrelation mit max(sin Sonnenhöhe, 0) ab 0,7. Mit Wetterdaten wird der Tag-Nacht-Abstand je Tag mit der Sonnenscheindauer verglichen (Spearman ab 0,4): sonnige Tage stärker = Photovoltaik (warnung), sonst bleibt Ausbreitung möglich (info). *Dämmerung zu Dämmerung:* nachts mindestens 3 dB höher, und der Anstieg am Abend ist an mindestens 60 % der Tage eine scharfe Kante höchstens 45 min vom Sonnenuntergang (die Raumwelle steigt allmählich). *Feste Uhrzeiten:* Fenster in Ortszeit (Europe/Berlin), an mindestens 60 % der Tage mindestens 3 dB über dem Tagesmedian, mindestens 60 min lang, mit scharfen Kanten. Mindestens 3 Tage.
+- **wochengang:** Je Stunde der Ortszeit (06–18 Uhr) Median der Werktage minus Median des Wochenendes. Merkmal ab 3 dB, wenn 70 % der Stunden dieselbe Richtung zeigen und jede Woche für sich mindestens die halbe Schwelle erreicht. Mindestens zwei Wochenenden, sonst ließe sich ein Wochenmuster nicht von einer Änderung im Lauf der Woche trennen. Feiertage zählen als Werktage.
+- **streuung:** Je Band und Tag MAD der Differenzen aufeinanderfolgender Messungen / √2. Auffällig ist ein Tag ab dem 2,5-Fachen des Medians aller Tage und mindestens 1 dB. Ein einzelner Schaltvorgang ändert den Wert kaum; Motoren, Dimmer oder Funken lassen ihn steigen.
+- **sprung:** Binäre Segmentierung des Bandpegels nach Abzug der Tagesform (Median je Tageszeit über die um ihren Tagesmedian bereinigten Tage; so bleibt die Stufe zur richtigen Uhrzeit stehen). Kandidaten bis zur Tiefe 3, mindestens 24 h Daten auf beiden Seiten. Eine Stufe zählt ab 3 dB gegen den Tagesgang davor, wenn sie an mindestens 80 % der folgenden Tage mindestens zur Hälfte anhält; höchstens 3 Stufen je Band. Der Text nennt, bis wann der neue Pegel gilt (nächste Stufe oder Ende des Zeitraums).
+- **wetterbezug:** Stundenwerte von Pegel und Wettergröße, jeweils ohne den üblichen Tagesgang und ohne langsame Änderungen über Tage (gleitender Median über 24 h abgezogen). Bewölkung, Luftfeuchte und Wind: Spearman ab |r| = 0,5 bei mindestens 48 Stunden. Niederschlag: Pegel in Regenstunden mindestens 3 dB über trockenen Stunden, mindestens 6 Regenstunden. Die Temperatur ist bewusst nicht dabei: Über wenige Wochen folgt sie dem Tagesgang und den Wetterlagen und ergab auf den Testdaten Scheinkorrelationen in allen Bändern.
+- **breitband:** Übersicht über den gesamten Messbereich. *Kurzer Impuls:* höchstens 2 Messungen, in denen über mindestens 50 % der Blöcke und 3 MHz Breite der Pegel deutlich über den 6 Messungen davor und danach liegt. *Ereignis:* mindestens 3 Messungen über der Basislinie je Block und Tageszeit; Ereignisform scharf (Schaltvorgang) oder allmählich (Wetter, Ausbreitung), Gewitterstunden laut Wetterdienst als Gegenprobe. *Neigung:* Regressionsgerade gegen log10 f; ab −6 dB je Dekade bei einem Rauschboden mindestens 5,3 dB über Rural (Residential) ein Merkmal je Tagesfolge.
+- **kanten:** Tagesmedian der Übersicht. Kanten ab 5 dB, scharf (größter Einzelschritt mindestens die Hälfte), an mindestens der Hälfte der Tage; steigende und fallende Kante im Abstand ab 1 MHz bilden ein Plateau. Notches: Amateurfunkband auf beiden Seiten mindestens 3 dB tiefer als daneben; Kanten an ihren Rändern gehören zur Notch. Ab zwei Notches lautet der Text „Muster von Powerline (PLC) oder VDSL“, sonst „technische Quelle?“.
+- **dauertraeger:** Beim Einlesen je Tag aus dem vollen Spektrum alle Bins, die in mindestens der Hälfte der Messungen 6 dB über dem Rauschboden (Median von 64 Bins) liegen. Über den Zeitraum zählen Linien mit mindestens 80 % Anteil und höchstens 3 Bins Breite. Ausgenommen sind Rundfunkbänder, FT8-Bereiche, bekannte Sender und Linien eines Kamms (die meldet raster). In Amateurfunkbändern entsteht je Linie ein Merkmal (höchstens 5 je Band), die übrigen fasst ein Merkmal zusammen.
+
+Jeder Helfer hat synthetische Tests mit eingebautem Muster und Gegenprobe (`tests/test_muster.py`).
+
+Ergebnis auf den Testdaten (Station 332, 13.11.–03.12.2026 und KW 48), mit Wetterdaten von Bright Sky:
+
+| Helfer | 13.11.–03.12. | KW 48 |
+| --- | --- | --- |
+| tagesgang, wochengang, streuung, wetterbezug | keine Merkmale | keine Merkmale |
+| sprung | 630 m −6,8 dB ab 15.11. 13:40, +3,9 dB ab 23.11. 20:40, +3,8 dB ab 24.11. 21:50; 160 m −3,5 dB ab 15.11. 12:30; 80 m −3,8 dB ab 15.11. 16:30 UTC | 630 m +3,8 dB ab 25.11. 02:10 UTC |
+| breitband | Impuls 20.11. 07:10; Ereignisse 13.11. 12:00–14:50 (allmählich) und 16.11. 15:10–15:40 (scharf) | Ereignis 29.11. 15:20–16:30, scharf, Neigung −15,8 dB/Dekade |
+| kanten | Kanten bei 20,87 und 27,80 MHz, Notch 10 m (technische Quelle?) | Kante bei 20,90 MHz, Notch 10 m |
+| dauertraeger | 4 Linien in Bändern (1912,52, 7171,86, 21037,99, 28288,59 kHz) und 15 weitere | 4 Linien in Bändern und 19 weitere |
+
+Das breitbandige Ereignis am 29.11. ist dasselbe, das der Helfer aenderung in sechs Bändern findet; breitband bestätigt den Schaltvorgang über den gesamten Messbereich. Dass tagesgang, wochengang, streuung und wetterbezug auf drei Wochen nichts melden, ist gewollt: Die Schwellen sind so gesetzt, dass Ausbreitung und Wetterlagen allein kein Merkmal ergeben.
 
 ## 7j. Eingriffsprotokoll vor Ort
 
@@ -954,6 +1015,11 @@ Eine einzelne Störquelle zeigt sich meist in mehreren Merkmalen zugleich, etwa 
 
 * Glättungsverfahren der Übersichtsdiagramme in der Referenz klären
 * Störbilder: Helfer `stoerbilder` und Berichtsabschnitt umsetzen (7k)
+* Muster-Helfer (7i): Schwellen an weiteren Einsätzen prüfen, vor allem mit bekannten Quellen (PV-Anlage, PLC, Gewerbe); bisher nur Station 332 über drei Wochen
+* Zerlegung in Teilquellen (F12, nichtnegative Matrixfaktorisierung) aus dem Nachschlagewerk: optional, noch nicht umgesetzt
+* Vergleich mehrerer Stationen (M10): braucht mehrere ENAMS-Empfänger, bewusst ausgenommen
+* wochengang: Feiertage berücksichtigen (zählen derzeit als Werktage)
+* NUTZSIGNAL\_FT8 und NUTZSIGNAL\_CONTEST umsetzen
 
 ## 9. Referenzdiagramme (enams.de)
 
@@ -1116,9 +1182,11 @@ enams-auswertung/
 │   ├── bericht/             Einsatzbericht: daten, kennzahlen, diagramme, erzeugen, glossar (Verlinkung),
 │   │                        historie (Änderungshistorie);
 │   │                        vorlage/ mit bericht.html.j2, bericht.css, glossar.yaml
+│   ├── zeitreihen.py        Bandpegel, Tagesgang-Basislinie, Übersicht über den Messbereich (Muster-Helfer)
 │   └── helfer/              versionierte Analyse-Helfer + Kommandozeile (luecken, dcf77, zeitversatz,
-│                            kalibrierung, standort, raster, eingriffe)
-├── wissen/kategorien/       18 Katalogeinträge (YAML)
+│                            kalibrierung, standort, raster, eingriffe, aenderung, linien, tagesgang,
+│                            wochengang, streuung, sprung, wetterbezug, breitband, kanten, dauertraeger)
+├── wissen/kategorien/       27 Katalogeinträge (YAML)
 ├── vorlagen/                eingriffsprotokoll.csv zum Ausfüllen am Standort
 ├── tools/geheimnis_pruefung.py   Prüfung für Git-Hooks und CI
 ├── tools/versions_pruefung.py    Versionsnummern je Commit (pre-commit-Hook)

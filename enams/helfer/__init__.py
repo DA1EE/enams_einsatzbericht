@@ -51,5 +51,6 @@ def helfer(name: str, version: str, beschreibung: str, kategorien: tuple[str, ..
 
 def alle() -> dict[str, HelferInfo]:
     """Alle Helfer laden und zurückgeben."""
-    from . import luecken, dcf77_pruefung, zeitversatz, kalibrierung, standort, raster, eingriffe, aenderung, linien  # noqa: F401
+    from . import (luecken, dcf77_pruefung, zeitversatz, kalibrierung, standort, raster, eingriffe, aenderung, linien,  # noqa: F401
+                   tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten, dauertraeger)
     return dict(sorted(HELFER.items()))

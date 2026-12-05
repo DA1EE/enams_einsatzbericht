@@ -1,0 +1,266 @@
+"""Muster-Helfer (Architektur 7i, „Muster in den Messdaten“): synthetische Messreihen mit bekanntem Muster.
+
+Jeder Test baut ein Muster ein, das der Helfer finden muss, und eine Gegenprobe, die er nicht melden darf.
+"""
+import datetime as dt
+from zoneinfo import ZoneInfo
+import numpy as np
+import pytest
+from conftest import WURZEL
+
+UTC = dt.timezone.utc
+BIN = 305.173
+STANDORT = {"name": "Test", "lat": 49.9, "lon": 11.6, "land": "DE", "gerundet_grad": 0.1}
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+@pytest.fixture(scope="module")
+def cfg():
+    from enams.konfig import lade
+    return lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+
+
+def _zeiten(tag0: dt.date, tage: int, raster_min: int = 10) -> list[dt.datetime]:
+    start = dt.datetime.combine(tag0, dt.time(), UTC)
+    return [start + dt.timedelta(minutes=raster_min * i) for i in range(tage * 24 * 60 // raster_min)]
+
+
+def _band(zeiten, pegel, seed=0, lo_hz=3.5e6, n=30, rauschen=0.3):
+    """Spektren je Tag eines schmalen Bereichs, dessen Median je Messung dem vorgegebenen Pegel folgt."""
+    from enams.modell import Spektren
+    rng = np.random.default_rng(seed)
+    f = lo_hz + BIN * np.arange(n)
+    werte = np.asarray(pegel)[None, :] + rng.normal(0, rauschen, (n, len(zeiten)))
+    out = []
+    for tag in sorted({t.date() for t in zeiten}):
+        ix = [i for i, t in enumerate(zeiten) if t.date() == tag]
+        out.append(Spektren(999, "RMS", f, [zeiten[i] for i in ix], werte[:, ix], BIN, "test"))
+    return out
+
+
+def _kontext(cfg, zeiten, spektren=(), **weiteres):
+    from enams.erkenner import Kontext
+    k = Kontext(cfg=cfg, tage=sorted({t.date() for t in zeiten}), raster_min=10, vorhanden=set(zeiten),
+                standort=STANDORT, spektren=list(spektren))
+    for name, wert in weiteres.items():
+        setattr(k, name, wert)
+    return k
+
+
+def _wetter(stunden):
+    from enams.quellen.wetter import Wetter
+    return Wetter("brightsky", "Test", stunden)
+
+
+# ---------- tagesgang (M5, F6, F7) ----------
+
+def test_tagesgang_folgt_der_sonne(cfg):
+    from enams.helfer import tagesgang
+    from enams.referenz import sonnenhoehe
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    sonnig = {dt.date(2026, 11, 23): 1.0, dt.date(2026, 11, 24): 0.3, dt.date(2026, 11, 25): 1.0,
+              dt.date(2026, 11, 26): 0.2, dt.date(2026, 11, 27): 0.8}
+    pegel = [10 + 10 * sonnig[t.date()] * max(np.sin(np.radians(sonnenhoehe(t, 49.9, 11.6))), 0) / 0.33 for t in zeiten]
+    k = _kontext(cfg, zeiten, _band(zeiten, pegel))
+    f = tagesgang.pruefe(k)
+    assert [x.kategorie for x in f] == ["SOLAR_WECHSELRICHTER"] and f[0].schwere == "info"      # ohne Wetter: Ausbreitung möglich
+    assert f[0].kennzahlen["tag_minus_nacht_db"] >= 3 and f[0].kennzahlen["r_sonne"] >= 0.7
+    stunden = [{"zeit": dt.datetime.combine(d, dt.time(h), UTC), "sonnenschein": 60 * s if 7 <= h < 15 else 0}
+               for d, s in sonnig.items() for h in range(24)]
+    k.wetter = _wetter(stunden)
+    f = tagesgang.pruefe(k)
+    assert f[0].schwere == "warnung" and f[0].kennzahlen["r_sonnenschein"] >= 0.4 and "Photovoltaik" in f[0].text
+    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.1.0"
+
+
+def test_tagesgang_daemmerung_und_raumwelle(cfg):
+    from enams.helfer import tagesgang
+    from enams.referenz import sonnenzeiten_utc
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+
+    def nacht(t, rand_min):
+        auf, unter = sonnenzeiten_utc(t.date(), 49.9, 11.6)
+        return t >= unter + dt.timedelta(minutes=rand_min) or t < auf
+
+    pegel = [16 if nacht(t, 10) else 10 for t in zeiten]                            # Kante 10 min nach Sonnenuntergang
+    f = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert [x.kategorie for x in f] == ["DAEMMERUNGSSTOERER"]
+    assert 0 <= f[0].kennzahlen["beginn_nach_sonnenuntergang_min"] <= 20 and f[0].kennzahlen["tage_mit_kante"] >= 4
+    # Raumwelle: nachts ebenso hoch, aber allmählicher Anstieg über zwei Stunden -> kein Merkmal
+    from enams.referenz import sonnenhoehe
+    weich = [10 + 6 * np.clip((-sonnenhoehe(t, 49.9, 11.6)) / 12, 0, 1) for t in zeiten]
+    assert tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, weich))) == []
+
+
+def test_tagesgang_feste_uhrzeit(cfg):
+    from enams.helfer import tagesgang
+    zeiten = _zeiten(dt.date(2026, 11, 23), 4)
+    pegel = [16 if 18 <= t.astimezone(BERLIN).hour < 20 else 10 for t in zeiten]   # 18–20 Uhr Ortszeit
+    f = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert [x.kategorie for x in f] == ["WIEDERKEHRENDER_STOERER"]
+    assert (f[0].kennzahlen["von"], f[0].kennzahlen["bis"]) == ("18:00", "20:00") and len(f[0].spans) == 4
+    assert tagesgang.pruefe(_kontext(cfg, zeiten[:144 * 2], _band(zeiten[:144 * 2], pegel[:144 * 2]))) == []   # zu wenige Tage
+
+
+# ---------- wochengang (M6, F8) ----------
+
+def test_wochengang_werktags_hoeher(cfg):
+    from enams.helfer import wochengang
+    zeiten = _zeiten(dt.date(2026, 11, 16), 21)                                       # drei Wochen Mo–So
+    pegel = [15 if t.astimezone(BERLIN).weekday() < 5 and 7 <= t.astimezone(BERLIN).hour < 17 else 10 for t in zeiten]
+    f = wochengang.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert len(f) == 1 and f[0].kategorie == "WOCHENMUSTER" and "werktags" in f[0].text and "Gewerbe" in f[0].text
+    assert f[0].kennzahlen["werktag_minus_wochenende_db"] >= 3 and len(f[0].kennzahlen["je_woche_db"]) == 3
+    woche = zeiten[:144 * 7]                                                           # nur ein Wochenende: nicht trennbar
+    assert wochengang.pruefe(_kontext(cfg, woche, _band(woche, pegel[:144 * 7]))) == []
+
+
+# ---------- streuung (M8, F9) ----------
+
+def test_streuung_einzelner_tag(cfg):
+    from enams.helfer import streuung
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    rng = np.random.default_rng(3)
+    pegel = np.array([10.0] * len(zeiten))
+    tag3 = np.array([t.date() == dt.date(2026, 11, 25) for t in zeiten])
+    pegel[tag3] += rng.normal(0, 3, tag3.sum())                                       # Lastquelle am 25.11.
+    tag4 = np.array([t.date() == dt.date(2026, 11, 26) and 12 <= t.hour < 15 for t in zeiten])
+    pegel[tag4] += 8                                                                   # ein Schaltvorgang zählt nicht
+    f = streuung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert len(f) == 1 and f[0].spans[0][0].date() == dt.date(2026, 11, 25) and f[0].kategorie == "ERHOEHTE_STREUUNG"
+
+
+# ---------- sprung (M11, F10) ----------
+
+def test_sprung_dauerhaft_aber_nicht_ereignis(cfg):
+    from enams.helfer import sprung
+    zeiten = _zeiten(dt.date(2026, 11, 23), 6)
+    t0 = dt.datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
+    tagesgang = lambda t: 2 * np.sin(2 * np.pi * (t.hour * 60 + t.minute) / 1440)  # noqa: E731
+    pegel = [10 + tagesgang(t) + (5 if t >= t0 else 0) for t in zeiten]
+    f = sprung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert len(f) == 1 and f[0].kategorie == "PEGELSPRUNG_DAUERHAFT"
+    assert abs(f[0].spans[0][0] - t0) <= dt.timedelta(minutes=30) and f[0].kennzahlen["stufe_db"] == pytest.approx(5, abs=0.5)
+    assert "bis zum Ende des Zeitraums" in f[0].text
+    ereignis = [10 + tagesgang(t) + (5 if t0 <= t < t0 + dt.timedelta(hours=6) else 0) for t in zeiten]
+    assert sprung.pruefe(_kontext(cfg, zeiten, _band(zeiten, ereignis))) == []
+
+
+# ---------- wetterbezug (M9) ----------
+
+def test_wetterbezug_feuchte_und_regen(cfg):
+    from enams.helfer import wetterbezug
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    rng = np.random.default_rng(5)
+    stunden_t = sorted({t.replace(minute=0) for t in zeiten})
+    feuchte = 80 + 10 * np.convolve(rng.normal(0, 1, len(stunden_t) + 4), np.ones(5) / 5, "valid")
+    f_je_h = dict(zip(stunden_t, feuchte))
+    regen = {t: 1.0 if 30 <= i % 48 < 36 else 0.0 for i, t in enumerate(stunden_t)}
+    stunden = [{"zeit": t, "feuchte": float(f_je_h[t]), "niederschlag": regen[t], "bewoelkung": 50.0, "wind": 10.0} for t in stunden_t]
+    pegel = [10 + 0.5 * (f_je_h[t.replace(minute=0)] - 80) for t in zeiten]
+    f = wetterbezug.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel), wetter=_wetter(stunden)))
+    assert len(f) == 1 and [b["groesse"] for b in f[0].kennzahlen["befunde"]] == ["Luftfeuchte"]
+    assert f[0].kennzahlen["befunde"][0]["r"] >= 0.5
+    pegel = [10 + (5 if regen[t.replace(minute=0)] else 0) for t in zeiten]
+    f = wetterbezug.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel), wetter=_wetter(stunden)))
+    assert [b["groesse"] for b in f[0].kennzahlen["befunde"]] == ["Niederschlag"] and f[0].kennzahlen["befunde"][0]["differenz_db"] > 3
+    assert wetterbezug.pruefe(_kontext(cfg, zeiten, _band(zeiten, [10.0] * len(zeiten)), wetter=_wetter(stunden))) == []
+    assert wetterbezug.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel))) == []                # ohne Wetterdaten
+
+
+# ---------- Übersicht über den gesamten Messbereich ----------
+
+def _uebersicht(zeiten, extra=lambda f, t: 0.0, seed=0):
+    """Verdichtete Tagesspektren 0,07–31 MHz (30-kHz-Blöcke), Rauschboden 5 dB über Rural plus extra(f_hz, t) in dB."""
+    from enams.modell import Spektren
+    from enams.referenz import e_rural_dbuvm
+    rng = np.random.default_rng(seed)
+    f = np.arange(70e3, 31e6, 30e3)
+    basis = e_rural_dbuvm(f, BIN) + 5
+    out = []
+    for tag in sorted({t.date() for t in zeiten}):
+        zt = [t for t in zeiten if t.date() == tag]
+        w = np.column_stack([basis + rng.normal(0, 0.4, f.size) + extra(f, t) for t in zt])
+        out.append(Spektren(999, "RMS", f, zt, w, BIN, "test"))
+    return out
+
+
+def test_breitband_impuls_ereignis_und_neigung(cfg):
+    from enams.helfer import breitband
+    zeiten = _zeiten(dt.date(2026, 11, 23), 3)
+    impuls = dt.datetime(2026, 11, 23, 9, 0, tzinfo=UTC)
+    e0, e1 = dt.datetime(2026, 11, 24, 18, 0, tzinfo=UTC), dt.datetime(2026, 11, 24, 19, 0, tzinfo=UTC)
+
+    def extra(f, t):
+        x = np.zeros(f.size)
+        if t == impuls:
+            x += 8
+        if e0 <= t < e1:
+            x += 8 - 6 * np.log10(f / 1.5e6)                                         # fällt zu hohen Frequenzen ab
+        return x
+    f = breitband.pruefe(_kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, extra)))
+    kat = {x.kategorie: x for x in f}
+    assert set(kat) == {"KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS"}
+    assert kat["KURZER_BREITBANDIMPULS"].spans == [(impuls, impuls + dt.timedelta(minutes=10))]
+    e = kat["BREITBAND_EREIGNIS"]
+    assert e.spans == [(e0, e1)] and e.kennzahlen["ereignisform"] == "scharf" and e.kennzahlen["neigung_db_dekade"] < -3
+
+    # dauerhaft steil abfallender, hoher Rauschboden (an einzelnen Tagen würde die Übersicht ihn als belegt ausblenden)
+    steil = lambda f, t: 18 - 10 * np.log10(f / 1.5e6)  # noqa: E731
+    f = breitband.pruefe(_kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, steil)))
+    n = [x for x in f if x.kategorie == "BREITBAND_NEIGUNG"]
+    assert len(n) == 1 and n[0].kennzahlen["tage"] == 3 and n[0].kennzahlen["neigung_db_dekade"] == pytest.approx(-10, abs=1)
+    assert not [x for x in breitband.pruefe(_kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten))) if x.kategorie == "BREITBAND_NEIGUNG"]
+
+
+def test_kanten_plateau_und_notches(cfg):
+    from enams.helfer import kanten
+    zeiten = _zeiten(dt.date(2026, 11, 23), 3, raster_min=60)
+    amateur = [(14.0e6, 14.35e6), (18.068e6, 18.168e6), (28.0e6, 29.7e6)]
+
+    def plc(f, t):
+        x = np.where((f >= 8.0e6) & (f < 9.2e6), 8.0, 0.0)
+        for lo, hi in amateur:
+            x[(f >= lo) & (f <= hi)] -= 6
+        return x
+    k = _kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, plc))
+    k.raster_min = 60
+    f = kanten.pruefe(k)
+    assert len(f) == 1 and f[0].kategorie == "PLATEAU_KANTEN" and "Powerline" in f[0].text
+    pl = f[0].kennzahlen["plateaus"]
+    assert len(pl) == 1 and pl[0]["von_mhz"] == pytest.approx(8.0, abs=0.05) and pl[0]["bis_mhz"] == pytest.approx(9.2, abs=0.05)
+    assert {n["band"] for n in f[0].kennzahlen["notches"]} == {"20 m", "17 m", "10 m"}
+    glatt = _kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten))
+    glatt.raster_min = 60
+    assert kanten.pruefe(glatt) == []
+
+
+# ---------- dauertraeger (M2, F3) ----------
+
+def test_dauertraeger_ohne_kamm_rundfunk_und_ft8(cfg):
+    from enams.helfer import dauertraeger
+    from enams.modell import Spektren
+    rng = np.random.default_rng(7)
+    f = 7.0e6 + BIN * np.arange(int(1.2e6 / BIN))                                    # 7,0–8,2 MHz
+    tage = []
+    for d in range(3):
+        zt = [dt.datetime(2026, 11, 23 + d, h, tzinfo=UTC) for h in range(24)]
+        w = rng.normal(0, 1, (f.size, len(zt)))
+        for fl in [7123.4e3, 7075.5e3, 7300e3, 8011.7e3] + [7500e3 + 20e3 * n for n in range(6)]:
+            w[np.argmin(np.abs(f - fl))] += 12                                           # Linien (Einzellinien neben dem Kammraster)
+        tage.append(dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg))
+    k = _kontext(cfg, [dt.datetime(2026, 11, 23, tzinfo=UTC)], traeger=tage)
+    k.raster_min = 60
+    m = dauertraeger.pruefe(k)
+    einzeln = [x for x in m if "band" in x.kennzahlen]
+    assert [(x.kennzahlen["band"], round(x.kennzahlen["frequenz_khz"])) for x in einzeln] == [("40 m", 7123)]
+    rest = [x for x in m if "linien" in x.kennzahlen]
+    assert len(rest) == 1 and [round(x["frequenz_khz"]) for x in rest[0].kennzahlen["linien"]] == [8012]   # Kamm, Rundfunk, FT8 nicht
+    assert len(einzeln[0].spans) == 3
+
+
+def test_kammlinien_mit_luecken():
+    from enams.helfer.dauertraeger import kammlinien
+    f = np.array([1000e3, 1061e3, 1122e3, 1183e3, 1427e3, 1500e3])                     # 1427 = 7 · 61 kHz nach 1000
+    assert kammlinien(f, 460.0, 3) == {0, 1, 2, 3, 4}
+

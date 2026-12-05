@@ -39,7 +39,7 @@ class Kennzahlen:
     ungueltig: list[dict] = field(default_factory=list)   # Grund, Merkmalsnummern, Anzahl Messungen
 
 
-def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool) -> Kontext:
+def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Kontext:
     k = Kontext(cfg=cfg, tage=daten.tage, raster_min=daten.raster_min, vorhanden=daten.vorhanden)
     k.dcf = daten.dcf[["zeit", "traeger", "rauschen", "l152", "l915"]]
     k.standort, k.standort_ist_default = standort, ist_default
@@ -47,6 +47,9 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool) 
     k.eingriffe = daten.eingriffe
     from .daten import LF_BEREICH_HZ
     k.lf = [sp for sp in daten.ausschnitt(*LF_BEREICH_HZ) if sp.frequenzen_hz.size]
+    k.uebersicht = [daten.uebersicht[t] for t in sorted(daten.uebersicht)]
+    k.traeger = [daten.traeger[t] for t in sorted(daten.traeger)]
+    k.wetter = wetter
     return k
 
 

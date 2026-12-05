@@ -19,12 +19,15 @@ massnahmen:
   - Tag/Nacht-Vergleich im Bericht; Abgleich mit Wetter und Gerätebuch-Merkmal Solaranlage
 erkennung:
   funktion: enams.erkenner.solar_wechselrichter
-  status: geplant
+  helfer: tagesgang
+  status: umgesetzt
   verfahren: >-
-    Je Band Rauschboden tagsüber und nachts vergleichen (Sonnenstand-Modul), mit Sonnenscheindauer
-    aus den Wetterdaten korrelieren.
-  parameter: [standort_default]
-  liefert: [Band, Tag-Nacht-Differenz in dB, Korrelation mit Sonne]
+    Je Band Median tagsüber (Sonnenhöhe über 5°) minus nachts (unter −6°) und Korrelation des Pegels mit dem Sinus
+    der Sonnenhöhe; ab 3 dB und r ≥ 0,7 ein Merkmal. Mit Sonnenscheindauer aus den Wetterdaten: Tag-Nacht-Abstand
+    je Tag gegen Sonnenschein (Spearman); ab r ≥ 0,4 Hinweis auf Photovoltaik (warnung), sonst info, weil Ausbreitung
+    ähnlich wirken kann.
+  parameter: [tagesgang.schwelle_db, tagesgang.min_r_sonne, tagesgang.min_r_einstrahlung, tagesgang.min_tage]
+  liefert: [Band, Tag-Nacht-Differenz in dB, Korrelation mit dem Sonnenstand, Korrelation mit Sonnenschein]
 beispiele: []
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-05

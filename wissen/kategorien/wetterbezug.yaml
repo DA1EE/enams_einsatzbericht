@@ -1,0 +1,35 @@
+schluessel: WETTERBEZUG
+titel: Pegel hängt mit dem Wetter zusammen
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  Abweichungen des Rauschpegels eines Bandes vom üblichen Tagesgang gehen mit Abweichungen einer Wettergröße einher
+  (Bewölkung, Luftfeuchte, Wind) oder der Pegel ist bei Regen deutlich anders. Gezählt werden nur Abweichungen über
+  Stunden; langsame Änderungen über Tage ergäben bei wenigen unabhängigen Werten scheinbare Zusammenhänge. Feuchte- und
+  regenabhängige Störungen sprechen für Isolatoren und Freileitungen, Bewölkung für Photovoltaik, Wind für bewegte
+  Leitungen oder Kontakte. Die Wetterdaten stammen von der nächsten Wetterstation bzw. einem Modell und sind am
+  Messort nur geschätzt; ein Zusammenhang ist ein Hinweis, kein Beweis.
+merkmale:
+  - Rangkorrelation |r| ≥ 0,5 zwischen Pegel und Wettergröße, jeweils ohne Tagesgang, über mindestens 48 Stunden
+  - bei Regen mindestens 3 dB höher oder niedriger als trocken
+ursachen:
+  - Isolatoren und Freileitungen (Feuchte, Regen), Photovoltaik (Sonne, Bewölkung), lose Kontakte (Wind)
+abgrenzung:
+  - kategorie: SOLAR_WECHSELRICHTER
+    unterschied: dort der Tagesgang mit dem Sonnenstand, hier Abweichungen davon mit dem Wetter
+massnahmen:
+  - Zeitraum mit mehr Wetterwechseln auswerten; bei Regenbezug Netzbetreiber auf Leitungen hinweisen
+erkennung:
+  funktion: enams.erkenner.wetter_bezug
+  helfer: wetterbezug
+  status: umgesetzt
+  verfahren: >-
+    Stundenwerte: Residuum des Bandpegels gegen den Median je Tageszeit, Residuum der Wettergröße gegen den Median je
+    Stunde, beide abzüglich des gleitenden 24-h-Medians; Spearman-Korrelation ab |r| ≥ 0,5 bei mindestens 48 Paaren. Niederschlag: Median in Regenstunden
+    (≥ 0,1 mm) minus trocken, ab 3 dB bei mindestens 6 Regenstunden.
+  parameter: [wetterbezug.min_r, wetterbezug.min_stunden, wetterbezug.regen_schwelle_db, wetterbezug.min_regenstunden,
+              wetterbezug.hochpass_h]
+  liefert: [Band, Wettergröße, Korrelation bzw. Differenz in dB, Anzahl Stunden]
+beispiele: []
+version: 1
+geaendert: 2026-12-05

@@ -11,7 +11,8 @@ def test_registry_und_versionen():
     from enams.helfer import alle, SEMVER
     h = alle()
     assert set(h) == {"luecken", "dcf77", "zeitversatz", "kalibrierung", "standort", "raster", "eingriffe",
-                      "aenderung", "linien"}
+                      "aenderung", "linien", "tagesgang", "wochengang", "streuung", "sprung", "wetterbezug", "breitband",
+                      "kanten", "dauertraeger"}
     assert all(SEMVER.match(x.version) for x in h.values())
     assert h["raster"].kategorien == ("RASTERSTOERER", "RUNDFUNK_RASTER")
 

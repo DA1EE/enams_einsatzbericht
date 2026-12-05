@@ -9,6 +9,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 import pandas as pd
 from .helfer import luecken, dcf77_pruefung, zeitversatz as h_zeitversatz, kalibrierung, standort, raster, eingriffe, aenderung, linien
+from .helfer import tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten, dauertraeger
 from .wissen import erkenner
 
 
@@ -26,6 +27,9 @@ class Kontext:
     spektren: list = field(default_factory=list)         # Spektren je Frequenzbereich (z. B. je Band) für Raster und Eingriffe
     eingriffe: list = field(default_factory=list)        # Eingriffsprotokoll vor Ort (enams.protokoll), mit Kleinbuchstaben
     lf: list = field(default_factory=list)               # Spektren je Tag im LF-Bereich 66–200 kHz (Helfer linien)
+    uebersicht: list = field(default_factory=list)       # je Tag gesamter Messbereich, verdichtet (Helfer breitband, kanten)
+    traeger: list = field(default_factory=list)          # je Tag Kandidaten für Dauerträger (dauertraeger.tageslinien)
+    wetter: object | None = None                         # Wetterdaten am Einsatzort (quellen.wetter.Wetter) oder None
 
 
 def _nur(merkmale, schluessel):
@@ -95,3 +99,63 @@ def geschalteter_breitbandstoerer(k: Kontext):
 @erkenner("OBERWELLEN_TAKTFREQUENZ")
 def oberwellen_taktfrequenz(k: Kontext):
     return linien.pruefe(k)
+
+
+@erkenner("SOLAR_WECHSELRICHTER")
+def solar_wechselrichter(k: Kontext):
+    return _nur(tagesgang.pruefe(k), "SOLAR_WECHSELRICHTER")
+
+
+@erkenner("DAEMMERUNGSSTOERER")
+def daemmerungsstoerer(k: Kontext):
+    return _nur(tagesgang.pruefe(k), "DAEMMERUNGSSTOERER")
+
+
+@erkenner("WIEDERKEHRENDER_STOERER")
+def wiederkehrender_stoerer(k: Kontext):
+    return _nur(tagesgang.pruefe(k), "WIEDERKEHRENDER_STOERER")
+
+
+@erkenner("WOCHENMUSTER")
+def wochenmuster(k: Kontext):
+    return wochengang.pruefe(k)
+
+
+@erkenner("ERHOEHTE_STREUUNG")
+def erhoehte_streuung(k: Kontext):
+    return streuung.pruefe(k)
+
+
+@erkenner("PEGELSPRUNG_DAUERHAFT")
+def pegelsprung_dauerhaft(k: Kontext):
+    return sprung.pruefe(k)
+
+
+@erkenner("WETTERBEZUG")
+def wetter_bezug(k: Kontext):
+    return wetterbezug.pruefe(k)
+
+
+@erkenner("KURZER_BREITBANDIMPULS")
+def kurzer_breitbandimpuls(k: Kontext):
+    return _nur(breitband.pruefe(k), "KURZER_BREITBANDIMPULS")
+
+
+@erkenner("BREITBAND_EREIGNIS")
+def breitband_ereignis(k: Kontext):
+    return _nur(breitband.pruefe(k), "BREITBAND_EREIGNIS")
+
+
+@erkenner("BREITBAND_NEIGUNG")
+def breitband_neigung(k: Kontext):
+    return _nur(breitband.pruefe(k), "BREITBAND_NEIGUNG")
+
+
+@erkenner("PLATEAU_KANTEN")
+def plateau_kanten(k: Kontext):
+    return kanten.pruefe(k)
+
+
+@erkenner("SCHMALBANDIGER_DAUERTRAEGER")
+def schmalbandiger_dauertraeger(k: Kontext):
+    return dauertraeger.pruefe(k)

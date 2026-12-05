@@ -32,7 +32,8 @@ class WetterFehler(Exception):
 class Wetter:
     dienst: str                         # "brightsky" oder "open-meteo"
     quelle: str                         # lesbar, z. B. "Bright Sky (Deutscher Wetterdienst)"
-    stunden: list[dict]                 # zeit (UTC), temperatur °C, niederschlag mm, wind km/h, boe km/h, gewitter bool
+    stunden: list[dict]                 # zeit (UTC), temperatur °C, niederschlag mm, wind km/h, boe km/h, gewitter bool,
+                                        # bewoelkung %, feuchte %, sonnenschein min (je Stunde; None = nicht geliefert)
     stationen: list[dict] = field(default_factory=list)   # name, abstand_km, typ, anteil (Bright Sky)
     hinweise: list[str] = field(default_factory=list)     # z. B. vorläufige Daten, Namensnennung
     abruf: str = ""                     # Abrufzeit UTC oder Herkunft der Datei
@@ -76,7 +77,8 @@ def url_brightsky(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) -
 
 def url_open_meteo(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) -> str:
     q = {"latitude": f"{lat:.1f}", "longitude": f"{lon:.1f}", "start_date": von.isoformat(), "end_date": bis.isoformat(),
-         "hourly": "temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,weather_code", "timezone": "GMT"}
+         "hourly": "temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,weather_code,cloud_cover,relative_humidity_2m,"
+                   "sunshine_duration", "timezone": "GMT"}
     return f"{p['open_meteo_url']}?{urllib.parse.urlencode(q)}"
 
 
@@ -134,7 +136,8 @@ def parse_brightsky(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
         zaehler[r.get("source_id")] += 1
         stunden.append({"zeit": t, "temperatur": r.get("temperature"), "niederschlag": r.get("precipitation"),
                         "wind": r.get("wind_speed"), "boe": r.get("wind_gust_speed"),
-                        "gewitter": r.get("condition") == "thunderstorm"})
+                        "gewitter": r.get("condition") == "thunderstorm", "bewoelkung": r.get("cloud_cover"),
+                        "feuchte": r.get("relative_humidity"), "sonnenschein": r.get("sunshine")})
     if not stunden:
         raise WetterFehler("Bright Sky liefert für Zeitraum und Ort keine Wetterdaten")
     quellen = {s["id"]: s for s in d.get("sources", [])}
@@ -167,7 +170,9 @@ def parse_open_meteo(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
             continue                                            # Archiv hängt einige Tage hinterher
         stunden.append({"zeit": t, "temperatur": wert("temperature_2m"), "niederschlag": wert("precipitation"),
                         "wind": wert("wind_speed_10m"), "boe": wert("wind_gusts_10m"),
-                        "gewitter": wert("weather_code") in GEWITTER_WMO})
+                        "gewitter": wert("weather_code") in GEWITTER_WMO, "bewoelkung": wert("cloud_cover"),
+                        "feuchte": wert("relative_humidity_2m"),
+                        "sonnenschein": None if wert("sunshine_duration") is None else wert("sunshine_duration") / 60})
     if not stunden:
         raise WetterFehler("Open-Meteo liefert für Zeitraum und Ort (noch) keine Wetterdaten")
     return Wetter("open-meteo", "Open-Meteo (Reanalyse-Modell)", stunden,

@@ -3,7 +3,9 @@
 Jede Tagesdatei wird genau einmal vollständig gelesen (schneller als zeilenweise Auswahl beim Lesen). Behalten werden
 - die Frequenzbereiche, die der Bericht im Detail braucht: LF-Bereich 66–200 kHz (mit DCF77-Fenster) und die Bänder,
 - eine Übersicht über den gesamten Messbereich, verdichtet auf Blöcke von bericht.uebersicht_block_khz (Median je
-  Block und Messung, also der Rauschboden; einzelne Träger fallen dabei heraus) für die Tages-Wasserfälle in Anhang C.
+  Block und Messung, also der Rauschboden; einzelne Träger fallen dabei heraus) für die Tages-Wasserfälle in Anhang C
+  und die Helfer breitband und kanten,
+- je Tag die Kandidaten für Dauerträger (Helfer dauertraeger, braucht alle Bins und läuft deshalb beim Einlesen).
 """
 from __future__ import annotations
 import datetime as dt, re, warnings
@@ -36,6 +38,7 @@ class Berichtsdaten:
     eingriffe: list = field(default_factory=list)
     protokollstand: str | None = None
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
+    traeger: dict[dt.date, dict] = field(default_factory=dict)          # je Tag Kandidaten für Dauerträger
 
     def ausschnitt(self, lo_hz: float, hi_hz: float) -> list[Spektren]:
         return [sp.band(lo_hz, hi_hz) for sp in self.rms.values()]
@@ -103,10 +106,11 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     bd = band_bereiche(cfg, baender)
     bereiche = [LF_BEREICH_HZ, *bd.values()]
     block_hz = cfg.get("bericht", {}).get("uebersicht_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
-    rms, uebersicht = {}, {}
+    from ..helfer.dauertraeger import tageslinien
+    rms, uebersicht, traeger = {}, {}, {}
     for t, z in sorted(zips.items()):
         voll = lese_tageszip(z, "RMS")
-        rms[t], uebersicht[t] = auswahl(voll, bereiche), verdichten(voll, block_hz)
+        rms[t], uebersicht[t], traeger[t] = auswahl(voll, bereiche), verdichten(voll, block_hz), tageslinien(voll, cfg)
         del voll
     station_nr = next(iter(rms.values())).station
 
@@ -121,7 +125,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     raster_min = int(round(np.median(np.diff([t.timestamp() for t in zeiten])) / 60)) if len(zeiten) > 1 else 10
 
     daten = Berichtsdaten(station=station_nr, tage=tage, zips=zips, rms=rms, baender=bd,
-                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht)
+                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger)
     if geraetebuch_pfad and Path(geraetebuch_pfad).exists():
         from ..quellen.geraetebuch import lese_geraetebuch, einsatz_fuer
         daten.geraetebuch = lese_geraetebuch(str(geraetebuch_pfad))

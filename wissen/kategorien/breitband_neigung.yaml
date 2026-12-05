@@ -1,0 +1,32 @@
+schluessel: BREITBAND_NEIGUNG
+titel: Breitband-Rauschen mit Abfall zu hohen Frequenzen
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  Der Rauschboden liegt über einen großen Frequenzbereich über der Rural-Kurve und fällt zu hohen Frequenzen deutlich
+  stärker ab als diese. Natürliches und durchschnittliches menschengemachtes Rauschen nach ITU-R P.372 verlaufen
+  parallel zur Rural-Kurve. Ein steiler Abfall ist typisch für Schaltnetzteile, LED-Treiber, Stromleitungen und
+  Gewitter; digitale Systeme wie Powerline und VDSL haben dagegen ein flaches Spektrum mit Kanten.
+merkmale:
+  - Tagesmedian der Neigung gegenüber der Rural-Kurve höchstens −6 dB je Dekade
+  - Rauschboden mindestens auf dem Niveau Residential (5,3 dB über Rural)
+ursachen:
+  - Schaltnetzteile und LED-Treiber in der Umgebung, Stromleitungen, Gewitter
+abgrenzung:
+  - kategorie: PLATEAU_KANTEN
+    unterschied: dort ein flaches Plateau mit scharfen Kanten
+massnahmen:
+  - mit Tages- und Wochenmuster vergleichen; im eigenen Haus Sicherungen nacheinander abschalten
+erkennung:
+  funktion: enams.erkenner.breitband_neigung
+  helfer: breitband
+  status: umgesetzt
+  verfahren: >-
+    Je Messung Regressionsgerade dB über Rural gegen log10 f (ab 1,5 MHz, ohne Rundfunkbänder und belegte Blöcke);
+    Merkmal für Tage mit Median der Steigung ≤ −6 dB/Dekade und Niveau ≥ 5,3 dB über Rural, aufeinanderfolgende Tage
+    zusammengefasst.
+  parameter: [breitband.neigung_schwelle_db, breitband.neigung_min_niveau_db, rundfunk_khz]
+  liefert: [Neigung in dB je Dekade, Niveau über Rural, Tage]
+beispiele: []
+version: 1
+geaendert: 2026-12-05

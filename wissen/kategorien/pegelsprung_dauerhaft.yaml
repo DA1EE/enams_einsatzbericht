@@ -1,0 +1,38 @@
+schluessel: PEGELSPRUNG_DAUERHAFT
+titel: Dauerhafter Pegelsprung
+art: stoerer
+schwere_default: warnung
+beschreibung: >-
+  Ab einem bestimmten Zeitpunkt liegt der Rauschpegel eines Bandes dauerhaft höher oder niedriger als vorher, über
+  mindestens einen Tag und ohne zurückzukehren. Das spricht für ein neu installiertes oder defektes Gerät bzw. für
+  eine Abschaltung oder Reparatur. Kurze Ein- und Ausschaltvorgänge sind dagegen geschaltete Breitbandstörer. Auch
+  eine Änderung am Messaufbau (Antenne, Erdung, Standort) ergibt einen Sprung; deshalb mit dem Eingriffsprotokoll
+  vergleichen.
+merkmale:
+  - Stufe von mindestens 3 dB gegenüber dem Tagesgang vor dem Sprung
+  - an mindestens 80 % der Tage danach mindestens die halbe Stufe
+ursachen:
+  - neues Gerät in der Nachbarschaft (Wallbox, Wärmepumpe, Photovoltaik), Defekt, Abschaltung, Änderung am Messaufbau
+abgrenzung:
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: dort kehrt der Pegel nach Stunden zurück
+  - kategorie: EINGRIFF_WIRKUNG
+    unterschied: dort ist die Ursache als Eingriff vor Ort protokolliert
+massnahmen:
+  - Zeitpunkt mit Eingriffsprotokoll und Gerätebuch abgleichen; Nachbarn nach neuen Geräten fragen
+erkennung:
+  funktion: enams.erkenner.pegelsprung_dauerhaft
+  helfer: sprung
+  status: umgesetzt
+  verfahren: >-
+    Je Band Residuum gegen den Median je Tageszeit; binäre Segmentierung mit Medianen (mindestens 24 h je Abschnitt).
+    Die Stufe wird gegen den Tagesgang vor dem Sprung geprüft und muss an 80 % der Tage danach halb erreicht werden;
+    Kandidaten bis Tiefe 3, höchstens drei Stufen je Band.
+  parameter: [sprung.schwelle_db, sprung.min_stunden, sprung.min_anteil_tage, sprung.max_spruenge, sprung.max_tiefe]
+  liefert: [Band, Zeitpunkt, Stufe in dB, Anteil der Tage danach]
+beispiele:
+  - station: 332
+    zeitraum: ab 2026-11-15 13:40 UTC, ab 2026-11-23 20:40 UTC und ab 2026-11-24 21:50 UTC
+    notiz: 630 m, Rauschboden erst etwa 7 dB tiefer, dann in zwei Stufen von je etwa 4 dB höher (Kalibrierlauf mit den Testdaten 13.11.–03.12.2026)
+version: 1
+geaendert: 2026-12-05

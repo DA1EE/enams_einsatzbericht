@@ -106,6 +106,83 @@
     "min_band_r": 0.5,
     "bekannte_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0]
   },
+  "tagesgang": {
+    "schwelle_db": 3.0,
+    "min_tage": 3,
+    "min_r_sonne": 0.7,
+    "min_r_einstrahlung": 0.4,
+    "daemmerung_toleranz_min": 45,
+    "min_anteil_tage": 0.6,
+    "min_steilheit": 0.4,
+    "min_dauer_min": 60,
+    "zeitzone": "Europe/Berlin"
+  },
+  "wochengang": {
+    "schwelle_db": 3.0,
+    "min_werktage": 3,
+    "min_wochenendtage": 1,
+    "min_wochenenden": 2,
+    "stunden": [6, 18],
+    "min_anteil": 0.7,
+    "zeitzone": "Europe/Berlin"
+  },
+  "streuung": {
+    "faktor": 2.5,
+    "min_db": 1.0,
+    "min_tage": 3,
+    "min_paare": 36
+  },
+  "sprung": {
+    "schwelle_db": 3.0,
+    "min_stunden": 24,
+    "min_anteil_tage": 0.8,
+    "max_spruenge": 3,
+    "max_tiefe": 3
+  },
+  "wetterbezug": {
+    "min_r": 0.5,
+    "min_stunden": 48,
+    "regen_schwelle_db": 3.0,
+    "min_regenstunden": 6,
+    "hochpass_h": 24
+  },
+  "breitband": {
+    "ab_khz": 1500.0,
+    "belegt_db": 6.0,
+    "faktor_mad": 3.0,
+    "min_hub_db": 1.5,
+    "min_anteil": 0.5,
+    "min_breite_mhz": 3.0,
+    "nachbarn": 6,
+    "impuls_max_messungen": 2,
+    "ereignis_min_messungen": 3,
+    "min_steilheit": 0.5,
+    "neigung_schwelle_db": -6.0,
+    "neigung_min_niveau_db": 5.3
+  },
+  "kanten": {
+    "ab_khz": 1500.0,
+    "kante_db": 5.0,
+    "fenster_bloecke": 3,
+    "min_steilheit": 0.5,
+    "min_anteil_tage": 0.5,
+    "notch_db": 3.0,
+    "plateau_min_mhz": 1.0,
+    "notch_umgebung_khz": 300.0,
+    "min_notches": 2
+  },
+  "dauertraeger": {
+    "schwelle_db": 6.0,
+    "block_bins": 64,
+    "min_anteil": 0.8,
+    "max_breite_bins": 3,
+    "max_je_band": 5,
+    "kamm_min_linien": 3,
+    "toleranz_bins": 1.5
+  },
+  "rundfunk_khz": [[148, 284], [522, 1611], [2300, 2495], [3200, 3400], [3900, 4000], [4750, 5060], [5900, 6200],
+                   [7200, 7450], [9400, 9900], [11600, 12100], [13570, 13870], [15100, 15800], [17480, 17900],
+                   [18900, 19020], [21450, 21850], [25670, 26100]],
   "merkmale": {
     "systematisch_min_tage": 5,
     "sender_aus_toleranz_db": 6.0,

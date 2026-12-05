@@ -1,0 +1,36 @@
+schluessel: PLATEAU_KANTEN
+titel: Plateau, Kanten oder Notches im Rauschboden
+art: stoerer
+schwere_default: warnung
+beschreibung: >-
+  Der Rauschboden zeigt scharfe Kanten: Er springt innerhalb weniger 30-kHz-Blöcke um mehrere dB, bildet ein Plateau
+  über einen MHz-breiten Bereich oder ist genau in Amateurfunkbändern abgesenkt (Notches). Natürliches Rauschen hat
+  solche Strukturen nicht. Powerline-Adapter (PLC) und VDSL nutzen breite Frequenzblöcke und sparen die
+  Amateurfunkbänder aus; ihr Spektrum ist rund um die Uhr nahezu konstant. Die sichere Erkennung von VDSL gelingt nur
+  im I/Q-Signal; aus ENAMS-Spektren ergibt sich ein begründeter Verdacht.
+merkmale:
+  - Kante von mindestens 5 dB über 3 Blöcke, an mindestens der Hälfte der Tage an derselben Stelle
+  - Notch in einem Amateurfunkband, auf beiden Seiten mindestens 3 dB
+ursachen:
+  - Powerline-Kommunikation (Heimnetz über das Stromnetz), VDSL- und DSL-Leitungen, Kabelleckagen
+abgrenzung:
+  - kategorie: BREITBAND_NEIGUNG
+    unterschied: dort ein gleichmäßiger Abfall ohne Kanten
+  - kategorie: RUNDFUNK_RASTER
+    unterschied: Rundfunkbänder sind von der Kantensuche ausgenommen
+massnahmen:
+  - Kanten gegen VDSL-Bandplan prüfen; Powerline-Adapter im eigenen Haus und in der Nachbarschaft abschalten lassen
+erkennung:
+  funktion: enams.erkenner.plateau_kanten
+  helfer: kanten
+  status: umgesetzt
+  verfahren: >-
+    Je Tag Median der Übersicht (30-kHz-Blöcke, dB über Rural) ab 1,5 MHz; Kanten aus Median 3 Blöcke danach minus davor
+    mit steilem Einzelschritt, nicht am Rand von Rundfunkbändern; stabil, wenn an der Hälfte der Tage vorhanden.
+    Plateau aus steigender und folgender fallender Kante (mindestens 1 MHz). Notch je Amateurfunkband gegen beide
+    Nachbarbereiche getrennt.
+  parameter: [kanten.kante_db, kanten.fenster_bloecke, kanten.min_anteil_tage, kanten.notch_db, rundfunk_khz]
+  liefert: [Kanten mit Frequenz und Höhe, Plateaus, Notches je Band]
+beispiele: []
+version: 1
+geaendert: 2026-12-05

@@ -210,7 +210,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
 
     fortschritt("Prüfe Merkmale …")
     katalog = lade_katalog(WURZEL / cfg["wissen"]["katalog"])
-    k = kz_mod.kontext(d, cfg, standort, ist_default)
+    k = kz_mod.kontext(d, cfg, standort, ist_default, wetter)
     merkmale = kz_mod.ermittle_merkmale(katalog, k)
     kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
 

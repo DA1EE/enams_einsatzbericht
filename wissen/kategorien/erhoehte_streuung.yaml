@@ -1,0 +1,33 @@
+schluessel: ERHOEHTE_STREUUNG
+titel: Stark schwankender Pegel (Impuls- oder Lastquelle)
+art: stoerer
+schwere_default: info
+beschreibung: >-
+  An einem Tag schwankt der Rauschpegel eines Bandes von Messung zu Messung (alle 10 Minuten) deutlich stärker als
+  an den übrigen Tagen. Eine konstante Quelle wie Powerline oder ein Dauerverbraucher ändert den Pegel kaum; Quellen
+  mit wechselnder Last oder einzelnen Impulsen (Motoren, Dimmer, Plasma-Fernseher, Funkenstrecken) lassen ihn
+  springen. Ein einzelner Schaltvorgang zählt nicht, weil nur die Differenzen aufeinanderfolgender Messungen
+  betrachtet werden.
+merkmale:
+  - Kurzzeitstreuung eines Tages mindestens 2,5-mal so hoch wie der Median des Zeitraums
+ursachen:
+  - Motorsteuerungen, Dimmer, Plasma-Fernseher, Lichtbögen an Leitungen, Gewitter
+abgrenzung:
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: dort ein Rechteck mit zwei Kanten, hier viele kleine Sprünge
+  - kategorie: KURZER_BREITBANDIMPULS
+    unterschied: dort einzelne Messungen über den ganzen Messbereich, hier die Schwankung eines Bandes über den Tag
+massnahmen:
+  - Tag mit dem Wetter (Gewitter) und den Eingriffen vor Ort vergleichen
+erkennung:
+  funktion: enams.erkenner.erhoehte_streuung
+  helfer: streuung
+  status: umgesetzt
+  verfahren: >-
+    Je Band und Tag MAD der Differenzen aufeinanderfolgender Messungen durch √2; Merkmal je Tag (alle auffälligen
+    Bänder), wenn der Wert mindestens 1 dB und das 2,5-Fache des Medians aller Tage (mindestens 3) beträgt.
+  parameter: [streuung.faktor, streuung.min_db, streuung.min_tage]
+  liefert: [Tag, Bänder mit Streuung und typischem Wert in dB]
+beispiele: []
+version: 1
+geaendert: 2026-12-05
