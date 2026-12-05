@@ -9,4 +9,4 @@ ablauf: ""
 durchfuehrung: ""         # durchführende Person; leer = laut Gerätebuch
 abweichungen: ""          # Abweichungen vom geplanten Vorgehen
 speicherort: ""           # Archiv von Bericht und Rohdaten
-aenderungsnotiz: ""       # Freitext zur Änderungshistorie (bei Version > 1)
+aenderungsnotiz: ""       # Beschreibung der Änderung für die Änderungshistorie; Vorrang haben -m/-F, fehlt alles: Editor

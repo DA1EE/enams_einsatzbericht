@@ -11,5 +11,5 @@ Aufruf: python -m enams.bericht --tageszips <Ordner> --von 2026-11-23 --bis 2026
 """
 
 VORLAGE_NAME = "Einsatzbericht ENAMS"
-VORLAGE_VERSION = "0.5.0"  # Template-Version (Semantic Versioning), ändert sich nur mit der Vorlage
+VORLAGE_VERSION = "0.6.0"  # Template-Version (Semantic Versioning), ändert sich nur mit der Vorlage
 VORLAGE_OWNER = "Lucas, DA1EE"

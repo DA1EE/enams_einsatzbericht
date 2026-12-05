@@ -195,6 +195,7 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert 'href="#glossar"' in html and '<dt id="begriff-db-ueber-rural">dB über Rural</dt>' in glossar
     assert 'class="begriff" href="#begriff-merkmal"' in html and 'class="begriff"' not in glossar
     assert "Kleinbuchstaben (a, b, c …)" in html                                  # Kennzeichnung der Eingriffe (4.2)
+    assert '<td class="aenderung" data-herkunft="formular">Ersterstellung</td>' in html  # Änderungshistorie (8)
     teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
     anhang_b = html.split('id="merkmalsverzeichnis"')[1]
     assert "Standort unbekannt" in teil51 and "Standort unbekannt" in anhang_b
@@ -228,6 +229,90 @@ def test_kommandozeile_fehlermeldungen(tmp_path):
     assert main(["--tageszips", str(tmp_path / "fehlt"), "--von", "2026-11-23", "--bis", "2026-11-23"]) == 2
     assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--version", "2"]) == 2
     assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--nur-html"]) == 1
+
+
+# ---------- Änderungshistorie (wie git commit) ----------
+
+def test_historie_bereinigen_und_editorvorlage():
+    from enams.bericht import historie as h
+    assert h.bereinige("\n# Kommentar\nZeile 1  \n\n\n\nZeile 2\n# noch einer\n") == "Zeile 1\n\nZeile 2"
+    assert h.bereinige("# nur Kommentar\n\n") == ""
+    vorlage = h.editor_vorlage("abc", 3, [{"version": 1, "erstellt_utc": "2026-12-04T10:00:00+00:00", "aenderung": "Ersterstellung"},
+                                          {"version": 2, "erstellt_utc": "2026-12-05T08:30:00+00:00", "aenderung": "Kurz\n\nLang"}])
+    assert "# Neue Version: 3" in vorlage and "#   v2  2026-12-05 08:30 UTC  Kurz" in vorlage and h.bereinige(vorlage) == ""
+    alt = {"bericht_id": "x", "version": 2, "erzeugt_utc": "2026-12-05T08:00:00+00:00", "programm": "ENAMS-Auswertung 0.2.0"}
+    assert h.aus_protokoll(alt)[0]["aenderung"] == h.NICHT_DOKUMENTIERT         # Protokoll vor Einführung der Historie
+    assert h.aus_protokoll({**alt, "version": 1})[0]["aenderung"] == h.ERSTERSTELLUNG
+
+
+def _editor(tmp_path, text):
+    """Ersatz für den Texteditor: schreibt text vor die Vorlage (wie ein Mensch über die Kommentare)."""
+    skript = tmp_path / "editor.py"
+    skript.write_text("import sys, pathlib\np = pathlib.Path(sys.argv[1])\n"
+                      f"p.write_text({text!r} + p.read_text(encoding='utf-8'), encoding='utf-8')\n", encoding="utf-8")
+    import sys
+    return f"{sys.executable} -I {skript}"
+
+
+def test_historie_ueber_drei_versionen(tmp_path, monkeypatch, cfg):
+    """v1 ohne Text, v2 mit -m, v3 über den Editor; jede Version übernimmt die Historie ihrer Vorgängerin."""
+    from enams.bericht import __main__ as cli
+    from test_wetter import brightsky_antwort
+    ordner, ausgabe = tmp_path / "zips", tmp_path / "berichte"
+    ordner.mkdir()
+    tag = dt.date(2026, 11, 23)
+    _tages_zip(ordner, 999, tag, seed=1)
+    wetter = ordner / "brightsky.json"
+    wetter.write_bytes(brightsky_antwort(tag, 1))
+    monkeypatch.setattr(cli, "lade", lambda *a, **k: cfg)                    # Testkonfiguration, kein Wetterabruf
+    for var in ("ENAMS_EDITOR", "VISUAL", "EDITOR"):
+        monkeypatch.delenv(var, raising=False)
+    basis = ["--tageszips", str(ordner), "--ausgabe", str(ausgabe), "--nur-html", "--ohne-rohdaten",
+             "--wetter-datei", str(wetter), "--protokoll", str(tmp_path / "kein.sqlite")]
+    assert cli.main([*basis, "--von", "2026-11-23", "--bis", "2026-11-23", "--baender", "80 m"]) == 0
+    bericht_id = json.loads(next(ausgabe.glob("*_Protokoll.json")).read_text(encoding="utf-8"))["bericht_id"]
+    neu = [*basis, "--bericht-id", bericht_id]                                # Zeitraum, Bänder und Version von v1
+
+    assert cli.main([*neu, "-m", "Kurz", "-m", "Absatz <zwei>"]) == 0
+    monkeypatch.setenv("ENAMS_EDITOR", _editor(tmp_path, "Per Editor\n"))
+    assert cli.main(neu) == 0
+
+    protokolle = sorted(ausgabe.glob("*_Protokoll.json"))
+    p3 = json.loads(next(x for x in protokolle if "_v3_" in x.name).read_text(encoding="utf-8"))
+    assert [e["version"] for e in p3["historie"]] == [1, 2, 3] and p3["zeitraum"] == ["2026-11-23", "2026-11-23"]
+    assert [e["aenderung"] for e in p3["historie"]] == ["Ersterstellung", "Kurz\n\nAbsatz <zwei>", "Per Editor"]
+    assert p3["baender"] == ["80 m"] and p3["historie"][2]["programm"].startswith("ENAMS-Auswertung ")
+    html = next(ausgabe.glob("*_v3_Bericht.html")).read_text(encoding="utf-8")
+    abschnitt8 = html.split('id="abschnitt-8"')[1].split('id="anhang"')[0]
+    assert abschnitt8.count('<td class="aenderung" data-herkunft="formular">') == 3
+    assert "Absatz &lt;zwei&gt;" in abschnitt8 and 'class="aktuell"><td class="zahl"><b>3</b>' in abschnitt8
+
+    # Abbrüche vor dem Erzeugen: leere Beschreibung, Version vorhanden, Vorgängerin fehlt
+    monkeypatch.setenv("ENAMS_EDITOR", _editor(tmp_path, ""))
+    assert cli.main(neu) == 1 and not list(ausgabe.glob("*_v4_*"))
+    assert cli.main([*neu, "-m", "   "]) == 1
+    assert cli.main([*neu, "--version", "2", "-m", "x"]) == 1
+    assert cli.main([*neu, "--version", "6", "-m", "x"]) == 1
+    leer = [a if a != str(ausgabe) else str(tmp_path / "leer") for a in neu]
+    assert cli.main([*leer, "-m", "x"]) == 1
+    v3 = next(x for x in protokolle if "_v3_" in x.name)                     # Vorgängerin aus einem anderen Ordner
+    assert cli.main([*leer, "--vorgaenger", str(v3), "-m", "Archiv"]) == 0
+    p4 = json.loads(next((tmp_path / "leer").glob("*_v4_Protokoll.json")).read_text(encoding="utf-8"))
+    assert [e["version"] for e in p4["historie"]] == [1, 2, 3, 4]
+
+
+def test_historie_pflicht_ab_version_2(tmp_path, cfg):
+    from enams.bericht.erzeugen import Auftrag, historie_dieser_version
+    jetzt = dt.datetime(2026, 12, 5, tzinfo=UTC)
+    a = Auftrag(tageszips=tmp_path, von=jetzt.date(), bis=jetzt.date(), ausgabe=tmp_path, cfg=cfg, version=2,
+                historie=[{"version": 1, "erstellt_utc": "", "programm": "", "vorlage": "", "aenderung": "Ersterstellung"}])
+    with pytest.raises(ValueError, match="Beschreibung der Änderung fehlt"):
+        historie_dieser_version(a, jetzt)
+    a.aenderung = "Neu"
+    assert [e["version"] for e in historie_dieser_version(a, jetzt)] == [1, 2]
+    a.version = 3
+    with pytest.raises(ValueError, match="Version 2 fehlt"):
+        historie_dieser_version(a, jetzt)
 
 
 # ---------- Testdaten Station 332 ----------

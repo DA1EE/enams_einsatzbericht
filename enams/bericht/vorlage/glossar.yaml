@@ -11,6 +11,11 @@
     Versioniertes, deterministisches Prüfprogramm ohne KI, das die Messdaten auf eine bestimmte Auffälligkeit untersucht
     und dazu Merkmale erzeugt. Name und Version jedes Helfers stehen in Abschnitt 3.
 
+- begriff: Änderungshistorie
+  erklaerung: >-
+    Liste aller Versionen eines Berichts mit Erstellzeit, Programm- und Template-Version und einer Beschreibung der
+    Änderung (Abschnitt 8). Jede neue Version übernimmt die Einträge ihrer Vorgängerin und ergänzt einen eigenen.
+
 - begriff: Band
   formen: [Bänder, Bändern, Bands]
   erklaerung: >-

@@ -2,7 +2,12 @@
 
   python -m enams.bericht --tageszips <Ordner> --von 2026-11-23 --bis 2026-11-29
   python -m enams.bericht --tageszips <Ordner> --von 2026-11-23 --bis 2026-11-29 --baender "80 m" "40 m" --ohne-rohdaten
-  python -m enams.bericht ... --bericht-id 019aeb2c-... --version 2 --formular bericht.yaml   (neue Version desselben Berichts)
+  python -m enams.bericht --tageszips <Ordner> --bericht-id 019aeb2c-... -m "Bänder 40 m und 20 m ergänzt"   (neue Version)
+
+Neue Version eines Berichts (Änderungshistorie wie bei git commit): --bericht-id genügt. Die Vorgängerversion wird über
+ihr Protokoll im Ausgabeordner gefunden (oder --vorgaenger); Version, Zeitraum und Bänder werden von ihr übernommen,
+wenn sie nicht angegeben sind. Die Beschreibung der Änderung kommt aus -m (mehrfach = Absätze), -F oder dem Formular
+(aenderungsnotiz); fehlt sie, öffnet sich vor dem Erzeugen ein Texteditor (ENAMS_EDITOR, VISUAL, EDITOR, sonst nano).
 
 Ohne --tageszips gilt ENAMS_TESTDATEN. Ausgabe nach --ausgabe, Default berichte/ (oder ENAMS_BERICHTE).
 Das Gerätebuch wird als ENAMS_Geraetebuch.ods im Ordner der Tagesdateien gesucht, wenn --geraetebuch fehlt.
@@ -12,14 +17,15 @@ import argparse, datetime as dt, os, sys, time, uuid
 from pathlib import Path
 from ..konfig import lade, LOKAL_PFAD, DEFAULT_PFAD, WURZEL
 from .erzeugen import Auftrag, erzeuge, lade_formular, standard_ausgabe, standard_geraetebuch
+from . import historie as hist
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m enams.bericht", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tageszips", type=Path, default=os.environ.get("ENAMS_TESTDATEN"),
                     help="Ordner mit Tages-ZIPs <Station>_<Datum>.zip (Default: ENAMS_TESTDATEN)")
-    ap.add_argument("--von", required=True, type=dt.date.fromisoformat, help="erster Tag (UTC), JJJJ-MM-TT")
-    ap.add_argument("--bis", required=True, type=dt.date.fromisoformat, help="letzter Tag (UTC), JJJJ-MM-TT")
+    ap.add_argument("--von", type=dt.date.fromisoformat, help="erster Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
+    ap.add_argument("--bis", type=dt.date.fromisoformat, help="letzter Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
     ap.add_argument("--station", type=int, help="nur nötig, wenn der Ordner Tagesdateien mehrerer Stationen enthält")
     ap.add_argument("--baender", nargs="+", metavar="BAND", help='Bänder, z. B. "80 m" "40 m" (Default: bericht.baender)')
     ap.add_argument("--ausgabe", type=Path, default=standard_ausgabe(), help="Ausgabeordner (Default: %(default)s)")
@@ -27,7 +33,12 @@ def main(argv=None) -> int:
     ap.add_argument("--protokoll", type=Path, help="Eingriffsprotokoll (SQLite), Default aus der Konfiguration")
     ap.add_argument("--formular", type=Path, help="Formularangaben als YAML (Vorlage: vorlagen/bericht_formular.yaml)")
     ap.add_argument("--bericht-id", type=uuid.UUID, help="bestehende Bericht-ID für eine neue Version")
-    ap.add_argument("--version", type=int, default=1, help="Versionsnummer (Default: 1)")
+    ap.add_argument("--version", type=int, help="Versionsnummer (Default: 1, mit --bericht-id die nächste freie)")
+    ap.add_argument("-m", "--nachricht", action="append", metavar="TEXT",
+                    help="Beschreibung der Änderung für die Änderungshistorie; mehrfach = Absätze (wie git commit -m)")
+    ap.add_argument("-F", "--nachricht-datei", type=Path, metavar="DATEI", help="Beschreibung der Änderung aus einer Textdatei")
+    ap.add_argument("--vorgaenger", type=Path, metavar="PROTOKOLL",
+                    help="Protokoll (JSON) der Vorgängerversion, falls nicht im Ausgabeordner")
     z = ap.add_mutually_exclusive_group()
     z.add_argument("--mit-rohdaten", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen")
     z.add_argument("--ohne-rohdaten", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP")
@@ -39,16 +50,32 @@ def main(argv=None) -> int:
     if not a.tageszips or not Path(a.tageszips).is_dir():
         print("Bitte --tageszips mit einem vorhandenen Ordner angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
         return 2
-    if a.version < 1 or (a.version > 1 and a.bericht_id is None):
+    if a.version is not None and (a.version < 1 or (a.version > 1 and a.bericht_id is None)):
         print("Eine Version > 1 braucht die Bericht-ID der ersten Version (--bericht-id).", file=sys.stderr)
         return 2
+    formular = lade_formular(a.formular)
+    try:
+        version, historie, vorgaenger = _vorgaenger(a)
+        von, bis = a.von or _tag(vorgaenger, 0), a.bis or _tag(vorgaenger, 1)
+        if not von or not bis:
+            print("Bitte --von und --bis angeben (bei einer neuen Version übernommen von der Vorgängerin).", file=sys.stderr)
+            return 2
+        if vorgaenger and [von.isoformat(), bis.isoformat()] != vorgaenger.get("zeitraum"):
+            print(f"Hinweis: Zeitraum {von} bis {bis} weicht von Version {version - 1} ab "
+                  f"({' bis '.join(vorgaenger.get('zeitraum') or [])}).", file=sys.stderr)
+        aenderung = _nachricht(a, formular, a.bericht_id, version, historie)
+    except (ValueError, OSError) as fehler:              # HistorieFehler, kaputtes Protokoll, Datei fehlt
+        print(f"Fehler: {fehler}", file=sys.stderr)
+        return 1
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
     tageszips = Path(a.tageszips)
     protokoll = a.protokoll or WURZEL / cfg["protokoll"]["datenbank"]
-    auftrag = Auftrag(tageszips=tageszips, von=a.von, bis=a.bis, ausgabe=a.ausgabe, cfg=cfg, baender=a.baender, station=a.station,
+    baender = a.baender or (vorgaenger or {}).get("baender")
+    auftrag = Auftrag(tageszips=tageszips, von=von, bis=bis, ausgabe=a.ausgabe, cfg=cfg, baender=baender, station=a.station,
                       geraetebuch=a.geraetebuch or standard_geraetebuch(tageszips), protokoll=protokoll,
-                      formular=lade_formular(a.formular), bericht_id=a.bericht_id, version=a.version,
-                      rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei)
+                      formular=formular, bericht_id=a.bericht_id, version=version,
+                      rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei,
+                      historie=historie, aenderung=aenderung)
     start = time.time()
     try:
         e = erzeuge(auftrag, fortschritt=lambda t: print(t, file=sys.stderr, flush=True))
@@ -61,6 +88,64 @@ def main(argv=None) -> int:
     for art, pfad in e.dateien.items():
         print(f"  {art:<12} {pfad}")
     return 0
+
+
+def _tag(protokoll: dict | None, i: int) -> dt.date | None:
+    return dt.date.fromisoformat(protokoll["zeitraum"][i]) if protokoll and protokoll.get("zeitraum") else None
+
+
+def _vorgaenger(a) -> tuple[int, list[dict], dict | None]:
+    """(Version dieser Erzeugung, Historie der Vorgängerin, Protokoll der Vorgängerin) – wie git: Version n baut auf n − 1."""
+    if a.bericht_id is None:
+        if a.vorgaenger:
+            raise hist.HistorieFehler("--vorgaenger nur zusammen mit --bericht-id")
+        return 1, [], None
+    vorhanden = hist.versionen(a.ausgabe, a.bericht_id)
+    version = a.version or (max(vorhanden) + 1 if vorhanden else (None if not a.vorgaenger else
+                                                                   hist.lade_vorgaenger(a.vorgaenger, a.bericht_id)["version"] + 1))
+    if version is None:
+        raise hist.HistorieFehler(f"Keine Version von Bericht {a.bericht_id} in {a.ausgabe} gefunden; "
+                                  "bitte --vorgaenger <Protokoll.json> oder --ausgabe angeben")
+    if version in vorhanden:
+        raise hist.HistorieFehler(f"Version {version} von Bericht {a.bericht_id} gibt es bereits ({vorhanden[version][0].name}); "
+                                  f"nächste freie Version: {max(vorhanden) + 1}")
+    if version == 1:
+        return 1, [], None
+    if a.vorgaenger:
+        vorgaenger = hist.lade_vorgaenger(a.vorgaenger, a.bericht_id)
+    elif version - 1 in vorhanden:
+        vorgaenger = vorhanden[version - 1][1]
+    else:
+        raise hist.HistorieFehler(f"Version {version - 1} von Bericht {a.bericht_id} nicht in {a.ausgabe} gefunden; "
+                                  "bitte --vorgaenger <Protokoll.json> angeben")
+    if int(vorgaenger["version"]) != version - 1:
+        raise hist.HistorieFehler(f"Vorgängerin ist Version {vorgaenger['version']}, erwartet {version - 1}")
+    return version, hist.aus_protokoll(vorgaenger), vorgaenger
+
+
+def _nachricht(a, formular: dict, bericht_id, version: int, historie: list[dict]) -> str | None:
+    """Beschreibung der Änderung: -m, -F, Formular; bei Version > 1 sonst Texteditor (vor dem Erzeugen)."""
+    text = None
+    if a.nachricht:
+        text = hist.bereinige("\n\n".join(a.nachricht))
+    elif a.nachricht_datei:
+        text = hist.bereinige(Path(a.nachricht_datei).read_text(encoding="utf-8"))
+    if text is not None:
+        if not text and version > 1:
+            raise hist.HistorieFehler("Abbruch: leere Beschreibung der Änderung, Bericht nicht erzeugt")
+        return text or None
+    if formular.get("aenderungsnotiz") or version == 1:
+        return None                                              # Formular bzw. „Ersterstellung“ (erzeugen.py)
+    befehl = hist.editor_befehl()
+    if befehl is None:
+        raise hist.HistorieFehler("Kein Texteditor gefunden; bitte -m \"Beschreibung\" angeben oder ENAMS_EDITOR setzen")
+    if not any(os.environ.get(v) for v in ("ENAMS_EDITOR", "VISUAL", "EDITOR")) and not sys.stdin.isatty():
+        raise hist.HistorieFehler("Beschreibung der Änderung fehlt und kein Terminal für den Editor; bitte -m angeben")
+    print(f"Beschreibung der Änderung für Version {version} im Editor eingeben ({' '.join(befehl)}) …", file=sys.stderr)
+    text = hist.per_editor(hist.editor_vorlage(bericht_id, version, historie), befehl)
+    if not text:
+        raise hist.HistorieFehler("Abbruch: leere Beschreibung der Änderung, Bericht nicht erzeugt")
+    return text
 
 
 if __name__ == "__main__":

@@ -329,11 +329,15 @@
 <section class="kapitel" id="abschnitt-8">
   <h1>8. Qualitätssicherung und Archivierung</h1>
   <h2>Änderungshistorie</h2>
-  <table>
-    <tr><th>Version</th><th>Erstellt (UTC)</th><th>Änderung</th></tr>
-    <tr><td>{{ version }}</td><td>{{ erzeugt | utc }}</td><td data-herkunft="formular">{{ formular.aenderungsnotiz or ("Ersterstellung" if version == 1 else "nicht angegeben") }}</td></tr>
+  <table class="historie">
+    <tr><th class="zahl">Version</th><th>Erstellt (UTC)</th><th>Software</th><th>Änderung</th></tr>
+    {% for h in historie %}<tr{% if h.version == version %} class="aktuell"{% endif %}><td class="zahl"><b>{{ h.version }}</b></td>
+      <td>{{ h.erstellt | utc if h.erstellt else "–" }}</td><td class="klein">{{ h.programm or "–" }}<br>{{ h.vorlage }}</td>
+      <td class="aenderung" data-herkunft="formular">{{ h.aenderung }}</td></tr>{% endfor %}
   </table>
-  {% if version > 1 %}<p class="klein grau">Frühere Versionen sind unter derselben Bericht-ID archiviert.</p>{% endif %}
+  <p class="klein grau" data-herkunft="system">Diese Version ist Version {{ version }}{% if version > 1 %}; frühere Versionen sind unter derselben
+    Bericht-ID archiviert{% endif %}. Jede Version übernimmt die Einträge ihrer Vorgängerin und ergänzt einen eigenen; die Historie steht
+    auch im Protokoll.</p>
   <h2>Archivierung</h2>
   <table class="schluessel">
     <tr><th>Speicherort</th><td data-herkunft="formular">{{ wert(formular.speicherort) }}</td></tr>

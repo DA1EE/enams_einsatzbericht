@@ -36,6 +36,7 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 | Befehl | Wirkung |
 | --- | --- |
 | `python -m enams.bericht --von 2026-11-23 --bis 2026-11-29` | Einsatzbericht (PDF, HTML, Protokoll, Rohdaten-ZIP) nach `berichte/`; Daten aus `ENAMS_TESTDATEN` oder `--tageszips`, Optionen mit `--help` |
+| `python -m enams.bericht --bericht-id <ID> -m "Was geändert wurde"` | Neue Version eines vorhandenen Berichts; Zeitraum, Bänder und Änderungshistorie von der Vorgängerversion. Ohne `-m` öffnet sich ein Texteditor für die Beschreibung (wie `git commit`) |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |

@@ -83,6 +83,10 @@ nav.inhalt a { color: #111; text-decoration: none; }
 .bewertung-ok { font-weight: bold; }
 .bewertung-auffaellig { font-weight: bold; text-decoration: underline; }
 
+/* Abschnitt 8: Änderungshistorie – Zeilenumbrüche der Beschreibung bleiben erhalten, aktuelle Version hervorgehoben */
+.historie td.aenderung { white-space: pre-line; }
+.historie tr.aktuell td { background: #f6f6f6; }
+
 /* Anhang D: Glossar */
 .glossar { margin: 0; font-size: 9pt; }
 .glossar dt { font-weight: bold; margin-top: 0.5em; break-after: avoid; }

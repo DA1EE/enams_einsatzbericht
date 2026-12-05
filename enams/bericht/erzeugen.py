@@ -5,6 +5,9 @@ Ausgabe je Bericht (Dateinamen nach Architektur 7d):
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Rohdaten.zip  (optional)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Protokoll.json (Merkmale, Kennzahlen, Eingaben mit SHA-256)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Pruefsummen.sha256
+
+Das Protokoll trägt die vollständige Änderungshistorie (historie.py); eine neue Version übernimmt die Einträge
+ihrer Vorgängerin und ergänzt einen eigenen.
 """
 from __future__ import annotations
 import base64, copy, dataclasses, datetime as dt, json, os, uuid, zipfile
@@ -21,6 +24,7 @@ from ..quellen import wetter as wetter_mod
 from ..wissen import lade_katalog
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
+from . import historie as historie_mod
 
 UTC = dt.timezone.utc
 VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
@@ -48,6 +52,8 @@ class Auftrag:
     pdf: bool = True
     erzeugt_utc: dt.datetime | None = None
     wetter_datei: Path | None = None          # gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) statt neuem Abruf
+    historie: list[dict] = field(default_factory=list)   # Änderungshistorie der Vorgängerversion (Version > 1)
+    aenderung: str | None = None              # Beschreibung dieser Version; None = Formular, bei Version 1 „Ersterstellung“
 
 
 @dataclass
@@ -160,11 +166,28 @@ def _umgebung() -> Environment:
     return env
 
 
+def historie_dieser_version(a: Auftrag, erzeugt: dt.datetime) -> list[dict]:
+    """Historie der Vorgängerversion plus Eintrag dieser Version; prüft Reihenfolge und Beschreibung."""
+    aenderung = historie_mod.bereinige(a.aenderung or a.formular.get("aenderungsnotiz") or "")
+    if not aenderung:
+        if a.version > 1:
+            raise ValueError(f"Version {a.version}: Beschreibung der Änderung fehlt (Änderungshistorie)")
+        aenderung = historie_mod.ERSTERSTELLUNG
+    nummern = [int(e["version"]) for e in a.historie]
+    if a.version > 1 and (not nummern or nummern[-1] != a.version - 1 or nummern != sorted(set(nummern))):
+        raise ValueError(f"Version {a.version}: Änderungshistorie der Version {a.version - 1} fehlt oder ist unvollständig")
+    if a.version == 1 and nummern:
+        raise ValueError("Version 1 hat keine Vorgängerversion")
+    return [*a.historie, historie_mod.eintrag(a.version, erzeugt, f"ENAMS-Auswertung {__version__}",
+                                                f"{VORLAGE_NAME} {VORLAGE_VERSION}", aenderung)]
+
+
 def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     cfg = a.cfg
     bc = cfg.get("bericht", {})
     erzeugt = (a.erzeugt_utc or dt.datetime.now(UTC)).astimezone(UTC)
     bericht_id = a.bericht_id or uuid7(int(erzeugt.timestamp() * 1000))
+    historie = historie_dieser_version(a, erzeugt)
     tage = daten_mod.tage_im_zeitraum(a.von, a.bis)
     baender = a.baender or bc.get("baender") or list(cfg["baender_khz"])
 
@@ -231,6 +254,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "programm_version": __version__, "vorlage": {"name": VORLAGE_NAME, "version": VORLAGE_VERSION, "owner": VORLAGE_OWNER},
         "logo": _datei_uri(WURZEL / logo_pfad) if logo_pfad else None,
         "formular": {f: a.formular.get(f) for f in FORMULAR_FELDER},
+        "historie": [{**e, "erstellt": dt.datetime.fromisoformat(e["erstellt_utc"]) if e["erstellt_utc"] else None}
+                     for e in historie],
         "station": {"id": d.station, "name": station_info.get("name"), "seriennummer": station_info.get("seriennummer")},
         "einsatz": d.einsatz, "standort": standort, "standort_ist_default": ist_default,
         "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
@@ -257,10 +282,17 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     dateien["html"] = a.ausgabe / kontext["dateien"]["html"]
     dateien["html"].write_text(html, encoding="utf-8")
 
+    if a.pdf:                                                    # vor dem Protokoll: ein Protokoll heißt „Version fertig“
+        fortschritt("Erzeuge PDF …")
+        from weasyprint import HTML
+        dateien["pdf"] = a.ausgabe / kontext["dateien"]["pdf"]
+        HTML(string=html, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
+
     protokoll = {
         "programm": f"ENAMS-Auswertung {__version__}", "vorlage": f"{VORLAGE_NAME} {VORLAGE_VERSION}",
         "bericht_id": str(bericht_id), "version": a.version, "erzeugt_utc": erzeugt.isoformat(),
         "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()], "baender": baender,
+        "historie": historie,
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
         "konfiguration": ohne_geheimnisse(cfg),
@@ -271,12 +303,6 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     }
     dateien["protokoll"] = a.ausgabe / kontext["dateien"]["protokoll"]
     dateien["protokoll"].write_text(json.dumps(protokoll, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-
-    if a.pdf:
-        fortschritt("Erzeuge PDF …")
-        from weasyprint import HTML
-        dateien["pdf"] = a.ausgabe / kontext["dateien"]["pdf"]
-        HTML(string=html, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
 
     dateien["pruefsummen"] = a.ausgabe / kontext["dateien"]["pruefsummen"]
     dateien["pruefsummen"].write_text("".join(f"{sha256(str(p))}  {p.name}\n" for s, p in dateien.items() if s != "pruefsummen"),
