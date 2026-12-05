@@ -94,7 +94,7 @@
   </table>
   <h3>Störbilder</h3>
   {% if stoerbilder %}
-  {% set mit_prio = stoerbilder | rejectattr("prioritaet_dbh", "none") | list %}
+  {% set mit_prio = stoerbilder | rejectattr("prioritaet_dbh", "none") | sort(attribute="prioritaet_dbh", reverse=true) | list %}
   <p data-herkunft="messung">{{ kz.stoerer }} Störer-Merkmale ergeben {{ kz.stoerbilder }} Störbilder{% if mit_prio %}; die
     {{ [mit_prio | length, 5] | min }} mit der höchsten Priorität (Dauer in h × Erhöhung in dB, darunter klein):{% else %}; für keines ließ sich eine Priorität bestimmen.{% endif %}
     Vollständige Liste in <a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>.</p>
@@ -224,7 +224,8 @@
     <img src="{{ bilder.dcf77 }}" alt="DCF77-Referenzsignal">
     <figcaption><b>Abbildung 1 – DCF77-Referenzsignal, {{ zeitraum.lesbar }}.</b> Pegel bei 77,5 kHz in drei Bandbreiten; gültiger Bereich
       {{ kz.dcf.gueltig_von | zahl(0) if kz.dcf else "–" }}–{{ kz.dcf.gueltig_bis | zahl(0) if kz.dcf else "–" }} dB(µV/m) grün ({{ dcf_cfg.standort }}).
-      Die drei Linien sollen nahezu übereinanderliegen. Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), Kleinbuchstaben = Eingriffe (4.2).</figcaption>
+      Die drei Linien sollen nahezu übereinanderliegen. Nummern = Merkmale (Anhang B), Kleinbuchstaben = Eingriffe (4.2);
+      Störbilder zeigt dieses Diagramm nicht (siehe 6.{{ bilder.baender | length + 2 }}).</figcaption>
   </figure>
   {% if kz.dcf %}
   <table data-herkunft="messung">
@@ -348,14 +349,14 @@
 
   <h2 id="stoerbilder" class="kapitel">6.{{ bilder.baender | length + 2 }} Störbilder</h2>
   {% if stoerbilder %}
-  {% set bsp = stoerbilder | rejectattr("prioritaet_dbh", "none") | first %}
+  {% set bsp = stoerbilder | rejectattr("prioritaet_dbh", "none") | sort(attribute="prioritaet_dbh", reverse=true) | first %}
   <p data-herkunft="system"><b>Priorität</b> = Dauer in Stunden × Erhöhung in dB (Einheit dB h, in den Tabellen ohne Einheit;
     Dauer und Erhöhung stehen klein darunter). Die Dauer zählt alle gültigen Messungen, in denen mindestens ein Merkmal des Störbilds aktiv
     ist, mit je {{ raster_min }} min. Die Erhöhung ist der Median über diese Messungen, um wie viel der Rauschboden im Frequenzbereich
     des Störbilds über dem Ruhepegel liegt (Messungen ohne das Störbild kurz vor dem Einschalten und nach dem Ausschalten, sonst zur selben
     Uhrzeit an anderen Tagen); ein Absinken zählt als 0.{% if bsp %} Beispiel Störbild {{ bsp.kennung }}: {{ bsp.dauer_h | zahl(1, "h") }}
     × {{ bsp.erhoehung_db | zahl(1, "dB") }} = {{ bsp.prioritaet_dbh | zahl(0) }}.{% endif %} „–“: nicht bestimmbar (ohne Frequenzbereich
-    oder ohne Messungen in Ruhe). Die Tabelle ist nach Priorität sortiert.</p>
+    oder ohne Messungen in Ruhe). Die Tabelle ist nach Störbild sortiert, die wichtigsten nach Priorität stehen in der Zusammenfassung.</p>
   <p class="klein grau" data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben:
     Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.wiederkehr %}, und Merkmale derselben Kategorie im
     gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend){% endif %}; Verfahren in Abschnitt 5, Spalte Grundlage.

@@ -152,6 +152,11 @@ def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, n
 
 # ---------- DCF77 ----------
 
+def dcf77_kennzeichen(eintraege: list) -> list:
+    """Antennenprüfung ohne Störbilder: nur Merkmale mit Nummer (Datenqualität, Gerät, Referenz); Eingriffe separat."""
+    return [e for e in eintraege if not isinstance(e, Stoerbild)]
+
+
 def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
     c = cfg["dcf77"]
     lo, hi = c["erwartung_dbuvm"] - c["toleranz_db"], c["erwartung_dbuvm"] + c["toleranz_db"]
@@ -180,8 +185,8 @@ def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
     ax.grid(axis="y", color="white", lw=0.6)
     ax.legend(loc="lower left", fontsize=7, ncol=3, title="Bandbreite", title_fontsize=7, framealpha=0.9)
     ax.set_title(f"DCF77 (77,5 kHz), gültig {_z(lo, 0)}–{_z(hi, 0)} dB(µV/m), Zeit in UTC", fontsize=9)
-    _marker_merkmale(ax, merkmale, von, bis, lambda t: mdates.date2num(t), min_abstand=len(daten.tage) * 0.04,
-                     frequenz=DCF_FENSTER_HZ)
+    _marker_merkmale(ax, dcf77_kennzeichen(merkmale), von, bis, lambda t: mdates.date2num(t),
+                     min_abstand=len(daten.tage) * 0.04, frequenz=DCF_FENSTER_HZ)
     _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t))
     return _png(fig)
 

@@ -205,7 +205,7 @@ def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
                        "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
                        "prioritaet_dbh": x.prioritaet_dbh})
-    return sorted(zeilen, key=lambda z: (z["prioritaet_dbh"] is None, -(z["prioritaet_dbh"] or 0)))
+    return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
 
 def _umgebung() -> Environment:

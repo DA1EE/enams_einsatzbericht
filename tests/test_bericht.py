@@ -376,3 +376,8 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert "27.11. 07:10–07:40" in teil52                                   # Zeitbereich mit Datum
         schalter_zeile = next(x for x in sb if x in schalter)
         assert schalter_zeile["prioritaet_dbh"] > 0 and schalter_zeile["farbe"] == "#0667b8"
+        marken = lambda teil: re.findall(r'class="sb-marke"[^>]*>([A-Z]+)<', teil)   # noqa: E731
+        teil6 = html.split('id="stoerbilder"')[1].split("</table>")[0]
+        assert marken(teil6) == [x["kennung"] for x in sb]                     # 6.x nach Störbild: A, B, C …
+        beste = max((x for x in sb if x["prioritaet_dbh"] is not None), key=lambda x: x["prioritaet_dbh"])
+        assert marken(zusammenfassung)[0] == beste["kennung"]                   # Zusammenfassung nach Priorität

@@ -162,3 +162,12 @@ def test_prioritaet_ruhepegel_je_uhrzeit_und_ohne_anstieg():
     sb = bilde([_m(1, "BREIT", (108, 126), bis_mhz=3.8)], KATALOG, ZEITEN)
     bewerte(sb, lambda lo, hi: reihe, ZEITEN, 10)
     assert (sb[0].erhoehung_roh_db, sb[0].erhoehung_db, sb[0].prioritaet_dbh) == (-3.0, 0.0, 0)
+
+
+def test_dcf77_ohne_stoerbilder():
+    from enams.stoerbilder import bilde, fuer_diagramme
+    from enams.bericht.diagramme import dcf77_kennzeichen
+    m = [_m(1, "RASTER", (10, 20), (160, 170), bis_mhz=3.8), _m(2, "BREIT", (10, 20), (160, 170), bis_mhz=7.2),
+         _m(3, "LUECKE", (30, 40))]
+    eintraege = fuer_diagramme(m, bilde(m, KATALOG, ZEITEN))
+    assert [e.nr for e in dcf77_kennzeichen(eintraege)] == [3]           # nur das Merkmal mit Nummer, kein Störbild A
