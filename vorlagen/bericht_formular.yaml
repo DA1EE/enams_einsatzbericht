@@ -3,16 +3,10 @@
 # Kopie lokal anlegen und ausfüllen – ausgefüllte Formulare enthalten Personen und Orte und gehören nicht ins Repository.
 
 titel: ""                 # Berichtstitel; leer = „Einsatzbericht ENAMS-Station <ID>“
-ziel: ""                  # Ziel und Fragestellung der Messung
-autoren: ""               # Autor:innen, z. B. Rufzeichen
 verantwortlich: ""        # verantwortliche Person; leer = laut Gerätebuch
-auftraggeber: ""
-messobjekt_herkunft: ""
-messobjekt_zustand: ""
 messaufbau: ""            # Antenne, Erdung, Aufstellort
 ablauf: ""
 durchfuehrung: ""         # durchführende Person; leer = laut Gerätebuch
-verfahrensanweisung: ""
-abweichungen: ""          # Abweichungen von der Verfahrensanweisung
+abweichungen: ""          # Abweichungen vom geplanten Vorgehen
 speicherort: ""           # Archiv von Bericht und Rohdaten
 aenderungsnotiz: ""       # Freitext zur Änderungshistorie (bei Version > 1)

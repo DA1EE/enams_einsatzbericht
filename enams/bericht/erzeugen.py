@@ -24,8 +24,8 @@ UTC = dt.timezone.utc
 VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
 KI_NICHT_VERFUEGBAR = "Interpretation nicht verfügbar"
 WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
-FORMULAR_FELDER = ("titel", "ziel", "autoren", "verantwortlich", "auftraggeber", "messobjekt_herkunft", "messobjekt_zustand",
-                   "messaufbau", "ablauf", "durchfuehrung", "verfahrensanweisung", "abweichungen", "speicherort", "aenderungsnotiz")
+FORMULAR_FELDER = ("titel", "verantwortlich", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "speicherort",
+                   "aenderungsnotiz")
 
 
 @dataclass

@@ -87,7 +87,7 @@ def synthetischer_bericht(tmp_path_factory):
     cfg["datenbank"]["zugang"]["passwort"] = "darf-nicht-ins-zip"
     ausgabe = tmp_path_factory.mktemp("berichte")
     a = Auftrag(tageszips=ordner, von=tage[0], bis=tage[1], ausgabe=ausgabe, cfg=cfg, baender=["80 m"],
-                formular={"titel": "Testbericht <Prüfung>", "autoren": "DL0TST"}, rohdaten_zip=True, pdf=False,
+                formular={"titel": "Testbericht <Prüfung>", "verantwortlich": "DL0TST"}, rohdaten_zip=True, pdf=False,
                 erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC))
     return erzeuge(a)
 

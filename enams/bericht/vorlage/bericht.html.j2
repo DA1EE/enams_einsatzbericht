@@ -8,7 +8,7 @@
 <head>
 <meta charset="utf-8">
 <title>{{ kurztitel }} – Einsatzbericht</title>
-<meta name="author" content="{{ formular.autoren or 'ENAMS-Auswertung' }}">
+<meta name="author" content="ENAMS-Auswertung">
 <meta name="description" content="Bericht-ID {{ bericht_id }}, Version {{ version }}">
 <meta name="generator" content="ENAMS-Auswertung {{ programm_version }}">
 <style>
@@ -33,12 +33,8 @@
     <tr><th>Berichtszeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC ({{ zeitraum.tage }} Tage)</td></tr>
     <tr><th>Station</th><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td></tr>
     <tr><th>Einsatzort</th><td>{{ wert((einsatz or {}).get('standort')) }}{% if standort_ist_default %} – <span class="vermerk">⚠ Standort unbekannt, Sonnenstand und Wetter für Ersatzstandort {{ standort.name }}</span>{% endif %}</td></tr>
-    <tr><th>Autor:innen</th><td data-herkunft="formular">{{ wert(formular.autoren) }}</td></tr>
     <tr><th>Verantwortliche Person</th><td data-herkunft="formular">{{ wert(formular.verantwortlich or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
-    <tr><th>Auftraggeber</th><td data-herkunft="formular">{{ wert(formular.auftraggeber) }}</td></tr>
   </table>
-  <h3>Ziel und Fragestellung</h3>
-  <p data-herkunft="formular">{{ wert(formular.ziel) }}</p>
   <div class="fuss">Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ vorlage.owner }} · erstellt mit ENAMS-Auswertung {{ programm_version }}</div>
 </section>
 
@@ -97,8 +93,6 @@
     <tr><th>ENAMS-ID</th><td>{{ station.id }}</td></tr>
     <tr><th>Gerätename</th><td>{{ wert(station.name) }}</td></tr>
     <tr><th>Seriennummer</th><td>{{ wert(station.seriennummer) }}</td></tr>
-    <tr><th>Herkunft</th><td data-herkunft="formular">{{ wert(formular.messobjekt_herkunft) }}</td></tr>
-    <tr><th>Zustand</th><td data-herkunft="formular">{{ wert(formular.messobjekt_zustand) }}</td></tr>
     {% if einsatz %}<tr><th>Einsatz laut Gerätebuch</th><td>{{ einsatz.von | datum }} bis {{ einsatz.bis | datum if einsatz.bis else "laufend" }}, {{ wert(einsatz.standort) }}, Einordnung {{ wert(einsatz.einordnung) }}{% if einsatz.merkmale.solaranlage %}, Solaranlage: {{ einsatz.merkmale.solaranlage }}{% endif %}</td></tr>{% endif %}
   </table>
   <p class="klein grau">Quelle: {% if geraetebuch_datei %}Gerätebuch ({{ geraetebuch_datei }}){% else %}kein Gerätebuch angegeben{% endif %}; Fotos und Beschreibung des Aufbaus siehe Abschnitt 4.</p>
@@ -111,9 +105,8 @@
   <p data-herkunft="system">Das ENAMS-Gerät misst die elektrische Feldstärke von ca. 66 kHz bis 31 MHz als Spektrum mit {{ raster_min }}-Minuten-Raster:
     RMS-Werte mit einer Bin-Breite von ca. 305 Hz und Peak-Werte mit ca. 9,8 kHz, jeweils in dB(µV/m). Die Auswertung vergleicht
     die Messwerte mit der Rauschkategorie „Rural“ nach ITU-R P.372 bei gleicher Bandbreite.</p>
-  <h2>Verfahrensanweisung und Abweichungen</h2>
-  <p data-herkunft="formular">{{ wert(formular.verfahrensanweisung) }}</p>
-  <p data-herkunft="formular"><b>Abweichungen:</b> {{ wert(formular.abweichungen) }}</p>
+  <h2>Abweichungen</h2>
+  <p data-herkunft="formular">{{ wert(formular.abweichungen) }}</p>
   <h2>Messwerte und Interpretation</h2>
   <p data-herkunft="system">Texte in schwarzer Schrift beruhen auf Formularangaben, Messdaten oder festen Regeln des Auswerteprogramms.
     Interpretationen eines Sprachmodells erscheinen <span class="ki-beispiel">in blauer Schrift</span> mit Randbalken und dem Kürzel „KI“,
