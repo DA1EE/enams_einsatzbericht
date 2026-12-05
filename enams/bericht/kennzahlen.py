@@ -1,11 +1,11 @@
-"""Findings und Kennzahlen eines Berichts (nur aus Messdaten, ohne KI)."""
+"""Merkmale und Kennzahlen eines Berichts (nur aus Messdaten, ohne KI)."""
 from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 import numpy as np
 from ..dcf77 import bewertung as dcf_bewertung
 from ..erkenner import Kontext
-from ..findings import Finding
+from ..merkmale import Merkmal
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc
 from ..wissen import Kategorie, erkenne
 from .daten import Berichtsdaten
@@ -28,7 +28,7 @@ class Kennzahlen:
     abdeckung: float                                  # Anteil vorhandener Messzeitpunkte im Raster
     messungen: int
     erwartet: int
-    findings_je_schwere: dict[str, int]
+    merkmale_je_schwere: dict[str, int]
     dcf: dict                                         # Bewertung je Bandbreite, siehe dcf77.bewertung
     dcf_plausibel: bool | None
     baender: list[Bandkennzahl]
@@ -36,7 +36,7 @@ class Kennzahlen:
     kategorie_median: float | None
     einordnung_geraetebuch: str | None
     stoerer: int
-    ungueltig: list[dict] = field(default_factory=list)   # Grund, Finding-Nummern, Anzahl Messungen
+    ungueltig: list[dict] = field(default_factory=list)   # Grund, Merkmalsnummern, Anzahl Messungen
 
 
 def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool) -> Kontext:
@@ -50,7 +50,7 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool) 
     return k
 
 
-def ermittle_findings(katalog: dict[str, Kategorie], k: Kontext) -> list[Finding]:
+def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal]:
     """Alle umgesetzten Kategorien des Katalogs prüfen. Frequenzbezogene Helfer (Raster, Eingriffe) untersuchen
     nur die ausgewählten Bänder des Berichts."""
     return erkenne(katalog, k)
@@ -80,7 +80,7 @@ def _median(werte: list[np.ndarray]) -> float | None:
 
 def bandkennzahlen(daten: Berichtsdaten, standort: dict, ausgeschlossen: set[dt.datetime]) -> list[Bandkennzahl]:
     """Median je Band in dB über Rural (Bin-Bandbreite), getrennt nach Tag und Nacht am Standort.
-    Ungültige Messungen (Findings mit Schweregrad fehler) zählen nicht mit, bleiben aber in den Diagrammen."""
+    Ungültige Messungen (Merkmale mit Schweregrad fehler) zählen nicht mit, bleiben aber in den Diagrammen."""
     out = []
     for name, (lo, hi) in daten.baender.items():
         tag, nacht = [], []
@@ -96,24 +96,24 @@ def bandkennzahlen(daten: Berichtsdaten, standort: dict, ausgeschlossen: set[dt.
     return out
 
 
-def ungueltige_messungen(findings: list[Finding], vorhanden: set[dt.datetime]) -> tuple[set[dt.datetime], list[dict]]:
-    """Messungen in Zeitbereichen von Findings mit Schweregrad 'fehler' gelten als ungültig (markiert, nie gelöscht)."""
+def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime]) -> tuple[set[dt.datetime], list[dict]]:
+    """Messungen in Zeitbereichen von Merkmalen mit Schweregrad 'fehler' gelten als ungültig (markiert, nie gelöscht)."""
     alle: set[dt.datetime] = set()
     gruende: dict[str, dict] = {}
-    for f in findings:
+    for f in merkmale:
         if f.schwere != "fehler":
             continue
         betroffen = {t for t in vorhanden for a, b in f.spans if a <= t < b}
         alle |= betroffen
-        g = gruende.setdefault(f.typ, {"grund": f.typ, "findings": [], "messungen": 0})
-        g["findings"].append(f.nr)
+        g = gruende.setdefault(f.typ, {"grund": f.typ, "merkmale": [], "messungen": 0})
+        g["merkmale"].append(f.nr)
         g["messungen"] += len(betroffen)
     return alle, list(gruende.values())
 
 
-def berechne(daten: Berichtsdaten, findings: list[Finding], katalog: dict[str, Kategorie], cfg: dict, standort: dict) -> Kennzahlen:
+def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, Kategorie], cfg: dict, standort: dict) -> Kennzahlen:
     erwartet = len(daten.tage) * 24 * 60 // daten.raster_min
-    ausgeschlossen, ungueltig = ungueltige_messungen(findings, daten.vorhanden)
+    ausgeschlossen, ungueltig = ungueltige_messungen(merkmale, daten.vorhanden)
     dcf = daten.dcf[~daten.dcf.zeit.isin(ausgeschlossen)]
     dcf_res = dcf_bewertung({"1.52 kHz": dcf.l152.to_numpy(), "2.75 kHz": dcf.l275.to_numpy(),
                              "9.15 kHz": dcf.l915.to_numpy()}, cfg) if len(dcf) else {}
@@ -122,11 +122,11 @@ def berechne(daten: Berichtsdaten, findings: list[Finding], katalog: dict[str, K
     baender = bandkennzahlen(daten, standort, ausgeschlossen)
     gesamt = [b.median_gesamt for b in baender if b.median_gesamt is not None]
     kat_median = float(np.median(gesamt)) if gesamt else None
-    schweren = {s: sum(f.schwere == s for f in findings) for s in ("fehler", "warnung", "info")}
-    stoerer = sum(1 for f in findings if f.kategorie in katalog and katalog[f.kategorie].art == "stoerer")
+    schweren = {s: sum(f.schwere == s for f in merkmale) for s in ("fehler", "warnung", "info")}
+    stoerer = sum(1 for f in merkmale if f.kategorie in katalog and katalog[f.kategorie].art == "stoerer")
     return Kennzahlen(
         abdeckung=len(daten.vorhanden) / erwartet if erwartet else 0.0, messungen=len(daten.vorhanden), erwartet=erwartet,
-        findings_je_schwere=schweren, dcf=dcf_res,
+        merkmale_je_schwere=schweren, dcf=dcf_res,
         dcf_plausibel=(dcf_res[ref]["anteil_gueltig"] >= min_anteil) if dcf_res else None,
         baender=baender, kategorie_gemessen=kategorie_aus_median(kat_median), kategorie_median=kat_median,
         einordnung_geraetebuch=(daten.einsatz or {}).get("einordnung"), stoerer=stoerer, ungueltig=ungueltig)

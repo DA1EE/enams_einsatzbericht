@@ -1,5 +1,5 @@
 """Berichtsmodul: Hilfsfunktionen, Bericht aus synthetischen Tagesdateien, Regression mit Testdaten KW 48."""
-import datetime as dt, io, json, zipfile
+import datetime as dt, io, json, re, zipfile
 import numpy as np
 import pytest
 from conftest import WURZEL, TESTDATEN, KW48
@@ -51,18 +51,65 @@ def test_verdichten_und_auswahl():
 def test_frequenzbereiche_einzelner_baender():
     """Geschalteter Breitbandstörer in 160 m und 80 m betrifft nicht das 120-m-Band dazwischen."""
     from enams.bericht.diagramme import betrifft, frequenzbereiche
-    from enams.findings import Finding
-    f = Finding("Geschalteter Breitbandstörer", "warnung", "", kennzahlen={
+    from enams.merkmale import Merkmal
+    f = Merkmal("Geschalteter Breitbandstörer", "warnung", "", kennzahlen={
         "von_mhz": 1.81, "bis_mhz": 3.8, "bereiche": [{"von_mhz": 1.81, "bis_mhz": 2.0}, {"von_mhz": 3.5, "bis_mhz": 3.8}]})
     assert frequenzbereiche(f) == [(1.81e6, 2.0e6), (3.5e6, 3.8e6)]
     assert betrifft(f, 3.5e6, 3.8e6) and not betrifft(f, 2.3e6, 2.5e6)
 
 
+def test_glossar_vollstaendig_und_sortiert(tmp_path):
+    from enams.bericht.glossar import lade, anker
+    g = lade()
+    begriffe = [e["begriff"] for e in g]
+    assert len(begriffe) == len(set(begriffe)) >= 20
+    assert begriffe.index("Analyse-Helfer") == 0 and begriffe.index("dB über Rural") < begriffe.index("DCF77")
+    assert begriffe.index("Störer") < begriffe.index("Tag und Nacht")              # ö wie o einsortiert
+    merkmal = next(e for e in g if e["begriff"] == "Merkmal")
+    assert merkmal["anker"] == "begriff-merkmal" and "Merkmale" in merkmal["formen"]
+    assert anker("dB über Rural") == "begriff-db-ueber-rural"
+    kaputt = tmp_path / "g.yaml"
+    for text in ("- begriff: X\n  erklaerung: ''\n", "- begriff: X\n  erklaerung: Y\n  formen: Z\n",
+                 "- begriff: X\n  erklaerung: Y\n  sonstiges: Z\n"):
+        kaputt.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError, match="begriff und erklaerung"):
+            lade(kaputt)
+
+
+GLOSSAR = [{"begriff": "Merkmal", "erklaerung": 'Ergebnis "einer" Prüfung & mehr', "formen": ["Merkmal", "Merkmale"],
+            "anker": "begriff-merkmal"},
+           {"begriff": "dB über Rural", "erklaerung": "Abstand zu Rural", "formen": ["dB über Rural"],
+            "anker": "begriff-db-ueber-rural"}]
+
+
+def test_glossar_verlinkt_erstes_vorkommen_je_abschnitt():
+    from enams.bericht.glossar import verlinken
+    html = ("<html><head><title>Merkmal</title></head><body>"
+            "<section><h1>Merkmale</h1><p>Zwei Merkmale, 3 dB über Rural.</p><p>Noch ein Merkmal.</p></section>"
+            "<section><p>Merkmal 4 &amp; Merkmalsliste</p></section></body></html>")
+    out = verlinken(html, GLOSSAR)
+    link = '<a class="begriff" href="#begriff-merkmal" data-erklaerung="Ergebnis &quot;einer&quot; Prüfung &amp; mehr">'
+    assert out.count(link) == 2                                                     # einmal je Abschnitt
+    assert "<h1>Merkmale</h1>" in out and "<title>Merkmal</title>" in out          # Überschriften und Kopf bleiben
+    assert f"Zwei {link}Merkmale</a>, 3 <a class=\"begriff\" href=\"#begriff-db-ueber-rural\"" in out
+    assert "<p>Noch ein Merkmal.</p>" in out and "&amp; Merkmalsliste" in out      # nur ganze Wörter, Entitäten bleiben
+
+
+def test_glossar_nicht_in_links_tabellenkoepfen_dateinamen_und_glossar():
+    from enams.bericht.glossar import verlinken
+    html = ('<body><section><table><tr><th>Merkmal</th></tr><tr><td><span class="klein mono">Merkmal.zip</span></td></tr></table>'
+            '<p><a href="#x">Merkmal</a> <img alt="Merkmal"> Merkmal</p></section>'
+            '<section id="glossar"><dl><dt id="begriff-merkmal">Merkmal</dt><dd>Merkmal ist …</dd></dl></section></body>')
+    out = verlinken(html, GLOSSAR)
+    assert out.count('class="begriff"') == 1 and '<img alt="Merkmal"> <a class="begriff"' in out
+    assert out.split('id="glossar"')[1] == html.split('id="glossar"')[1]
+
+
 def test_marker_nur_bei_passendem_frequenzbereich():
     from enams.bericht.diagramme import betrifft
-    from enams.findings import Finding
-    raster_mw = Finding("Rasterstörer", "warnung", "", kennzahlen={"von_mhz": 0.46, "bis_mhz": 1.7})
-    luecke = Finding("Datenlücke", "warnung", "")
+    from enams.merkmale import Merkmal
+    raster_mw = Merkmal("Rasterstörer", "warnung", "", kennzahlen={"von_mhz": 0.46, "bis_mhz": 1.7})
+    luecke = Merkmal("Datenlücke", "warnung", "")
     assert not betrifft(raster_mw, 3.5e6, 3.8e6)
     assert betrifft(raster_mw, 1.0e6, 2.0e6)
     assert betrifft(luecke, 3.5e6, 3.8e6)
@@ -70,14 +117,14 @@ def test_marker_nur_bei_passendem_frequenzbereich():
 
 def test_ungueltige_messungen_nur_schwere_fehler():
     from enams.bericht.kennzahlen import ungueltige_messungen
-    from enams.findings import Finding
+    from enams.merkmale import Merkmal
     t0 = dt.datetime(2026, 11, 27, 7, 0, tzinfo=UTC)
     vorhanden = {t0 + dt.timedelta(minutes=10 * i) for i in range(6)}
-    f = [Finding("Gerätefehler", "fehler", "", [(t0 + dt.timedelta(minutes=10), t0 + dt.timedelta(minutes=40))], nr=1),
-         Finding("Datenlücke", "warnung", "", [(t0, t0 + dt.timedelta(hours=1))], nr=2)]
+    f = [Merkmal("Gerätefehler", "fehler", "", [(t0 + dt.timedelta(minutes=10), t0 + dt.timedelta(minutes=40))], nr=1),
+         Merkmal("Datenlücke", "warnung", "", [(t0, t0 + dt.timedelta(hours=1))], nr=2)]
     alle, gruende = ungueltige_messungen(f, vorhanden)
     assert len(alle) == 3
-    assert gruende == [{"grund": "Gerätefehler", "findings": [1], "messungen": 3}]
+    assert gruende == [{"grund": "Gerätefehler", "merkmale": [1], "messungen": 3}]
 
 
 # ---------- synthetische Tagesdateien ----------
@@ -143,21 +190,25 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
     assert html.count("data:image/png;base64,") == 5                          # DCF77 + Wasserfall + Spektren + 2 Tage (Anhang C)
-    assert 'id="tages-wasserfaelle"' in html and html.count("<figcaption><b>Tages-Wasserfall ") == 2
-    teil51 = html.split('id="findings"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
-    anhang_b = html.split('id="findings-verzeichnis"')[1]
+    assert 'id="tages-wasserfaelle"' in html and html.count('alt="Tages-Wasserfall ') == 2
+    glossar = html.split('id="glossar"')[1]                                  # Anhang D am Ende, im Inhaltsverzeichnis verlinkt
+    assert 'href="#glossar"' in html and '<dt id="begriff-db-ueber-rural">dB über Rural</dt>' in glossar
+    assert 'class="begriff" href="#begriff-merkmal"' in html and 'class="begriff"' not in glossar
+    assert "Kleinbuchstaben (a, b, c …)" in html                                  # Kennzeichnung der Eingriffe (4.2)
+    teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
+    anhang_b = html.split('id="merkmalsverzeichnis"')[1]
     assert "Standort unbekannt" in teil51 and "Standort unbekannt" in anhang_b
 
 
-def test_bericht_kennzahlen_und_findings(synthetischer_bericht):
+def test_bericht_kennzahlen_und_merkmale(synthetischer_bericht):
     e = synthetischer_bericht
     assert e.kennzahlen.erwartet == 288 and e.kennzahlen.messungen == 282
-    kategorien = {f.kategorie for f in e.findings}
+    kategorien = {f.kategorie for f in e.merkmale}
     assert {"KEINE_MESSDATEN", "STANDORT_UNBEKANNT"} <= kategorien
     assert e.kennzahlen.dcf["1.52 kHz"]["median"] == pytest.approx(60, abs=1.5)
     assert e.kennzahlen.baender[0].band == "80 m" and e.kennzahlen.baender[0].median_gesamt is not None
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
-    assert [f["nr"] for f in protokoll["findings"]] == list(range(1, len(e.findings) + 1))
+    assert [f["nr"] for f in protokoll["merkmale"]] == list(range(1, len(e.merkmale) + 1))
     assert protokoll["konfiguration"]["datenbank"]["zugang"]["passwort"] == ""
 
 
@@ -183,7 +234,7 @@ def test_kommandozeile_fehlermeldungen(tmp_path):
 
 @pytest.mark.testdaten
 def test_bericht_kw48_pdf(tmp_path, cfg):
-    """Regression KW 48: Findings wie im Architekturdokument (7f), DCF77-Kennzahlen (7e), PDF entsteht."""
+    """Regression KW 48: Merkmale wie im Architekturdokument (7f), DCF77-Kennzahlen (7e), PDF entsteht."""
     pytest.importorskip("weasyprint")
     from enams.bericht.erzeugen import Auftrag, erzeuge
     gb = TESTDATEN / "ENAMS_Geraetebuch.ods"
@@ -195,18 +246,19 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
     assert kz.abdeckung == pytest.approx(893 / 1008)
     assert kz.dcf["1.52 kHz"]["median"] == pytest.approx(60.4, abs=0.1)
     assert kz.dcf_plausibel
-    texte = {(f.kategorie, f.spans[0][0].strftime("%d.%m. %H:%M")) for f in e.findings}
+    texte = {(f.kategorie, f.spans[0][0].strftime("%d.%m. %H:%M")) for f in e.merkmale}
     assert ("GERAETEFEHLER_PEGELEINBRUCH", "27.11. 07:10") in texte
     assert ("KEINE_MESSDATEN", "25.11. 07:50") in texte
     assert ("SYSTEMATISCHE_LUECKE", "23.11. 23:00") in texte
-    assert kz.ungueltig == [{"grund": "Gerätefehler", "findings": [f.nr for f in e.findings if f.schwere == "fehler"], "messungen": 3}]
+    assert kz.ungueltig == [{"grund": "Gerätefehler", "merkmale": [f.nr for f in e.merkmale if f.schwere == "fehler"], "messungen": 3}]
     if gb.exists():                                                           # Koordinaten laut Gerätebuch, gerundet
-        assert "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.findings}
+        assert "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.merkmale}
         html = e.dateien["html"].read_text(encoding="utf-8")
+        html = re.sub(r' data-erklaerung="[^"]*"', "", html)                    # nur sichtbarer Text, ohne Glossar-Hover
         assert "Bayreuth (49,9° N, 11,6° O)" in html and "Ersatzstandort" not in html
-        teil51 = html.split('id="findings"')[1].split('id="verworfen"')[0]
-        anhang_b = html.split('id="findings-verzeichnis"')[1]
+        teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]
+        anhang_b = html.split('id="merkmalsverzeichnis"')[1]
         assert "Frequenzraster" not in teil51 and "Keine Messdaten" in teil51 and "Frequenzraster" in anhang_b
-        assert anhang_b.count('<td class="zahl"><b>') == len(e.findings)
+        assert anhang_b.count('<td class="zahl"><b>') == len(e.merkmale)
         protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
         assert (protokoll["standort"]["lat"], protokoll["standort"]["lon"]) == (49.9, 11.6)

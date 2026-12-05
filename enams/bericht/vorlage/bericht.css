@@ -82,3 +82,21 @@ nav.inhalt a { color: #111; text-decoration: none; }
 .schwere-info::before { content: "● "; color: #999; }
 .bewertung-ok { font-weight: bold; }
 .bewertung-auffaellig { font-weight: bold; text-decoration: underline; }
+
+/* Anhang D: Glossar */
+.glossar { margin: 0; font-size: 9pt; }
+.glossar dt { font-weight: bold; margin-top: 0.5em; break-after: avoid; }
+.glossar dd { margin: 0.1em 0 0 1.5em; break-inside: avoid; }
+
+/* Glossarbegriffe im Text: Sprungmarke zum Glossar (PDF und HTML), Erklärung beim Darüberfahren (nur HTML).
+   Bewusst nicht blau (Blau = KI-Text): Farbe des umgebenden Texts, gepunktet unterstrichen. */
+a.begriff { color: inherit; text-decoration: underline dotted #888; text-decoration-thickness: 0.5pt; text-underline-offset: 0.15em; }
+@media screen {
+  a.begriff { position: relative; cursor: help; }
+  a.begriff:hover::after, a.begriff:focus::after {
+    content: attr(data-erklaerung); position: absolute; left: 0; top: 1.5em; z-index: 10; width: 26em;
+    padding: 0.5em 0.7em; background: #fffbe6; color: #111; border: 1px solid #c9b458; border-radius: 3px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); font: normal 8.5pt/1.4 "DejaVu Sans", sans-serif; white-space: normal;
+    text-align: left; text-decoration: none;
+  }
+}

@@ -29,7 +29,7 @@ erkennung:
   verfahren: >-
     Je Band Median über die Bins je Messzeitpunkt bilden (Rauschboden); Sprünge größer als ein Schwellwert
     zwischen zwei Messintervallen suchen; Paare aus Anstieg und Abfall zu Zeitbereichen verbinden.
-    Gleiche Schaltzeiten in mehreren Bändern ergeben ein Finding; das Differenzspektrum wird auf eine
+    Gleiche Schaltzeiten in mehreren Bändern ergeben ein Merkmal; das Differenzspektrum wird auf eine
     Periode (versteckter Kamm) geprüft.
   parameter: [aenderung.schwelle_db, aenderung.fenster, aenderung.min_steilheit, aenderung.min_messungen]
   liefert: [Zeitbereich, Frequenzbereiche mit Pegelanstieg in dB, Wochentag, Periode im Differenzspektrum]

@@ -1,0 +1,190 @@
+# Glossar der Berichtsvorlage „Einsatzbericht ENAMS“ (Anhang D, Architektur 7d).
+# Teil der Vorlage: Änderungen erhöhen die Template-Version (VORLAGE_VERSION).
+# Nur Begriffe, die der Bericht verwendet; die Reihenfolge im Bericht ist alphabetisch (sortiert das Programm).
+# Erklärungen ohne Messwerte des Einsatzes, damit sie für jeden Bericht gelten.
+# formen (optional): weitere Schreibweisen, unter denen der Begriff im Text verlinkt wird (z. B. Plural, Genitiv).
+# Verlinkt wird das erste Vorkommen je Abschnitt, nur als ganzes Wort und groß-/kleinschreibungsgenau.
+
+- begriff: Analyse-Helfer
+  formen: [Analyse-Helfers]
+  erklaerung: >-
+    Versioniertes, deterministisches Prüfprogramm ohne KI, das die Messdaten auf eine bestimmte Auffälligkeit untersucht
+    und dazu Merkmale erzeugt. Name und Version jedes Helfers stehen in Abschnitt 3.
+
+- begriff: Band
+  formen: [Bänder, Bändern, Bands]
+  erklaerung: >-
+    Frequenzbereich eines Amateurfunkbands (z. B. 80 m = 3,5–3,8 MHz). Für jedes ausgewählte Band zeigt der Bericht
+    Kennzahlen und Diagramme (Abschnitt 6).
+
+- begriff: Bericht-ID
+  erklaerung: >-
+    Eindeutige Kennung des Berichts (UUID Version 7 nach RFC 9562). Sie bleibt über alle Versionen eines Berichts gleich
+    und steht in allen Dateinamen des Berichtspakets.
+
+- begriff: Bin
+  formen: [Bins]
+  erklaerung: >-
+    Kleinster Frequenzabschnitt des gemessenen Spektrums. RMS-Werte liegen in Bins von ca. 305 Hz Breite vor,
+    Peak-Werte in Bins von ca. 9,8 kHz.
+
+- begriff: dB über Rural
+  erklaerung: >-
+    Abstand eines Messwerts zur Rauschkategorie Rural nach ITU-R P.372 bei gleicher Bandbreite. 0 dB entspricht dem
+    natürlichen Rauschen eines ruhigen ländlichen Standorts; höhere Werte bedeuten mehr Rauschen oder Störungen.
+
+- begriff: dB(µV/m)
+  erklaerung: >-
+    Feldstärkepegel in Dezibel, bezogen auf 1 µV/m.
+
+- begriff: DCF77
+  erklaerung: >-
+    Zeitzeichensender in Mainflingen auf 77,5 kHz. Sein bekannter Empfangspegel dient als Referenz, um den
+    Antennenaufbau zu prüfen (Abschnitt 4.1).
+
+- begriff: Eingriff
+  formen: [Eingriffe, Eingriffen, Eingriffs]
+  erklaerung: >-
+    Vor Ort dokumentierte Handlung während der Messung, z. B. ein Gerät ab- und wieder eingeschaltet. Eingriffe sind
+    mit Kleinbuchstaben (a, b, c …) gekennzeichnet, chronologisch nach Beginn (Abschnitt 4.2); ihre Wirkung auf den
+    Pegel wird gemessen.
+
+- begriff: Einordnung
+  erklaerung: >-
+    Rauschkategorie eines Standorts (Rural, Residential oder City). Der Bericht vergleicht die Einordnung laut
+    Gerätebuch mit der aus den Messwerten bestimmten Kategorie (Abschnitt 7).
+
+- begriff: Einsatz
+  formen: [Einsatzes, Einsätze]
+  erklaerung: >-
+    Zeitraum, in dem ein ENAMS-Gerät an einem bestimmten Standort misst, mit Standortangaben laut Gerätebuch.
+
+- begriff: Merkmal
+  formen: [Merkmale, Merkmals, Merkmalen]
+  erklaerung: >-
+    Ergebnis einer automatischen Prüfung: eine beobachtete Eigenschaft eines Signals (z. B. Frequenzraster, geschaltete
+    Oberwellen, Breitband-Anstieg) oder eine Aussage zur Datenqualität (z. B. Lücke, Gerätefehler). Jedes Merkmal hat
+    Nummer, Kategorie, Schweregrad, Zeitbereich und Beschreibung. Die Nummern sind chronologisch vergeben und stehen
+    auch in den Diagrammen; das vollständige Verzeichnis enthält Anhang B. Eine einzelne Störquelle kann sich in
+    mehreren Merkmalen zeigen.
+
+- begriff: FT8-Bereich
+  erklaerung: >-
+    Frequenzbereich der digitalen Betriebsart FT8 innerhalb eines Bands. Signale dort sind Nutzsignale des
+    Amateurfunks und keine Störer; die Diagramme markieren den Bereich gelb.
+
+- begriff: Gerätebuch
+  formen: [Gerätebuchs]
+  erklaerung: >-
+    Stammdaten der ENAMS-Stationen und ihrer Einsätze: Standort, Zeitraum, Einordnung sowie Koordinaten, die bewusst
+    auf 0,1° gerundet verwendet werden.
+
+- begriff: ITU-R P.372
+  erklaerung: >-
+    Empfehlung der Internationalen Fernmeldeunion zum Funkrauschen. Sie beschreibt das zu erwartende Rauschen
+    abhängig von Frequenz und Umgebung und definiert die Rauschkategorien.
+
+- begriff: Kategorie
+  formen: [Kategorien]
+  erklaerung: >-
+    Im Bericht in zwei Bedeutungen: Art eines Merkmals laut Wissenskatalog, z. B. „Frequenzraster“ oder „Keine
+    Messdaten (Ausfall)“; im Vergleich mit Erwartungswerten kurz für Rauschkategorie (Rural, Residential, City).
+
+- begriff: Kennzahl
+  formen: [Kennzahlen]
+  erklaerung: >-
+    Aus den Messdaten berechneter Wert, z. B. Median eines Bands in dB über Rural oder Datenabdeckung in Prozent.
+
+- begriff: KI-Interpretation
+  formen: [KI-Interpretationen, KI-Texte, KI-Text]
+  erklaerung: >-
+    Text eines Sprachmodells, der Kennzahlen und Merkmale einordnet. Er erscheint in blauer Schrift mit Randbalken und
+    dem Kürzel „KI“ und ist nicht Teil der deterministischen Auswertung.
+
+- begriff: Messraster
+  erklaerung: >-
+    Zeitlicher Abstand zwischen zwei Messungen eines Spektrums; das Programm bestimmt ihn aus den Daten.
+
+- begriff: Oberwelle
+  formen: [Oberwellen]
+  erklaerung: >-
+    Signal auf einem ganzzahligen Vielfachen einer Grundfrequenz, z. B. des Schalttakts eines Netzteils. Mehrere
+    Oberwellen im gleichen Abstand bilden einen Linienkamm.
+
+- begriff: Peak
+  formen: [Peak-Werte, Peak-Wert]
+  erklaerung: >-
+    Spitzenwert der Feldstärke innerhalb eines Messintervalls; zeigt kurze Impulse, die im RMS-Wert kaum auffallen.
+
+- begriff: Protokoll
+  erklaerung: >-
+    Maschinenlesbare Datei (JSON) zum Bericht mit Merkmalen, Kennzahlen, Parametern, Versionen und den Prüfsummen der
+    Eingabedateien.
+
+- begriff: Prüfsumme (SHA-256)
+  formen: [Prüfsumme, Prüfsummen, SHA-256]
+  erklaerung: >-
+    Digitaler Fingerabdruck einer Datei. Schon die kleinste Änderung des Inhalts ergibt eine andere Prüfsumme; so
+    lässt sich nachweisen, dass Bericht und Rohdaten unverändert sind.
+
+- begriff: Rauschkategorien
+  formen: [Rauschkategorie]
+  erklaerung: >-
+    Typische Rauschpegel nach ITU-R P.372 für ländliche Umgebung (Rural), Wohngebiet (Residential) und Stadt (City).
+    Residential und City liegen um feste Abstände über Rural (Abschnitt 5).
+
+- begriff: RMS
+  formen: [RMS-Werte, RMS-Wert, RMS-Bins]
+  erklaerung: >-
+    Effektivwert (Root Mean Square) der Feldstärke; beschreibt den mittleren Pegel und ist Grundlage der meisten
+    Kennzahlen und Diagramme.
+
+- begriff: Rohdaten-ZIP
+  erklaerung: >-
+    Archiv mit den unveränderten Messdaten des Berichtszeitraums, der verwendeten Konfiguration ohne Zugangsdaten und
+    gegebenenfalls den abgerufenen Wetterdaten. Name, Größe und Prüfsumme stehen in Abschnitt 5.
+
+- begriff: Schweregrad
+  formen: [Schweregrade]
+  erklaerung: >-
+    Bedeutung eines Merkmals: „info“ (Hinweis), „warnung“ (Ergebnis eingeschränkt) oder „fehler“ (Messungen in diesem
+    Zeitbereich sind ungültig und zählen nicht zu den Kennzahlen).
+
+- begriff: Störer
+  formen: [Störern, Störers]
+  erklaerung: >-
+    Merkmal, das auf ein unerwünschtes Signal einer technischen Quelle hinweist, z. B. Schaltnetzteil oder
+    Wechselrichter. Die Störer des Zeitraums stehen in der Störertabelle in Abschnitt 6.
+
+- begriff: Tag und Nacht
+  formen: [Tag/Nacht]
+  erklaerung: >-
+    Tag ist die Zeit zwischen Sonnenauf- und Sonnenuntergang am Standort, Nacht die übrige Zeit. Der Sonnenstand wird
+    aus den gerundeten Koordinaten berechnet.
+
+- begriff: Template-Version
+  erklaerung: >-
+    Version der Berichtsvorlage nach Semantic Versioning (MAJOR.MINOR.PATCH). Sie ist unabhängig von der Version des
+    Auswerteprogramms und steht in der Fußzeile der ersten Seite.
+
+- begriff: UTC
+  erklaerung: >-
+    Koordinierte Weltzeit. Alle Zeitangaben im Bericht sind in UTC; die gesetzliche Zeit in Deutschland liegt
+    1 Stunde (MEZ) bzw. 2 Stunden (MESZ) darüber.
+
+- begriff: Wasserfall
+  formen: [Wasserfälle, Tages-Wasserfall, Tages-Wasserfälle, Tages-Wasserfällen]
+  erklaerung: >-
+    Diagramm, das den Pegel farbig über Frequenz und Uhrzeit darstellt. So werden zeitlich begrenzte oder
+    wiederkehrende Störungen sichtbar.
+
+- begriff: Wissenskatalog
+  erklaerung: >-
+    Sammlung der Kategorien von Merkmalen mit Beschreibung, Erkennungsmerkmalen und Beispielen; Grundlage für die
+    Zuordnung der Merkmale.
+
+- begriff: Wochen-Spektrum
+  formen: [Wochen-Spektren]
+  erklaerung: >-
+    Diagramm eines Bands mit den Spektren der Woche zu festen Uhrzeiten (00, 06, 12 und 18 UTC). Nummern über den
+    Kurven verweisen auf Merkmale, die zu einem der gezeigten Zeitpunkte im jeweiligen Frequenzbereich aktiv sind.

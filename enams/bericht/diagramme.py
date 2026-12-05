@@ -4,8 +4,8 @@
 - Wochenvergleich je Band: 7 Tages-Wasserfälle Mo–So in dB über Rural (7b)
 - Wochen-Spektrendiagramm je Band: 00/06/12/18 UTC je Tag in einer Bandbreite (7c)
 - Tages-Wasserfall über den gesamten Messbereich 66 kHz–31 MHz (7a, Anhang C)
-Findings erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich),
-Eingriffe als Buchstaben unten (7f, 7j).
+Merkmale erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich),
+Eingriffe als Kleinbuchstaben unten (7f, 7j).
 """
 from __future__ import annotations
 import datetime as dt, io
@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt                 # noqa: E402
 import matplotlib.dates as mdates               # noqa: E402
 import matplotlib.transforms as mtrans          # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
-from ..findings import Finding                         # noqa: E402
+from ..merkmale import Merkmal                         # noqa: E402
 from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc  # noqa: E402
 from ..spektrum import BANDBREITEN_BINS, db_ueber_rural_bandbreite  # noqa: E402
@@ -44,8 +44,8 @@ def _z(x: float, stellen: int = 1) -> str:
 
 # ---------- Marker ----------
 
-def frequenzbereiche(f: Finding) -> list[tuple[float, float]] | None:
-    """Frequenzbereiche eines Findings in Hz. Kennzahl 'bereiche' (einzelne betroffene Bänder, z. B. geschalteter
+def frequenzbereiche(f: Merkmal) -> list[tuple[float, float]] | None:
+    """Frequenzbereiche eines Merkmals in Hz. Kennzahl 'bereiche' (einzelne betroffene Bänder, z. B. geschalteter
     Breitbandstörer) hat Vorrang vor von_mhz/bis_mhz. None = kein Frequenzbezug (Lücken, Gerätefehler)."""
     if f.kennzahlen.get("bereiche"):
         return [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in f.kennzahlen["bereiche"]]
@@ -53,9 +53,9 @@ def frequenzbereiche(f: Finding) -> list[tuple[float, float]] | None:
     return None if a is None or b is None else [(a * 1e6, b * 1e6)]
 
 
-def betrifft(f: Finding, lo_hz: float, hi_hz: float) -> bool:
-    """Findings mit Frequenzbereich (z. B. Raster, Breitbandstörer oder Eingriffe) gehören nur in Diagramme,
-    die diesen Bereich zeigen; Findings ohne Frequenzbezug (Lücken, Gerätefehler) gehören in alle."""
+def betrifft(f: Merkmal, lo_hz: float, hi_hz: float) -> bool:
+    """Merkmale mit Frequenzbereich (z. B. Raster, Breitbandstörer oder Eingriffe) gehören nur in Diagramme,
+    die diesen Bereich zeigen; Merkmale ohne Frequenzbezug (Lücken, Gerätefehler) gehören in alle."""
     bereiche = frequenzbereiche(f)
     return bereiche is None or any(a <= hi_hz and b >= lo_hz for a, b in bereiche)
 
@@ -70,12 +70,12 @@ def _zeichne_marker(ax, positionen: list, min_abstand: float):
                 bbox=dict(boxstyle="circle,pad=0.25", fc=farbe, ec="none"), clip_on=False, zorder=5)
 
 
-def _marker_findings(ax, findings: list[Finding], von: dt.datetime, bis: dt.datetime, nach_x, min_abstand: float,
+def _marker_merkmale(ax, merkmale: list[Merkmal], von: dt.datetime, bis: dt.datetime, nach_x, min_abstand: float,
                      frequenz: tuple[float, float]):
-    """Nummerierte Marker für Findings, deren Zeitbereiche [von, bis) berühren. Bereiche über einen ganzen Tag
+    """Nummerierte Marker für Merkmale, deren Zeitbereiche [von, bis) berühren. Bereiche über einen ganzen Tag
     oder länger (z. B. Standort unbekannt) betreffen jede Messung und erhalten keinen Marker."""
     positionen = []
-    for f in findings:
+    for f in merkmale:
         if not betrifft(f, *frequenz):
             continue
         spans = [(max(a, von), min(b, bis)) for a, b in f.spans if a < bis and b > von and b - a < dt.timedelta(days=1)]
@@ -87,12 +87,12 @@ def _marker_findings(ax, findings: list[Finding], von: dt.datetime, bis: dt.date
     _zeichne_marker(ax, positionen, min_abstand)
 
 
-def _marker_frequenz(ax, findings: list[Finding], zeitpunkte: list[dt.datetime], lo_hz: float, hi_hz: float):
-    """Marker in Spektren (x = Frequenz in MHz): Findings, die zu einem der gezeigten Zeitpunkte aktiv sind, über ihrem
+def _marker_frequenz(ax, merkmale: list[Merkmal], zeitpunkte: list[dt.datetime], lo_hz: float, hi_hz: float):
+    """Marker in Spektren (x = Frequenz in MHz): Merkmale, die zu einem der gezeigten Zeitpunkte aktiv sind, über ihrem
     Frequenzbereich im Band; ohne Frequenzbezug über das ganze Band. Die Klammer hat die Farbe des Zeitpunkts,
-    wenn das Finding nur zu einem der gezeigten Zeitpunkte aktiv ist, sonst die Markerfarbe."""
+    wenn das Merkmal nur zu einem der gezeigten Zeitpunkte aktiv ist, sonst die Markerfarbe."""
     positionen = []
-    for f in findings:
+    for f in merkmale:
         aktiv = [t for t in zeitpunkte for a, b in f.spans if a <= t < b and b - a < dt.timedelta(days=1)]
         if not aktiv or not betrifft(f, lo_hz, hi_hz):
             continue
@@ -122,7 +122,7 @@ def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, n
 
 # ---------- DCF77 ----------
 
-def dcf77(daten: Berichtsdaten, findings: list[Finding], cfg: dict) -> bytes:
+def dcf77(daten: Berichtsdaten, merkmale: list[Merkmal], cfg: dict) -> bytes:
     c = cfg["dcf77"]
     lo, hi = c["erwartung_dbuvm"] - c["toleranz_db"], c["erwartung_dbuvm"] + c["toleranz_db"]
     von = dt.datetime.combine(daten.tage[0], dt.time(), UTC)
@@ -150,7 +150,7 @@ def dcf77(daten: Berichtsdaten, findings: list[Finding], cfg: dict) -> bytes:
     ax.grid(axis="y", color="white", lw=0.6)
     ax.legend(loc="lower left", fontsize=7, ncol=3, title="Bandbreite", title_fontsize=7, framealpha=0.9)
     ax.set_title(f"DCF77 (77,5 kHz), gültig {_z(lo, 0)}–{_z(hi, 0)} dB(µV/m), Zeit in UTC", fontsize=9)
-    _marker_findings(ax, findings, von, bis, lambda t: mdates.date2num(t), min_abstand=len(daten.tage) * 0.04,
+    _marker_merkmale(ax, merkmale, von, bis, lambda t: mdates.date2num(t), min_abstand=len(daten.tage) * 0.04,
                      frequenz=DCF_FENSTER_HZ)
     _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t))
     return _png(fig)
@@ -174,7 +174,7 @@ def _stunden(tag: dt.date):
     return lambda t: (t - start).total_seconds() / 3600
 
 
-def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], findings: list[Finding], standort: dict) -> bytes:
+def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list[Merkmal], standort: dict) -> bytes:
     lo, hi = daten.baender[band]
     fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
     bild = None
@@ -203,7 +203,7 @@ def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], findi
                             fontsize=6, color="white", ha="center", va="bottom",
                             bbox=dict(boxstyle="round,pad=0.15", fc="black", alpha=0.4, ec="none"))
         start = dt.datetime.combine(tag, dt.time(), UTC)
-        _marker_findings(ax, findings, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
+        _marker_merkmale(ax, merkmale, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
         _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
         ax.set_xlim(0, 24)
         ax.set_ylim(lo / 1e6, hi / 1e6)
@@ -230,7 +230,7 @@ def _ft8(ax, band: str, cfg: dict):
             fontsize=5.5, ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.15", fc="#fdd835", ec="none"))
 
 
-def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], findings: list[Finding], cfg: dict) -> bytes:
+def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list[Merkmal], cfg: dict) -> bytes:
     lo, hi = daten.baender[band]
     bc = cfg.get("bericht", {})
     bandbreite = bc.get("spektren_bandbreite", "2.75 kHz")
@@ -261,7 +261,7 @@ def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], findi
                 m = (sp.frequenzen_hz >= lo) & (sp.frequenzen_hz <= hi)
                 ax.plot(sp.frequenzen_hz[m] / 1e6, werte[m], lw=0.7, color=FARBEN_ZEITPUNKT.get(zp, None), label=f"{zp[:2]}z")
                 gezeigt.append(sp.zeiten_utc[j])
-            _marker_frequenz(ax, findings, gezeigt, lo, hi)
+            _marker_frequenz(ax, merkmale, gezeigt, lo, hi)
             if fehlend:
                 ax.set_title(titel + " – keine Daten " + ", ".join(fehlend), fontsize=7, loc="left")
         ax.set_xlim(lo / 1e6, hi / 1e6)

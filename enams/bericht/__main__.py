@@ -55,8 +55,8 @@ def main(argv=None) -> int:
     except (FileNotFoundError, ValueError) as fehler:
         print(f"Fehler: {fehler}", file=sys.stderr)
         return 1
-    s = e.kennzahlen.findings_je_schwere
-    print(f"Bericht {e.bericht_id} v{e.version}: {len(e.findings)} Findings ({s['fehler']} Fehler, {s['warnung']} Warnungen, "
+    s = e.kennzahlen.merkmale_je_schwere
+    print(f"Bericht {e.bericht_id} v{e.version}: {len(e.merkmale)} Merkmale ({s['fehler']} Fehler, {s['warnung']} Warnungen, "
           f"{s['info']} Hinweise), Datenabdeckung {e.kennzahlen.abdeckung * 100:.1f} %, {time.time() - start:.0f} s")
     for art, pfad in e.dateien.items():
         print(f"  {art:<12} {pfad}")

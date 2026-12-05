@@ -2,7 +2,7 @@
 
 Jede Funktion gehört zu genau einer Kategorie und ruft den versionierten Analyse-Helfer auf, der sie
 analytisch prüft (enams/helfer). Der Katalogeintrag (wissen/kategorien/<schluessel>.yaml) nennt Funktion
-und Helfer. Name und Version des Helfers stehen an jedem Finding.
+und Helfer. Name und Version des Helfers stehen an jedem Merkmal.
 """
 from __future__ import annotations
 import datetime as dt
@@ -24,12 +24,12 @@ class Kontext:
     standort: dict | None = None
     standort_ist_default: bool = False
     spektren: list = field(default_factory=list)         # Spektren je Frequenzbereich (z. B. je Band) für Raster und Eingriffe
-    eingriffe: list = field(default_factory=list)        # Eingriffsprotokoll vor Ort (enams.protokoll), mit Buchstaben
+    eingriffe: list = field(default_factory=list)        # Eingriffsprotokoll vor Ort (enams.protokoll), mit Kleinbuchstaben
     lf: list = field(default_factory=list)               # Spektren je Tag im LF-Bereich 66–200 kHz (Helfer linien)
 
 
-def _nur(findings, schluessel):
-    return [f for f in findings if f.kategorie == schluessel]
+def _nur(merkmale, schluessel):
+    return [f for f in merkmale if f.kategorie == schluessel]
 
 
 @erkenner("KEINE_MESSDATEN")

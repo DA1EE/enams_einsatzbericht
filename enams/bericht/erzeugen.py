@@ -1,9 +1,9 @@
-"""Bericht zusammensetzen: Kennzahlen, Findings und Diagramme in die HTML-Vorlage, daraus PDF mit WeasyPrint.
+"""Bericht zusammensetzen: Kennzahlen, Merkmale und Diagramme in die HTML-Vorlage, daraus PDF mit WeasyPrint.
 
 Ausgabe je Bericht (Dateinamen nach Architektur 7d):
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Bericht.pdf   (und .html)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Rohdaten.zip  (optional)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Protokoll.json (Findings, Kennzahlen, Eingaben mit SHA-256)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Protokoll.json (Merkmale, Kennzahlen, Eingaben mit SHA-256)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Pruefsummen.sha256
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import wetter as wetter_mod
 from ..wissen import lade_katalog
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod
+from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 
 UTC = dt.timezone.utc
 VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
@@ -54,7 +55,7 @@ class Ergebnis:
     bericht_id: uuid.UUID
     version: int
     dateien: dict[str, Path]
-    findings: list
+    merkmale: list
     kennzahlen: kz_mod.Kennzahlen
 
 
@@ -118,7 +119,7 @@ def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | Non
 
 
 def _span_text(spans, tage_mehrere: bool, max_bereiche: int = 4) -> str:
-    """Zeitbereiche für die Findings-Tabelle; lange Listen (z. B. ein Raster über die ganze Woche) gekürzt."""
+    """Zeitbereiche für die Merkmalstabelle; lange Listen (z. B. ein Raster über die ganze Woche) gekürzt."""
     if len(spans) > max_bereiche:
         return f"{len(spans)} Zeitbereiche, {spans[0][0]:%d.%m. %H:%M} bis {spans[-1][1]:%d.%m. %H:%M}"
     teile = []
@@ -130,9 +131,9 @@ def _span_text(spans, tage_mehrere: bool, max_bereiche: int = 4) -> str:
     return ", ".join(teile)
 
 
-def _finding_zeilen(findings, katalog) -> list[dict]:
+def _merkmal_zeilen(merkmale, katalog) -> list[dict]:
     zeilen = []
-    for f in findings:
+    for f in merkmale:
         tage = sorted({a.date() for a, _ in f.spans})
         k = katalog.get(f.kategorie)
         zeilen.append({"nr": f.nr, "typ": f.typ, "kategorie": f.kategorie, "kategorie_titel": k.titel if k else f.kategorie,
@@ -184,20 +185,20 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         wetter_fehler = str(e)
         fortschritt(f"Wetterdaten nicht verfügbar: {wetter_fehler}")
 
-    fortschritt("Prüfe Findings …")
+    fortschritt("Prüfe Merkmale …")
     katalog = lade_katalog(WURZEL / cfg["wissen"]["katalog"])
     k = kz_mod.kontext(d, cfg, standort, ist_default)
-    findings = kz_mod.ermittle_findings(katalog, k)
-    kz = kz_mod.berechne(d, findings, katalog, cfg, standort)
+    merkmale = kz_mod.ermittle_merkmale(katalog, k)
+    kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
 
     fortschritt("Zeichne Diagramme …")
-    bilder = {"dcf77": _bild(diagramme.dcf77(d, findings, cfg)), "baender": []}
+    bilder = {"dcf77": _bild(diagramme.dcf77(d, merkmale, cfg)), "baender": []}
     for band in baender:
         for woche in diagramme.wochen(tage):
             bilder["baender"].append({
                 "band": band, "woche": diagramme.wochen_titel(woche),
-                "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, findings, standort)),
-                "spektren": _bild(diagramme.wochen_spektren(d, band, woche, findings, cfg))})
+                "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, merkmale, standort)),
+                "spektren": _bild(diagramme.wochen_spektren(d, band, woche, merkmale, cfg))})
     bilder["tage"] = [{"tag": t, "bild": _bild(diagramme.tages_wasserfall(d, t, standort))} for t in tage]
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
@@ -220,10 +221,11 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     kurztitel = f"ENAMS {d.station} · {zeitraum_lesbar}"
     logo_pfad = bc.get("logo") or ""
     helfer = alle_helfer()
-    verwendete_helfer = sorted({(f.helfer, f.helfer_version) for f in findings if f.helfer} |
+    verwendete_helfer = sorted({(f.helfer, f.helfer_version) for f in merkmale if f.helfer} |
                                {(h.name, h.version) for h in helfer.values()
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
+    glossar = lade_glossar()
     kontext = {
         "kurztitel": kurztitel, "bericht_id": str(bericht_id), "version": a.version, "erzeugt": erzeugt,
         "programm_version": __version__, "vorlage": {"name": VORLAGE_NAME, "version": VORLAGE_VERSION, "owner": VORLAGE_OWNER},
@@ -234,8 +236,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
                      "tage_mit_daten": len(d.zips)},
         "raster_min": d.raster_min, "baender": baender,
-        "kz": kz, "findings": _finding_zeilen(findings, katalog), "bilder": bilder,
-        "dcf_cfg": cfg["dcf77"], "findings_cfg": cfg["findings"],
+        "kz": kz, "merkmale": _merkmal_zeilen(merkmale, katalog), "bilder": bilder, "glossar": glossar,
+        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["merkmale"],
         "spektren_bandbreite": bc.get("spektren_bandbreite", "2.75 kHz"),
         "uebersicht_block_khz": bc.get("uebersicht_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
@@ -251,7 +253,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     }
 
     fortschritt("Erzeuge HTML …")
-    html = _umgebung().get_template("bericht.html.j2").render(**kontext)
+    html = glossar_verlinken(_umgebung().get_template("bericht.html.j2").render(**kontext), glossar)
     dateien["html"] = a.ausgabe / kontext["dateien"]["html"]
     dateien["html"].write_text(html, encoding="utf-8")
 
@@ -263,9 +265,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),
-        "findings": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
+        "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
                       "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
-                      "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen} for f in findings],
+                      "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen} for f in merkmale],
     }
     dateien["protokoll"] = a.ausgabe / kontext["dateien"]["protokoll"]
     dateien["protokoll"].write_text(json.dumps(protokoll, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
@@ -279,7 +281,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     dateien["pruefsummen"] = a.ausgabe / kontext["dateien"]["pruefsummen"]
     dateien["pruefsummen"].write_text("".join(f"{sha256(str(p))}  {p.name}\n" for s, p in dateien.items() if s != "pruefsummen"),
                                       encoding="utf-8")
-    return Ergebnis(bericht_id, a.version, dateien, findings, kz)
+    return Ergebnis(bericht_id, a.version, dateien, merkmale, kz)
 
 
 def koordinaten_text(st: dict) -> str:

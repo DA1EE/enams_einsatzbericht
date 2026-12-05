@@ -25,7 +25,7 @@ erkennung:
   funktion: enams.erkenner.geraetefehler
   helfer: dcf77
   status: umgesetzt
-  parameter: [findings.geraetefehler_abfall_db]
+  parameter: [merkmale.geraetefehler_abfall_db]
   liefert: [Zeitbereiche, Abfall Träger in dB, Abfall Rauschen in dB]
 beispiele:
   - station: 332

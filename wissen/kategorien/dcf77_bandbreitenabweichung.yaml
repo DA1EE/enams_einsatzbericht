@@ -22,7 +22,7 @@ erkennung:
   funktion: enams.erkenner.dcf77_bandbreitenabweichung
   helfer: dcf77
   status: umgesetzt
-  parameter: [dcf77.bandbreiten_schwelle_db, findings.zusammenfassen_max_abstand_min]
+  parameter: [dcf77.bandbreiten_schwelle_db, merkmale.zusammenfassen_max_abstand_min]
   liefert: [Zeitbereiche, Differenz in dB]
 beispiele:
   - station: 332

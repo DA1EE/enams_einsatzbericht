@@ -9,7 +9,7 @@ UTC = dt.timezone.utc
 
 def test_buchstaben():
     from enams.protokoll import buchstabe
-    assert [buchstabe(i) for i in (1, 2, 26, 27, 28, 52, 53)] == ["A", "B", "Z", "AA", "AB", "AZ", "BA"]
+    assert [buchstabe(i) for i in (1, 2, 26, 27, 28, 52, 53)] == ["a", "b", "z", "aa", "ab", "az", "ba"]
 
 
 def test_ortszeit_wird_utc():
@@ -28,7 +28,7 @@ def test_nachtrag_aenderung_historie(tmp_path):
     erfasse(conn, Eingriff(332, t + dt.timedelta(hours=1), "ausgeschaltet", "Router"))
     aendere(conn, a, "DA1EE", ende_utc=t + dt.timedelta(minutes=40), notiz="Ende nachgetragen")
     liste = fuer_zeitraum(conn, 332, dt.datetime(2026, 11, 23, tzinfo=UTC), dt.datetime(2026, 11, 24, tzinfo=UTC))
-    assert [(e.buchstabe, e.geraet) for e in liste] == [("A", "Wallbox"), ("B", "LED-Beleuchtung Wohnzimmer"), ("C", "Router")]
+    assert [(e.buchstabe, e.geraet) for e in liste] == [("a", "Wallbox"), ("b", "LED-Beleuchtung Wohnzimmer"), ("c", "Router")]
     assert liste[1].ende_utc == t + dt.timedelta(minutes=40)
     hist = conn.execute("SELECT aktion FROM eingriffe_historie WHERE eingriff_id = ? ORDER BY id", (a,)).fetchall()
     assert [h[0] for h in hist] == ["angelegt", "geaendert"]
@@ -65,7 +65,7 @@ def test_wirkung_eines_eingriffs():
         if aus <= t < an:
             werte[:, j] -= 8
     sp = Spektren(332, "RMS", 3.5e6 + 305.173 * np.arange(50), zeiten, werte, 305.173, "test")
-    e = Eingriff(332, aus, "ausgeschaltet", "LED-Beleuchtung", ende_utc=an); e.buchstabe = "A"
+    e = Eingriff(332, aus, "ausgeschaltet", "LED-Beleuchtung", ende_utc=an); e.buchstabe = "a"
     f = eingriffe.pruefe(Kontext(cfg={}, tage=[t0.date()], raster_min=10, spektren=[sp], eingriffe=[e]))
     assert [(x.kennzahlen["schaltvorgang"], x.kennzahlen["differenz_db"]) for x in f] == [("Schalten", -8.0), ("Rückschalten", 8.0)]
-    assert f[0].helfer == "eingriffe" and f[0].kategorie == "EINGRIFF_WIRKUNG" and "Eingriff A" in f[0].text
+    assert f[0].helfer == "eingriffe" and f[0].kategorie == "EINGRIFF_WIRKUNG" and "Eingriff a" in f[0].text

@@ -31,7 +31,7 @@ def test_datenbank_vollstaendig_und_versatz(db_messungen):
 def test_kalibrierung_db_gleich_csv(db_messungen, cfg, art, schluessel):
     """Datenbankwert + 106,99 dB entspricht der kalibrierten CSV auf 0,01 dB."""
     from enams.quellen.csv_dateien import lese_tageszip
-    from enams.findings import kalibrier_gegenprobe
+    from enams.merkmale import kalibrier_gegenprobe
     csv = lese_tageszip(TESTDATEN / "332_2026-11-30.zip", art)
     db = {m["messzeit_utc"]: m[schluessel] for m in db_messungen}
     gemeinsam = [j for j, t in enumerate(csv.zeiten_utc) if t in db]
@@ -80,8 +80,8 @@ def test_dcf77_kw48(kw48_dcf_fenster, cfg):
     assert b["differenz_915_152"]["median"] == pytest.approx(0.12, abs=0.05)
 
 
-def test_findings_kw48(kw48_dcf_fenster, cfg):
-    from enams.findings import luecken, dcf77_regeln, nummerieren
+def test_merkmale_kw48(kw48_dcf_fenster, cfg):
+    from enams.merkmale import luecken, dcf77_regeln, nummerieren
     vorhanden = {t for sp in kw48_dcf_fenster.values() for t in sp.zeiten_utc}
     f = nummerieren(luecken(KW48, vorhanden, 10, cfg) + dcf77_regeln(_dcf_tabelle(kw48_dcf_fenster), 10, cfg))
     assert [x.typ for x in f] == ["Datenlücke", "Datenlücke", "DCF77 Bandbreitenabweichung", "Gerätefehler",

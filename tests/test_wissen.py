@@ -45,7 +45,7 @@ def test_kw48_mit_kategorien_und_historie(katalog, kw48_dcf_fenster, cfg, tmp_pa
     vid = conn.execute("SELECT id FROM vorkommen WHERE kategorie = 'GERAETEFEHLER_PEGELEINBRUCH'").fetchone()[0]
     bewerte(conn, vid, "bestaetigt", "Stecker feucht")
     assert historie(conn, "GERAETEFEHLER_PEGELEINBRUCH")["bestaetigt"] == 1
-    assert all(x.helfer and x.helfer_version for x in f)                                    # jedes Finding nennt seinen Helfer
-    assert conn.execute("SELECT DISTINCT helfer_version FROM vorkommen").fetchall()[0][0] == "1.0.0"
+    assert all(x.helfer and x.helfer_version for x in f)                                    # jedes Merkmal nennt seinen Helfer
+    assert conn.execute("SELECT DISTINCT helfer_version FROM vorkommen").fetchall()[0][0] == "1.0.1"
     text = ki_kontext(katalog, f, conn, 332)
     assert "Antenne" in text and "historie_station" in text and "019aeb2c" not in text

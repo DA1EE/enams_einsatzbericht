@@ -1,4 +1,4 @@
-"""Versionierte Analyse-Helfer: Registry, Stempel an Findings, Raster-Erkennung, Kommandozeile."""
+"""Versionierte Analyse-Helfer: Registry, Stempel an Merkmalen, Raster-Erkennung, Kommandozeile."""
 import datetime as dt, json, subprocess, sys
 import numpy as np
 import pytest
@@ -40,7 +40,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.3.0"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.3.1"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -59,9 +59,9 @@ def _kamm_reihe(abstaende_hz, versatz_hz, zeiten):
     return Spektren(332, "RMS", spalten[0][0], zeiten, np.column_stack([v for _, v in spalten]), 305.173, "test")
 
 
-def test_raster_drift_ueber_tage_ist_ein_finding():
+def test_raster_drift_ueber_tage_ist_ein_merkmal():
     """Gleiches Raster mit leichter Drift von Abstand und Versatz an zwei Tagen und mit Pause dazwischen:
-    ein Finding mit drei Zeitbereichen statt einem Finding je Abschnitt (Version 0.2.0)."""
+    ein Merkmal mit drei Zeitbereichen statt einem Merkmal je Abschnitt (Version 0.2.0)."""
     from enams.helfer import raster
     from enams.erkenner import Kontext
     t1, t2 = dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC), dt.datetime(2026, 11, 24, 6, 0, tzinfo=UTC)
@@ -86,7 +86,7 @@ def test_raster_verschiedene_abstaende_bleiben_getrennt():
 
 
 def test_raster_einzeltreffer_an_verschiedenen_tagen_sind_zufall():
-    """Zwei einzelne Treffer mit gleichem Abstand an verschiedenen Tagen ergeben kein Finding."""
+    """Zwei einzelne Treffer mit gleichem Abstand an verschiedenen Tagen ergeben kein Merkmal."""
     from enams.helfer import raster
     from enams.erkenner import Kontext
     t1, t2 = dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC), dt.datetime(2026, 11, 25, 9, 0, tzinfo=UTC)
@@ -166,8 +166,8 @@ def _band_reihe(lo_hz, n_bins, pegel_db, seed=0, kamm_hz=None, kamm_an=(), t0=dt
     return Spektren(332, "RMS", f, [t0 + dt.timedelta(minutes=10 * i) for i in range(len(pegel_db))], werte, 305.173, "test")
 
 
-def test_aenderung_rechteck_in_zwei_baendern_ist_ein_finding():
-    """Ein Gerät schaltet zwei Bänder gleichzeitig an und wieder aus -> ein Finding mit zwei Bereichen."""
+def test_aenderung_rechteck_in_zwei_baendern_ist_ein_merkmal():
+    """Ein Gerät schaltet zwei Bänder gleichzeitig an und wieder aus -> ein Merkmal mit zwei Bereichen."""
     from enams.helfer import aenderung
     from enams.erkenner import Kontext
     pegel = [0.0] * 8 + [8.0] * 6 + [0.0] * 8
@@ -228,7 +228,7 @@ def _lf_reihe(f0_hz, an, n=20, seed=0):
 
 
 def test_linien_gemeinsam_schaltende_oberwellen():
-    """Oberwellen von 16 kHz schalten gemeinsam -> ein Finding; Kamm im 160-m-Band nachgewiesen; DCF77 bleibt außen vor."""
+    """Oberwellen von 16 kHz schalten gemeinsam -> ein Merkmal; Kamm im 160-m-Band nachgewiesen; DCF77 bleibt außen vor."""
     from enams.helfer import linien
     from enams.erkenner import Kontext
     an = range(6, 14)
@@ -243,7 +243,7 @@ def test_linien_gemeinsam_schaltende_oberwellen():
     assert f[0].spans == [(dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 20, tzinfo=UTC))]
 
 
-def test_linien_dauerlinien_sind_kein_finding():
+def test_linien_dauerlinien_sind_kein_merkmal():
     from enams.helfer import linien
     from enams.erkenner import Kontext
     lf = _lf_reihe(16e3, range(20))                                         # immer an: Dauerträger, kein Schaltvorgang
@@ -274,6 +274,6 @@ def test_kommandozeile_json():
     r = subprocess.run([sys.executable, "-m", "enams.helfer", "luecken", "--tageszips", str(TESTDATEN),
                         "--von", "2026-11-23", "--bis", "2026-11-29", "--json"], cwd=WURZEL, capture_output=True, text=True, check=True)
     d = json.loads(r.stdout)
-    assert d["helfer"] == "luecken" and d["version"] == "1.0.0" and len(d["eingaben"]) == 7
-    assert [f["kategorie"] for f in d["findings"]] == ["SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN", "KEINE_MESSDATEN"]
-    assert all(f["helfer_version"] == "1.0.0" and len(x["sha256"]) == 64 for f in d["findings"] for x in d["eingaben"])
+    assert d["helfer"] == "luecken" and d["version"] == "1.0.1" and len(d["eingaben"]) == 7
+    assert [f["kategorie"] for f in d["merkmale"]] == ["SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN", "KEINE_MESSDATEN"]
+    assert all(f["helfer_version"] == "1.0.1" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])

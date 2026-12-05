@@ -4,7 +4,7 @@
   python -m enams.helfer luecken --tageszips testdaten --von 2026-11-23 --bis 2026-11-29
   python -m enams.helfer raster  --tageszips testdaten --von 2026-11-30 --bis 2026-11-30 --bereich 0.45-1.75 --json
 
-Jedes Finding nennt den Helfer und dessen Version. Mit --json entsteht ein maschinenlesbares Protokoll
+Jedes Merkmal nennt den Helfer und dessen Version. Mit --json entsteht ein maschinenlesbares Protokoll
 inklusive der verwendeten Parameter und Eingabedateien (SHA-256), damit das Ergebnis nachvollziehbar bleibt.
 """
 from __future__ import annotations
@@ -82,21 +82,21 @@ def main(argv=None) -> int:
         bereiche = [(0.45, 1.75)]
     k, zips = baue_kontext(a.helfer, a.tageszips, _tage(a.von, a.bis), bereiche, cfg)
     h = helfer[a.helfer]
-    findings = h.funktion(k)
-    findings.sort(key=lambda f: min(s[0] for s in f.spans))
+    merkmale = h.funktion(k)
+    merkmale.sort(key=lambda f: min(s[0] for s in f.spans))
     if a.json:
         print(json.dumps({
             "programm": f"ENAMS-Auswertung {__version__}", "helfer": h.name, "version": h.version, "kategorien": h.kategorien,
             "zeitraum": [a.von, a.bis], "bereiche_mhz": bereiche if a.helfer in ("raster", "aenderung", "linien") else None,
-            "parameter": {s: cfg.get(s) for s in ("findings", "dcf77", "raster", "aenderung", "linien")},
+            "parameter": {s: cfg.get(s) for s in ("merkmale", "dcf77", "raster", "aenderung", "linien")},
             "eingaben": [{"datei": z.name, "sha256": sha256(str(z))} for z in zips.values()],
-            "findings": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
+            "merkmale": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
                           "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
-                          "helfer": f.helfer, "helfer_version": f.helfer_version} for f in findings],
+                          "helfer": f.helfer, "helfer_version": f.helfer_version} for f in merkmale],
         }, ensure_ascii=False, indent=2))
     else:
-        print(f"{h.name} {h.version}: {len(findings)} Finding(s), {len(zips)} Tag(e)")
-        for i, f in enumerate(findings, 1):
+        print(f"{h.name} {h.version}: {len(merkmale)} Merkmal(e), {len(zips)} Tag(e)")
+        for i, f in enumerate(merkmale, 1):
             print(f"{i:>3}  {f.kategorie:<28} {f.schwere:<8} {f.text}")
     return 0
 

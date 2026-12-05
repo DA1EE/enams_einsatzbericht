@@ -2,8 +2,8 @@
 
 Jeder Helfer
 - hat einen Namen und eine Version nach Semantic Versioning,
-- prüft die Messdaten eines Kontexts (Zeitraum, Station) und liefert Findings,
-- stempelt jedes Finding mit seinem Namen und seiner Version (erscheint im Bericht und in der Historie),
+- prüft die Messdaten eines Kontexts (Zeitraum, Station) und liefert Merkmale,
+- stempelt jedes Merkmal mit seinem Namen und seiner Version (erscheint im Bericht und in der Historie),
 - ist einzeln von der Kommandozeile aufrufbar: python -m enams.helfer <name> ...
 
 Versionsregel: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar,
@@ -31,17 +31,17 @@ HELFER: dict[str, HelferInfo] = {}
 
 
 def helfer(name: str, version: str, beschreibung: str, kategorien: tuple[str, ...]):
-    """Registriert einen Helfer und stempelt alle seine Findings mit Name und Version."""
+    """Registriert einen Helfer und stempelt alle seine Merkmale mit Name und Version."""
     if not SEMVER.match(version):
         raise ValueError(f"Helfer {name}: Version {version} ist keine Semantic-Versioning-Angabe")
 
     def registrieren(fn: Callable) -> Callable:
         @functools.wraps(fn)
         def ausfuehren(kontext, **parameter):
-            findings = fn(kontext, **parameter)
-            for f in findings:
+            merkmale = fn(kontext, **parameter)
+            for f in merkmale:
                 f.helfer, f.helfer_version = name, version
-            return findings
+            return merkmale
         if name in HELFER:
             raise ValueError(f"Helfer {name} doppelt registriert")
         HELFER[name] = HelferInfo(name, version, beschreibung, tuple(kategorien), ausfuehren)

@@ -16,7 +16,7 @@ Verfahren je Frequenzbereich (z. B. Band):
    der Messungen dazwischen über der halben Sprunghöhe (ein Rechteck, keine Folge einzelner Spitzen).
    Messungen ohne Pegel (Lücken in den Daten) beenden jede Kante.
    Ein Einbruch (erst Abfall, dann Anstieg) ist kein Ereignis; Gerätefehler meldet der Helfer dcf77.
-4. Ereignisse mehrerer Bereiche mit gleichen Schaltzeiten (± toleranz_schritte Messschritte) werden ein Finding.
+4. Ereignisse mehrerer Bereiche mit gleichen Schaltzeiten (± toleranz_schritte Messschritte) werden ein Merkmal.
 5. Differenzspektrum je Bereich (Ereignis minus Zustand davor und danach): enthält es eine deutliche Periode
    (Autokorrelation ≥ min_periode_r über mindestens 8 Perioden), steckt im Breitbandstörer ein Kammspektrum;
    die Periode erscheint in den Kennzahlen.
@@ -25,7 +25,7 @@ from __future__ import annotations
 import datetime as dt, warnings
 import numpy as np
 from scipy.ndimage import median_filter
-from .. import findings as fr
+from .. import merkmale as mm
 from . import helfer
 
 STANDARD = {"schwelle_db": 3.0, "fenster": 3, "min_steilheit": 0.4, "rueckkehr_db": 1.5, "rueckkehr_anteil": 0.3,
@@ -155,7 +155,7 @@ def _mittel_db(werte: np.ndarray) -> np.ndarray:
         return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
 
 
-@helfer("aenderung", "0.1.0", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.1.1", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("aenderung", {}).items() if x in STANDARD}, **parameter}
@@ -172,7 +172,7 @@ def pruefe(k, **parameter):
             roh.append({**e, "von": b["zeiten"][e["beginn"]], "bis": b["zeiten"][e["ende"]],
                         "f_lo": float(b["f"][0]), "f_hi": float(b["f"][-1]), "periode": per})
     tol = p["toleranz_schritte"] * schritt
-    gruppen: list[list[dict]] = []                                              # gleiche Schaltzeiten -> ein Finding
+    gruppen: list[list[dict]] = []                                              # gleiche Schaltzeiten -> ein Merkmal
     for e in sorted(roh, key=lambda x: x["von"]):
         for g in gruppen:
             if abs(e["von"] - g[0]["von"]) <= tol and abs(e["bis"] - g[0]["bis"]) <= tol:
@@ -198,6 +198,6 @@ def pruefe(k, **parameter):
         if perioden:
             b0 = max(perioden, key=lambda b: b["periode_r"])
             text += f"; Differenzspektrum periodisch mit {_z(b0['periode_khz'], 2)} kHz (Kammspektrum)"
-        out.append(fr.Finding("Geschalteter Breitbandstörer", "warnung", text, [(von, bis)],
+        out.append(mm.Merkmal("Geschalteter Breitbandstörer", "warnung", text, [(von, bis)],
                               kategorie="GESCHALTETER_BREITBANDSTOERER", kennzahlen=kz))
     return out

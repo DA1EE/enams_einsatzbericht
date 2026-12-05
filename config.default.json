@@ -106,7 +106,7 @@
     "min_band_r": 0.5,
     "bekannte_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0]
   },
-  "findings": {
+  "merkmale": {
     "systematisch_min_tage": 5,
     "sender_aus_toleranz_db": 6.0,
     "geraetefehler_abfall_db": 20.0,

@@ -28,7 +28,7 @@ erkennung:
   funktion: enams.erkenner.keine_messdaten
   helfer: luecken
   status: umgesetzt
-  parameter: [findings.systematisch_min_tage]
+  parameter: [merkmale.systematisch_min_tage]
   liefert: [Zeitbereiche, Dauer in Minuten]
 beispiele:
   - station: 332

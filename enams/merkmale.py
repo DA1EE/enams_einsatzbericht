@@ -1,4 +1,4 @@
-"""Plausibilitätsprüfung: erzeugt nummerierte Findings mit Zeitbereichen (UTC).
+"""Plausibilitätsprüfung: erzeugt nummerierte Merkmale mit Zeitbereichen (UTC).
 
 Regeln (Architektur 7f): Lücken (einzeln/systematisch), Gerätefehler und Referenzsender aus (DCF77),
 DCF77-Bandbreitenabweichung, Versatz M_Start, Kalibrier-Gegenprobe CSV/DB, Standort-Default.
@@ -11,14 +11,14 @@ import pandas as pd
 
 
 @dataclass
-class Finding:
+class Merkmal:
     typ: str
     schwere: str                       # info | warnung | fehler
     text: str
     spans: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
     nr: int = 0
     kategorie: str = ""              # Schlüssel aus dem Wissenskatalog (wissen/kategorien)
-    helfer: str = ""                 # Analyse-Helfer, der das Finding erzeugt hat
+    helfer: str = ""                 # Analyse-Helfer, der das Merkmal erzeugt hat
     helfer_version: str = ""         # dessen Version (Semantic Versioning)
     kennzahlen: dict = field(default_factory=dict)
 
@@ -37,7 +37,7 @@ def _bereiche(zeiten, raster: dt.timedelta, max_luecke: dt.timedelta = dt.timede
 def _hm(t): return t.strftime("%H:%M")
 
 
-def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict) -> list[Finding]:
+def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict) -> list[Merkmal]:
     r = dt.timedelta(minutes=raster_min)
     pro_tag = {}
     for tag in tage:
@@ -49,25 +49,25 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
     for tag, bs in pro_tag.items():
         for a, b in bs:
             fenster.setdefault((a.time(), b - a), []).append((a, b))
-    min_tage = cfg["findings"]["systematisch_min_tage"]
+    min_tage = cfg["merkmale"]["systematisch_min_tage"]
     systematisch = {k for k, v in fenster.items() if len(v) >= min_tage}
     out = []
     for (t0, dauer), spans in fenster.items():
         if (t0, dauer) in systematisch:
             a, b = spans[0]
-            out.append(Finding("Datenlücke", "warnung",
+            out.append(Merkmal("Datenlücke", "warnung",
                                f"Systematische Lücke {_hm(a)}–{_hm(b)} UTC an {len(spans)} von {len(tage)} Tagen", spans,
                                kategorie="SYSTEMATISCHE_LUECKE"))
         else:
             for a, b in spans:
-                out.append(Finding("Datenlücke", "warnung", f"Keine Messungen {_hm(a)}–{_hm(b)} UTC (Ausfall)", [(a, b)],
+                out.append(Merkmal("Datenlücke", "warnung", f"Keine Messungen {_hm(a)}–{_hm(b)} UTC (Ausfall)", [(a, b)],
                                    kategorie="KEINE_MESSDATEN"))
     return out
 
 
-def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Finding]:
+def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]:
     """dcf: Spalten zeit (UTC), traeger, rauschen, l152, l915 (siehe dcf77.kennzahlen)."""
-    f, d = cfg["findings"], cfg["dcf77"]
+    f, d = cfg["merkmale"], cfg["dcf77"]
     r = dt.timedelta(minutes=raster_min)
     zus = dt.timedelta(minutes=f["zusammenfassen_max_abstand_min"])
     med_t, med_r = dcf.traeger.median(), dcf.rauschen.median()
@@ -87,18 +87,18 @@ def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Finding]
     for sub, typ, schwere, text, kat in regeln:
         for tag, gruppe in sub.groupby(sub.zeit.dt.date):
             spans = _bereiche(list(gruppe.zeit), r)
-            # Treffer desselben Tages mit kleinem Abstand zu einem Finding zusammenfassen
+            # Treffer desselben Tages mit kleinem Abstand zu einem Merkmal zusammenfassen
             gruppen = []
             for a, b in spans:
                 if gruppen and a - gruppen[-1][-1][1] <= zus: gruppen[-1].append((a, b))
                 else: gruppen.append([(a, b)])
             for g in gruppen:
                 zeiten = ", ".join(f"{_hm(a)}–{_hm(b)}" for a, b in g)
-                out.append(Finding(typ, schwere, f"{text} ({zeiten} UTC)", g, kategorie=kat))
+                out.append(Merkmal(typ, schwere, f"{text} ({zeiten} UTC)", g, kategorie=kat))
     return out
 
 
-def versatz_mstart(meta: list[dict]) -> list[Finding]:
+def versatz_mstart(meta: list[dict]) -> list[Merkmal]:
     """Meldet, wenn der Versatz zwischen M_Start und echter Messzeit im Zeitraum springt (z. B. Zeitumstellung)."""
     if not meta:
         return []
@@ -106,31 +106,31 @@ def versatz_mstart(meta: list[dict]) -> list[Finding]:
     if werte.nunique() <= 1:
         return []
     spruenge = werte[werte.diff().fillna(0) != 0]
-    return [Finding("Zeitversatz", "warnung", f"Versatz M_Start springt auf {int(v)} min", [(t, t)], kategorie="ZEITVERSATZ_MSTART")
+    return [Merkmal("Zeitversatz", "warnung", f"Versatz M_Start springt auf {int(v)} min", [(t, t)], kategorie="ZEITVERSATZ_MSTART")
             for t, v in spruenge.items()]
 
 
-def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.date, cfg: dict) -> list[Finding]:
+def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.date, cfg: dict) -> list[Merkmal]:
     """CSV (dBµV/m) gegen Datenbank (bereits + 106,99 dB) für dieselben Messzeitpunkte."""
     d = np.nanmax(np.abs(csv_werte - db_werte))
-    if d <= cfg["findings"]["kalibrier_toleranz_db"]:
+    if d <= cfg["merkmale"]["kalibrier_toleranz_db"]:
         return []
     start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
-    return [Finding("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab",
+    return [Merkmal("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab",
                     [(start, start + dt.timedelta(days=1))], kategorie="KALIBRIERABWEICHUNG")]
 
 
-def standort_default(ist_default: bool, standort: dict, von: dt.datetime, bis: dt.datetime) -> list[Finding]:
+def standort_default(ist_default: bool, standort: dict, von: dt.datetime, bis: dt.datetime) -> list[Merkmal]:
     if not ist_default:
         return []
-    return [Finding("Standort unbekannt", "warnung",
+    return [Merkmal("Standort unbekannt", "warnung",
                     f"Keine Standortdaten – Sonnenstand und Wetter für Ersatzstandort {standort['name']}", [(von, bis)],
                     kategorie="STANDORT_UNBEKANNT")]
 
 
-def nummerieren(findings: list[Finding]) -> list[Finding]:
+def nummerieren(merkmale: list[Merkmal]) -> list[Merkmal]:
     """Chronologisch nach erstem Auftreten nummerieren (gleiche Nummer in Liste und allen Diagrammen)."""
-    findings.sort(key=lambda f: min(s[0] for s in f.spans))
-    for i, f in enumerate(findings, 1):
+    merkmale.sort(key=lambda f: min(s[0] for s in f.spans))
+    for i, f in enumerate(merkmale, 1):
         f.nr = i
-    return findings
+    return merkmale

@@ -1,3 +1,3 @@
 """ENAMS-Auswertung: Analysekern und Datenquellen."""
 
-__version__ = "0.1.0"  # Programmversion (Semantic Versioning), einzige Quelle; erscheint im Bericht
+__version__ = "0.2.0"  # Programmversion (Semantic Versioning), einzige Quelle; erscheint im Bericht

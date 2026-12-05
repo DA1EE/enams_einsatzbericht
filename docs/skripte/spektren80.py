@@ -5,7 +5,7 @@ from enams.konfig import lade
 from enams.quellen.csv_dateien import lese_tageszip
 from enams.spektrum import db_ueber_rural_bandbreite, BANDBREITEN_BINS, FESTE_ZEITPUNKTE_UTC
 from enams.dcf77 import kennzahlen
-from enams.findings import luecken, dcf77_regeln, nummerieren
+from enams.merkmale import luecken, dcf77_regeln, nummerieren
 from enams.referenz import KATEGORIEN_DB_UEBER_RURAL, e_rural_dbuvm
 T, OUT = "/home/claude/enams-auswertung/testdaten", sys.argv[1]
 cfg = lade(__import__("pathlib").Path("/home/claude/enams-auswertung/config.default.json"), lokal_pfad=None, umgebung=False)
@@ -21,14 +21,14 @@ for t in tage:
     dcfw[t] = sp.band(70e3, 85e3)
     pk = lese_tageszip(f"{T}/332_{t}.zip", "Peak", [(LO - 2e4, HI + 2e4)])
     peak[t] = (pk.frequenzen_hz, pk.werte_dbuvm - e_rural_dbuvm(pk.frequenzen_hz, pk.bin_breite_hz)[:, None], pk.zeiten_utc, pk.bin_breite_hz)
-# Findings wie im Bericht
+# Merkmale wie im Bericht
 rows = []
 for sp in dcfw.values():
     k = kennzahlen(sp)
     rows += [(z, k["traeger"][j], k["rauschen"][j], k["1.52 kHz"][j], k["9.15 kHz"][j]) for j, z in enumerate(sp.zeiten_utc)]
 vorh = {z for sp in dcfw.values() for z in sp.zeiten_utc}
 F = nummerieren(luecken(tage, vorh, 10, cfg) + dcf77_regeln(pd.DataFrame(rows, columns=["zeit","traeger","rauschen","l152","l915"]), 10, cfg))
-def findings_bei(z): return [f.nr for f in F if any(a <= z < b for a, b in f.spans)]
+def merkmale_bei(z): return [f.nr for f in F if any(a <= z < b for a, b in f.spans)]
 
 ZEITFARBE = {"00:00": "#1b2f6b", "06:00": "#2f8fd8", "12:00": "#e8590c", "18:00": "#8a2c8f"}  # Nacht kühl, Tag warm
 def ref_linien(ax):
@@ -63,8 +63,8 @@ for ax, hm in zip(axs.flat, FESTE_ZEITPUNKTE_UTC):
             ax.step(pf / 1e6, pv[:, pz.index(z)], where="mid", color=BBF["9.15 kHz"], lw=1.1, ls=(0, (4, 2)), label=f"Peak {pbw/1e3:.1f} kHz".replace(".", ","))
     else:
         ax.text(0.5, 0.5, "keine Daten", transform=ax.transAxes, ha="center", color="#444")
-    nr = findings_bei(z)
-    ax.set_title(f"{hm.replace(':','')}z" + (f"  · Finding {', '.join(map(str, nr))}" if nr else ""), loc="left", fontsize=10, color="#222")
+    nr = merkmale_bei(z)
+    ax.set_title(f"{hm.replace(':','')}z" + (f"  · Merkmal {', '.join(map(str, nr))}" if nr else ""), loc="left", fontsize=10, color="#222")
 for ax in axs[1]: ax.set_xlabel("Frequenz / MHz", fontsize=9)
 for ax in axs[:, 0]: ax.set_ylabel("dB über Rural", fontsize=9)
 h, l = axs[0, 0].get_legend_handles_labels()
@@ -80,14 +80,14 @@ for ax, t, w in zip(axs, tage, WD):
     f, v, zeiten, bw = band[t]; k = db_ueber_rural_bandbreite(f, v, bw, BANDBREITEN_BINS[BB])
     ref_linien(ax); ach(ax); fehlend, nrs = [], set()
     for hm in FESTE_ZEITPUNKTE_UTC:
-        z = dt.datetime.combine(t, dt.time.fromisoformat(hm), UTC); nrs |= set(findings_bei(z))
+        z = dt.datetime.combine(t, dt.time.fromisoformat(hm), UTC); nrs |= set(merkmale_bei(z))
         if z in zeiten: ax.plot(f / 1e6, k[:, zeiten.index(z)], color=ZEITFARBE[hm], lw=1.0, label=f"{hm.replace(':','')}z")
         pf, pv, pz, pbw = peak[t]
         if z in pz: ax.step(pf / 1e6, pv[:, pz.index(z)], where="mid", color=ZEITFARBE[hm], lw=1.0, ls=(0, (4, 2)))
         else: fehlend.append(f"{hm.replace(':','')}z")
     titel = f"{w} {t.strftime('%d.%m.%Y')}"
     if fehlend: titel += f"  · keine Daten: {', '.join(fehlend)}"
-    if nrs: titel += f"  · Finding {', '.join(map(str, sorted(nrs)))}"
+    if nrs: titel += f"  · Merkmal {', '.join(map(str, sorted(nrs)))}"
     ax.set_title(titel, loc="left", fontsize=10, color="#222"); ax.set_ylabel("dB ü. Rural", fontsize=8.5)
     ax.tick_params(axis="x", labelbottom=True)
 axs[-1].set_xlabel("Frequenz / MHz", fontsize=9)
@@ -97,4 +97,4 @@ l = [f"{k.replace(':','')}z" for k in ZEITFARBE] + ["Rural 0 dB", "Residential +
 fig.legend(h, l, loc="outside lower center", ncol=9, fontsize=8.5, frameon=False)
 fig.suptitle(f"Wochenvergleich Spektren 80 m (3,5–3,8 MHz) · Station 332 · KW 48/2026 · RMS {BB.replace('.', ',')} durchgezogen, Peak gestrichelt · dB über Rural", x=0.01, ha="left", fontsize=11, color="#111")
 fig.savefig(f"{OUT}/Wochenvergleich_Spektren_80m_KW48_2026.png", dpi=110); plt.close(fig)
-print("Findings:", [(x.nr, x.typ) for x in F])
+print("Merkmale:", [(x.nr, x.typ) for x in F])

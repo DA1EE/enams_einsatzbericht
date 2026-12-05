@@ -22,7 +22,7 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from scipy.ndimage import median_filter
-from .. import findings as fr
+from .. import merkmale as mm
 from . import helfer
 from .aenderung import bereiche_zusammenfuehren
 
@@ -178,7 +178,7 @@ def zusammenfuehren(gruppen: list[tuple[float, list[dict], list[int]]], toleranz
     return out
 
 
-@helfer("linien", "0.1.0", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
+@helfer("linien", "0.1.1", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
         ("OBERWELLEN_TAKTFREQUENZ",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("linien", {}).items() if x in STANDARD}, **parameter}
@@ -225,5 +225,5 @@ def pruefe(k, **parameter):
         if nachweis:
             text += "; Kamm auch nachweisbar in " + ", ".join(
                 f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz ({', '.join(n['zeitbereiche'])})" for n in nachweis)
-        out.append(fr.Finding("Geschaltete Oberwellen", "warnung", text, spans, kategorie="OBERWELLEN_TAKTFREQUENZ", kennzahlen=kz))
+        out.append(mm.Merkmal("Geschaltete Oberwellen", "warnung", text, spans, kategorie="OBERWELLEN_TAKTFREQUENZ", kennzahlen=kz))
     return out

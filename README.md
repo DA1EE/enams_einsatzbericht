@@ -11,7 +11,7 @@ Details: [Architekturdokument](docs/architektur.md)
 | Ordner / Datei | Inhalt |
 | --- | --- |
 | `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`), Berichtserzeugung (`bericht/`) |
-| `wissen/kategorien/` | Wissensdatenbank: Kategorien von Störern und Findings (YAML) |
+| `wissen/kategorien/` | Wissensdatenbank: Kategorien von Störern und Merkmalen (YAML) |
 | `tests/` | pytest-Tests |
 | `vorlagen/` | Vorlagen, z. B. Eingriffsprotokoll |
 | `tools/` | Geheimnis- und Versions-Prüfung für Git-Hooks und CI |

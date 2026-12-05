@@ -1,4 +1,4 @@
-"""Wissensdatenbank: Kategorien von Störern und Findings mit Erfahrungen aus früheren Berichten.
+"""Wissensdatenbank: Kategorien von Störern und Merkmalen mit Erfahrungen aus früheren Berichten.
 
 Zwei Teile:
 - Katalog (wissen/kategorien/*.yaml, im Repository): je Kategorie Schlagwort, KI-taugliche Beschreibung,
@@ -58,7 +58,7 @@ def lade_katalog(verzeichnis: str | Path) -> dict[str, Kategorie]:
     return katalog
 
 
-# Registry der Erkennungsfunktionen: Schlüssel -> Funktion(kontext) -> list[Finding]
+# Registry der Erkennungsfunktionen: Schlüssel -> Funktion(kontext) -> list[Merkmal]
 ERKENNER: dict[str, Callable] = {}
 
 
@@ -99,9 +99,9 @@ def pruefe_katalog(katalog: dict[str, Kategorie]) -> list[str]:
 
 
 def erkenne(katalog: dict[str, Kategorie], kontext) -> list:
-    """Alle umgesetzten Erkennungsfunktionen ausführen; Findings tragen ihre Kategorie."""
+    """Alle umgesetzten Erkennungsfunktionen ausführen; Merkmale tragen ihre Kategorie."""
     from . import erkenner as _  # noqa: F401
-    from .findings import nummerieren
+    from .merkmale import nummerieren
     alle = []
     for schluessel, k in katalog.items():
         if k.status == "umgesetzt" and schluessel in ERKENNER:
@@ -151,10 +151,10 @@ def _iso(t: dt.datetime) -> str:
     return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def speichere(conn: sqlite3.Connection, station: int, bericht_id: str | None, findings: list) -> int:
+def speichere(conn: sqlite3.Connection, station: int, bericht_id: str | None, merkmale: list) -> int:
     """Vorkommen ablegen; ein erneut erzeugter Bericht legt dieselben Vorkommen nicht doppelt an."""
     jetzt, neu = _iso(dt.datetime.now(dt.timezone.utc)), 0
-    for f in findings:
+    for f in merkmale:
         if not f.kategorie:
             continue
         for a, b in f.spans:
@@ -186,17 +186,17 @@ def historie(conn: sqlite3.Connection, kategorie: str, station: int | None = Non
     return {k: (v or 0) if k not in ("erstes", "letztes") else v for k, v in r.items()}
 
 
-def ki_kontext(katalog: dict[str, Kategorie], findings: list, conn: sqlite3.Connection | None, station: int) -> str:
+def ki_kontext(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Connection | None, station: int) -> str:
     """Eingabe für das Sprachmodell: nur Katalogwissen, aktuelle Vorkommen und Historie, keine Rohdaten."""
     eintraege = []
-    for schluessel in sorted({f.kategorie for f in findings if f.kategorie}):
+    for schluessel in sorted({f.kategorie for f in merkmale if f.kategorie}):
         k = katalog[schluessel]
         eintraege.append({
             "kategorie": schluessel, "titel": k.titel, "art": k.art, "beschreibung": k.beschreibung,
             "merkmale": k.merkmale, "ursachen": k.ursachen, "abgrenzung": k.abgrenzung, "massnahmen": k.massnahmen,
-            "aktuell": [{"finding": f.nr, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
+            "aktuell": [{"merkmal": f.nr, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
                          "erkannt_durch": f"{f.helfer} {f.helfer_version}",
-                         "zeitbereiche": [[_iso(a), _iso(b)] for a, b in f.spans]} for f in findings if f.kategorie == schluessel],
+                         "zeitbereiche": [[_iso(a), _iso(b)] for a, b in f.spans]} for f in merkmale if f.kategorie == schluessel],
             "historie_station": historie(conn, schluessel, station) if conn else None,
             "historie_alle_stationen": historie(conn, schluessel) if conn else None,
         })

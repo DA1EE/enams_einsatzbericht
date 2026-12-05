@@ -4,7 +4,8 @@
   Person und altem Stand in einer Historie festgehalten, damit ein früher erzeugter Bericht nachvollziehbar bleibt.
 - Zeiten werden in UTC gespeichert. Erfasst wird meist in Ortszeit; die Umrechnung übernimmt das Programm
   (Zeitzone je Eintrag, Default Europe/Berlin), auch über die Sommerzeitumstellung hinweg.
-- In Diagrammen erscheinen Eingriffe mit Buchstaben (A, B, ... Z, AA, AB ...), Findings mit Zahlen.
+- In Diagrammen erscheinen Eingriffe mit Kleinbuchstaben (a, b, ... z, aa, ab ...), Merkmale mit Zahlen;
+  Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k).
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
 """
 from __future__ import annotations
@@ -36,11 +37,11 @@ class Eingriff:
 
 
 def buchstabe(n: int) -> str:
-    """1 -> A, 26 -> Z, 27 -> AA, 28 -> AB (wie Tabellenspalten)."""
+    """1 -> a, 26 -> z, 27 -> aa, 28 -> ab (wie Tabellenspalten). Kleinbuchstaben: Großbuchstaben sind den Störbildern vorbehalten."""
     s = ""
     while n > 0:
         n, r = divmod(n - 1, 26)
-        s = chr(65 + r) + s
+        s = chr(97 + r) + s
     return s
 
 
@@ -152,7 +153,7 @@ def _aus_zeile(r) -> Eingriff:
 
 
 def fuer_zeitraum(conn: sqlite3.Connection, station: int, von: dt.datetime, bis: dt.datetime) -> list[Eingriff]:
-    """Eingriffe, die den Zeitraum berühren, chronologisch und mit Buchstaben A, B, C ..."""
+    """Eingriffe, die den Zeitraum berühren, chronologisch und mit Kleinbuchstaben a, b, c ..."""
     zeilen = conn.execute("SELECT * FROM eingriffe WHERE station = ? AND geloescht = 0 AND beginn_utc < ? "
                           "AND COALESCE(ende_utc, beginn_utc) >= ? ORDER BY beginn_utc, id", (station, _iso(bis), _iso(von))).fetchall()
     out = [_aus_zeile(z) for z in zeilen]

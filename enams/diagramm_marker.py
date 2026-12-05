@@ -1,9 +1,9 @@
-"""Platzierung der Findings-Marker in Zeitdiagrammen ohne Überlappung."""
+"""Platzierung der Merkmalsmarker in Zeitdiagrammen ohne Überlappung."""
 from __future__ import annotations
 
 
 def zusammenfassen(spans: list[tuple[float, float]], min_abstand: float) -> list[list[float]]:
-    """Nahe Zeitbereiche desselben Findings zu einem Marker zusammenfassen (x numerisch, z. B. Stunden)."""
+    """Nahe Zeitbereiche desselben Merkmals zu einem Marker zusammenfassen (x numerisch, z. B. Stunden)."""
     out: list[list[float]] = []
     for x0, x1 in sorted(spans):
         if out and x0 - out[-1][1] < min_abstand:

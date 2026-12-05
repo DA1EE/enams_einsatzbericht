@@ -16,12 +16,12 @@ Verfahren je Messzeitpunkt und Frequenzbereich:
    glatt_khz geglätteten Spektrum (Leistungsmittel) mit der niedrigeren Schwelle schwelle_breit_db. So ergibt
    eine breite, flache Linie (z. B. 3–4 kHz breit, nur 3–6 dB über dem Boden) genau eine Spitze. Weil die Glättung
    Linien mit kleinem Abstand verwischt, sucht dieser Durchlauf erst ab dem Dreifachen der Glättungsbreite.
-5. Treffer desselben Rasters über alle Messungen und Tage zu einem Finding zusammenfassen: gleiches Raster =
+5. Treffer desselben Rasters über alle Messungen und Tage zu einem Merkmal zusammenfassen: gleiches Raster =
    Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich. Die Toleranz ist
    toleranz_abstand oder, falls größer, die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand));
    bei breiten Linien streut der gemessene Abstand stärker. Der Versatz
    zählt dabei nicht, weil er bei großen Abständen von Messung zu Messung stark schwankt. Zeitlich nahe Treffer
-   (höchstens 3 Messschritte Abstand) bilden einen Zeitbereich; ein Finding kann viele Zeitbereiche haben.
+   (höchstens 3 Messschritte Abstand) bilden einen Zeitbereich; ein Merkmal kann viele Zeitbereiche haben.
    Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens min_messungen Treffern derselben
    Linienform (schmal oder breit); einzelne Treffer gelten als Zufall, auch wenn an anderen Tagen oder im
    anderen Durchlauf ein ähnlicher Abstand vorkommt.
@@ -34,7 +34,7 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from scipy.ndimage import median_filter, uniform_filter1d
-from .. import findings as fr
+from .. import merkmale as mm
 from . import helfer
 
 def _z(x: float, n: int) -> str:
@@ -177,7 +177,7 @@ def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float) -> 
     return [(g["schluessel"], g["treffer"]) for g in gruppen]
 
 
-@helfer("raster", "0.3.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.3.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
@@ -222,12 +222,12 @@ def pruefe(k, **parameter):
             abstand += f" ({_z(kz['abstand_min_khz'], 3)}–{_z(kz['abstand_max_khz'], 3)})"
         umfang = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}; {_zeit_text(spans)}"
         if schluessel.startswith("bekannt:"):
-            out.append(fr.Finding("Bekanntes Raster", "info",
+            out.append(mm.Merkmal("Bekanntes Raster", "info",
                                   f"{schluessel[8:]}: Raster {abstand}, {kz['zaehne_median']} Linien, {bereich} ({umfang})",
                                   spans, kategorie="RUNDFUNK_RASTER", kennzahlen=kz))
         else:
             breit = " breite" if kz["linienform"] == "breit" else ""
-            out.append(fr.Finding("Rasterstörer", "warnung",
+            out.append(mm.Merkmal("Rasterstörer", "warnung",
                                   f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
                                   f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang})",
                                   spans, kategorie="RASTERSTOERER", kennzahlen=kz))

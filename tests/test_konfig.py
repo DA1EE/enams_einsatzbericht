@@ -44,3 +44,13 @@ def test_umgebungsvariable_hat_vorrang(tmp_path, monkeypatch):
 def test_gitignore_schuetzt_lokale_datei():
     zeilen = (WURZEL / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "config.local.json" in zeilen and "testdaten/" in zeilen
+
+
+def test_alter_abschnitt_findings_wird_uebernommen(tmp_path, capsys):
+    from enams.konfig import lade
+    lokal = tmp_path / "config.local.json"
+    lokal.write_text(json.dumps({"findings": {"systematisch_min_tage": 5}}), encoding="utf-8")
+    cfg = lade(WURZEL / "config.default.json", lokal, umgebung=False)
+    assert "findings" not in cfg and cfg["merkmale"]["systematisch_min_tage"] == 5
+    assert cfg["merkmale"]["kalibrier_toleranz_db"] is not None                   # übrige Werte aus dem Default
+    assert "heißt jetzt „merkmale“" in capsys.readouterr().out

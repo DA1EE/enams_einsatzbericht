@@ -61,6 +61,19 @@ def lege_lokal_an(pfad: Path = LOKAL_PFAD) -> bool:
     return True
 
 
+# Umbenannte Abschnitte (Programmversion 0.2.0): alter Name -> neuer Name; lokale Dateien bleiben gültig.
+UMBENANNT = {"findings": "merkmale"}
+
+
+def _alte_schluessel(lokal: dict) -> dict:
+    """Abschnitte mit altem Namen aus einer lokalen Konfiguration unter dem neuen Namen übernehmen."""
+    for alt, neu in UMBENANNT.items():
+        if alt in lokal:
+            lokal[neu] = {**lokal.pop(alt), **lokal.get(neu, {})}
+            print(f"Hinweis: Abschnitt „{alt}“ der lokalen Konfiguration heißt jetzt „{neu}“ – bitte umbenennen.")
+    return lokal
+
+
 def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD, umgebung: bool = True) -> dict:
     with open(default_pfad, encoding="utf-8") as fh:
         cfg = json.load(fh)
@@ -71,7 +84,7 @@ def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD
         if lege_lokal_an(lokal_pfad):
             print(f"Lokale Konfiguration angelegt: {lokal_pfad} – bitte Zugangsdaten eintragen.")
         with open(lokal_pfad, encoding="utf-8") as fh:
-            cfg = _zusammenfuehren(cfg, json.load(fh))
+            cfg = _zusammenfuehren(cfg, _alte_schluessel(json.load(fh)))
     if umgebung:
         for var, pfad in UMGEBUNG.items():
             if os.environ.get(var):

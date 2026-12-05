@@ -22,7 +22,7 @@ Schichten:
    - Berichtsmodul (PDF auf Knopfdruck oder per Zeitplan)
 5. **Textgenerierung** – Sprachmodell formuliert Analysetexte ausschließlich auf Basis der vom Analysekern berechneten Kennzahlen (keine Rohdaten, keine eigenen Zahlen).
 
-**Abbildung 1 – Komponenten und Datenfluss.** Alle Quellen laufen über die Repository-Schnittstelle in den Analysekern; Web und Bericht nutzen dieselben Ergebnisse, das Sprachmodell erhält nur Kennzahlen und Findings.
+**Abbildung 1 – Komponenten und Datenfluss.** Alle Quellen laufen über die Repository-Schnittstelle in den Analysekern; Web und Bericht nutzen dieselben Ergebnisse, das Sprachmodell erhält nur Kennzahlen und Merkmale.
 
 ```plantuml
 @startuml komponenten
@@ -39,7 +39,7 @@ package "Datenquellen" {
 
 package "Paket enams (Python)" {
   component "Datenzugriff\nRepository-Schnittstelle" as repo
-  component "Analysekern\nKennzahlen, Findings" as kern
+  component "Analysekern\nKennzahlen, Merkmale" as kern
   component "Referenzmodul\nITU-R P.372, Sonnenstand" as ref
   component "Analyse-Helfer\nversioniert, Kommandozeile" as helfer
   component "Wissenskatalog\nKategorien, Historie" as wissen
@@ -64,12 +64,12 @@ gb --> repo
 repo --> kern
 ref --> kern
 repo --> helfer
-helfer --> kern : Findings mit\nHelfer und Version
+helfer --> kern : Merkmale mit\nHelfer und Version
 wissen --> kern
 wissen --> ki
 kern --> web
 kern --> rep
-kern --> ki : nur Kennzahlen\nund Findings
+kern --> ki : nur Kennzahlen\nund Merkmale
 ki --> llm
 ki --> rep : KI-Texte (blau)
 rep --> bs
@@ -87,15 +87,15 @@ Alle Werte aus Gerät, Datenbank, Dateien und Gerätebuch ermittelt das Programm
 | Binärformat der Spektren | Formatprüfung je Datensatz: Bytelänge passend zu Bin\_Count bzw. Peak\_Bin\_Count |
 | Frequenzachse | aus F\_Lower, BIN\_Width und Bin\_Count je Datensatz bzw. aus der CSV-Kopfspalte |
 | Kalibrierdatum, Korrekturkurven | Leser für alignmentdata je DEV\_ID; Standardwert 2019-10-01 erkennt das Programm als „unbekannt“ |
-| Umrechnung Datenbankwert → dBµV/m | Konstante 90 + 10·log10(50 Ω) = 106,99 dB als physikalische Formel; Gegenprobe gegen CSV automatisch, sobald beide Quellen für denselben Tag vorliegen, Abweichung > 0,1 dB als Finding |
+| Umrechnung Datenbankwert → dBµV/m | Konstante 90 + 10·log10(50 Ω) = 106,99 dB als physikalische Formel; Gegenprobe gegen CSV automatisch, sobald beide Quellen für denselben Tag vorliegen, Abweichung > 0,1 dB als Merkmal |
 | Tatsächliche Messzeit, Zeitversatz von M\_Start | je Datensatz aus M\_Times (Unix-Zeit); Versatz wird berechnet, nicht angenommen |
 | Software-Versionen und Einstellungen | aus R\_VERS, P\_VERS, FFT\_Window, Sample\_Rate usw. je Datensatz; Änderungen im Berichtszeitraum werden gemeldet |
 | Umweltdaten | aus aligneddata je Messung |
 | Station, Einsatz, Einordnung, Merkmale | Import des Gerätebuchs |
-| Vollständigkeit, Lücken, DCF77-Kennzahlen, Findings | Analysekern bei jeder Auswertung neu |
+| Vollständigkeit, Lücken, DCF77-Kennzahlen, Merkmale | Analysekern bei jeder Auswertung neu |
 
 - Fest im Programm stehen nur physikalische Formeln (z. B. Rural-Kurve, dBm-Umrechnung); einstellbare Größen (Schwellwerte, Erwartungswerte, Standorte, Bandgrenzen) stehen in der Konfiguration.
-- Die Beispieldaten dieser Phase (KW 48 und 30.11.2026, Station 332) werden als Testdatensatz abgelegt; die hier dokumentierten Ergebnisse werden zu automatischen Regressionstests (z. B. Offset 106,99 dB ± 0,01 dB, 144 Messungen am 30.11., Versatz M\_Start 1 Stunde, 6 Findings in KW 48).
+- Die Beispieldaten dieser Phase (KW 48 und 30.11.2026, Station 332) werden als Testdatensatz abgelegt; die hier dokumentierten Ergebnisse werden zu automatischen Regressionstests (z. B. Offset 106,99 dB ± 0,01 dB, 144 Messungen am 30.11., Versatz M\_Start 1 Stunde, 6 Merkmale in KW 48).
 
 ## 3. Technologie-Stack (Vorschlag)
 
@@ -228,15 +228,15 @@ exit 0
 - **Messung** – gehört zu einem Einsatz; Zeitstempel, Frequenz, Pegel RMS, Pegel Peak.
 - **Aggregate** – voraggregierte Werte (z. B. Stundenmittel pro Band) als Zwischenspeicher, v. a. für Heatmaps.
 - **Diagrammlinie (Serie)** – Attribute: Typ (Referenz/Zwischenwert), Zeitstempel, Abweichung je Methode, Vorauswahl sichtbar ja/nein.
-- **Finding** – Ergebnis der Plausibilitätsprüfung: Nummer, Typ (z. B. Datenlücke, Gerätefehler, Referenzsender aus), Schweregrad (info/warnung/fehler), Beschreibung, Kennzahlen, ein oder mehrere Zeitbereiche (UTC), optional Frequenzbereich, Kategorie (Schlüssel aus dem Wissenskatalog, 7h); gehört zu Einsatz und Berichtszeitraum.
+- **Merkmal** – Ergebnis der Plausibilitätsprüfung: Nummer, Typ (z. B. Datenlücke, Gerätefehler, Referenzsender aus), Schweregrad (info/warnung/fehler), Beschreibung, Kennzahlen, ein oder mehrere Zeitbereiche (UTC), optional Frequenzbereich, Kategorie (Schlüssel aus dem Wissenskatalog, 7h); gehört zu Einsatz und Berichtszeitraum.
   - **Kategorie** – Eintrag im Wissenskatalog (7h): Schlagwort, KI-taugliche Beschreibung, Erkennungsfunktion.
   - **Vorkommen** – ein gespeichertes Auftreten einer Kategorie mit Station, Zeitbereich, Bericht und Bewertung; Grundlage der Historie.
-- **Eingriff** – Angabe der Person vor Ort, was sie wann geschaltet hat (7j): Beginn, Ende, Art, Gerät, Ort, Person, Notiz, Quelle; je Bericht mit Buchstabe A, B, …; Änderungen mit Historie.
+- **Eingriff** – Angabe der Person vor Ort, was sie wann geschaltet hat (7j): Beginn, Ende, Art, Gerät, Ort, Person, Notiz, Quelle; je Bericht mit Kleinbuchstabe a, b, …; Änderungen mit Historie.
 - **Bericht** – Bericht-ID (UUID v7, siehe 7d), Version, Datum, verantwortliche Person, Einsatz, Berichtszeitraum, Textblöcke mit Herkunft (formular/messung/ki), Anhänge (Bilder, Rohdaten-ZIP mit Prüfsumme), Änderungshistorie.
 
 Vergleichsfähigkeit: Zwei Einsätze derselben Station (unterschiedliche Standorte/Zeiträume) können gegenübergestellt werden.
 
-**Abbildung 3 – Datenmodell.** Eine Station hat mehrere Einsätze; Messungen, Berichte und Findings hängen am Einsatz, jeder Textblock eines Berichts trägt seine Herkunft.
+**Abbildung 3 – Datenmodell.** Eine Station hat mehrere Einsätze; Messungen, Berichte und Merkmale hängen am Einsatz, jeder Textblock eines Berichts trägt seine Herkunft.
 
 ```plantuml
 @startuml datenmodell
@@ -275,7 +275,7 @@ class Diagrammlinie {
   abweichung : je Methode A, B, C
   vorauswahl_sichtbar : bool
 }
-class Finding {
+class Merkmal {
   nr : int
   typ : str
   schwere : info / warnung / fehler
@@ -299,7 +299,7 @@ class Eingriff {
   art : aus / ein / umgesteckt / verlegt / sonstiges
   geraet, ort, person, notiz : str
   quelle : web / import / papier / nachtrag
-  buchstabe : A, B, ... je Bericht
+  buchstabe : a, b, ... je Bericht
 }
 class Bericht {
   id : UUID v7
@@ -319,10 +319,10 @@ Einsatz "1" -- "0..*" Messung
 Messung "1" -- "0..*" Diagrammlinie
 Einsatz "1" -- "0..*" Bericht
 Bericht "1" *-- "1..*" Textblock
-Bericht "1" o-- "0..*" Finding
-Kategorie "1" -- "0..*" Finding
+Bericht "1" o-- "0..*" Merkmal
+Kategorie "1" -- "0..*" Merkmal
 Kategorie "1" -- "0..*" Vorkommen
-Finding "1" -- "1..*" Vorkommen : je Zeitbereich
+Merkmal "1" -- "1..*" Vorkommen : je Zeitbereich
 Einsatz "1" -- "0..*" Eingriff
 Bericht "1" o-- "0..*" Eingriff
 @enduml
@@ -425,12 +425,12 @@ Die Gerätedatenbank enthält drei Tabellen; die Auswertung liest Messungen aus 
 - Spektren: PowerSpectrum\_RMS (Bin\_Count, BIN\_Width, F\_Lower, F\_Upper) und PowerSpectrum\_Peak (Peak\_Bin\_Count, Peak\_Bin\_Width, Peak\_F\_Lower, Peak\_F\_Upper); Übergang Low/High: F\_Switch, B\_Switch, Segment\_Duplicates.
 - Software und Einstellungen für Bericht Abschnitt 3: R\_VERS, P\_VERS, DAT\_TYP, FFT\_Window, Noise\_Bandwidth, Eval\_Type, Sample\_Rate, STFFT\_Length, Overlap, Samples\_Per\_FFT sowie die Peak\_\*-Parameter.
 - Umweltdaten für Bericht Abschnitt 4 (nicht kalibriert): Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp; Gerätezustand: Free\_MB\_SHM, Free\_Memory.
-- Integrität: CRC je Datensatz – Prüfung als zusätzliche Plausibilitätsregel (Finding bei Abweichung).
+- Integrität: CRC je Datensatz – Prüfung als zusätzliche Plausibilitätsregel (Merkmal bei Abweichung).
 - Nicht in der Datenbank: Gerätetyp und Seriennummer → Gerätebuch bzw. Formular.
 
 **Hinweise für den Zugriff:**
 
-- **Zeitstempel:** M\_Start liegt in UTC-Sicht 1 Stunde vor der tatsächlichen Messzeit (geprüft 30.11.2026: M\_Start 00:00 ↔ Unix-Zeit in M\_Times 01:00:04 UTC ↔ INSERTION 01:01 UTC ↔ CSV-Spalte 01:00). Ursache vermutlich: UTC-Zeit wird in einer Sitzung mit deutscher Ortszeit geschrieben. Die tatsächliche Messzeit wird daher aus M\_Times (Unix-Zeit, eindeutig UTC) abgeleitet; M\_Start dient nur als Schlüssel. Plausibilitätsregel: Versatz zwischen M\_Start und M\_Times je Datensatz prüfen, Sprünge (z. B. Sommerzeitumstellung) als Finding melden.
+- **Zeitstempel:** M\_Start liegt in UTC-Sicht 1 Stunde vor der tatsächlichen Messzeit (geprüft 30.11.2026: M\_Start 00:00 ↔ Unix-Zeit in M\_Times 01:00:04 UTC ↔ INSERTION 01:01 UTC ↔ CSV-Spalte 01:00). Ursache vermutlich: UTC-Zeit wird in einer Sitzung mit deutscher Ortszeit geschrieben. Die tatsächliche Messzeit wird daher aus M\_Times (Unix-Zeit, eindeutig UTC) abgeleitet; M\_Start dient nur als Schlüssel. Plausibilitätsregel: Versatz zwischen M\_Start und M\_Times je Datensatz prüfen, Sprünge (z. B. Sommerzeitumstellung) als Merkmal melden.
 - Import inkrementell über den eindeutigen Schlüssel (DEV\_ID, M\_Start).
 - Ein RMS-Spektrum hat ca. 101.700 Werte, also rund 400 kB je Zeile bei 4 Byte pro Wert, etwa 58 MB pro Tag.
 - CAL\_DATE hat den Standardwert 2019-10-01 10:00:00; steht genau dieser Wert drin, meldet der Bericht „Kalibrierdatum unbekannt“ statt eines Datums.
@@ -502,7 +502,7 @@ Pro Amateurfunkband und Kalenderwoche ein Diagramm mit maximal 7 Subplots, um wi
 - Zeitachse: jede volle Stunde beschriftet (00–24 UTC), Hilfsstriche im Messraster (z. B. 10 Minuten); Beschriftung unter jedem Subplot, nicht nur unter dem letzten.
 - Sonnenauf- und -untergang je Tag als gestrichelte senkrechte Referenzlinien, beschriftet mit Uhrzeit in UTC (↑ 06:52 / ↓ 15:26). Standort für die Berechnung konfigurierbar (`sun_location`: Name, Breite, Länge); Default Baunatal (51,26° N, 9,42° E). Im Bericht werden die Koordinaten des Einsatzes verwendet; fehlen sie, gilt Baunatal mit deutlicher Kennzeichnung (siehe 7d, Standort-Default).
 
-**Abbildung 4 – Wochenvergleich 80 m, KW 48/2026, Station 332** (Prototyp aus den Testdaten, Datei `wochenvergleich_80m_kw48.png`, Skript `docs/skripte/week80.py`). Sichtbar: geschaltete Störer Mo 17:50–21:30 und Di 18:20–21:10 UTC, FT8-Linie bei 3,573 MHz, Contestbetrieb am Wochenende, Pegelabfall nach Sonnenaufgang; Findings 1–6 als Marker.
+**Abbildung 4 – Wochenvergleich 80 m, KW 48/2026, Station 332** (Prototyp aus den Testdaten, Datei `wochenvergleich_80m_kw48.png`, Skript `docs/skripte/week80.py`). Sichtbar: geschaltete Störer Mo 17:50–21:30 und Di 18:20–21:10 UTC, FT8-Linie bei 3,573 MHz, Contestbetrieb am Wochenende, Pegelabfall nach Sonnenaufgang; Merkmale 1–6 als Marker.
 
 ![Abbildung 4 – Wochenvergleich 80 m, KW 48/2026 (wochenvergleich_80m_kw48.png)](bilder/wochenvergleich_80m_kw48.png)
 
@@ -514,8 +514,8 @@ Ein Messzeitpunkt über den gesamten Messbereich, dargestellt als Abstand zur Ru
 - Drei Linien, je eine Empfängerbandbreite: Messwerte werden zuerst auf die jeweilige Bandbreite umgerechnet und dann mit der Rural-Kurve bei gleicher Bandbreite verglichen.
 - Die drei Bandbreiten sind konfigurierbar (festgelegt: 1,52 / 2,75 / 9,15 kHz). Referenz enams.de: 1,52 kHz und 2,75 kHz (5 bzw. 9 RMS-Bins à 305 Hz) sowie 9,15 kHz (30 RMS-Bins), dort jedoch als absolute Feldstärke in dBµV/m. Diagrammtitel enthält die Umweltdaten des Messzeitpunkts (Antennenspannung, CPU-Temperatur, Außentemperatur, Feuchte, Luftdruck).
 - Berechnung je Bandbreite als gleitende Leistungssumme über 5 / 9 / 30 RMS-Bins (zentriertes Fenster), verglichen mit der Rural-Kurve derselben Bandbreite. Breitbandiges Rauschen liegt dadurch in allen drei Bandbreiten gleich hoch; schmale Träger erscheinen in der breiten Bandbreite niedriger und verbreitert.
-- Feste Zeitpunkte: für jeden Tag 00, 06, 12 und 18 UTC (Liste konfigurierbar), je Band und Tag ein 2×2-Diagramm mit den drei Bandbreiten; zusätzlich auffällige Zeitpunkte. Feste y-Achse −5 bis 40 dB über Rural, Hilfslinien Rural, Residential, City. Fehlt eine Messung, steht „keine Daten“ im Feld; betroffene Findings stehen im Titel.
-- **Wochen-Spektrendiagramm** (analog zum Wochenvergleich 7b): je Band und Kalenderwoche ein Diagramm mit 7 Zeilen Montag bis Sonntag; jede Zeile zeigt die Spektren um 00, 06, 12 und 18 UTC als vier Linien in einer Bandbreite (konfigurierbar, Default 2,75 kHz). Farben nach Tageszeit (00z dunkelblau, 06z hellblau, 12z orange, 18z violett), gemeinsame Achsen, Tage ohne Daten bleiben als leeres Feld, fehlende Zeitpunkte im Zeilentitel. Findings, die zu einem der gezeigten Zeitpunkte aktiv sind, erscheinen als nummerierte Marker über ihrem Frequenzbereich im Band (ohne Frequenzbezug über das ganze Band). Die Klammer trägt die Farbe des Zeitpunkts, wenn das Finding nur zu einem der gezeigten Zeitpunkte aktiv ist. Findings mit Kennzahl `bereiche` (z. B. geschalteter Breitbandstörer) erscheinen nur in den Bändern, die sie tatsächlich betreffen; das gilt auch für den Wochenvergleich (7b).
+- Feste Zeitpunkte: für jeden Tag 00, 06, 12 und 18 UTC (Liste konfigurierbar), je Band und Tag ein 2×2-Diagramm mit den drei Bandbreiten; zusätzlich auffällige Zeitpunkte. Feste y-Achse −5 bis 40 dB über Rural, Hilfslinien Rural, Residential, City. Fehlt eine Messung, steht „keine Daten“ im Feld; betroffene Merkmale stehen im Titel.
+- **Wochen-Spektrendiagramm** (analog zum Wochenvergleich 7b): je Band und Kalenderwoche ein Diagramm mit 7 Zeilen Montag bis Sonntag; jede Zeile zeigt die Spektren um 00, 06, 12 und 18 UTC als vier Linien in einer Bandbreite (konfigurierbar, Default 2,75 kHz). Farben nach Tageszeit (00z dunkelblau, 06z hellblau, 12z orange, 18z violett), gemeinsame Achsen, Tage ohne Daten bleiben als leeres Feld, fehlende Zeitpunkte im Zeilentitel. Merkmale, die zu einem der gezeigten Zeitpunkte aktiv sind, erscheinen als nummerierte Marker über ihrem Frequenzbereich im Band (ohne Frequenzbezug über das ganze Band). Die Klammer trägt die Farbe des Zeitpunkts, wenn das Merkmal nur zu einem der gezeigten Zeitpunkte aktiv ist. Merkmale mit Kennzahl `bereiche` (z. B. geschalteter Breitbandstörer) erscheinen nur in den Bändern, die sie tatsächlich betreffen; das gilt auch für den Wochenvergleich (7b).
 - FT8-Bereich in allen Spektrumsdiagrammen: an der x-Achse als farbiger Balken mit eigener Beschriftung „FT8“ und Frequenzbereich (z. B. 3,573–3,576 MHz), im Diagramm hell hinterlegt. Damit ist die Dauerlinie bei FT8 sofort als Nutzsignal erkennbar. Bereiche je Band in der Konfiguration (`ft8_khz`, Dial-Frequenz bis +3 kHz).
 - Peak-Werte in allen Spektrumsdiagrammen als eigene Linie: gleiche Farbe wie die zugehörige RMS-Linie, aber gestrichelt; Stufenlinie im Peak-Raster (ca. 9,8 kHz), umgerechnet in dB über der Rural-Kurve derselben Bandbreite. Im Tagesspektrum (2×2) trägt Peak die Farbe der nächstliegenden RMS-Bandbreite (9,15 kHz), im Wochen-Spektrendiagramm die Farbe des Zeitpunkts. Peak liegt erwartungsgemäß rund 10 dB über RMS (Spitzen- statt Effektivwert) und ist nicht direkt mit der Rural-Kurve vergleichbar.
 
@@ -529,7 +529,7 @@ Ein Messzeitpunkt über den gesamten Messbereich, dargestellt als Abstand zur Ru
 
 ## 7d. Einsatzbericht – Struktur
 
-Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfolge: erste Seite mit Abschnitt 1, Inhaltsverzeichnis, Zusammenfassung, Abschnitte 2 bis 8, Anhang A (Parameter der Auswertung) Anhang B (Verzeichnis aller Findings, nach Nummer; auf diese Nummern verweisen die Diagramme) und Anhang C (Tages-Wasserfälle über den gesamten Messbereich, 7a). Jeder Textbaustein trägt eine Herkunft – Formular, Messdaten oder KI-Interpretation –, und nur KI-Interpretationen erscheinen in blauer Schrift.
+Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfolge: erste Seite mit Abschnitt 1, Inhaltsverzeichnis, Zusammenfassung, Abschnitte 2 bis 8, Anhang A (Parameter der Auswertung) Anhang B (Verzeichnis aller Merkmale, nach Nummer; auf diese Nummern verweisen die Diagramme), Anhang C (Tages-Wasserfälle über den gesamten Messbereich, 7a) und Anhang D (Glossar der im Bericht verwendeten Begriffe, alphabetisch; Abschnitt 3 verweist darauf). Jeder Textbaustein trägt eine Herkunft – Formular, Messdaten oder KI-Interpretation –, und nur KI-Interpretationen erscheinen in blauer Schrift.
 
 | Abschnitt | Inhalte | Quelle |
 | --- | --- | --- |
@@ -537,7 +537,7 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 | 2. Messobjekt | Eindeutige Bezeichnung (ENAMS-ID, Gerätename, S/N); Fotos und Beschreibungen des Aufbaus | Gerätebuch, Formular, Bild-Upload |
 | 3. Methode und Messmittel | Messprinzip, Abweichungen vom geplanten Vorgehen; Erläuterung, was auf Messungen beruht und was KI-Interpretation ist, mit Farbschlüssel; Geräte mit Typ, S/N, Kalibrierstatus und -datum; Software mit Version und relevanten Einstellungen (Gerät und Auswerteprogramm) | Formular; Datenbank des Einsatzes, Fallback Gerätebuch/Formular; Version und Konfiguration des Auswerteprogramms und aller verwendeten Analyse-Helfer (7i) |
 | 4. Messbedingungen und Durchführung | Ort, Zeitraum, durchführende Person; Umgebungsbedingungen aus internen Gerätedaten (Hinweis: nicht kalibriert), ergänzt um Wetterdaten aus dem Internet (Hinweis: Abschätzung, nicht gemessen); Messaufbau als Skizze oder Foto, Ablauf; DCF77-Antennenprüfung als erstes Diagramm des Berichts (7e); Eingriffe vor Ort mit Buchstaben und Protokollstand (7j) | Gerätebuch, Datenbank (Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp), Wetterdienst, Formular |
-| 5. Daten und Auswertung | Rohdaten als ZIP-Anhang; Auswerteverfahren, Formeln und Korrekturen (Rural-Referenz, Bandbreitenumrechnung, DCF77-Pegel); begründeter Umgang mit Ausreißern und verworfenen Werten; Findings außer Störern (7f), das vollständige Verzeichnis steht in Anhang B | Analysekern, Konfiguration |
+| 5. Daten und Auswertung | Rohdaten als ZIP-Anhang; Auswerteverfahren, Formeln und Korrekturen (Rural-Referenz, Bandbreitenumrechnung, DCF77-Pegel); begründeter Umgang mit Ausreißern und verworfenen Werten; Merkmale außer Störern (7f), das vollständige Verzeichnis steht in Anhang B | Analysekern, Konfiguration |
 | 6. Ergebnisse | Kennzahlen und Diagramme: Wasserfall, Tagesübersicht, je Band Banddiagramm, Wochenvergleich und Wochen-Spektrendiagramm; Störertabelle (Tagesspektren im Anhang nach Abschnitt 8) | Analysekern |
 | 7. Bewertung | Plausibilitätsprüfung; Vergleich mit Erwartungswerten (Rural/Residential/City, DCF77 60 ± 3 dBµV/m, Einordnung laut Gerätebuch); Einschränkungen, Störeinflüsse, Auffälligkeiten, negative Ergebnisse; Messwerte und Interpretation getrennt | Analysekern (schwarz), KI-Interpretation (blau) |
 | 8. Qualitätssicherung und Archivierung | Änderungshistorie; Archivierung von Bericht und Rohdaten mit Speicherort und Prüfsummen | System, Formular |
@@ -545,8 +545,8 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 **Regeln für alle Abschnitte:**
 
 - **Textherkunft:** Jeder Textblock hat das Attribut herkunft = formular | messung | ki. Formular- und Messdatentexte in Schwarz, KI-Interpretationen in Blau; Abschnitt 3 erläutert Blau als Kennzeichen KI-generierter Texte. KI-Blöcke tragen zusätzlich einen Randbalken und das Kürzel „KI“, damit die Trennung auch im Schwarzweißdruck erhalten bleibt.
-- **KI-Texte:** Das Sprachmodell erhält nur Kennzahlen und Findings. Jede Zahl im KI-Text wird automatisch gegen die Kennzahlen geprüft; passt sie nicht, wird der Text verworfen und neu erzeugt.
-- **Keine selektive Berichterstattung:** Auffällige oder ungültige Messungen werden markiert, nie gelöscht, und bleiben in den Diagrammen sichtbar. Der Bericht nennt die Zahl verworfener Werte je Grund und führt alle Findings auf, auch negative Ergebnisse.
+- **KI-Texte:** Das Sprachmodell erhält nur Kennzahlen und Merkmale. Jede Zahl im KI-Text wird automatisch gegen die Kennzahlen geprüft; passt sie nicht, wird der Text verworfen und neu erzeugt.
+- **Keine selektive Berichterstattung:** Auffällige oder ungültige Messungen werden markiert, nie gelöscht, und bleiben in den Diagrammen sichtbar. Der Bericht nennt die Zahl verworfener Werte je Grund und führt alle Merkmale auf, auch negative Ergebnisse.
 - **Einheiten und Stellen:** Feldstärkepegel in dB(µV/m) (Bezug 1 µV/m), Frequenzen in Hz, kHz oder MHz, Zeiten in UTC nach ISO 8601. Pegel mit 0,1 dB, Anteile mit 0,1 %, Frequenzen in Bin-Auflösung; Rundungsregeln zentral konfiguriert.
 - **Rohdaten-ZIP:** Das Berichtspaket besteht aus PDF und einem ZIP mit den Rohdaten des Zeitraums, die das Programm aus der Datenbank erzeugt (Tagesdateien im CSV-Format der Geräte, vollständig inklusive der letzten Stunde), dem Kalibrierdatensatz und der verwendeten Konfiguration; der Bericht nennt Dateiname, Größe und SHA-256-Prüfsumme (KW 48: ca. 350 MB gepackt). Um Speicherplatz zu sparen, legen die automatischen Wochenberichte kein Rohdaten-ZIP an; Abschnitt 5 nennt stattdessen Station, Zeitraum und Datenquelle, aus denen die Rohdaten jederzeit neu erzeugt werden können. Bei Berichten auf Knopfdruck ist das ZIP standardmäßig dabei und abwählbar (Konfiguration \`bericht.rohdaten\_zip\_manuell\` / \`bericht.rohdaten\_zip\_automatisch\`).
 - **Wetterdaten:** stündlich für die Koordinaten des Einsatzes beim Erstellen des Berichts abgerufen; Auswahl der Quelle nach dem Land des Einsatzes. Standort in Deutschland: Bright Sky (api.brightsky.dev, aufbereitete DWD-Stationsmessungen, Abfrage mit Koordinaten und Zeitraum, kein Schlüssel, maximaler Stationsabstand konfigurierbar, Default 50 km; es gelten die Nutzungsbedingungen des DWD). Standort außerhalb Deutschlands: Open-Meteo Historical Weather API (archive-api.open-meteo.com, weltweite stündliche Reanalyse-Modelldaten, kein Schlüssel für nicht-kommerzielle Nutzung, Namensnennung nach CC BY 4.0 im Bericht: „Weather data by Open-Meteo.com“), weil Bright Sky Beobachtungen fast nur für Deutschland liefert. Der Bericht nennt Quelle, Station bzw. Modell, Entfernung zum Einsatzort, Abrufzeit und den Hinweis „Abschätzung, nicht am Messort gemessen“, bei DWD-Daten zusätzlich „vorläufig“, solange die Qualitätskontrolle nicht abgeschlossen ist. Liefert die Quelle keine Daten, erscheint im Bericht nur der Textblock „Wetterdaten konnten nicht automatisch bestimmt werden.“ (Herkunft: System, schwarz). Der Container braucht Internetzugang zu beiden Diensten.
@@ -559,10 +559,10 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 - **Bericht-ID:** keine fortlaufende Nummer, sondern eine UUID Version 7 nach RFC 9562 (z. B. 019aeb2c-6f3e-7c1a-9d2b-4e5f60718293). Sie wird lokal ohne zentrale Zählstelle erzeugt und ist damit auch bei unabhängig voneinander erzeugten Berichten eindeutig; zusätzlich ist sie zeitlich sortierbar. Daneben steht ein lesbarer Kurztitel (z. B. „ENAMS 332 · KW 48/2026“), der nicht eindeutig sein muss. Eine Version wird als ID plus Versionsnummer referenziert; die Dateinamen von PDF und Rohdaten-ZIP enthalten die ID.
   - **Dateinamen:** Bericht und alle Anhänge beginnen mit dem Erzeugungsdatum im Format YYYY-MM-DD (UTC), getrennt durch einen Unterstrich vom restlichen Namen: `YYYY-MM-DD_ENAMS-<Station>_<Zeitraum>_<Bericht-ID>_v<Version>_<Inhalt>.<Endung>`. Beispiel: `2026-12-04_ENAMS-332_KW48-2026_019aeb2c-6f3e-7c1a-9d2b-4e5f60718293_v1_Bericht.pdf` und `2026-12-04_ENAMS-332_KW48-2026_019aeb2c-6f3e-7c1a-9d2b-4e5f60718293_v1_Rohdaten.zip`. Erlaubt sind nur Buchstaben, Ziffern, Bindestrich, Unterstrich und Punkt.
 - **Standort:** Stehen im Gerätebuch Koordinaten zum Einsatz, gelten sie, auf 0,1° gerundet (4d), für Sonnenstand und Wetterdaten. Der Bericht nennt sie beim Einsatzort (Abschnitt 1, z. B. „Bayreuth (49,9° N, 11,6° O)“) und in Abschnitt 4 mit dem Vermerk „laut Gerätebuch, bewusst auf 0,1° gerundet“. Fehlt das Land, gilt DE.
-- **Standort-Default:** Fehlen für einen Einsatz die Koordinaten, verwendet das Programm für Sonnenstand und Wetterdaten Baunatal (51,26° N, 9,42° E, DE). Der Bericht hebt das deutlich hervor: ein gerahmter Hinweiskasten mit Warnsymbol und fetter Überschrift „Standort unbekannt – Ersatzstandort Baunatal“ am Anfang von Abschnitt 4 sowie ein Vermerk im Kopf (Abschnitt 1) und bei jedem betroffenen Diagramm; Text: „Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für Baunatal, nicht für den Messort.“ Zusätzlich entsteht ein Finding (Schweregrad warnung). Die Hervorhebung nutzt kein Blau, das ist KI-Texten vorbehalten, und bleibt im Schwarzweißdruck erkennbar.
+- **Standort-Default:** Fehlen für einen Einsatz die Koordinaten, verwendet das Programm für Sonnenstand und Wetterdaten Baunatal (51,26° N, 9,42° E, DE). Der Bericht hebt das deutlich hervor: ein gerahmter Hinweiskasten mit Warnsymbol und fetter Überschrift „Standort unbekannt – Ersatzstandort Baunatal“ am Anfang von Abschnitt 4 sowie ein Vermerk im Kopf (Abschnitt 1) und bei jedem betroffenen Diagramm; Text: „Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für Baunatal, nicht für den Messort.“ Zusätzlich entsteht ein Merkmal (Schweregrad warnung). Die Hervorhebung nutzt kein Blau, das ist KI-Texten vorbehalten, und bleibt im Schwarzweißdruck erkennbar.
 - **Zusammenfassung** (direkt nach dem Inhaltsverzeichnis, höchstens eine Seite): die wichtigsten Inhalte und Kernaussagen des Berichts.
-  - Kennzahlen-Tabelle aus den Messdaten (schwarz): Berichtszeitraum und Einsatz, Datenabdeckung in %, Anzahl Findings je Schweregrad, DCF77-Antennenprüfung (Median, Anteil gültig, Bewertung plausibel/auffällig), Einordnung laut Gerätebuch gegen gemessene Kategorie, je Band der Median in dB über Rural getrennt nach Tag und Nacht, Anzahl erkannter Störer.
-  - Kernaussagen in 3 bis 5 Sätzen vom Sprachmodell (blau, Randbalken, „KI“), jede mit Verweis auf den Abschnitt oder die Finding-Nummer, aus der sie stammt; Zahlen werden gegen die Kennzahlen geprüft.
+  - Kennzahlen-Tabelle aus den Messdaten (schwarz): Berichtszeitraum und Einsatz, Datenabdeckung in %, Anzahl Merkmale je Schweregrad, DCF77-Antennenprüfung (Median, Anteil gültig, Bewertung plausibel/auffällig), Einordnung laut Gerätebuch gegen gemessene Kategorie, je Band der Median in dB über Rural getrennt nach Tag und Nacht, Anzahl erkannter Störer.
+  - Kernaussagen in 3 bis 5 Sätzen vom Sprachmodell (blau, Randbalken, „KI“), jede mit Verweis auf den Abschnitt oder die Merkmalsnummer, aus der sie stammt; Zahlen werden gegen die Kennzahlen geprüft.
   - Hinweiskasten Standort-Default, falls zutreffend, auch hier.
   - Ist das Sprachmodell nicht erreichbar, enthält die Zusammenfassung nur die Kennzahlen-Tabelle und den Hinweis „Interpretation nicht verfügbar“.
 
@@ -575,7 +575,7 @@ Der Zeitzeichensender DCF77 (77,5 kHz, Mainflingen) liegt im Messbereich von RMS
 - Unterscheidung bei Ausreißern: Träger fehlt, Rauschen normal → Sender aus (extern, kein Gerätefehler); Träger und Rauschen fallen gemeinsam → Antenne oder Empfänger gestört, Messungen als ungültig markieren.
 - Erwartungswert und Toleranz je Standort konfigurierbar (`dcf77`: standort, erwartung\_dbuvm, toleranz\_db); Default Süddeutschland 60 dBµV/m ± 3 dB, gültig also 57–63 dBµV/m.
 - Pegel je Bandbreite als Leistungssumme benachbarter RMS-Bins um 77,5 kHz: 1,52 kHz = 5 Bins, 2,75 kHz = 9 Bins, 9,15 kHz = 30 Bins à 305,17 Hz. Referenz für die Bewertung ist 1,52 kHz (konfigurierbar).
-- Erstes Diagramm des Berichts (7d, Abschnitt 4): Zeitverlauf über den Berichtszeitraum, feste y-Achse 0–80 dBµV/m, gültiger Bereich hellgrün, ungültige Bereiche hellrot, Tagesgrenzen und Findings-Marker; alle drei Linien gleich dick – sie sollen nahezu übereinanderliegen.
+- Erstes Diagramm des Berichts (7d, Abschnitt 4): Zeitverlauf über den Berichtszeitraum, feste y-Achse 0–80 dBµV/m, gültiger Bereich hellgrün, ungültige Bereiche hellrot, Tagesgrenzen und Merkmalsmarker; alle drei Linien gleich dick – sie sollen nahezu übereinanderliegen.
 - Bandbreitenvergleich als Prüfung: DCF77 ist nicht frequenzmoduliert, die Energie liegt im Träger. Die Pegel bei 1,52 / 2,75 / 9,15 kHz müssen daher nahezu gleich sein. Liegt 1,52 kHz deutlich unter 9,15 kHz, steckt zusätzliche Energie im breiten Fenster (frequenzmoduliertes Signal oder Breitbandstörer) – die Messung ist auffällig. Kennzahl: Differenz 9,15 − 1,52 kHz je Messung; Schwelle konfigurierbar, Vorschlag 3 dB. Test KW 48: Median 0,1 dB, 95 % der Messungen unter 1 dB, Maximum 6,9 dB; 0,9 % über 3 dB.
 
 | Testdaten Station 332 (Bayreuth) | Wert |
@@ -586,28 +586,28 @@ Der Zeitzeichensender DCF77 (77,5 kHz, Mainflingen) liegt im Messbereich von RMS
 | Fr 27.11. 07:10–07:30 UTC | Träger ca. 66 dB, Rauschen ca. 37 dB tiefer → Gerätefehler |
 | Mo 30.11. 01:10–04:10 UTC | Träger ca. 29 dBµV/m, Rauschen normal → Sender vermutlich abgeschaltet |
 
-Test KW 48 mit 60 ± 3 dBµV/m: Median 60,4 dBµV/m (1,52 und 2,75 kHz) bzw. 60,7 dBµV/m (9,15 kHz); rund 90 % der Messungen gültig, knapp 10 % darüber (v. a. Nacht Di/Mi bis ca. 65 dBµV/m), unter 0,5 % darunter (Gerätefehler, Finding 3).
+Test KW 48 mit 60 ± 3 dBµV/m: Median 60,4 dBµV/m (1,52 und 2,75 kHz) bzw. 60,7 dBµV/m (9,15 kHz); rund 90 % der Messungen gültig, knapp 10 % darüber (v. a. Nacht Di/Mi bis ca. 65 dBµV/m), unter 0,5 % darunter (Gerätefehler, Merkmal 3).
 
-**Abbildung 7 – DCF77-Referenzsignal, KW 48/2026** (Datei `dcf77_kw48.png`, Skript `docs/skripte/dcf_plot.py`). Die drei Bandbreiten liegen fast übereinander im gültigen Bereich 57–63 dBµV/m; Einbruch am Freitag 07:10 (Finding 4), kurze Bandbreitenabweichungen Do und So (Findings 3 und 6).
+**Abbildung 7 – DCF77-Referenzsignal, KW 48/2026** (Datei `dcf77_kw48.png`, Skript `docs/skripte/dcf_plot.py`). Die drei Bandbreiten liegen fast übereinander im gültigen Bereich 57–63 dBµV/m; Einbruch am Freitag 07:10 (Merkmal 4), kurze Bandbreitenabweichungen Do und So (Merkmale 3 und 6).
 
 ![Abbildung 7 – DCF77-Referenzsignal, KW 48/2026 (dcf77_kw48.png)](bilder/dcf77_kw48.png)
 
-## 7f. Findings der Plausibilitätsprüfung
+## 7f. Merkmale der Plausibilitätsprüfung
 
-Die Plausibilitätsprüfung erzeugt eine nummerierte Liste von Findings; jede Nummer erscheint als Marker an der passenden Zeit in allen Diagrammen mit Zeitachse, damit sich jedes Finding direkt an der Grafik prüfen lässt.
+Die Plausibilitätsprüfung erzeugt eine nummerierte Liste von Merkmalen; jede Nummer erscheint als Marker an der passenden Zeit in allen Diagrammen mit Zeitachse, damit sich jedes Merkmal direkt an der Grafik prüfen lässt.
 
 - Nummerierung fortlaufend je Bericht, chronologisch nach erstem Auftreten; dieselbe Nummer in Liste, Wasserfall, Wochenvergleich und Web-Oberfläche.
-- Ein Finding kann mehrere Zeitbereiche haben (z. B. systematische Lücke an jedem Tag); jeder Bereich trägt dieselbe Nummer.
+- Ein Merkmal kann mehrere Zeitbereiche haben (z. B. systematische Lücke an jedem Tag); jeder Bereich trägt dieselbe Nummer.
 - Marker: Klammer über dem Zeitbereich mit nummeriertem Kreis am oberen Diagrammrand; Farbe nach Schweregrad (fehler rot, sonst dunkelgrau), nie Farbe allein – Nummer und Typ stehen immer in der Liste.
-- Eingriffe vor Ort (7j) erscheinen in denselben Diagrammen mit Buchstaben statt Zahlen: Buchstabe im Quadrat am unteren Rand, Bereich hell hinterlegt.
-- Diagramme mit Frequenzachse (Banddiagramm, Spektrum) zeigen keine Marker, aber im Titel die Nummern der Findings, die den dargestellten Messzeitpunkt betreffen.
-- Liste je Eintrag: Nummer, Typ, Schweregrad, betroffene Tage, Zeitbereich, Beschreibung, Kategorie und erzeugender Helfer mit Version (7i); im Bericht unter Daten und Auswertung (7d, Abschnitt 5), im Web als Tabelle neben den Diagrammen; Klick auf ein Finding springt zur Zeit, Hover auf einen Marker zeigt den Eintrag.
+- Eingriffe vor Ort (7j) erscheinen in denselben Diagrammen mit Kleinbuchstaben statt Zahlen: Buchstabe im Quadrat am unteren Rand, Bereich hell hinterlegt.
+- Diagramme mit Frequenzachse (Banddiagramm, Spektrum) zeigen keine Marker, aber im Titel die Nummern der Merkmale, die den dargestellten Messzeitpunkt betreffen.
+- Liste je Eintrag: Nummer, Typ, Schweregrad, betroffene Tage, Zeitbereich, Beschreibung, Kategorie und erzeugender Helfer mit Version (7i); im Bericht unter Daten und Auswertung (7d, Abschnitt 5), im Web als Tabelle neben den Diagrammen; Klick auf ein Merkmal springt zur Zeit, Hover auf einen Marker zeigt den Eintrag.
 - Erste Prüfregeln: Lücken (einzeln und systematisch, ab 5 Tagen gleiches Zeitfenster), Gerätefehler (DCF77-Träger und Rauschen gemeinsam > 20 dB unter Median), Referenzsender aus (Träger > 6 dB unter Median bei normalem Rauschen), DCF77-Bandbreitenabweichung (Pegel 9,15 kHz mehr als \`bandbreiten\_schwelle\_db\`, Default 3 dB, über 1,52 kHz; Schweregrad warnung). Weitere Regeln über dieselbe Schnittstelle ergänzbar.
-- Findings gehen als Kennzahlen an das Sprachmodell; Texte verweisen auf die Nummern („siehe Finding 3“).
-- Zusammenfassen: Treffer derselben Regel am selben Tag mit höchstens 30 Minuten Abstand bilden ein Finding mit mehreren Zeitbereichen (Abstand konfigurierbar).
-- Marker ohne Überlappung: Zeitbereiche eines Findings, die im Diagramm dicht beieinanderliegen, erhalten einen gemeinsamen Marker; Marker verschiedener Findings, die sich berühren würden, rücken eine Ebene nach oben.
+- Merkmale gehen als Kennzahlen an das Sprachmodell; Texte verweisen auf die Nummern („siehe Merkmal 3“).
+- Zusammenfassen: Treffer derselben Regel am selben Tag mit höchstens 30 Minuten Abstand bilden ein Merkmal mit mehreren Zeitbereichen (Abstand konfigurierbar).
+- Marker ohne Überlappung: Zeitbereiche eines Merkmals, die im Diagramm dicht beieinanderliegen, erhalten einen gemeinsamen Marker; Marker verschiedener Merkmale, die sich berühren würden, rücken eine Ebene nach oben.
 
-Test KW 48, Station 332: 6 Findings – (1) systematische Lücke 23:00–00:00 UTC an 7 Tagen, (2) Ausfall Mi 25.11. 07:50–15:00, (3) DCF77-Bandbreitenabweichung Do 26.11. 13:50–14:10, (4) Gerätefehler Fr 27.11. 07:10–07:40, (5) Ausfall Fr 27.11. 07:40–12:40, (6) DCF77-Bandbreitenabweichung So 29.11. 12:50–13:00 und 13:20–13:40 UTC.
+Test KW 48, Station 332: 6 Merkmale – (1) systematische Lücke 23:00–00:00 UTC an 7 Tagen, (2) Ausfall Mi 25.11. 07:50–15:00, (3) DCF77-Bandbreitenabweichung Do 26.11. 13:50–14:10, (4) Gerätefehler Fr 27.11. 07:10–07:40, (5) Ausfall Fr 27.11. 07:40–12:40, (6) DCF77-Bandbreitenabweichung So 29.11. 12:50–13:00 und 13:20–13:40 UTC.
 
 ## 7g. Berichtslayout und Versionen
 
@@ -618,18 +618,21 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
 | Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile; offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`), wird nicht aus dem Internet geladen |
 | Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
 | Hinweis zur Reproduzierbarkeit | am unteren Rand der ersten Seite über der Fußzeile, kleine Schrift, graue Trennlinie, Überschrift „Hinweis“, nicht blau: „Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. …“ mit Verweis auf Versionen (Abschnitt 3), Parameter (Anhang A) und Prüfsummen (Protokoll) |
-| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.4.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.1.0“; rechts: „Seite 1 von Y“ |
+| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.5.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.2.0“; rechts: „Seite 1 von Y“ |
 | Fußzeile alle Seiten | rechts „Seite X von Y“ |
 | Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
-| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`) |
-| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Findings, die keine Störer sind; alle Findings stehen in Anhang B. 0.4.0: Marker der Findings in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4 |
+| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen) |
+| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Merkmale, die keine Störer sind; alle Merkmale stehen in Anhang B. 0.4.0: Marker der Merkmale in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4. 0.5.0: Anhang D Glossar, Begriffe im Text mit Sprungmarke zum Glossar (HTML: Erklärung beim Darüberfahren); „Merkmal“ statt „Finding“; Eingriffe mit Kleinbuchstaben, Hinweis dazu in Abschnitt 4.2 |
 
 - Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
 - Das Nutzungsrecht am DARC-Logo liegt beim DARC; die Logodatei wird vom Template Owner bereitgestellt.
 - Sprachmodell: Cloud-Modell über eine Schnittstelle, Anbieter und Modell in der Konfiguration austauschbar. Ist das Modell nicht erreichbar, entsteht der Bericht trotzdem: ohne KI-Texte, stattdessen der Hinweis „Interpretation nicht verfügbar“ (Herkunft System, schwarz).
 - Berichtszeitraum: frei wählbar, vorbelegt mit dem Zeitraum des Einsatzes (laufender Einsatz: bis zur letzten Messung). Automatischer Bericht jeden Montag für die Vorwoche (Montag 00:00 bis Sonntag 24:00 UTC) für jeden Einsatz mit Messungen in dieser Woche, begrenzt auf die Einsatzgrenzen; Startzeit des Laufs in der Konfiguration.
-- Umfang: Bänder für den Bericht auswählbar, Standard 160 bis 10 m; im Hauptteil je Band und Woche das Wochen-Spektrendiagramm (7c); die Tagesspektren für 00, 06, 12 und 18 UTC und für auffällige Zeitpunkte (Findings und Messungen über dem Abweichungs-Schwellwert) stehen im Anhang des PDFs nach Abschnitt 8, geordnet nach Band und Tag, mit Eintrag im Inhaltsverzeichnis.
+- Umfang: Bänder für den Bericht auswählbar, Standard 160 bis 10 m; im Hauptteil je Band und Woche das Wochen-Spektrendiagramm (7c); die Tagesspektren für 00, 06, 12 und 18 UTC und für auffällige Zeitpunkte (Merkmale und Messungen über dem Abweichungs-Schwellwert) stehen im Anhang des PDFs nach Abschnitt 8, geordnet nach Band und Tag, mit Eintrag im Inhaltsverzeichnis.
 - Sprache: Deutsch; alle festen Texte der Vorlage liegen als Textbausteine mit Schlüssel vor, damit später eine Übersetzung (z. B. Englisch) möglich ist.
+- Glossar (Anhang D): Begriffe und Erklärungen in `enams/bericht/vorlage/glossar.yaml` (je Eintrag `begriff`, `erklaerung` und optional `formen`, weitere Schreibweisen wie Plural oder Genitiv); als Teil der Vorlage erhöht jede Änderung die Template-Version. Das Programm sortiert alphabetisch (Umlaute wie ihr Grundbuchstabe) und prüft die Einträge. Aufgenommen werden nur Begriffe, die der Bericht verwendet, und nur Erklärungen ohne Messwerte des Einsatzes. Kommt ein neuer Fachbegriff in den Bericht, gehört er ins Glossar.
+  - **Verlinkung** (`enams/bericht/glossar.py`): Nach dem Rendern setzt das Programm um das erste Vorkommen jedes Begriffs je Abschnitt eine Sprungmarke zur Erklärung (`#begriff-…`, z. B. `#begriff-db-ueber-rural`); gesucht wird groß-/kleinschreibungsgenau und nur als ganzes Wort. Ausgenommen sind Überschriften, Tabellenköpfe, Inhaltsverzeichnis, vorhandene Links, Dateinamen und Prüfsummen (`.mono`) und das Glossar selbst.
+  - **Darstellung:** gepunktet unterstrichen in der Farbe des umgebenden Texts, bewusst nicht blau (Blau = KI-Text). Im PDF ist der Begriff eine Sprungmarke; in der HTML-Fassung erscheint die Erklärung zusätzlich beim Darüberfahren mit der Maus oder bei Tastaturfokus (Attribut `data-erklaerung`, CSS nur für den Bildschirm).
 
 **Abbildung 8 – Ablauf der Berichtserzeugung.** Der Bericht entsteht auch dann, wenn Wetterdienst oder Sprachmodell ausfallen; an ihrer Stelle stehen dann feste Hinweistexte.
 
@@ -648,14 +651,14 @@ u -> b : Zeitraum (vorbelegt: Einsatz bzw. Vorwoche)
 b -> d : Messungen, Kalibrierung, Gerätebuch
 d --> b : Spektren, Messzeit aus M_Times
 b -> k : Auswertung
-k --> b : Kennzahlen, Findings, Diagramme
+k --> b : Kennzahlen, Merkmale, Diagramme
 b -> w : Wetter für Einsatzkoordinaten\n(fehlen sie: Baunatal, deutlich markiert)
 alt Daten verfügbar
   w --> b : stündliche Werte
 else keine Daten
   b -> b : Textblock "Wetterdaten konnten\nnicht automatisch bestimmt werden."
 end
-b -> l : nur Kennzahlen und Findings
+b -> l : nur Kennzahlen und Merkmale
 alt erreichbar
   l --> b : Kernaussagen und Bewertung
   b -> b : Zahlen gegen Kennzahlen prüfen
@@ -671,9 +674,9 @@ b --> u : PDF (und ZIP), Dateinamen mit Datum
 @enduml
 ```
 
-## 7h. Wissensdatenbank: Kategorien von Störern und Findings
+## 7h. Wissensdatenbank: Kategorien von Störern und Merkmalen
 
-Ein Finding beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank sammelt darüber hinaus **Kategorien**: wiederkehrende Arten von Störern und Auffälligkeiten mit ihrer Beschreibung, ihrer Erkennungsfunktion und den Erfahrungen aus allen früheren Berichten. Spätere Berichte und die KI-Interpretation greifen darauf zurück.
+Ein Merkmal beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank sammelt darüber hinaus **Kategorien**: wiederkehrende Arten von Störern und Auffälligkeiten mit ihrer Beschreibung, ihrer Erkennungsfunktion und den Erfahrungen aus allen früheren Berichten. Spätere Berichte und die KI-Interpretation greifen darauf zurück.
 
 | Teil | Inhalt | Ablage |
 | --- | --- | --- |
@@ -718,11 +721,11 @@ Dazu kommen RASTERSTOERER (stoerer) und RUNDFUNK\_RASTER (nutzsignal), beide umg
 
 **Zusammenspiel**
 
-- Erkennung: Jede Erkennungsfunktion ist über einen Decorator ihrer Kategorie zugeordnet (`@erkenner("KEINE_MESSDATEN")` in `enams/erkenner.py`); `erkenne()` führt alle umgesetzten aus, jedes Finding trägt danach seinen Kategorie-Schlüssel.
+- Erkennung: Jede Erkennungsfunktion ist über einen Decorator ihrer Kategorie zugeordnet (`@erkenner("KEINE_MESSDATEN")` in `enams/erkenner.py`); `erkenne()` führt alle umgesetzten aus, jedes Merkmal trägt danach seinen Kategorie-Schlüssel.
 - Konsistenz: `pruefe_katalog()` und ein Test stellen sicher, dass jede als umgesetzt markierte Kategorie genau die genannte Funktion hat, keine Funktion ohne Katalogeintrag existiert und Abgrenzungen auf vorhandene Kategorien zeigen.
 - Erfahrung: Nach jedem Bericht werden die Vorkommen gespeichert; ein erneut erzeugter Bericht legt sie nicht doppelt an. Im Review werden Vorkommen bestätigt oder als Fehlalarm verworfen.
 - Bericht: Abschnitt 7 nennt je Kategorie die Historie, z. B. „an dieser Station 12-mal seit 23.11.2026, 10 bestätigt“, und den Vergleich mit anderen Stationen.
-- KI: Das Sprachmodell erhält je vorkommender Kategorie die Katalogbeschreibung, die aktuellen Findings und die Historie (Funktion `ki_kontext()`), aber keine Rohdaten und keine Bericht-IDs.
+- KI: Das Sprachmodell erhält je vorkommender Kategorie die Katalogbeschreibung, die aktuellen Merkmale und die Historie (Funktion `ki_kontext()`), aber keine Rohdaten und keine Bericht-IDs.
 - Pflege: Neue Kategorie als YAML-Datei mit Status geplant per Pull Request anlegen, Erkennungsfunktion umsetzen, Status auf umgesetzt setzen; der Test erzwingt die Konsistenz.
 
 ```yaml
@@ -747,7 +750,7 @@ abgrenzung:
 erkennung:
   funktion: enams.erkenner.keine_messdaten
   status: umgesetzt
-  parameter: [findings.systematisch_min_tage]
+  parameter: [merkmale.systematisch_min_tage]
   liefert: [Zeitbereiche, Dauer in Minuten]
 version: 1
 geaendert: 2026-12-04
@@ -760,21 +763,23 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 **Grundsätze**
 
 - Jeder Helfer hat einen Namen und eine Version nach Semantic Versioning: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar, MINOR = neue Erkennung oder Kennzahl, PATCH = Korrektur ohne geänderte Ergebnisse auf den Testdaten. Ändert sich ein Regressionstest-Ergebnis, muss die Version steigen. Für alle Versionsnummern (Programm, Berichtsvorlage, Helfer) gilt: Je Commit steigt jede Nummer höchstens einmal, gemessen am Stand des letzten Commits. Umfasst ein Commit mehrere Änderungen, bestimmt die gewichtigste die Stufe (z. B. eine neue Funktion und eine Korrektur: nur MINOR, 0.3.0 → 0.4.0). Weitere Änderungen vor dem Commit bleiben in derselben Version. Der pre-commit-Hook prüft das automatisch (3b).
-- Jedes Finding trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Findings-Liste („erkannt durch raster 0.3.0“), in Abschnitt 3 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
-- Jeder Helfer ist einzeln von der Kommandozeile aufrufbar und schreibt auf Wunsch ein JSON-Protokoll mit Programmversion, Helferversion, Parametern, Eingabedateien samt SHA-256 und allen Findings mit Kennzahlen.
+- Jedes Merkmal trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Merkmalsliste („erkannt durch raster 0.3.1“), in Abschnitt 3 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
+- Jeder Helfer ist einzeln von der Kommandozeile aufrufbar und schreibt auf Wunsch ein JSON-Protokoll mit Programmversion, Helferversion, Parametern, Eingabedateien samt SHA-256 und allen Merkmalen mit Kennzahlen.
 - Jeder Helfer bedient eine oder mehrere Kategorien des Wissenskatalogs (7h); der Katalogeintrag nennt den Helfer, ein Test prüft die Zuordnung.
 
 | Helfer | Version | Kategorien | Prüft |
 | --- | --- | --- | --- |
-| luecken | 1.0.0 | KEINE\_MESSDATEN, SYSTEMATISCHE\_LUECKE | fehlende Messzeitpunkte im Raster, einzeln und als Tagesmuster |
-| dcf77 | 1.0.0 | GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG | DCF77-Träger, Rauschen daneben, Pegel 1,52/9,15 kHz |
-| zeitversatz | 1.0.0 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
-| kalibrierung | 1.0.0 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
-| standort | 1.0.0 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
-| raster | 0.3.0 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
-| eingriffe | 0.1.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
-| aenderung | 0.1.0 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen |
-| linien | 0.1.0 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz |
+| luecken | 1.0.1 | KEINE\_MESSDATEN, SYSTEMATISCHE\_LUECKE | fehlende Messzeitpunkte im Raster, einzeln und als Tagesmuster |
+| dcf77 | 1.0.1 | GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG | DCF77-Träger, Rauschen daneben, Pegel 1,52/9,15 kHz |
+| zeitversatz | 1.0.1 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
+| kalibrierung | 1.0.1 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
+| standort | 1.0.1 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
+| raster | 0.3.1 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
+| eingriffe | 0.2.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
+| aenderung | 0.1.1 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen |
+| linien | 0.1.1 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz |
+
+Versionsstand 05.12.2026: PATCH-Stufe für luecken, dcf77, zeitversatz, kalibrierung, standort, raster, aenderung und linien, weil im Code „Finding“ zu „Merkmal“ umbenannt wurde (7k); die Ergebnisse sind unverändert. eingriffe 0.2.0: Eingriffe im Text und in der Kennzahl `eingriff` mit Kleinbuchstaben.
 
 **Helfer „raster“: Störer im Frequenzraster**
 
@@ -785,13 +790,13 @@ Viele Störquellen erzeugen Linien im festen Abstand, etwa alle 20 kHz als Oberw
 3. Für jeden Kandidatenabstand die Phasenkohärenz der übrigen Spitzen berechnen, gewichtet mit ihrer Leistung; der größte Abstand mit nahezu maximaler Kohärenz ist das Grundraster (Teiler sind ebenfalls kohärent).
 4. Abstand und Lage durch Anpassen einer Geraden f = f0 + n·d an die zugeordneten Linien verfeinern.
 4b. Breite Linien: Findet dieser Durchlauf kein Raster, folgt ein zweiter auf dem über 2,7 kHz geglätteten Spektrum (`raster.glatt_khz`) mit einer Schwelle von 3 dB (`raster.schwelle_breit_db`), ab einem Abstand vom Dreifachen der Glättungsbreite. So ergibt eine breite, flache Linie genau eine Spitze.
-5. Treffer desselben Rasters über alle Messungen und Tage zu einem Finding mit mehreren Zeitbereichen zusammenfassen. Gleiches Raster heißt: Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich; die Toleranz ist `raster.toleranz_abstand` (Default 0,5 %) oder die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand)), je nachdem, was größer ist; der Versatz zählt nicht, weil er bei großen Abständen von Messung zu Messung schwankt. Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens zwei aufeinanderfolgenden Treffern derselben Linienform (schmal oder breit), einzelne Treffer gelten als Zufall. Vielfache eines bekannten Rasters werden nicht gemeldet.
+5. Treffer desselben Rasters über alle Messungen und Tage zu einem Merkmal mit mehreren Zeitbereichen zusammenfassen. Gleiches Raster heißt: Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich; die Toleranz ist `raster.toleranz_abstand` (Default 0,5 %) oder die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand)), je nachdem, was größer ist; der Versatz zählt nicht, weil er bei großen Abständen von Messung zu Messung schwankt. Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens zwei aufeinanderfolgenden Treffern derselben Linienform (schmal oder breit), einzelne Treffer gelten als Zufall. Vielfache eines bekannten Rasters werden nicht gemeldet.
 
-Kennzahlen je Finding: Abstand in kHz (Median, kleinster und größter Wert), Versatz, erste und letzte Linie, Anzahl Linien, Anhebung über dem Rauschboden, Anzahl Messungen, Tage und Zeitbereiche.
+Kennzahlen je Merkmal: Abstand in kHz (Median, kleinster und größter Wert), Versatz, erste und letzte Linie, Anzahl Linien, Anhebung über dem Rauschboden, Anzahl Messungen, Tage und Zeitbereiche.
 
-Version 0.2.0: Bis 0.1.0 entstand bei jeder kleinen Drift von Abstand oder Versatz ein neues Finding; auf den Testdaten (KW 48, Bänder 160–10 m) waren das 103 Findings, davon die meisten für ein einziges Raster von rund 61 kHz auf 10 m. Seit 0.2.0 ist dieses Raster ein Finding (625 Messungen an 7 Tagen), insgesamt bleiben 23.
+Version 0.2.0: Bis 0.1.0 entstand bei jeder kleinen Drift von Abstand oder Versatz ein neues Merkmal; auf den Testdaten (KW 48, Bänder 160–10 m) waren das 103 Merkmale, davon die meisten für ein einziges Raster von rund 61 kHz auf 10 m. Seit 0.2.0 ist dieses Raster ein Merkmal (625 Messungen an 7 Tagen), insgesamt bleiben 23.
 
-Version 0.3.0: Breite, flache Linien werden erkannt. Testfall 160 m, 29.11.2026 11:00–12:50 UTC: Linien im Abstand 15,97 kHz, jeweils 3–4 kHz breit und nur 3–6 dB über dem Rauschboden; bis 0.2.0 lagen sie unter der Schwelle von 6 dB. Auf KW 48 (Bänder 160–10 m) kommt dieses Finding hinzu, zwei Findings mit rund 76 kHz auf 160 m werden zu einem (breite Linien, 11 Messungen an 2 Tagen); weitere neue Findings entstehen nicht.
+Version 0.3.0: Breite, flache Linien werden erkannt. Testfall 160 m, 29.11.2026 11:00–12:50 UTC: Linien im Abstand 15,97 kHz, jeweils 3–4 kHz breit und nur 3–6 dB über dem Rauschboden; bis 0.2.0 lagen sie unter der Schwelle von 6 dB. Auf KW 48 (Bänder 160–10 m) kommt dieses Merkmal hinzu, zwei Merkmale mit rund 76 kHz auf 160 m werden zu einem (breite Linien, 11 Messungen an 2 Tagen); weitere neue Merkmale entstehen nicht.
 
 Geprüft: Ohne Vorwissen findet der Helfer auf der Mittelwelle nachts (30.11.2026, Station 332) ein Raster von 9,000 kHz mit Versatz 0 und rund 70–90 Sendern – genau das europäische Kanalraster; mittags verschwindet es, weil die Raumwelle gedämpft ist. Ein künstlicher Störer mit Linien alle 20 kHz wird mit 20,00 kHz und richtiger erster Linie erkannt. Im Berichtsmodul untersucht der Helfer die ausgewählten Bänder des Berichts.
 
@@ -802,12 +807,12 @@ Ein Gerät, das ein- und ausgeschaltet wird, hebt den Rauschboden eines oder meh
 1. Pegel je Messung und Band = Median über alle Bins (robust gegen einzelne Signale).
 2. Kanten: Median der 3 Messungen nach einem Zeitpunkt minus Median der 3 davor (`aenderung.fenster`). Kandidat ab 3 dB (`aenderung.schwelle_db`), wenn beide Fenster lückenlos sind und der größte Einzelschritt mindestens 40 % des Sprungs ausmacht (`aenderung.min_steilheit`). Die Kante liegt beim größten Einzelschritt.
 3. Ereignis = Anstieg und der nächste Abfall, nach dem der Pegel wieder beim Ausgangswert liegt (Abweichung höchstens 1,5 dB oder 30 % des Anstiegs). Dauer mindestens 3 Messungen und höchstens 12 Stunden (`aenderung.max_dauer_h`). Dazwischen liegt der Pegel im Median mindestens 3 dB über dem Ausgangswert, und mindestens 80 % der Messungen liegen über der halben Sprunghöhe (`aenderung.min_plateau`). So bleiben einzelne Spitzen in unruhigen Phasen außen vor.
-4. Ereignisse mehrerer Bänder mit gleichen Schaltzeiten (± 2 Messschritte) werden ein Finding.
+4. Ereignisse mehrerer Bänder mit gleichen Schaltzeiten (± 2 Messschritte) werden ein Merkmal.
 5. Differenzspektrum je Band (während minus davor und danach): Hat es eine deutliche Periode (Autokorrelation ≥ 0,4 über mindestens 8 Perioden), steckt im Störer ein Kammspektrum; die Periode steht in Kennzahlen und Text.
 
 Kennzahlen: Bereiche mit Anstieg (und Periode), größter Anstieg, Frequenzumfang, Dauer, Wochentag, Messungen.
 
-Ergebnis auf KW 48 (Bänder 160–10 m): 11 Findings. Darunter sind die Katalogbeispiele 80 m 23.11. 17:50–21:30 und 24.11. 18:20–21:10 sowie 80 m 26.11. 10:20–11:30. Dazu kommt das Ereignis 29.11. 14:50–16:30 gleichzeitig in 160, 80, 60, 30, 17 und 15 m mit bis zu 19 dB. Im Differenzspektrum hat es eine Periode von 2,10 kHz. Abends schaltet auf 80 m und 40 m häufig etwas für 1–3 Stunden. Weil die Schaltzeiten zwischen den Bändern um mehr als 20 Minuten abweichen, bleiben das getrennte Findings.
+Ergebnis auf KW 48 (Bänder 160–10 m): 11 Merkmale. Darunter sind die Katalogbeispiele 80 m 23.11. 17:50–21:30 und 24.11. 18:20–21:10 sowie 80 m 26.11. 10:20–11:30. Dazu kommt das Ereignis 29.11. 14:50–16:30 gleichzeitig in 160, 80, 60, 30, 17 und 15 m mit bis zu 19 dB. Im Differenzspektrum hat es eine Periode von 2,10 kHz. Abends schaltet auf 80 m und 40 m häufig etwas für 1–3 Stunden. Weil die Schaltzeiten zwischen den Bändern um mehr als 20 Minuten abweichen, bleiben das getrennte Merkmale.
 
 **Helfer „linien“: Oberwellen einer Taktfrequenz im LF-Bereich**
 
@@ -820,7 +825,7 @@ Schaltnetzteile und Motorsteuerungen takten typischerweise mit 5–100 kHz. Ihre
 
 Kennzahlen: Grundfrequenz (Median, kleinster und größter Wert), Linien mit Ordnung und Anhebung, Bänder mit Nachweis und Zeitbereichen, Messungen, Tage, Zeitbereiche.
 
-Ergebnis auf KW 48: 3 Findings. Das wichtigste ist eine Quelle mit 16,0 kHz Takt (15,98–16,09 kHz, Oberwellen bei 80 und 96 kHz) am 25.11. 15:50–16:40, am 26.11. 11:10–14:10 und am 29.11. 10:50–13:40 und 14:20–17:10. Ihr Kamm ist im 160-m-Band am 26.11. und 29.11. nachgewiesen. Es ist derselbe Kamm, den der Raster-Helfer am 29.11. mit 15,97 kHz und breiten Linien findet; am 26.11. liegt er dort unter dessen Schwelle. Die Quelle erklärt auch die DCF77-Bandbreitenabweichung an diesen Tagen (80 kHz liegt im 9,15-kHz-Fenster). Dazu kommen eine 30-kHz-Quelle (90 und 120 kHz) am 23.11. 08:20–15:20 und eine 5,31-kHz-Quelle mit sechs Oberwellen am 23. und 24.11. morgens, beide ohne Nachweis in den Bändern.
+Ergebnis auf KW 48: 3 Merkmale. Das wichtigste ist eine Quelle mit 16,0 kHz Takt (15,98–16,09 kHz, Oberwellen bei 80 und 96 kHz) am 25.11. 15:50–16:40, am 26.11. 11:10–14:10 und am 29.11. 10:50–13:40 und 14:20–17:10. Ihr Kamm ist im 160-m-Band am 26.11. und 29.11. nachgewiesen. Es ist derselbe Kamm, den der Raster-Helfer am 29.11. mit 15,97 kHz und breiten Linien findet; am 26.11. liegt er dort unter dessen Schwelle. Die Quelle erklärt auch die DCF77-Bandbreitenabweichung an diesen Tagen (80 kHz liegt im 9,15-kHz-Fenster). Dazu kommen eine 30-kHz-Quelle (90 und 120 kHz) am 23.11. 08:20–15:20 und eine 5,31-kHz-Quelle mit sechs Oberwellen am 23. und 24.11. morgens, beide ohne Nachweis in den Bändern.
 
 **Kommandozeile**
 
@@ -833,9 +838,9 @@ python -m enams.helfer linien    --tageszips testdaten --von 2026-11-26 --bis 20
 ```
 
 ```text
-raster 0.3.0: 1 Finding(s), 1 Tag(e)
+raster 0.3.1: 1 Merkmal(e), 1 Tag(e)
   1  RUNDFUNK_RASTER   info  Rundfunk Mittelwelle: Raster 9,000 kHz, 72 Linien, 0,531–1,602 MHz (118 Messungen an 1 Tag; 30.11. 00:00–08:50, 30.11. 12:10–23:00 UTC)
-linien 0.1.0: 1 Finding(s), 1 Tag(e)
+linien 0.1.1: 1 Merkmal(e), 1 Tag(e)
   1  OBERWELLEN_TAKTFREQUENZ  warnung  Oberwellen einer Taktfrequenz von 15,98 kHz schalten gemeinsam (5. 80,0 kHz +18 dB, 6. 95,8 kHz +15 dB; 26.11. 11:10–14:10 UTC); Kamm auch nachweisbar in 1,81–2,00 MHz (26.11. 11:10–14:10)
 ```
 
@@ -867,20 +872,20 @@ Wer das Gerät bei sich stehen hat, schaltet zur Störungssuche oft einzelne Ger
 
 **Darstellung in den Diagrammen**
 
-- Buchstaben A, B, C … nach Z weiter mit AA, AB …, chronologisch nach Beginn, je Bericht neu vergeben. Findings behalten ihre Zahlen.
-- Diagramme mit Zeitachse (Wochenvergleich, Wasserfall, DCF77, Pegelverlauf je Band): senkrechte violette Linie beim Beginn, gepunktete Linie beim Ende, dazwischen hell hinterlegt; Buchstabe im Quadrat am unteren Rand. Findings stehen als Kreis mit Zahl am oberen Rand. Form, Lage und Beschriftung unterscheiden beide, nicht die Farbe allein. Marker ohne Überlappung wie bei den Findings (7f).
+- Kleinbuchstaben a, b, c … nach z weiter mit aa, ab …, chronologisch nach Beginn, je Bericht neu vergeben. Merkmale behalten ihre Zahlen; Großbuchstaben sind den Störbildern vorbehalten (7k). Abschnitt 4.2 des Berichts nennt diese Kennzeichnung ausdrücklich.
+- Diagramme mit Zeitachse (Wochenvergleich, Wasserfall, DCF77, Pegelverlauf je Band): senkrechte violette Linie beim Beginn, gepunktete Linie beim Ende, dazwischen hell hinterlegt; Buchstabe im Quadrat am unteren Rand. Merkmale stehen als Kreis mit Zahl am oberen Rand. Form, Lage und Beschriftung unterscheiden beide, nicht die Farbe allein. Marker ohne Überlappung wie bei den Merkmalen (7f).
 - Diagramme mit Frequenzachse (Banddiagramm, Spektren): der Titel nennt die Buchstaben der Eingriffe, die zum dargestellten Messzeitpunkt wirksam waren.
-- Liste „Eingriffe vor Ort“ unter der Findings-Liste: Buchstabe, Beginn und Ende (UTC und Ortszeit), Art, Gerät, Ort, Person, Notiz, gemessene Pegeländerung.
+- Liste „Eingriffe vor Ort“ unter der Merkmalsliste: Buchstabe, Beginn und Ende (UTC und Ortszeit), Art, Gerät, Ort, Person, Notiz, gemessene Pegeländerung.
 
-**Wirkung messen: Helfer eingriffe 0.1.0**
+**Wirkung messen: Helfer eingriffe 0.2.0** (0.2.0: Eingriffe im Text und in der Kennzahl `eingriff` mit Kleinbuchstaben)
 
-Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer den Median des Pegels in den 30 Minuten davor mit den 30 Minuten danach (je mindestens zwei Messungen). Ab 3 dB Änderung entsteht ein Finding der Kategorie EINGRIFF\_WIRKUNG (Schweregrad info) mit Kennzahlen: Eingriff, Schaltvorgang, Differenz, Pegel vorher und nachher, Anzahl Messungen, Frequenzbereich. Ändert sich der Pegel beim Aus- und beim Wiedereinschalten jeweils gegenläufig, ist das Gerät als Störquelle gut belegt. Fenster, Schwelle und Mindestzahl stehen in der Konfiguration (`eingriffe`).
+Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer den Median des Pegels in den 30 Minuten davor mit den 30 Minuten danach (je mindestens zwei Messungen). Ab 3 dB Änderung entsteht ein Merkmal der Kategorie EINGRIFF\_WIRKUNG (Schweregrad info) mit Kennzahlen: Eingriff, Schaltvorgang, Differenz, Pegel vorher und nachher, Anzahl Messungen, Frequenzbereich. Ändert sich der Pegel beim Aus- und beim Wiedereinschalten jeweils gegenläufig, ist das Gerät als Störquelle gut belegt. Fenster, Schwelle und Mindestzahl stehen in der Konfiguration (`eingriffe`).
 
 **Im Bericht**
 
 - Abschnitt 4: Tabelle der Eingriffe mit Protokollstand (Zeitpunkt der letzten Änderung) und dem Hinweis „Angaben der Person vor Ort, nicht gemessen“.
 - Abschnitt 6: Buchstaben-Marker in den Diagrammen.
-- Abschnitt 7: Findings EINGRIFF\_WIRKUNG. Das Sprachmodell erhält Art, Gerät, Zeit und gemessene Änderung je Eingriff, aber keine Personen.
+- Abschnitt 7: Merkmale EINGRIFF\_WIRKUNG. Das Sprachmodell erhält Art, Gerät, Zeit und gemessene Änderung je Eingriff, aber keine Personen.
 - Nachtrag nach Berichtserzeugung: Ändert sich das Protokoll für einen bereits berichteten Zeitraum, zeigt die Web-Oberfläche „Protokoll seit Bericht geändert“; der Bericht kann als neue Version erzeugt werden (7d, Versionen).
 
 **Empfehlungen für die Person vor Ort**
@@ -892,9 +897,37 @@ Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer
 5. Auch Eingriffe ohne erkennbare Wirkung eintragen – ein negatives Ergebnis schließt eine Quelle aus.
 6. Zeiten wählen, zu denen die Störung sichtbar ist (z. B. abends, wenn ein geschalteter Störer läuft).
 
-**Abbildung 9 – Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026** (Prototyp, Datei `eingriffe_80m_2026-11-23_beispiel.png`, Skript `docs/skripte/eingriffe_80m.py`). Messdaten echt, Eingriffe A–C fiktiv: Wallbox, LED-Beleuchtung und Router hätten hier keine messbare Wirkung (unter 0,5 dB), die Pegelerhöhung ab 17:50 UTC stammt von einer anderen Quelle. Finding 1 ist die systematische Lücke 23–24 UTC.
+**Abbildung 9 – Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026** (Prototyp, Datei `eingriffe_80m_2026-11-23_beispiel.png`, Skript `docs/skripte/eingriffe_80m.py`). Messdaten echt, Eingriffe A–C fiktiv: Wallbox, LED-Beleuchtung und Router hätten hier keine messbare Wirkung (unter 0,5 dB), die Pegelerhöhung ab 17:50 UTC stammt von einer anderen Quelle. Merkmal 1 ist die systematische Lücke 23–24 UTC.
 
 ![Abbildung 9 – Eingriffe vor Ort, 80 m, 23.11.2026 (eingriffe_80m_2026-11-23_beispiel.png)](bilder/eingriffe_80m_2026-11-23_beispiel.png)
+
+## 7k. Begriffe und Kennzeichnung: Merkmal, Eingriff, Störbild
+
+Seit Programmversion 0.2.0 und Template-Version 0.5.0 heißt das Ergebnis einer automatischen Prüfung überall **Merkmal** statt „Finding“: im Bericht, im Glossar, im Protokoll (Schlüssel `merkmale`), in der Konfiguration (Abschnitt `merkmale`; eine lokale Konfiguration mit dem alten Abschnitt `findings` wird beim Laden übernommen) und im Code (Modul `enams/merkmale.py`, Klasse `Merkmal`). Auch Aussagen zur Datenqualität (Lücken, Gerätefehler, Kalibrierung) sind Merkmale; unterschieden werden sie über die Art im Wissenskatalog (7h) und den Schweregrad. Einen eigenen Begriff „Hinweis“ dafür gibt es bewusst nicht, weil „Hinweis“ im Bericht für den Schweregrad info steht.
+
+**Kennzeichnung im Bericht und in den Diagrammen**
+
+| Kennzeichen | Bedeutung | Beispiel |
+| --- | --- | --- |
+| Zahlen 1, 2, 3 … | Merkmale, chronologisch nach erstem Auftreten (7f) | Merkmal 12 |
+| Kleinbuchstaben a, b, … z, aa, ab … | Eingriffe vor Ort, chronologisch nach Beginn (7j) | Eingriff c |
+| Großbuchstaben A, B, … | Störbilder (geplant, siehe unten) | Störbild A |
+
+**Begriffsordnung**
+
+| Begriff | Bedeutung | Stand |
+| --- | --- | --- |
+| **Merkmal** | Ergebnis einer automatischen Prüfung: beobachtete Eigenschaft eines Signals (Linie, Raster, Kamm, Breitband-Anstieg, Periodizität, Eingriffswirkung) oder Aussage zu Datenqualität, Gerät, Referenz und Konfiguration | umgesetzt |
+| **Störbild** | Gruppe von Merkmalen, die zeitlich gekoppelt auftreten und deshalb vermutlich dieselbe Ursache haben; Kennzeichnung mit Großbuchstaben (Störbild A, B …), ausdrücklich als Hypothese | geplant |
+| **Störquelle** | einem Störbild zugeordnetes Gerät, erst nach Bestätigung durch einen Eingriff (7j) | geplant |
+
+Eine einzelne Störquelle zeigt sich meist in mehreren Merkmalen zugleich, etwa als Linienkamm und als Breitband-Anstieg. Störbilder fassen solche Merkmale zusammen.
+
+**Geplante Schritte**
+
+1. Neuer Analyse-Helfer `stoerbilder` (Start 0.1.0, deterministisch): je Merkmal eine Aktivitätsreihe auf dem Messraster; Hauptkriterium sind gleichzeitige Schaltflanken (Ein- und Ausschalten im selben Rasterschritt, mehrfach und an mehreren Tagen; Mindestzahlen in der Konfiguration). Überlappung der Aktivität zählt nur als Zusatzkriterium und nur, wenn sie deutlich über der Erwartung bei um ganze Tage verschobenen Reihen liegt, damit ein gemeinsamer Tagesrhythmus (Ausbreitung, abendliche Nutzung) keine Kopplung vortäuscht. Dauerhaft aktive Merkmale ohne Flanken lassen sich zeitlich nicht zuordnen; der Bericht nennt sie gesondert. Kennzahlen je Störbild: beteiligte Merkmale, Zahl gemeinsamer Flanken, Tage, Frequenzbereiche, Beweisstufe (zeitlich gekoppelt / durch Eingriff bestätigt).
+2. Bericht: eigener Abschnitt „Störbilder“ in Abschnitt 6, der die heutige Störertabelle zusammenfasst; Glossar um Störbild und Störquelle ergänzen.
+3. Prüfung mit KW 48 (Station 332): Kandidaten sind der 16-kHz-Kamm am 26.11. und 29.11. und das Breitband-Ereignis am 29.11. 14:50–16:30 UTC in sechs Bändern.
 
 ## 8. Offene Punkte
 
@@ -912,6 +945,7 @@ Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer
 - Dokumentation: Abbildungsskripte in `docs/skripte/` auf das Paket `enams` umstellen (week80.py und dcf\_plot.py nutzen noch Prototyp-Hilfsfunktionen und feste Pfade)
 
 * Glättungsverfahren der Übersichtsdiagramme in der Referenz klären
+* Störbilder: Helfer `stoerbilder` und Berichtsabschnitt umsetzen (7k)
 
 ## 9. Referenzdiagramme (enams.de)
 
@@ -1064,13 +1098,15 @@ enams-auswertung/
 │   │   └── wetter.py        Wetterdaten (Bright Sky / Open-Meteo)
 │   ├── referenz.py          Rural/ITU-R P.372, Bandbreiten, Sonnenstand
 │   ├── dcf77.py             Antennenprüfung
-│   ├── findings.py          Plausibilitätsprüfung
+│   ├── merkmale.py          Merkmale (Klasse Merkmal), Plausibilitätsprüfung
 │   ├── diagramm_marker.py   Marker ohne Überlappung
 │   ├── bericht_id.py        UUID v7, Dateinamen, SHA-256
 │   ├── spektrum.py          Spektren je Bandbreite in dB über Rural
 │   ├── wissen.py            Wissenskatalog, Vorkommen (SQLite), Historie, KI-Kontext
 │   ├── erkenner.py          Erkennungsfunktionen je Kategorie
 │   ├── protokoll.py         Eingriffsprotokoll vor Ort (SQLite, Historie, Vorlage, Import)
+│   ├── bericht/             Einsatzbericht: daten, kennzahlen, diagramme, erzeugen, glossar (Verlinkung);
+│   │                        vorlage/ mit bericht.html.j2, bericht.css, glossar.yaml
 │   └── helfer/              versionierte Analyse-Helfer + Kommandozeile (luecken, dcf77, zeitversatz,
 │                            kalibrierung, standort, raster, eingriffe)
 ├── wissen/kategorien/       18 Katalogeinträge (YAML)
@@ -1104,7 +1140,7 @@ enams-auswertung/
     "referenz_bandbreite": "1.52 kHz",
     "bandbreiten_schwelle_db": 3.0
   },
-  "findings": {
+  "merkmale": {
     "systematisch_min_tage": 5,
     "sender_aus_toleranz_db": 6.0,
     "geraetefehler_abfall_db": 20.0,
@@ -1741,10 +1777,10 @@ def bewertung(k: dict[str, np.ndarray], cfg: dict) -> dict:
     return res
 ```
 
-### enams/findings.py
+### enams/merkmale.py
 
 ```python
-"""Plausibilitätsprüfung: erzeugt nummerierte Findings mit Zeitbereichen (UTC).
+"""Plausibilitätsprüfung: erzeugt nummerierte Merkmale mit Zeitbereichen (UTC).
 
 Regeln (Architektur 7f): Lücken (einzeln/systematisch), Gerätefehler und Referenzsender aus (DCF77),
 DCF77-Bandbreitenabweichung, Versatz M_Start, Kalibrier-Gegenprobe CSV/DB, Standort-Default.
@@ -1757,7 +1793,7 @@ import pandas as pd
 
 
 @dataclass
-class Finding:
+class Merkmal:
     typ: str
     schwere: str                       # info | warnung | fehler
     text: str
@@ -1779,7 +1815,7 @@ def _bereiche(zeiten, raster: dt.timedelta, max_luecke: dt.timedelta = dt.timede
 def _hm(t): return t.strftime("%H:%M")
 
 
-def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict) -> list[Finding]:
+def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict) -> list[Merkmal]:
     r = dt.timedelta(minutes=raster_min)
     pro_tag = {}
     for tag in tage:
@@ -1791,23 +1827,23 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
     for tag, bs in pro_tag.items():
         for a, b in bs:
             fenster.setdefault((a.time(), b - a), []).append((a, b))
-    min_tage = cfg["findings"]["systematisch_min_tage"]
+    min_tage = cfg["merkmale"]["systematisch_min_tage"]
     systematisch = {k for k, v in fenster.items() if len(v) >= min_tage}
     out = []
     for (t0, dauer), spans in fenster.items():
         if (t0, dauer) in systematisch:
             a, b = spans[0]
-            out.append(Finding("Datenlücke", "warnung",
+            out.append(Merkmal("Datenlücke", "warnung",
                                f"Systematische Lücke {_hm(a)}–{_hm(b)} UTC an {len(spans)} von {len(tage)} Tagen", spans))
         else:
             for a, b in spans:
-                out.append(Finding("Datenlücke", "warnung", f"Keine Messungen {_hm(a)}–{_hm(b)} UTC (Ausfall)", [(a, b)]))
+                out.append(Merkmal("Datenlücke", "warnung", f"Keine Messungen {_hm(a)}–{_hm(b)} UTC (Ausfall)", [(a, b)]))
     return out
 
 
-def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Finding]:
+def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]:
     """dcf: Spalten zeit (UTC), traeger, rauschen, l152, l915 (siehe dcf77.kennzahlen)."""
-    f, d = cfg["findings"], cfg["dcf77"]
+    f, d = cfg["merkmale"], cfg["dcf77"]
     r = dt.timedelta(minutes=raster_min)
     zus = dt.timedelta(minutes=f["zusammenfassen_max_abstand_min"])
     med_t, med_r = dcf.traeger.median(), dcf.rauschen.median()
@@ -1824,18 +1860,18 @@ def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Finding]
     for sub, typ, schwere, text in regeln:
         for tag, gruppe in sub.groupby(sub.zeit.dt.date):
             spans = _bereiche(list(gruppe.zeit), r)
-            # Treffer desselben Tages mit kleinem Abstand zu einem Finding zusammenfassen
+            # Treffer desselben Tages mit kleinem Abstand zu einem Merkmal zusammenfassen
             gruppen = []
             for a, b in spans:
                 if gruppen and a - gruppen[-1][-1][1] <= zus: gruppen[-1].append((a, b))
                 else: gruppen.append([(a, b)])
             for g in gruppen:
                 zeiten = ", ".join(f"{_hm(a)}–{_hm(b)}" for a, b in g)
-                out.append(Finding(typ, schwere, f"{text} ({zeiten} UTC)", g))
+                out.append(Merkmal(typ, schwere, f"{text} ({zeiten} UTC)", g))
     return out
 
 
-def versatz_mstart(meta: list[dict]) -> list[Finding]:
+def versatz_mstart(meta: list[dict]) -> list[Merkmal]:
     """Meldet, wenn der Versatz zwischen M_Start und echter Messzeit im Zeitraum springt (z. B. Zeitumstellung)."""
     if not meta:
         return []
@@ -1843,42 +1879,42 @@ def versatz_mstart(meta: list[dict]) -> list[Finding]:
     if werte.nunique() <= 1:
         return []
     spruenge = werte[werte.diff().fillna(0) != 0]
-    return [Finding("Zeitversatz", "warnung", f"Versatz M_Start springt auf {int(v)} min", [(t, t)]) for t, v in spruenge.items()]
+    return [Merkmal("Zeitversatz", "warnung", f"Versatz M_Start springt auf {int(v)} min", [(t, t)]) for t, v in spruenge.items()]
 
 
-def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.date, cfg: dict) -> list[Finding]:
+def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.date, cfg: dict) -> list[Merkmal]:
     """CSV (dBµV/m) gegen Datenbank (bereits + 106,99 dB) für dieselben Messzeitpunkte."""
     d = np.nanmax(np.abs(csv_werte - db_werte))
-    if d <= cfg["findings"]["kalibrier_toleranz_db"]:
+    if d <= cfg["merkmale"]["kalibrier_toleranz_db"]:
         return []
     start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
-    return [Finding("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab", [(start, start + dt.timedelta(days=1))])]
+    return [Merkmal("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab", [(start, start + dt.timedelta(days=1))])]
 
 
-def standort_default(ist_default: bool, standort: dict, von: dt.datetime, bis: dt.datetime) -> list[Finding]:
+def standort_default(ist_default: bool, standort: dict, von: dt.datetime, bis: dt.datetime) -> list[Merkmal]:
     if not ist_default:
         return []
-    return [Finding("Standort unbekannt", "warnung",
+    return [Merkmal("Standort unbekannt", "warnung",
                     f"Keine Standortdaten – Sonnenstand und Wetter für Ersatzstandort {standort['name']}", [(von, bis)])]
 
 
-def nummerieren(findings: list[Finding]) -> list[Finding]:
+def nummerieren(merkmale: list[Merkmal]) -> list[Merkmal]:
     """Chronologisch nach erstem Auftreten nummerieren (gleiche Nummer in Liste und allen Diagrammen)."""
-    findings.sort(key=lambda f: min(s[0] for s in f.spans))
-    for i, f in enumerate(findings, 1):
+    merkmale.sort(key=lambda f: min(s[0] for s in f.spans))
+    for i, f in enumerate(merkmale, 1):
         f.nr = i
-    return findings
+    return merkmale
 ```
 
 ### enams/diagramm\_marker.py
 
 ```python
-"""Platzierung der Findings-Marker in Zeitdiagrammen ohne Überlappung."""
+"""Platzierung der Merkmalsmarker in Zeitdiagrammen ohne Überlappung."""
 from __future__ import annotations
 
 
 def zusammenfassen(spans: list[tuple[float, float]], min_abstand: float) -> list[list[float]]:
-    """Nahe Zeitbereiche desselben Findings zu einem Marker zusammenfassen (x numerisch, z. B. Stunden)."""
+    """Nahe Zeitbereiche desselben Merkmals zu einem Marker zusammenfassen (x numerisch, z. B. Stunden)."""
     out: list[list[float]] = []
     for x0, x1 in sorted(spans):
         if out and x0 - out[-1][1] < min_abstand:
@@ -1976,7 +2012,7 @@ def test_datenbank_vollstaendig_und_versatz(db_messungen):
 def test_kalibrierung_db_gleich_csv(db_messungen, cfg, art, schluessel):
     """Datenbankwert + 106,99 dB entspricht der kalibrierten CSV auf 0,01 dB."""
     from enams.quellen.csv_dateien import lese_tageszip
-    from enams.findings import kalibrier_gegenprobe
+    from enams.merkmale import kalibrier_gegenprobe
     csv = lese_tageszip(TESTDATEN / "332_2026-11-30.zip", art)
     db = {m["messzeit_utc"]: m[schluessel] for m in db_messungen}
     gemeinsam = [j for j, t in enumerate(csv.zeiten_utc) if t in db]
@@ -2025,8 +2061,8 @@ def test_dcf77_kw48(kw48_dcf_fenster, cfg):
     assert b["differenz_915_152"]["median"] == pytest.approx(0.12, abs=0.05)
 
 
-def test_findings_kw48(kw48_dcf_fenster, cfg):
-    from enams.findings import luecken, dcf77_regeln, nummerieren
+def test_merkmale_kw48(kw48_dcf_fenster, cfg):
+    from enams.merkmale import luecken, dcf77_regeln, nummerieren
     vorhanden = {t for sp in kw48_dcf_fenster.values() for t in sp.zeiten_utc}
     f = nummerieren(luecken(KW48, vorhanden, 10, cfg) + dcf77_regeln(_dcf_tabelle(kw48_dcf_fenster), 10, cfg))
     assert [x.typ for x in f] == ["Datenlücke", "Datenlücke", "DCF77 Bandbreitenabweichung", "Gerätefehler",
@@ -2045,7 +2081,8 @@ def test_findings_kw48(kw48_dcf_fenster, cfg):
   Person und altem Stand in einer Historie festgehalten, damit ein früher erzeugter Bericht nachvollziehbar bleibt.
 - Zeiten werden in UTC gespeichert. Erfasst wird meist in Ortszeit; die Umrechnung übernimmt das Programm
   (Zeitzone je Eintrag, Default Europe/Berlin), auch über die Sommerzeitumstellung hinweg.
-- In Diagrammen erscheinen Eingriffe mit Buchstaben (A, B, ... Z, AA, AB ...), Findings mit Zahlen.
+- In Diagrammen erscheinen Eingriffe mit Kleinbuchstaben (a, b, ... z, aa, ab ...), Merkmale mit Zahlen;
+  Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k).
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
 """
 from __future__ import annotations
@@ -2077,11 +2114,11 @@ class Eingriff:
 
 
 def buchstabe(n: int) -> str:
-    """1 -> A, 26 -> Z, 27 -> AA, 28 -> AB (wie Tabellenspalten)."""
+    """1 -> a, 26 -> z, 27 -> aa, 28 -> ab (wie Tabellenspalten). Kleinbuchstaben: Großbuchstaben sind den Störbildern vorbehalten."""
     s = ""
     while n > 0:
         n, r = divmod(n - 1, 26)
-        s = chr(65 + r) + s
+        s = chr(97 + r) + s
     return s
 
 
@@ -2193,7 +2230,7 @@ def _aus_zeile(r) -> Eingriff:
 
 
 def fuer_zeitraum(conn: sqlite3.Connection, station: int, von: dt.datetime, bis: dt.datetime) -> list[Eingriff]:
-    """Eingriffe, die den Zeitraum berühren, chronologisch und mit Buchstaben A, B, C ..."""
+    """Eingriffe, die den Zeitraum berühren, chronologisch und mit Kleinbuchstaben a, b, c ..."""
     zeilen = conn.execute("SELECT * FROM eingriffe WHERE station = ? AND geloescht = 0 AND beginn_utc < ? "
                           "AND COALESCE(ende_utc, beginn_utc) >= ? ORDER BY beginn_utc, id", (station, _iso(bis), _iso(von))).fetchall()
     out = [_aus_zeile(z) for z in zeilen]
@@ -2244,13 +2281,13 @@ def importiere_csv(conn: sqlite3.Connection, pfad: str | Path, station: int, zei
 Für jeden Eingriff (z. B. "Wallbox ausgeschaltet um 19:00") und jeden untersuchten Frequenzbereich:
 Median des Pegels über alle Bins in den Messungen eines Fensters vor dem Schaltzeitpunkt gegen das
 Fenster danach. Bei Eingriffen mit Ende wird zusätzlich das Wiedereinschalten bewertet.
-Ändert sich der Pegel um mehr als die Schwelle, entsteht ein Finding: Hinweis darauf, dass das
+Ändert sich der Pegel um mehr als die Schwelle, entsteht ein Merkmal: Hinweis darauf, dass das
 geschaltete Gerät zur Störung beiträgt (oder nicht, wenn sich nichts ändert).
 """
 from __future__ import annotations
 import datetime as dt
 import numpy as np
-from .. import findings as fr
+from .. import merkmale as mm
 from . import helfer
 
 STANDARD = {"fenster_min": 30, "schwelle_db": 3.0, "min_messungen": 2}
@@ -2277,7 +2314,7 @@ def pruefe(k, **parameter):
                 d = nach - vor
                 if abs(d) >= p["schwelle_db"]:
                     bereich = f"{sp.frequenzen_hz[0] / 1e6:.2f}–{sp.frequenzen_hz[-1] / 1e6:.2f} MHz".replace(".", ",")
-                    out.append(fr.Finding("Wirkung Eingriff", "info",
+                    out.append(mm.Merkmal("Wirkung Eingriff", "info",
                                           f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {was}): Rauschpegel {bereich} "
                                           f"{'sinkt' if d < 0 else 'steigt'} um {abs(d):.1f} dB".replace(".", ","),
                                           [(t - w, t + w)], kategorie="EINGRIFF_WIRKUNG",

@@ -18,7 +18,7 @@ erkennung:
   funktion: enams.erkenner.kalibrierabweichung
   helfer: kalibrierung
   status: umgesetzt
-  parameter: [findings.kalibrier_toleranz_db]
+  parameter: [merkmale.kalibrier_toleranz_db]
   liefert: [maximale Abweichung in dB]
 beispiele: []
 version: 1

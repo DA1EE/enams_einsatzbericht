@@ -22,7 +22,7 @@ erkennung:
   funktion: enams.erkenner.systematische_luecke
   helfer: luecken
   status: umgesetzt
-  parameter: [findings.systematisch_min_tage]
+  parameter: [merkmale.systematisch_min_tage]
   liefert: [Uhrzeitfenster, Anzahl Tage]
 beispiele:
   - station: 332
