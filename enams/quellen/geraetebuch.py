@@ -1,14 +1,32 @@
 """Import des Gerätebuchs (ODS, Entwurf). Die Zellpositionen stehen hier zentral;
-ändert sich der Entwurf, wird nur diese Zuordnung angepasst."""
+ändert sich der Entwurf, wird nur diese Zuordnung angepasst.
+
+Koordinaten (Spalten Breitengrad, Längengrad; Dezimalgrad, Süd und West negativ) werden schon beim Einlesen
+auf KOORDINATEN_NACHKOMMASTELLEN gerundet (0,1° ≈ 11 km bzw. 7 km): Für Sonnenstand und Wetter reicht das,
+und der genaue Standort gelangt so weder in Bericht noch Protokoll."""
 from __future__ import annotations
 import datetime as dt
 import pandas as pd
 
 KOPF_ZEILE_EINSAETZE = "Von"  # Zeile, in der die Einsatztabelle beginnt
+KOORDINATEN_NACHKOMMASTELLEN = 1
 
 
 def _text(v):
     return None if pd.isna(v) else str(v).strip()
+
+
+def koordinate(v, grenze: float, name: str) -> float | None:
+    """Zelle als Dezimalgrad (Zahl oder Text, Komma oder Punkt), gerundet; leer = None."""
+    if v is None or (not isinstance(v, str) and pd.isna(v)) or str(v).strip() == "":
+        return None
+    try:
+        x = float(str(v).strip().replace(",", ".")) if isinstance(v, str) else float(v)
+    except ValueError:
+        raise ValueError(f"Gerätebuch: {name} „{v}“ ist keine Zahl (Dezimalgrad, z. B. 49,9)") from None
+    if not -grenze <= x <= grenze:
+        raise ValueError(f"Gerätebuch: {name} {x} liegt außerhalb von ±{grenze:g}°")
+    return round(x, KOORDINATEN_NACHKOMMASTELLEN)
 
 
 def lese_geraetebuch(pfad: str) -> dict:
@@ -36,7 +54,9 @@ def lese_geraetebuch(pfad: str) -> dict:
             "standort": _text(r.get("Standort")),
             "einordnung": _text(r.get("Einordnung (rural/residential/city)")),
             "merkmale": {"solaranlage": _text(r.get("Solaranlage"))},
-            "lat": None, "lon": None, "land": None,  # Spalten im Entwurf noch nicht vorhanden -> Standort-Default
+            "lat": koordinate(r.get("Breitengrad"), 90, "Breitengrad"),
+            "lon": koordinate(r.get("Längengrad"), 180, "Längengrad"),
+            "land": (_text(r.get("Land")) or "").upper() or None,
         })
     return {"station": station, "einsaetze": einsaetze}
 

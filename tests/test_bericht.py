@@ -162,3 +162,9 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
     assert ("KEINE_MESSDATEN", "25.11. 07:50") in texte
     assert ("SYSTEMATISCHE_LUECKE", "23.11. 23:00") in texte
     assert kz.ungueltig == [{"grund": "Gerätefehler", "findings": [f.nr for f in e.findings if f.schwere == "fehler"], "messungen": 3}]
+    if gb.exists():                                                           # Koordinaten laut Gerätebuch, gerundet
+        assert "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.findings}
+        html = e.dateien["html"].read_text(encoding="utf-8")
+        assert "Bayreuth (49,9° N, 11,6° O)" in html and "Ersatzstandort" not in html
+        protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+        assert (protokoll["standort"]["lat"], protokoll["standort"]["lon"]) == (49.9, 11.6)

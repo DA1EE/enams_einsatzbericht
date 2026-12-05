@@ -148,6 +148,7 @@ def _umgebung() -> Environment:
         s = f"{x:.{stellen}f}".replace(".", ",").replace("-", "−")
         return f"{s} {einheit}" if einheit else s
     env.filters["zahl"] = zahl
+    env.filters["koordinaten"] = koordinaten_text
     env.filters["prozent"] = lambda x, stellen=1: "–" if x is None else f"{x * 100:.{stellen}f} %".replace(".", ",")
     env.filters["datum"] = lambda t: t.strftime("%d.%m.%Y")
     env.filters["utc"] = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
@@ -257,6 +258,13 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     dateien["pruefsummen"].write_text("".join(f"{sha256(str(p))}  {p.name}\n" for s, p in dateien.items() if s != "pruefsummen"),
                                       encoding="utf-8")
     return Ergebnis(bericht_id, a.version, dateien, findings, kz)
+
+
+def koordinaten_text(st: dict) -> str:
+    """„49,9° N, 11,6° O“; gerundete Einsatzkoordinaten mit 1, Ersatzstandort mit 2 Nachkommastellen."""
+    n = 1 if st.get("gerundet_grad") else 2
+    g = lambda x: f"{abs(x):.{n}f}".replace(".", ",")  # noqa: E731
+    return f"{g(st['lat'])}° {'N' if st['lat'] >= 0 else 'S'}, {g(st['lon'])}° {'O' if st['lon'] >= 0 else 'W'}"
 
 
 def standard_geraetebuch(ordner: Path) -> Path | None:

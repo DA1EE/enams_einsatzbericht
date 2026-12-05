@@ -391,8 +391,11 @@ Das Gerätebuch (ODS, Entwurf) liefert die Stammdaten zu Station und Einsätzen,
 | Standort | Einsatz.standort | Bayreuth |
 | Einordnung | Einsatz.einordnung | residential |
 | Solaranlage | Einsatz.merkmale | Ja |
+| Breitengrad / Längengrad | Einsatz.lat / Einsatz.lon (Dezimalgrad, Süd/West negativ; beim Einlesen auf 0,1° gerundet) | 49,9 / 11,6 |
+| Land | Einsatz.land (ISO-Code, leer = DE) | DE |
 
 - Messungen werden über Zeitstempel und ENAMS-ID automatisch dem passenden Einsatz zugeordnet; Messungen außerhalb aller Einsätze werden gemeldet.
+- Koordinaten des Einsatzes bestimmen den Standort für Sonnenstand und Wetter. Der Import rundet sie sofort auf eine Nachkommastelle (0,1° ≈ 11 km Nord-Süd, ≈ 7 km Ost-West). Damit reicht die Genauigkeit für Sonnenauf- und -untergang (Fehler unter 1 Minute) und für die Wahl der Wetterstation, der genaue Standort gelangt aber weder in Bericht, Protokoll noch Rohdaten-ZIP. Im Gerätebuch dürfen genaue GPS-Koordinaten stehen. Fehlen die Koordinaten, gilt der Standort-Default (7d).
 - Die Einordnung bestimmt die erwartete Referenzlinie im Bericht (rural 0 dB, residential +5,3 dB, city +9,6 dB über Rural).
 - Später optional: Pflege der Einsätze direkt in der Web-Oberfläche statt per Datei.
 
@@ -541,7 +544,8 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 - **Optional:** Tag/Nacht-Vergleich bei Solaranlage (Sonnenstand-Modul) als Teil der Bewertung.
 - **Bericht-ID:** keine fortlaufende Nummer, sondern eine UUID Version 7 nach RFC 9562 (z. B. 019aeb2c-6f3e-7c1a-9d2b-4e5f60718293). Sie wird lokal ohne zentrale Zählstelle erzeugt und ist damit auch bei unabhängig voneinander erzeugten Berichten eindeutig; zusätzlich ist sie zeitlich sortierbar. Daneben steht ein lesbarer Kurztitel (z. B. „ENAMS 332 · KW 48/2026“), der nicht eindeutig sein muss. Eine Version wird als ID plus Versionsnummer referenziert; die Dateinamen von PDF und Rohdaten-ZIP enthalten die ID.
   - **Dateinamen:** Bericht und alle Anhänge beginnen mit dem Erzeugungsdatum im Format YYYY-MM-DD (UTC), getrennt durch einen Unterstrich vom restlichen Namen: `YYYY-MM-DD_ENAMS-<Station>_<Zeitraum>_<Bericht-ID>_v<Version>_<Inhalt>.<Endung>`. Beispiel: `2026-12-04_ENAMS-332_KW48-2026_019aeb2c-6f3e-7c1a-9d2b-4e5f60718293_v1_Bericht.pdf` und `2026-12-04_ENAMS-332_KW48-2026_019aeb2c-6f3e-7c1a-9d2b-4e5f60718293_v1_Rohdaten.zip`. Erlaubt sind nur Buchstaben, Ziffern, Bindestrich, Unterstrich und Punkt.
-- **Standort-Default:** Fehlen für einen Einsatz Koordinaten oder Land, verwendet das Programm für Sonnenstand und Wetterdaten Baunatal (51,26° N, 9,42° E, DE). Der Bericht hebt das deutlich hervor: ein gerahmter Hinweiskasten mit Warnsymbol und fetter Überschrift „Standort unbekannt – Ersatzstandort Baunatal“ am Anfang von Abschnitt 4 sowie ein Vermerk im Kopf (Abschnitt 1) und bei jedem betroffenen Diagramm; Text: „Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für Baunatal, nicht für den Messort.“ Zusätzlich entsteht ein Finding (Schweregrad warnung). Die Hervorhebung nutzt kein Blau, das ist KI-Texten vorbehalten, und bleibt im Schwarzweißdruck erkennbar.
+- **Standort:** Stehen im Gerätebuch Koordinaten zum Einsatz, gelten sie, auf 0,1° gerundet (4d), für Sonnenstand und Wetterdaten. Der Bericht nennt sie beim Einsatzort (Abschnitt 1, z. B. „Bayreuth (49,9° N, 11,6° O)“) und in Abschnitt 4 mit dem Vermerk „laut Gerätebuch, bewusst auf 0,1° gerundet“. Fehlt das Land, gilt DE.
+- **Standort-Default:** Fehlen für einen Einsatz die Koordinaten, verwendet das Programm für Sonnenstand und Wetterdaten Baunatal (51,26° N, 9,42° E, DE). Der Bericht hebt das deutlich hervor: ein gerahmter Hinweiskasten mit Warnsymbol und fetter Überschrift „Standort unbekannt – Ersatzstandort Baunatal“ am Anfang von Abschnitt 4 sowie ein Vermerk im Kopf (Abschnitt 1) und bei jedem betroffenen Diagramm; Text: „Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für Baunatal, nicht für den Messort.“ Zusätzlich entsteht ein Finding (Schweregrad warnung). Die Hervorhebung nutzt kein Blau, das ist KI-Texten vorbehalten, und bleibt im Schwarzweißdruck erkennbar.
 - **Zusammenfassung** (direkt nach dem Inhaltsverzeichnis, höchstens eine Seite): die wichtigsten Inhalte und Kernaussagen des Berichts.
   - Kennzahlen-Tabelle aus den Messdaten (schwarz): Berichtszeitraum und Einsatz, Datenabdeckung in %, Anzahl Findings je Schweregrad, DCF77-Antennenprüfung (Median, Anteil gültig, Bewertung plausibel/auffällig), Einordnung laut Gerätebuch gegen gemessene Kategorie, je Band der Median in dB über Rural getrennt nach Tag und Nacht, Anzahl erkannter Störer.
   - Kernaussagen in 3 bis 5 Sätzen vom Sprachmodell (blau, Randbalken, „KI“), jede mit Verweis auf den Abschnitt oder die Finding-Nummer, aus der sie stammt; Zahlen werden gegen die Kennzahlen geprüft.
@@ -887,7 +891,7 @@ Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer
 * Sprachmodell: Betrieb in der Cloud festgelegt (7g); konkreten Anbieter und Modell auswählen
 * Darstellung von RMS und Peak: in den Spektren festgelegt (Peak gestrichelt, 7c); für Wasserfall, Banddiagramm und Wochenvergleich noch offen (Vorschlag: RMS, Peak im Web umschaltbar)
 
-- Gerätebuch (Entwurf): Spalten für Koordinaten und Land ergänzen (nötig für Wetterdaten und Sonnenstand am Einsatzort); weitere Umgebungsmerkmale (Wallbox, Wärmepumpe, PLC)?
+- Gerätebuch (Entwurf): weitere Umgebungsmerkmale (Wallbox, Wärmepumpe, PLC)? Koordinaten und Land sind seit 05.12.2026 enthalten (4d).
 - DCF77: Erwartungswerte für weitere Regionen außer Süddeutschland festlegen und klären, ob Abschaltzeiten des Senders als Annotation eingebunden werden können
 - Dokumentation: PlantUML-Syntax der vier Diagramme beim ersten echten Pipeline-Lauf prüfen (in der Entwicklungsumgebung war PlantUML nicht verfügbar)
 - Dokumentation: Abbildungsskripte in `docs/skripte/` auf das Paket `enams` umstellen (week80.py und dcf\_plot.py nutzen noch Prototyp-Hilfsfunktionen und feste Pfade)
@@ -1255,11 +1259,13 @@ def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD
 
 
 def standort(einsatz: dict | None, cfg: dict) -> tuple[dict, bool]:
-    """Standort des Einsatzes oder Default (Baunatal). Rückgabe: (standort, ist_default).
+    """Standort des Einsatzes laut Gerätebuch oder Default (Baunatal). Rückgabe: (standort, ist_default).
+    Einsatzkoordinaten werden auf 0,1° gerundet verwendet (bewusst nicht der genaue Standort).
     ist_default=True muss der Bericht deutlich kennzeichnen (Architektur 7d, Standort-Default)."""
+    from .quellen.geraetebuch import KOORDINATEN_NACHKOMMASTELLEN as n
     if einsatz and einsatz.get("lat") is not None and einsatz.get("lon") is not None:
-        return {"name": einsatz.get("standort", "Einsatzort"), "lat": float(einsatz["lat"]),
-                "lon": float(einsatz["lon"]), "land": einsatz.get("land") or "DE"}, False
+        return {"name": einsatz.get("standort") or "Einsatzort", "lat": round(float(einsatz["lat"]), n),
+                "lon": round(float(einsatz["lon"]), n), "land": einsatz.get("land") or "DE", "gerundet_grad": 10.0 ** -n}, False
     return dict(cfg["standort_default"]), True
 ```
 
@@ -1542,16 +1548,34 @@ def lese_tabelle(pfad: str, tabelle: str) -> list[dict]:
 
 ```python
 """Import des Gerätebuchs (ODS, Entwurf). Die Zellpositionen stehen hier zentral;
-ändert sich der Entwurf, wird nur diese Zuordnung angepasst."""
+ändert sich der Entwurf, wird nur diese Zuordnung angepasst.
+
+Koordinaten (Spalten Breitengrad, Längengrad; Dezimalgrad, Süd und West negativ) werden schon beim Einlesen
+auf KOORDINATEN_NACHKOMMASTELLEN gerundet (0,1° ≈ 11 km bzw. 7 km): Für Sonnenstand und Wetter reicht das,
+und der genaue Standort gelangt so weder in Bericht noch Protokoll."""
 from __future__ import annotations
 import datetime as dt
 import pandas as pd
 
 KOPF_ZEILE_EINSAETZE = "Von"  # Zeile, in der die Einsatztabelle beginnt
+KOORDINATEN_NACHKOMMASTELLEN = 1
 
 
 def _text(v):
     return None if pd.isna(v) else str(v).strip()
+
+
+def koordinate(v, grenze: float, name: str) -> float | None:
+    """Zelle als Dezimalgrad (Zahl oder Text, Komma oder Punkt), gerundet; leer = None."""
+    if v is None or (not isinstance(v, str) and pd.isna(v)) or str(v).strip() == "":
+        return None
+    try:
+        x = float(str(v).strip().replace(",", ".")) if isinstance(v, str) else float(v)
+    except ValueError:
+        raise ValueError(f"Gerätebuch: {name} „{v}“ ist keine Zahl (Dezimalgrad, z. B. 49,9)") from None
+    if not -grenze <= x <= grenze:
+        raise ValueError(f"Gerätebuch: {name} {x} liegt außerhalb von ±{grenze:g}°")
+    return round(x, KOORDINATEN_NACHKOMMASTELLEN)
 
 
 def lese_geraetebuch(pfad: str) -> dict:
@@ -1579,7 +1603,9 @@ def lese_geraetebuch(pfad: str) -> dict:
             "standort": _text(r.get("Standort")),
             "einordnung": _text(r.get("Einordnung (rural/residential/city)")),
             "merkmale": {"solaranlage": _text(r.get("Solaranlage"))},
-            "lat": None, "lon": None, "land": None,  # Spalten im Entwurf noch nicht vorhanden -> Standort-Default
+            "lat": koordinate(r.get("Breitengrad"), 90, "Breitengrad"),
+            "lon": koordinate(r.get("Längengrad"), 180, "Längengrad"),
+            "land": (_text(r.get("Land")) or "").upper() or None,
         })
     return {"station": station, "einsaetze": einsaetze}
 
@@ -1959,7 +1985,7 @@ def test_geraetebuch():
     assert gb["station"] == {"id": 332, "name": "Franken 2", "seriennummer": "35"}
     e = einsatz_fuer(gb, dt.datetime(2026, 11, 30, 12, tzinfo=UTC))
     assert e["standort"] == "Bayreuth" and e["einordnung"] == "residential" and e["verantwortlicher"] == "DA1EE"
-    assert e["bis"] is None and e["lat"] is None      # -> Standort-Default Baunatal
+    assert e["bis"] is None and (e["lat"], e["lon"], e["land"]) == (49.9, 11.6, "DE")   # auf 0,1° gerundet
 
 
 def _dcf_tabelle(fenster):

@@ -83,9 +83,11 @@ def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD
 
 
 def standort(einsatz: dict | None, cfg: dict) -> tuple[dict, bool]:
-    """Standort des Einsatzes oder Default (Baunatal). Rückgabe: (standort, ist_default).
+    """Standort des Einsatzes laut Gerätebuch oder Default (Baunatal). Rückgabe: (standort, ist_default).
+    Einsatzkoordinaten werden auf 0,1° gerundet verwendet (bewusst nicht der genaue Standort).
     ist_default=True muss der Bericht deutlich kennzeichnen (Architektur 7d, Standort-Default)."""
+    from .quellen.geraetebuch import KOORDINATEN_NACHKOMMASTELLEN as n
     if einsatz and einsatz.get("lat") is not None and einsatz.get("lon") is not None:
-        return {"name": einsatz.get("standort", "Einsatzort"), "lat": float(einsatz["lat"]),
-                "lon": float(einsatz["lon"]), "land": einsatz.get("land") or "DE"}, False
+        return {"name": einsatz.get("standort") or "Einsatzort", "lat": round(float(einsatz["lat"]), n),
+                "lon": round(float(einsatz["lon"]), n), "land": einsatz.get("land") or "DE", "gerundet_grad": 10.0 ** -n}, False
     return dict(cfg["standort_default"]), True

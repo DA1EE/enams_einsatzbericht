@@ -35,6 +35,34 @@ def test_standort_default():
     assert ist_default and s["name"] == "Baunatal"
 
 
+def test_standort_aus_einsatz_gerundet():
+    """Koordinaten aus dem Gerätebuch werden nur auf 0,1° gerundet verwendet."""
+    from enams.konfig import standort
+    cfg = {"standort_default": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "land": "DE"}}
+    s, ist_default = standort({"standort": "Bayreuth", "lat": 49.94612, "lon": 11.57834, "land": None}, cfg)
+    assert not ist_default and s == {"name": "Bayreuth", "lat": 49.9, "lon": 11.6, "land": "DE", "gerundet_grad": 0.1}
+
+
+def test_geraetebuch_koordinaten():
+    import pytest
+    from enams.quellen.geraetebuch import koordinate
+    assert koordinate(49.94612, 90, "Breitengrad") == 49.9
+    assert koordinate("11,578", 180, "Längengrad") == 11.6
+    assert koordinate("-0,26", 180, "Längengrad") == -0.3
+    assert koordinate(None, 90, "Breitengrad") is None and koordinate(float("nan"), 90, "B") is None and koordinate(" ", 90, "B") is None
+    with pytest.raises(ValueError, match="keine Zahl"):
+        koordinate("49°56'", 90, "Breitengrad")
+    with pytest.raises(ValueError, match="außerhalb"):
+        koordinate(120, 90, "Breitengrad")
+
+
+def test_koordinaten_text():
+    from enams.bericht.erzeugen import koordinaten_text
+    assert koordinaten_text({"lat": 49.9, "lon": 11.6, "gerundet_grad": 0.1}) == "49,9° N, 11,6° O"
+    assert koordinaten_text({"lat": -33.9, "lon": -70.7, "gerundet_grad": 0.1}) == "33,9° S, 70,7° W"
+    assert koordinaten_text({"lat": 51.2577, "lon": 9.4183}) == "51,26° N, 9,42° O"
+
+
 def test_uuid7_und_dateiname():
     from enams.bericht_id import uuid7, dateiname
     a, b = uuid7(1_000), uuid7(2_000)

@@ -57,7 +57,7 @@ def test_geraetebuch():
     assert gb["station"] == {"id": 332, "name": "Franken 2", "seriennummer": "35"}
     e = einsatz_fuer(gb, dt.datetime(2026, 11, 30, 12, tzinfo=UTC))
     assert e["standort"] == "Bayreuth" and e["einordnung"] == "residential" and e["verantwortlicher"] == "DA1EE"
-    assert e["bis"] is None and e["lat"] is None      # -> Standort-Default Baunatal
+    assert e["bis"] is None and (e["lat"], e["lon"], e["land"]) == (49.9, 11.6, "DE")   # auf 0,1° gerundet
 
 
 def _dcf_tabelle(fenster):

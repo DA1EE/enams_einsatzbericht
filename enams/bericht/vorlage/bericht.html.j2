@@ -32,7 +32,7 @@
     <tr><th>Erstellt</th><td>{{ erzeugt | utc }}</td></tr>
     <tr><th>Berichtszeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC ({{ zeitraum.tage }} Tage)</td></tr>
     <tr><th>Station</th><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td></tr>
-    <tr><th>Einsatzort</th><td>{{ wert((einsatz or {}).get('standort')) }}{% if standort_ist_default %} – <span class="vermerk">⚠ Standort unbekannt, Sonnenstand und Wetter für Ersatzstandort {{ standort.name }}</span>{% endif %}</td></tr>
+    <tr><th>Einsatzort</th><td>{{ wert((einsatz or {}).get('standort')) }}{% if not standort_ist_default %} ({{ standort | koordinaten }}){% endif %}{% if standort_ist_default %} – <span class="vermerk">⚠ Standort unbekannt, Sonnenstand und Wetter für Ersatzstandort {{ standort.name }}</span>{% endif %}</td></tr>
     <tr><th>Verantwortliche Person</th><td data-herkunft="formular">{{ wert(formular.verantwortlich or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
   </table>
   <div class="fuss">Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ vorlage.owner }} · erstellt mit ENAMS-Auswertung {{ programm_version }}</div>
@@ -137,7 +137,7 @@
   {% endif %}
   <table class="schluessel">
     <tr><th>Ort</th><td>{{ wert((einsatz or {}).get('standort')) }}</td></tr>
-    <tr><th>Koordinaten (Sonnenstand)</th><td>{{ standort.lat | zahl(2) }}° N, {{ standort.lon | zahl(2) }}° E ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %})</td></tr>
+    <tr><th>Koordinaten (Sonnenstand, Wetter)</th><td>{{ standort | koordinaten }} ({% if standort_ist_default %}{{ standort.name }}, Ersatzstandort{% else %}laut Gerätebuch, bewusst auf {{ standort.gerundet_grad | zahl(1) }}° gerundet{% endif %})</td></tr>
     <tr><th>Zeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC</td></tr>
     <tr><th>Durchführende Person</th><td data-herkunft="formular">{{ wert(formular.durchfuehrung or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
   </table>
