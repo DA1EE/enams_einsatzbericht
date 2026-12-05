@@ -163,9 +163,14 @@ def synthetischer_bericht(tmp_path_factory):
     from test_wetter import brightsky_antwort                                # gespeicherte Antwort statt Internet
     wetter = ordner / "brightsky.json"
     wetter.write_bytes(brightsky_antwort(tage[0], 2, gewitter_stunde=15))
+    from enams.geraetedaten import zusammenfassen                            # wie mit --aus-datenbank
+    zeilen = [{"messzeit_utc": dt.datetime(2026, 11, 23, h, tzinfo=UTC), "R_VERS": "2023-08-06", "P_VERS": "2025-01-08",
+               "Temp_Outside": 17.0 + h / 10, "Humidity": 22.0, "Air_Pressure": 986.0, "V_Antenna": 13.70, "CPU_Temp": 43.0}
+              for h in range(3)]
+    geraet = zusammenfassen(zeilen, {"vorhanden": True, "datum": dt.datetime(2026, 7, 6, 11, 40)})
     a = Auftrag(tageszips=ordner, von=tage[0], bis=tage[1], ausgabe=ausgabe, cfg=cfg, baender=["80 m"],
                 formular={"titel": "Testbericht <Prüfung>", "verantwortlich": "DL0TST"}, rohdaten_zip=True, pdf=False,
-                erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC), wetter_datei=wetter)
+                erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC), wetter_datei=wetter, geraetedaten=geraet)
     return erzeuge(a)
 
 
@@ -200,6 +205,8 @@ def test_bericht_inhalt(synthetischer_bericht):
     teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
     anhang_b = html.split('id="merkmalsverzeichnis"')[1]
     assert "Standort unbekannt" in teil51 and "Standort unbekannt" in anhang_b
+    assert "kalibriert am 06.07.2026" in html and "R_VERS 2023-08-06<br>P_VERS 2025-01-08" in html   # Gerätedatenbank
+    assert "Antennenspannung" in html and "13,70\u202fV" in html and "17,1\u202f°C" in html and "CSV-Modus" not in html
 
 
 def test_bericht_kennzahlen_und_merkmale(synthetischer_bericht):
@@ -212,6 +219,7 @@ def test_bericht_kennzahlen_und_merkmale(synthetischer_bericht):
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
     assert [f["nr"] for f in protokoll["merkmale"]] == list(range(1, len(e.merkmale) + 1))
     assert protokoll["konfiguration"]["datenbank"]["zugang"]["passwort"] == ""
+    assert protokoll["geraetedaten"]["kalibrierung"]["datum"] == "2026-07-06T11:40:00" and protokoll["geraetedaten"]["messungen"] == 3
 
 
 def test_rohdaten_zip_ohne_zugangsdaten(synthetischer_bericht):
@@ -343,6 +351,7 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         html = e.dateien["html"].read_text(encoding="utf-8")
         html = re.sub(r' data-erklaerung="[^"]*"', "", html)                    # nur sichtbarer Text, ohne Glossar-Hover
         assert "Bayreuth (49,9° N, 11,6° O)" in html and "Ersatzstandort" not in html
+        assert "Bericht ohne Gerätedatenbank erzeugt (Option --aus-datenbank)" in html    # Gerätedaten nicht abgerufen
         teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]
         anhang_b = html.split('id="merkmalsverzeichnis"')[1]
         assert "Frequenzraster" not in teil51 and "Keine Messdaten" in teil51 and "Frequenzraster" in anhang_b

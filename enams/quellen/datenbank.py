@@ -26,6 +26,9 @@ SPALTEN_MESSUNG = [
     "CPU_Temp", "V_Antenna", "Temp_Outside", "Humidity", "Air_Pressure", "Free_MB_SHM", "Free_Memory", "CRC",
     "PowerSpectrum_RMS", "PowerSpectrum_Peak",
 ]
+# Für den Bericht (Abschnitte 3 und 4) ohne die großen Spektren; LOC_GEO bewusst nicht (genauer Standort).
+SPALTEN_GERAET = ["M_Start", "M_Times", "R_VERS", "P_VERS", "CPU_Temp", "V_Antenna", "Temp_Outside", "Humidity", "Air_Pressure"]
+UMWELT_FELDER = ["Temp_Outside", "Humidity", "Air_Pressure", "V_Antenna", "CPU_Temp"]
 META_FELDER = ["R_VERS", "P_VERS", "DAT_TYP", "FFT_Window", "Noise_Bandwidth", "Eval_Type", "Sample_Rate",
                "STFFT_Length", "Overlap", "Samples_Per_FFT", "Peak_Type", "Peak_Window", "CPU_Temp", "V_Antenna",
                "Temp_Outside", "Humidity", "Air_Pressure", "Free_MB_SHM", "Free_Memory", "LOC_ID", "LOC_GEO", "CRC"]
@@ -101,6 +104,26 @@ def dekodiere_messung(rec: dict) -> dict:
             "peak_bin_breite": float(rec["Peak_Bin_Width"]), "meta": meta}
 
 
+def _messwert(x) -> float | None:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _version(x) -> str | None:
+    if x is None or str(x).strip() == "":
+        return None
+    return x.isoformat() if isinstance(x, (dt.date, dt.datetime)) else str(x).strip()
+
+
+def dekodiere_geraetedaten(rec: dict) -> dict:
+    """Software-Versionen und Umweltdaten einer Messung (Zeile aus aligneddata, nur SPALTEN_GERAET)."""
+    return {"messzeit_utc": messzeit_aus_mtimes(rec["M_Times"]), "R_VERS": _version(rec.get("R_VERS")),
+            "P_VERS": _version(rec.get("P_VERS")), **{k: _messwert(rec.get(k)) for k in UMWELT_FELDER}}
+
+
 def zu_spektren(dekodiert: list[dict], art: str = "RMS") -> Spektren:
     """Mehrere dekodierte Messungen zu einer Spektren-Matrix zusammenfassen (zeitlich sortiert)."""
     d = sorted(dekodiert, key=lambda x: x["messzeit_utc"])
@@ -132,9 +155,14 @@ def lese_messungen(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc:
     return [m for m in out if von_utc <= m["messzeit_utc"] < bis_utc]
 
 
+def kalibrierdatum(wert) -> dt.datetime | None:
+    """CAL_DATE als Datum; der Standardwert 2019-10-01 10:00:00 bedeutet „unbekannt“ (None)."""
+    cal = wert if isinstance(wert, dt.datetime) else dt.datetime.fromisoformat(str(wert))
+    return None if cal == CAL_DATE_DEFAULT else cal
+
+
 def dekodiere_kalibrierung(rec: dict) -> dict:
-    cal = rec["CAL_DATE"] if isinstance(rec["CAL_DATE"], dt.datetime) else dt.datetime.fromisoformat(str(rec["CAL_DATE"]))
-    k = {"station": int(rec["DEV_ID"]), "kalibrierdatum_utc": None if cal == CAL_DATE_DEFAULT else cal,
+    k = {"station": int(rec["DEV_ID"]), "kalibrierdatum_utc": kalibrierdatum(rec["CAL_DATE"]),
          "band_trennung_hz": float(rec["F_12"]), "bin_breite_hz": float(rec["BIN_WID"])}
     for band in ("1", "2"):
         n = int(rec[f"BIN_ANZ_{band}"])
@@ -154,3 +182,24 @@ def lese_kalibrierung(conn, cfg: dict, station: int) -> dict | None:
         if not r:
             return None
         return dekodiere_kalibrierung(dict(zip([d[0] for d in cur.description], r)))
+
+
+def lese_kalibrierdatum(conn, cfg: dict, station: int) -> dict:
+    """Nur CAL_DATE des neuesten Kalibrierdatensatzes: {"vorhanden": bool, "datum": datetime | None (unbekannt)}."""
+    t = cfg["datenbank"]["tabelle_kalibrierung"]
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT CAL_DATE FROM {t} WHERE DEV_ID=%s ORDER BY CAL_DATE DESC LIMIT 1", (station,))
+        r = cur.fetchone()
+    return {"vorhanden": False, "datum": None} if not r else {"vorhanden": True, "datum": kalibrierdatum(r[0])}
+
+
+def lese_geraetedaten(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc: dt.datetime) -> list[dict]:
+    """Software-Versionen und Umweltdaten eines Zeitraums ohne Spektren (wenige Bytes je Messung);
+    Filter nach der echten Messzeit wie bei lese_messungen."""
+    t = cfg["datenbank"]["tabelle_messungen"]
+    puffer = dt.timedelta(hours=3)
+    sql = f"SELECT {', '.join(SPALTEN_GERAET)} FROM {t} WHERE DEV_ID=%s AND M_Start >= %s AND M_Start < %s ORDER BY M_Start"
+    with conn.cursor() as cur:
+        cur.execute(sql, (station, (von_utc - puffer).replace(tzinfo=None), (bis_utc + puffer).replace(tzinfo=None)))
+        zeilen = [dekodiere_geraetedaten(dict(zip(SPALTEN_GERAET, r))) for r in cur.fetchall()]
+    return [z for z in zeilen if von_utc <= z["messzeit_utc"] < bis_utc]

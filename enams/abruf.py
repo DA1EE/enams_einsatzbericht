@@ -29,12 +29,7 @@ class AbrufFehler(RuntimeError):
 def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None = None, neu: bool = False,
                ausgabe=print) -> int:
     """Tage aus der Datenbank in den Ordner holen; liefert die Station. Fehler als AbrufFehler (ohne Zugangsdaten)."""
-    try:
-        conn = db.verbinde(cfg)
-    except RuntimeError as e:
-        raise AbrufFehler(str(e)) from None
-    except Exception as e:                                   # pymysql: Netz, Anmeldung
-        raise AbrufFehler(f"Datenbank nicht erreichbar: {e}") from None
+    conn = _verbinde(cfg)
     try:
         c = cfg["datenbank"]
         fehlend = db.pruefe_schema(conn, c["datenbank"], c["tabelle_messungen"], db.SPALTEN_MESSUNG)
@@ -59,6 +54,37 @@ def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None
         n = f", {e['messungen']} Messungen" if e.get("messungen") else ""
         ausgabe(f"  {e['tag']}: {STATUS[e['status']]}{n}")
     return station
+
+
+def _verbinde(cfg: dict):
+    try:
+        return db.verbinde(cfg)
+    except RuntimeError as e:
+        raise AbrufFehler(str(e)) from None
+    except Exception as e:                                   # pymysql: Netz, Anmeldung
+        raise AbrufFehler(f"Datenbank nicht erreichbar: {e}") from None
+
+
+def geraetedaten(cfg: dict, station: int, von: dt.date, bis: dt.date) -> dict:
+    """Kalibrierdatum, Gerätesoftware und Umweltdaten für die Tage von..bis (einschließlich) aus der Gerätedatenbank,
+    zusammengefasst für den Bericht (enams.geraetedaten). Fehler als AbrufFehler."""
+    from .geraetedaten import zusammenfassen
+    conn = _verbinde(cfg)
+    try:
+        c = cfg["datenbank"]
+        fehlend = db.pruefe_schema(conn, c["datenbank"], c["tabelle_messungen"], db.SPALTEN_GERAET)
+        if fehlend:
+            raise AbrufFehler(f"Tabelle {c['tabelle_messungen']} ohne erwartete Spalten: {', '.join(fehlend)}")
+        anfang = dt.datetime.combine(von, dt.time(), UTC)
+        ende = dt.datetime.combine(bis + dt.timedelta(days=1), dt.time(), UTC)
+        return zusammenfassen(db.lese_geraetedaten(conn, cfg, station, anfang, ende),
+                              db.lese_kalibrierdatum(conn, cfg, station))
+    except AbrufFehler:
+        raise
+    except Exception as e:                                   # pymysql: Abfrage
+        raise AbrufFehler(f"Gerätedaten nicht lesbar: {e}") from None
+    finally:
+        conn.close()
 
 
 def main(argv=None) -> int:

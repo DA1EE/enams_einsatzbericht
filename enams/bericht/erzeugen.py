@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
-from .. import __version__, stoerbilder as sb_mod
+from .. import __version__, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
@@ -57,6 +57,7 @@ class Auftrag:
     historie: list[dict] = field(default_factory=list)   # Änderungshistorie der Vorgängerversion (Version > 1)
     aenderung: str | None = None              # Beschreibung dieser Version; None = Formular, bei Version 1 „Ersterstellung“
     einsatz: dict | None = None               # Einsatz aus dem Gerätebuch (None = Einsatz zum ersten Messzeitpunkt)
+    geraetedaten: dict | None = None          # aus der Gerätedatenbank (enams.geraetedaten); None = ohne Datenbank
 
 
 @dataclass
@@ -339,6 +340,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
         "eingriffe": d.eingriffe, "protokollstand": d.protokollstand,
+        "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
         "rohdaten": rohdaten, "eingaben": eingaben,
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,
         "wetter": None if wetter is None else {**dataclasses.asdict(wetter), "roh": None, "sha256": wetter.sha256,
@@ -368,6 +370,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "historie": historie,
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
+        "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),
         "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,

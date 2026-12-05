@@ -10,7 +10,9 @@ wenn sie nicht angegeben sind. Die Beschreibung der Änderung kommt aus -m (mehr
 (aenderungsnotiz); fehlt sie, öffnet sich vor dem Erzeugen ein Texteditor (ENAMS_EDITOR, VISUAL, EDITOR, sonst nano).
 
 Ohne --tageszips gilt ENAMS_TESTDATEN. Mit --aus-datenbank holt der Bericht fehlende Tage vorher aus der
-Gerätedatenbank (Zugangsdaten in config.local.json) und schreibt sie als Tages-ZIPs in diesen Ordner. Ausgabe nach --ausgabe, Default berichte/ (oder ENAMS_BERICHTE).
+Gerätedatenbank (Zugangsdaten in config.local.json) und schreibt sie als Tages-ZIPs in diesen Ordner; außerdem liest
+er Kalibrierdatum, Gerätesoftware und Umweltdaten für den Bericht (nicht in den Tages-ZIPs enthalten).
+Ausgabe nach --ausgabe, Default berichte/ (oder ENAMS_BERICHTE).
 Das Gerätebuch wird als ENAMS_Geraetebuch.ods im Ordner der Tagesdateien gesucht, wenn --geraetebuch fehlt.
 Umfasst der Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht mit Standort und Angaben aus dem
 Gerätebuch; ein Tag mit Wechsel des Einsatzes gehört zu beiden Berichten („Bis“ ohne Uhrzeit zählt einschließlich).
@@ -33,7 +35,8 @@ def main(argv=None) -> int:
     ap.add_argument("--bis", type=dt.date.fromisoformat, help="letzter Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
     ap.add_argument("--station", type=int, help="nur nötig, wenn der Ordner Tagesdateien mehrerer Stationen enthält")
     ap.add_argument("--aus-datenbank", action="store_true",
-                    help="vorher fehlende Tage aus der Gerätedatenbank in den Ordner der Tages-ZIPs holen (wie python -m enams.abruf)")
+                    help="vorher fehlende Tage aus der Gerätedatenbank in den Ordner der Tages-ZIPs holen (wie python -m enams.abruf) "
+                         "und Kalibrierdatum, Gerätesoftware und Umweltdaten lesen")
     ap.add_argument("--baender", nargs="+", metavar="BAND", help='Bänder, z. B. "80 m" "40 m" (Default: bericht.baender)')
     ap.add_argument("--ausgabe", type=Path, default=standard_ausgabe(), help="Ausgabeordner (Default: %(default)s)")
     ap.add_argument("--geraetebuch", type=Path, help="Gerätebuch (.ods)")
@@ -119,11 +122,20 @@ def main(argv=None) -> int:
                   "der Bericht enthält den ganzen Tag.", file=sys.stderr)
     rc = 0
     for x in mit_einsatz:
+        geraet = None                                            # None = ohne Gerätedatenbank (Bericht nennt den Grund)
+        if a.aus_datenbank:
+            from ..abruf import geraetedaten, AbrufFehler
+            from ..geraetedaten import fehlt, NICHT_ERREICHBAR
+            try:
+                geraet = geraetedaten(cfg, station, x["tage"][0], x["tage"][-1])
+            except AbrufFehler as e:
+                print(f"Hinweis: Gerätedaten (Kalibrierdatum, Software, Umweltdaten) nicht abgerufen: {e}", file=sys.stderr)
+                geraet = fehlt(NICHT_ERREICHBAR)
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
                           rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei,
-                          historie=historie, aenderung=aenderung)
+                          historie=historie, aenderung=aenderung, geraetedaten=geraet)
         start = time.time()
         try:
             e = erzeuge(auftrag, fortschritt=lambda t: print(t, file=sys.stderr, flush=True))

@@ -146,8 +146,13 @@
   <table>
     <tr><th>Gerät</th><th>Typ</th><th>S/N</th><th>Kalibrierstatus</th></tr>
     <tr><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td><td>ENAMS-Messsystem</td><td>{{ wert(station.seriennummer) }}</td>
-      <td><span class="leer">im CSV-Modus nicht verfügbar (Kalibrierdatensatz der Datenbank)</span></td></tr>
+      <td>{% if geraet.status != "ok" %}<span class="leer">{{ geraet.grund }}</span>
+        {%- elif not geraet.kalibrierung.vorhanden %}<span class="leer">kein Kalibrierdatensatz in der Gerätedatenbank</span>
+        {%- elif geraet.kalibrierung.datum %}kalibriert am {{ geraet.kalibrierung.datum | datum }}
+        {%- else %}Kalibrierdatum unbekannt (Standardwert im Kalibrierdatensatz){% endif %}</td></tr>
   </table>
+  {% if geraet.status == "ok" and geraet.kalibrierung.vorhanden %}<p class="klein grau" data-herkunft="system">Kalibrierstatus laut Kalibrierdatensatz der Gerätedatenbank.
+    Die Korrekturen sind in den Spektren auf dem Gerät bereits angewendet.</p>{% endif %}
   <h2>Software</h2>
   <table>
     <tr><th>Programm</th><th>Version</th><th>Aufgabe</th></tr>
@@ -155,7 +160,12 @@
     <tr><td>Vorlage {{ vorlage.name }}</td><td>{{ vorlage.version }}</td><td>Berichtslayout</td></tr>
     {% for h in helfer %}<tr><td>Analyse-Helfer {{ h.name }}</td><td>{{ h.version }}</td><td>{{ h.beschreibung }}</td></tr>{% endfor %}
     <tr><td>Störbild-Verfahren stoerbilder</td><td>{{ stoerbild_verfahren.version }}</td><td>{{ stoerbild_verfahren.beschreibung }}</td></tr>
-    <tr><td>Gerätesoftware</td><td colspan="2"><span class="leer">im CSV-Modus nicht verfügbar</span></td></tr>
+    {% if geraet.status == "ok" and geraet.software %}{% for sw in geraet.software %}
+    <tr><td>Gerätesoftware</td><td>R_VERS {{ sw.r_vers or "–" }}<br>P_VERS {{ sw.p_vers or "–" }}</td>
+      <td>Messung auf dem ENAMS-Gerät, laut Gerätedatenbank{% if geraet.software | length > 1 %}; {{ [(sw.von, sw.bis)] | zeitbereiche }} ({{ sw.messungen }} Messungen){% endif %}</td></tr>
+    {% endfor %}{% else %}
+    <tr><td>Gerätesoftware</td><td colspan="2"><span class="leer">{{ geraet.grund if geraet.status != "ok" else "keine Messungen in der Gerätedatenbank" }}</span></td></tr>
+    {% endif %}
   </table>
   <p class="klein grau">Relevante Einstellungen der Auswertung stehen in Anhang A, die verwendeten Begriffe sind in <a href="#glossar">Anhang D</a> erklärt.</p>
 </section>
@@ -174,8 +184,19 @@
     <tr><th>Durchführende Person</th><td data-herkunft="formular">{{ wert(formular.durchfuehrung or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
   </table>
   <h2>Umgebungsbedingungen</h2>
-  <p data-herkunft="system">Interne Gerätedaten (Außentemperatur, Feuchte, Luftdruck, Antennenspannung, CPU-Temperatur) stehen nur in der Datenbank des Geräts
-    und sind im CSV-Modus nicht verfügbar. Hinweis: Diese Werte sind nicht kalibriert.</p>
+  {% if geraet.status == "ok" and geraet.umwelt %}
+  <p data-herkunft="messung">Interne Gerätedaten aus der Gerätedatenbank, {{ geraet.messungen }} Messungen vom {{ geraet.von.strftime("%d.%m. %H:%M") }}
+    bis {{ geraet.bis.strftime("%d.%m. %H:%M") }} UTC. <b>Hinweis: Diese Werte sind nicht kalibriert.</b>
+    Der Sensor für die Außentemperatur misst vermutlich im Gehäuse; das Wetter am Einsatzort steht darunter.</p>
+  <table>
+    <tr><th>Größe</th><th class="zahl">Minimum</th><th class="zahl">Median</th><th class="zahl">Maximum</th></tr>
+    {% for u in geraet.umwelt %}<tr><td>{{ u.name }}</td><td class="zahl">{{ u.min | zahl(u.stellen, u.einheit) }}</td>
+      <td class="zahl">{{ u.median | zahl(u.stellen, u.einheit) }}</td><td class="zahl">{{ u.max | zahl(u.stellen, u.einheit) }}</td></tr>{% endfor %}
+  </table>
+  {% else %}
+  <p data-herkunft="system">Interne Gerätedaten (Außentemperatur, Feuchte, Luftdruck, Antennenspannung, CPU-Temperatur) stehen nur in der Datenbank des Geräts:
+    {{ geraet.grund if geraet.status != "ok" else "keine Messungen in der Gerätedatenbank" }}. Hinweis: Diese Werte sind nicht kalibriert.</p>
+  {% endif %}
   {% if wetter %}
   <h3>Wetter am Einsatzort</h3>
   <p class="klein" data-herkunft="system">Quelle: {{ wetter.quelle }}{% if wetter.stationen %}, {% for s in wetter.stationen %}{{ s.name }}{% if s.abstand_km is not none %} ({{ s.abstand_km | zahl(1) }} km){% endif %}{% if wetter.stationen | length > 1 %} {{ (s.anteil * 100) | round | int }} %{% endif %}{{ ", " if not loop.last }}{% endfor %}{% endif %};
@@ -371,7 +392,7 @@
   <h2>Einschränkungen und Auffälligkeiten</h2>
   <ul data-herkunft="messung">
     {% for f in merkmale if f.schwere in ("fehler", "warnung") %}<li>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
-    <li data-herkunft="system">Auswertung im CSV-Modus: Umgebungsdaten, Kalibrierstatus und Gerätesoftware stehen nicht zur Verfügung.</li>
+    {% if geraet.status != "ok" %}<li data-herkunft="system">Umgebungsdaten, Kalibrierstatus und Gerätesoftware: {{ geraet.grund }}.</li>{% endif %}
     {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
   </ul>
   <h2>Interpretation</h2>
