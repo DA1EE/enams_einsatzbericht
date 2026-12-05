@@ -113,6 +113,9 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
     assert html.count("data:image/png;base64,") == 3                          # DCF77 + Wasserfall + Spektren
+    teil51 = html.split('id="findings"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
+    anhang_b = html.split('id="findings-verzeichnis"')[1]
+    assert "Standort unbekannt" in teil51 and "Standort unbekannt" in anhang_b
 
 
 def test_bericht_kennzahlen_und_findings(synthetischer_bericht):
@@ -166,5 +169,9 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.findings}
         html = e.dateien["html"].read_text(encoding="utf-8")
         assert "Bayreuth (49,9° N, 11,6° O)" in html and "Ersatzstandort" not in html
+        teil51 = html.split('id="findings"')[1].split('id="verworfen"')[0]
+        anhang_b = html.split('id="findings-verzeichnis"')[1]
+        assert "Frequenzraster" not in teil51 and "Keine Messdaten" in teil51 and "Frequenzraster" in anhang_b
+        assert anhang_b.count('<td class="zahl"><b>') == len(e.findings)
         protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
         assert (protokoll["standort"]["lat"], protokoll["standort"]["lon"]) == (49.9, 11.6)

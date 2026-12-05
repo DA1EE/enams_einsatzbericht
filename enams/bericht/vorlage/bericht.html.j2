@@ -59,6 +59,7 @@
     <li><a href="#abschnitt-7">7. Bewertung</a></li>
     <li><a href="#abschnitt-8">8. Qualitätssicherung und Archivierung</a></li>
     <li><a href="#anhang">Anhang A: Parameter der Auswertung</a></li>
+    <li><a href="#findings-verzeichnis">Anhang B: Verzeichnis aller Findings</a></li>
   </ol>
 </nav>
 
@@ -72,7 +73,7 @@
   <table class="schluessel" data-herkunft="messung">
     <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | datum }}{% endif %}</td></tr>
     <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} ({{ kz.messungen }} von {{ kz.erwartet }} Messungen im {{ raster_min }}-Minuten-Raster; {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen mit Daten)</td></tr>
-    <tr><th>Findings</th><td><span class="schwere-fehler">{{ kz.findings_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.findings_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.findings_je_schwere.info }} Hinweise</span> (<a href="#findings">Abschnitt 5.1</a>)</td></tr>
+    <tr><th>Findings</th><td><span class="schwere-fehler">{{ kz.findings_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.findings_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.findings_je_schwere.info }} Hinweise</span> (<a href="#findings-verzeichnis">Anhang B</a>)</td></tr>
     <tr><th>DCF77-Antennenprüfung</th><td>{% if kz.dcf %}Median {{ kz.dcf[ref_bw].median | zahl(1, "dB(µV/m)") }} bei {{ ref_bw | replace(".", ",") }}, {{ kz.dcf[ref_bw].anteil_gueltig | prozent }} gültig ({{ kz.dcf.gueltig_von | zahl(0) }}–{{ kz.dcf.gueltig_bis | zahl(0) }} dB(µV/m)) → {% if kz.dcf_plausibel %}<span class="bewertung-ok">plausibel</span>{% else %}<span class="bewertung-auffaellig">auffällig</span>{% endif %}{% else %}<span class="leer">keine DCF77-Daten</span>{% endif %}</td></tr>
     <tr><th>Einordnung</th><td>laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}; gemessen: {{ kz.kategorie_gemessen or "–" }} (Median aller Bänder {{ kz.kategorie_median | zahl(1, "dB") }} über Rural)</td></tr>
     <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }}</td></tr>
@@ -154,7 +155,7 @@
     <img src="{{ bilder.dcf77 }}" alt="DCF77-Referenzsignal">
     <figcaption><b>Abbildung 1 – DCF77-Referenzsignal, {{ zeitraum.lesbar }}.</b> Pegel bei 77,5 kHz in drei Bandbreiten; gültiger Bereich
       {{ kz.dcf.gueltig_von | zahl(0) if kz.dcf else "–" }}–{{ kz.dcf.gueltig_bis | zahl(0) if kz.dcf else "–" }} dB(µV/m) grün ({{ dcf_cfg.standort }}).
-      Die drei Linien sollen nahezu übereinanderliegen. Nummern = Findings (Abschnitt 5.1), Buchstaben = Eingriffe (4.2).</figcaption>
+      Die drei Linien sollen nahezu übereinanderliegen. Nummern = Findings (Anhang B), Buchstaben = Eingriffe (4.2).</figcaption>
   </figure>
   {% if kz.dcf %}
   <table data-herkunft="messung">
@@ -208,14 +209,17 @@
   </ul>
 
   <h2 id="findings">5.1 Findings der Plausibilitätsprüfung</h2>
-  {% if findings %}
+  {% set pruefung = findings | rejectattr("art", "equalto", "stoerer") | list %}
+  <p class="klein grau" data-herkunft="system">Hier stehen die Findings zu Datenqualität, Gerät, Referenz und Konfiguration.
+    Störer stehen in <a href="#stoerer">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>, alle Findings in <a href="#findings-verzeichnis">Anhang B</a>.</p>
+  {% if pruefung %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
-    {% for f in findings %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
+    {% for f in pruefung %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
       <td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
   {% else %}
-  <p data-herkunft="system">Die Plausibilitätsprüfung hat keine Findings ergeben.</p>
+  <p data-herkunft="system">Die Plausibilitätsprüfung hat außer Störern keine Findings ergeben.</p>
   {% endif %}
 
   <h2 id="verworfen">5.2 Ungültige Messungen</h2>
@@ -323,6 +327,21 @@
     <tr><td class="mono">bänder</td><td>{{ baender | join(", ") }}</td></tr>
     <tr><td class="mono">messraster</td><td>{{ raster_min }} min (aus den Daten bestimmt)</td></tr>
   </table>
+</section>
+
+{# ======================= Anhang B: Findings ======================= #}
+<section class="kapitel" id="findings-verzeichnis">
+  <h1>Anhang B: Verzeichnis aller Findings</h1>
+  <p class="klein grau" data-herkunft="system">Alle Findings, chronologisch nach erstem Auftreten nummeriert. Dieselben Nummern stehen in allen Diagrammen.</p>
+  {% if findings %}
+  <table data-herkunft="messung">
+    <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
+    {% for f in findings %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
+      <td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
+  </table>
+  {% else %}
+  <p data-herkunft="system">Die automatischen Prüfungen haben keine Findings ergeben.</p>
+  {% endif %}
 </section>
 
 </body>

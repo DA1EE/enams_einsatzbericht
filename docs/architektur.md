@@ -518,7 +518,7 @@ Ein Messzeitpunkt über den gesamten Messbereich, dargestellt als Abstand zur Ru
 
 ## 7d. Einsatzbericht – Struktur
 
-Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfolge: erste Seite mit Abschnitt 1, Inhaltsverzeichnis, Zusammenfassung, Abschnitte 2 bis 8, Anhang. Jeder Textbaustein trägt eine Herkunft – Formular, Messdaten oder KI-Interpretation –, und nur KI-Interpretationen erscheinen in blauer Schrift.
+Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfolge: erste Seite mit Abschnitt 1, Inhaltsverzeichnis, Zusammenfassung, Abschnitte 2 bis 8, Anhang A (Parameter der Auswertung) und Anhang B (Verzeichnis aller Findings, nach Nummer; auf diese Nummern verweisen die Diagramme). Jeder Textbaustein trägt eine Herkunft – Formular, Messdaten oder KI-Interpretation –, und nur KI-Interpretationen erscheinen in blauer Schrift.
 
 | Abschnitt | Inhalte | Quelle |
 | --- | --- | --- |
@@ -526,7 +526,7 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 | 2. Messobjekt | Eindeutige Bezeichnung (ENAMS-ID, Gerätename, S/N); Fotos und Beschreibungen des Aufbaus | Gerätebuch, Formular, Bild-Upload |
 | 3. Methode und Messmittel | Messprinzip, Abweichungen vom geplanten Vorgehen; Erläuterung, was auf Messungen beruht und was KI-Interpretation ist, mit Farbschlüssel; Geräte mit Typ, S/N, Kalibrierstatus und -datum; Software mit Version und relevanten Einstellungen (Gerät und Auswerteprogramm) | Formular; Datenbank des Einsatzes, Fallback Gerätebuch/Formular; Version und Konfiguration des Auswerteprogramms und aller verwendeten Analyse-Helfer (7i) |
 | 4. Messbedingungen und Durchführung | Ort, Zeitraum, durchführende Person; Umgebungsbedingungen aus internen Gerätedaten (Hinweis: nicht kalibriert), ergänzt um Wetterdaten aus dem Internet (Hinweis: Abschätzung, nicht gemessen); Messaufbau als Skizze oder Foto, Ablauf; DCF77-Antennenprüfung als erstes Diagramm des Berichts (7e); Eingriffe vor Ort mit Buchstaben und Protokollstand (7j) | Gerätebuch, Datenbank (Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp), Wetterdienst, Formular |
-| 5. Daten und Auswertung | Rohdaten als ZIP-Anhang; Auswerteverfahren, Formeln und Korrekturen (Rural-Referenz, Bandbreitenumrechnung, DCF77-Pegel); begründeter Umgang mit Ausreißern und verworfenen Werten anhand der Findings-Liste (7f) | Analysekern, Konfiguration |
+| 5. Daten und Auswertung | Rohdaten als ZIP-Anhang; Auswerteverfahren, Formeln und Korrekturen (Rural-Referenz, Bandbreitenumrechnung, DCF77-Pegel); begründeter Umgang mit Ausreißern und verworfenen Werten; Findings außer Störern (7f), das vollständige Verzeichnis steht in Anhang B | Analysekern, Konfiguration |
 | 6. Ergebnisse | Kennzahlen und Diagramme: Wasserfall, Tagesübersicht, je Band Banddiagramm, Wochenvergleich und Wochen-Spektrendiagramm; Störertabelle (Tagesspektren im Anhang nach Abschnitt 8) | Analysekern |
 | 7. Bewertung | Plausibilitätsprüfung; Vergleich mit Erwartungswerten (Rural/Residential/City, DCF77 60 ± 3 dBµV/m, Einordnung laut Gerätebuch); Einschränkungen, Störeinflüsse, Auffälligkeiten, negative Ergebnisse; Messwerte und Interpretation getrennt | Analysekern (schwarz), KI-Interpretation (blau) |
 | 8. Qualitätssicherung und Archivierung | Änderungshistorie; Archivierung von Bericht und Rohdaten mit Speicherort und Prüfsummen | System, Formular |
@@ -603,11 +603,11 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
 | --- | --- |
 | Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile; offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`), wird nicht aus dem Internet geladen |
 | Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
-| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.2.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.1.0“; rechts: „Seite 1 von Y“ |
+| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.3.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.1.0“; rechts: „Seite 1 von Y“ |
 | Fußzeile alle Seiten | rechts „Seite X von Y“ |
 | Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
 | Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`) |
-| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt |
+| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Findings, die keine Störer sind; alle Findings stehen in Anhang B |
 
 - Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
 - Das Nutzungsrecht am DARC-Logo liegt beim DARC; die Logodatei wird vom Template Owner bereitgestellt.
