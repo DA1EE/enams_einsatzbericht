@@ -37,6 +37,8 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 | --- | --- |
 | `python -m enams.bericht --von 2026-11-23 --bis 2026-11-29` | Einsatzbericht (PDF, HTML, Protokoll, Rohdaten-ZIP) nach `berichte/`; Daten aus `ENAMS_TESTDATEN` oder `--tageszips`, Optionen mit `--help` |
 | `python -m enams.bericht --bericht-id <ID> -m "Was geändert wurde"` | Neue Version eines vorhandenen Berichts; Zeitraum, Bänder und Änderungshistorie von der Vorgängerversion. Ohne `-m` öffnet sich ein Texteditor für die Beschreibung (wie `git commit`) |
+| `python -m enams.abruf --von 2026-11-23 --bis 2026-11-29` | Tage aus der Datenbank des Empfängers als Tages-ZIPs nach `ENAMS_TESTDATEN` (oder `--ziel`) holen; ohne Datum die letzten 7 Tage. Dateien des Geräts werden nie überschrieben |
+| `python -m enams.bericht --aus-datenbank --von … --bis …` | wie oben, fehlende Tage vorher aus der Datenbank holen |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |
@@ -46,15 +48,28 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 
 Ein Container `enams` enthält Code, Default-Konfiguration, Katalog und Vorlagen (Python 3.14, WeasyPrint mit Pango,
 DejaVu-Schriften). Zugangsdaten, Messdaten und Berichte liegen außerhalb des Images in eingehängten Ordnern; welche das
-sind, steht in einer `.env` neben `docker-compose.yml` (Vorlage: `vorlagen/docker.env`). Heute liest der Bericht die
-Tages-ZIPs; der direkte Zugriff auf die Datenbank des Empfängers ist noch nicht angeschlossen.
+sind, steht in einer `.env` neben `docker-compose.yml` (Vorlage: `vorlagen/docker.env`). Der Bericht liest Tages-ZIPs;
+fehlende Tage holt `enams.abruf` bzw. `enams.bericht --aus-datenbank` aus der Datenbank des Empfängers.
 
 | Ordner im Container | Inhalt | Variable in `.env` |
 | --- | --- | --- |
-| `/tageszips` (nur lesend) | Tages-ZIPs und `ENAMS_Geraetebuch.ods` | `ENAMS_ORDNER_TAGESZIPS` |
+| `/tageszips` | Tages-ZIPs und `ENAMS_Geraetebuch.ods`; der Abgleich schreibt fehlende Tage hinein | `ENAMS_ORDNER_TAGESZIPS` |
 | `/app/daten` | Wissensdatenbank, Eingriffsprotokoll (SQLite) | `ENAMS_ORDNER_DATEN` (Default `./daten`) |
 | `/app/berichte` | erzeugte Berichte | `ENAMS_ORDNER_BERICHTE` (Default `./berichte`) |
 | `/konfig` | `config.local.json` mit Zugangsdaten, Logo, Formular-YAML | `ENAMS_ORDNER_KONFIG` (Default `./konfig`) |
+
+**Datenbank des Empfängers**
+
+Zugangsdaten in `konfig/config.local.json` (nur die Abweichungen vom Default; die Adresse kann sich per DHCP ändern):
+
+```json
+{"datenbank": {"zugang": {"host": "192.168.x.y", "benutzer": "enams", "passwort": "…"}}}
+```
+
+Das Programm öffnet die Verbindung schreibgeschützt und setzt nur SELECT ab. Eine aus der Datenbank erzeugte
+Tagesdatei hat das Format des Geräts, enthält aber den ganzen Tag (die CSV des Geräts endet um 22:50 UTC) und trägt im
+ZIP-Kommentar Programmversion und Abrufzeit. Tage, die vor Tagesende + `datenbank.nachlauf_min` (60 min) geholt
+wurden, holt der nächste Abgleich erneut.
 
 **Test auf dem eigenen Rechner (Linux Mint)**
 
@@ -65,6 +80,7 @@ mkdir -p daten berichte konfig                # vorher anlegen, sonst legt Docke
 docker compose build
 docker compose run --rm enams enams.helfer liste
 docker compose run --rm enams enams.bericht --von 2026-11-23 --bis 2026-11-29
+docker compose run --rm enams enams.bericht --aus-datenbank --von 2026-12-01 --bis 2026-12-07
 ```
 
 Die Berichte landen in `berichte/` wie beim Aufruf ohne Container. Ohne `-m` öffnet eine neue Berichtsversion im

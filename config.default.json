@@ -9,6 +9,7 @@
     "datenbank": "ENAMSpublic",
     "tabelle_messungen": "aligneddata",
     "tabelle_kalibrierung": "alignmentdata",
+    "nachlauf_min": 60,
     "zugang": {
       "host": "",
       "port": 3306,

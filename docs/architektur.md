@@ -122,7 +122,7 @@ Das Projekt soll auf GitHub veröffentlicht werden können, ohne Passwörter ode
 
 **Abbildung 2 – Deployment.** Zwei Container teilen sich ein Konfigurations- und ein Datenvolume; die Gerätedatenbank wird nur lesend angesprochen, die lokale Konfiguration liegt außerhalb des Images.
 
-Stand der Umsetzung (05.12.2026): Es gibt einen Container `enams` (`Dockerfile`, `docker-compose.yml`) für Helfer und Berichte über die Kommandozeile, getestet auf einem Linux-Rechner im Netz des Empfängers; vorgesehen ist zusätzlich eine Synology NAS (Container Manager, x86\_64 oder ARMv8). Eingehängt werden der Ordner der Tages-ZIPs (nur lesend), `daten/`, `berichte/` und ein Konfigurationsordner mit `config.local.json` (`ENAMS_CONFIG_LOCAL=/konfig/config.local.json`). Das Image enthält nur Code, Default-Konfiguration, Katalog und Vorlagen (Positivliste in `.dockerignore`). Noch offen: Container `web`, Zeitplan für die Wochenberichte, Parquet-Cache und der Bericht direkt aus der Gerätedatenbank (der Adapter `quellen/datenbank.py` ist vorhanden, aber noch nicht an Bericht und Helfer angeschlossen).
+Stand der Umsetzung (05.12.2026): Es gibt einen Container `enams` (`Dockerfile`, `docker-compose.yml`) für Helfer und Berichte über die Kommandozeile, getestet auf einem Linux-Rechner im Netz des Empfängers; vorgesehen ist zusätzlich eine Synology NAS (Container Manager, x86\_64 oder ARMv8). Eingehängt werden der Ordner der Tages-ZIPs (nur lesend), `daten/`, `berichte/` und ein Konfigurationsordner mit `config.local.json` (`ENAMS_CONFIG_LOCAL=/konfig/config.local.json`). Das Image enthält nur Code, Default-Konfiguration, Katalog und Vorlagen (Positivliste in `.dockerignore`). Die Gerätedatenbank im lokalen Netz erreicht der Container über das Standardnetz von Docker; der Abgleich (4a) schreibt die Tagesdateien in den Ordner der Tages-ZIPs, der deshalb beschreibbar eingehängt ist. Noch offen: Container `web`, Zeitplan für die Wochenberichte und ein spaltenorientierter Cache (Parquet) statt der Tages-ZIPs.
 
 ```plantuml
 @startuml deployment
@@ -340,6 +340,8 @@ Zwei Betriebsmodi über austauschbare Adapter hinter derselben Repository-Schnit
 - **Datei-Import (Startpunkt):** Datei-Import der Tages-ZIP-Archive (RSFS/PSFS-CSV bzw. .bin) aus /home/admin/data, z. B. für Geräte ohne Netzwerkzugriff.
 - Zugangsdaten nie im Code und nie in der veröffentlichten Konfiguration, sondern in config.local.json oder Umgebungsvariablen (siehe 3a); Datenbankzugriff ausschließlich lesend. Der Gerätebenutzer „enams“ hat SELECT und DELETE auf alle Datenbanken sowie DELETE, DROP und CREATE VIEW auf ENAMSpublic.aligneddata – zu viel für eine Auswertesoftware. Einen eigenen Lesebenutzer gibt es auf dem Gerät nicht. Die Anwendung nutzt daher den Benutzer „enams“, öffnet jede Sitzung schreibgeschützt (SET SESSION TRANSACTION READ ONLY) und setzt ausschließlich SELECT-Abfragen ab.
 - Lokaler Cache in der Anwendung, damit Auswertungen nicht bei jedem Aufruf die Gerätedatenbank oder die Internetverbindung belasten.
+- **Umsetzung lokaler Modus (05.12.2026):** Der Abgleich (`python -m enams.abruf`, im Bericht `--aus-datenbank`, Modul `enams/quellen/tagesdateien.py`) holt fehlende Tage aus aligneddata und schreibt sie als Tages-ZIP im Format des Geräts (RSFS/PSFS-CSV) in den Ordner der Tagesdateien. Bericht, Helfer und Rohdaten-ZIP arbeiten unverändert damit, und die Dateien sind zugleich der lokale Cache. Gegenüber der CSV des Geräts enthalten sie den ganzen Tag einschließlich der letzten Stunde. Kennung im ZIP-Kommentar: Programmversion, Quelle, Abrufzeit, Zahl der Messungen. Tagesdateien des Geräts (ohne Kennung) werden nie überschrieben; eine selbst erzeugte Datei, die vor Tagesende + `datenbank.nachlauf_min` (60 min) geholt wurde, ersetzt der nächste Abgleich. Die Station kommt aus der Datenbank (DEV\_ID), das Schema wird vor jedem Abgleich geprüft. Geprüft mit dem Dump vom 30.11.2026: gleiche Frequenzachse wie die CSV des Geräts, Werte auf 0,0003 dB gleich; etwa 51 MB und 20 s je Tag.
+- **Frequenzachse der Datenbank:** gleichmäßig von F\_Lower bis F\_Upper mit Bin\_Count Werten, wie in der CSV. BIN\_Width (305,176 Hz) und Peak\_Bin\_Width (9.765,62 Hz) sind nicht der Abstand der Bins (305,1727 bzw. 9.801,5 Hz); mit ihnen läge die Achse am oberen Ende um 1 RMS-Bin bzw. rund 113 kHz daneben (bis Programmversion 0.4.0 so im Adapter).
 
 **Abbildung des Gerätedatensatzes auf das Datenmodell (laut Bedienungsanleitung):**
 
@@ -621,10 +623,10 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
 | Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile; offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`), wird nicht aus dem Internet geladen |
 | Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
 | Hinweis zur Reproduzierbarkeit | am unteren Rand der ersten Seite über der Fußzeile, kleine Schrift, graue Trennlinie, Überschrift „Hinweis“, nicht blau: „Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. …“ mit Verweis auf Versionen (Abschnitt 3), Parameter (Anhang A) und Prüfsummen (Protokoll) |
-| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.6.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.4.0“; rechts: „Seite 1 von Y“ |
+| Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.6.0 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.5.0“; rechts: „Seite 1 von Y“ |
 | Fußzeile alle Seiten | rechts „Seite X von Y“ |
 | Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
-| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein. 0.4.0: Muster-Helfer tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger (7i); Wetterdaten mit Bewölkung, Luftfeuchte und Sonnenscheindauer |
+| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein. 0.4.0: Muster-Helfer tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger (7i); Wetterdaten mit Bewölkung, Luftfeuchte und Sonnenscheindauer. 0.5.0: Abgleich mit der Gerätedatenbank (`python -m enams.abruf`, `--aus-datenbank`), Frequenzachse der Datenbank korrigiert (4a), Betrieb mit Docker (Abb. 2) |
 | Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Merkmale, die keine Störer sind; alle Merkmale stehen in Anhang B. 0.4.0: Marker der Merkmale in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4. 0.5.0: Anhang D Glossar, Begriffe im Text mit Sprungmarke zum Glossar (HTML: Erklärung beim Darüberfahren); „Merkmal“ statt „Finding“; Eingriffe mit Kleinbuchstaben, Hinweis dazu in Abschnitt 4.2. 0.6.0: Änderungshistorie in Abschnitt 8 mit allen Versionen (Erstellzeit, Software, Beschreibung), Glossarbegriff „Änderungshistorie“ |
 
 - Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
@@ -1170,6 +1172,7 @@ enams-auswertung/
 │   │   ├── csv_dateien.py   Tages-ZIP mit RSFS/PSFS
 │   │   ├── datenbank.py     ENAMSpublic: aligneddata, alignmentdata
 │   │   ├── sqldump.py       Offline-Import aus mysqldump
+│   │   ├── tagesdateien.py  Tages-ZIPs aus der Datenbank schreiben, Abgleich
 │   │   ├── geraetebuch.py   ODS-Gerätebuch
 │   │   └── wetter.py        Wetterdaten (Bright Sky / Open-Meteo)
 │   ├── referenz.py          Rural/ITU-R P.372, Bandbreiten, Sonnenstand
@@ -1185,6 +1188,7 @@ enams-auswertung/
 │   │                        historie (Änderungshistorie);
 │   │                        vorlage/ mit bericht.html.j2, bericht.css, glossar.yaml
 │   ├── zeitreihen.py        Bandpegel, Tagesgang-Basislinie, Übersicht über den Messbereich (Muster-Helfer)
+│   ├── abruf.py             Abgleich Gerätedatenbank -> Tages-ZIPs (Kommandozeile)
 │   └── helfer/              versionierte Analyse-Helfer + Kommandozeile (luecken, dcf77, zeitversatz,
 │                            kalibrierung, standort, raster, eingriffe, aenderung, linien, tagesgang,
 │                            wochengang, streuung, sprung, wetterbezug, breitband, kanten, dauertraeger)
@@ -1206,6 +1210,7 @@ enams-auswertung/
     "datenbank": "ENAMSpublic",
     "tabelle_messungen": "aligneddata",
     "tabelle_kalibrierung": "alignmentdata",
+    "nachlauf_min": 60,
     "zugang": {"host": "", "port": 3306, "benutzer": "", "passwort": ""}
   },
   "sprachmodell": {"anbieter": "", "modell": "", "api_schluessel": ""},
@@ -1563,8 +1568,8 @@ def dekodiere_messung(rec: dict) -> dict:
     n_rms, n_pk = int(rec["Bin_Count"]), int(rec["Peak_Bin_Count"])
     rms = blob_zu_float32(rec["PowerSpectrum_RMS"], n_rms) + DBM_ZU_DBUV
     pk = blob_zu_float32(rec["PowerSpectrum_Peak"], n_pk) + DBM_ZU_DBUV
-    f_rms = float(rec["F_Lower"]) + float(rec["BIN_Width"]) * np.arange(n_rms)
-    f_pk = float(rec["Peak_F_Lower"]) + float(rec["Peak_Bin_Width"]) * np.arange(n_pk)
+    f_rms = np.linspace(float(rec["F_Lower"]), float(rec["F_Upper"]), n_rms)          # wie die CSV des Geräts
+    f_pk = np.linspace(float(rec["Peak_F_Lower"]), float(rec["Peak_F_Upper"]), n_pk)
     messzeit = messzeit_aus_mtimes(rec["M_Times"])
     m_start = rec["M_Start"] if isinstance(rec["M_Start"], dt.datetime) else dt.datetime.fromisoformat(str(rec["M_Start"]))
     versatz_min = round((messzeit.replace(tzinfo=None) - m_start).total_seconds() / 60)

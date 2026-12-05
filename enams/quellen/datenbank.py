@@ -6,6 +6,9 @@ Befunde aus Station 332 (04.12.2026), die hier umgesetzt sind:
 - M_Start liegt in UTC-Sicht 1 h vor der echten Messzeit. Die echte Messzeit kommt aus M_Times
   (Unix-Zeit); M_Start dient nur als Schlüssel. Der Versatz wird je Datensatz berechnet.
 - CAL_DATE = 2019-10-01 10:00:00 ist der Standardwert und bedeutet "unbekannt".
+- Frequenzachse: gleichmäßig von F_Lower bis F_Upper (Bin_Count Werte), genau wie in der CSV des Geräts. BIN_Width ist
+  gerundet (305,176 statt 305,1727 Hz); F_Lower + n·BIN_Width läge am oberen Ende um 1 Bin daneben, bei Peak
+  (Peak_Bin_Width 9.765,62 Hz, Abstand tatsächlich 9.801,5 Hz) um rund 113 kHz.
 """
 from __future__ import annotations
 import datetime as dt, math, re
@@ -86,8 +89,8 @@ def dekodiere_messung(rec: dict) -> dict:
     n_rms, n_pk = int(rec["Bin_Count"]), int(rec["Peak_Bin_Count"])
     rms = blob_zu_float32(rec["PowerSpectrum_RMS"], n_rms) + DBM_ZU_DBUV
     pk = blob_zu_float32(rec["PowerSpectrum_Peak"], n_pk) + DBM_ZU_DBUV
-    f_rms = float(rec["F_Lower"]) + float(rec["BIN_Width"]) * np.arange(n_rms)
-    f_pk = float(rec["Peak_F_Lower"]) + float(rec["Peak_Bin_Width"]) * np.arange(n_pk)
+    f_rms = np.linspace(float(rec["F_Lower"]), float(rec["F_Upper"]), n_rms)          # wie die CSV des Geräts
+    f_pk = np.linspace(float(rec["Peak_F_Lower"]), float(rec["Peak_F_Upper"]), n_pk)
     messzeit = messzeit_aus_mtimes(rec["M_Times"])
     m_start = rec["M_Start"] if isinstance(rec["M_Start"], dt.datetime) else dt.datetime.fromisoformat(str(rec["M_Start"]))
     versatz_min = round((messzeit.replace(tzinfo=None) - m_start).total_seconds() / 60)
@@ -108,6 +111,13 @@ def zu_spektren(dekodiert: list[dict], art: str = "RMS") -> Spektren:
 
 
 # ---------- Abfragen ----------
+
+def stationen(conn, cfg: dict) -> list[int]:
+    """Stationen (DEV_ID) in der Tabelle der Messungen; auf einem Gerät genau eine."""
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT DISTINCT DEV_ID FROM {cfg['datenbank']['tabelle_messungen']}")
+        return sorted(int(r[0]) for r in cur.fetchall())
+
 
 def lese_messungen(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc: dt.datetime) -> list[dict]:
     """Messungen eines Zeitraums. Weil M_Start versetzt sein kann, wird großzügig abgefragt

@@ -1,0 +1,94 @@
+"""Tages-ZIPs aus der Gerätedatenbank holen (lokaler Modus, Architektur 4a).
+
+  python -m enams.abruf                                   # die letzten 7 Tage bis heute (UTC)
+  python -m enams.abruf --von 2026-11-23 --bis 2026-11-29
+  python -m enams.abruf --von 2026-11-30 --bis 2026-11-30 --neu   # selbst erzeugte Datei neu holen
+
+Zugangsdaten stehen in config.local.json (datenbank.zugang) oder in ENAMS_DB_HOST, ENAMS_DB_USER, ENAMS_DB_PASSWORD.
+Ziel ist der Ordner der Tages-ZIPs (--ziel, Default ENAMS_TESTDATEN). Tagesdateien des Geräts werden nie überschrieben;
+selbst erzeugte gelten als vollständig, wenn sie nach Tagesende + datenbank.nachlauf_min geholt wurden. Der Bericht
+ruft denselben Abgleich mit der Option --aus-datenbank auf.
+"""
+from __future__ import annotations
+import argparse, datetime as dt, os, sys
+from pathlib import Path
+from . import __version__
+from .konfig import lade, LOKAL_PFAD, DEFAULT_PFAD
+from .quellen import datenbank as db
+from .quellen.tagesdateien import abgleich
+
+UTC = dt.timezone.utc
+STATUS = {"geraet": "Tagesdatei des Geräts, bleibt unverändert", "aktuell": "vorhanden und vollständig",
+          "geschrieben": "neu geholt", "aktualisiert": "neu geholt (vorher unvollständig)", "leer": "keine Messungen in der Datenbank"}
+
+
+class AbrufFehler(RuntimeError):
+    pass
+
+
+def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None = None, neu: bool = False,
+               ausgabe=print) -> int:
+    """Tage aus der Datenbank in den Ordner holen; liefert die Station. Fehler als AbrufFehler (ohne Zugangsdaten)."""
+    try:
+        conn = db.verbinde(cfg)
+    except RuntimeError as e:
+        raise AbrufFehler(str(e)) from None
+    except Exception as e:                                   # pymysql: Netz, Anmeldung
+        raise AbrufFehler(f"Datenbank nicht erreichbar: {e}") from None
+    try:
+        c = cfg["datenbank"]
+        fehlend = db.pruefe_schema(conn, c["datenbank"], c["tabelle_messungen"], db.SPALTEN_MESSUNG)
+        if fehlend:
+            raise AbrufFehler(f"Tabelle {c['tabelle_messungen']} ohne erwartete Spalten: {', '.join(fehlend)}")
+        if station is None:
+            vorhanden = db.stationen(conn, cfg)
+            if len(vorhanden) != 1:
+                raise AbrufFehler(f"Stationen in der Datenbank: {', '.join(map(str, vorhanden)) or 'keine'} – bitte --station angeben")
+            station = vorhanden[0]
+
+        def hole(tag: dt.date) -> list[dict]:
+            von = dt.datetime.combine(tag, dt.time(), UTC)
+            ausgabe(f"  {tag}: lese Datenbank …")
+            return db.lese_messungen(conn, cfg, station, von, von + dt.timedelta(days=1))
+
+        ergebnis = abgleich(Path(ordner), tage, station, hole, dt.datetime.now(UTC), f"ENAMS-Auswertung {__version__}",
+                            c.get("nachlauf_min", 60), neu)
+    finally:
+        conn.close()
+    for e in ergebnis:
+        n = f", {e['messungen']} Messungen" if e.get("messungen") else ""
+        ausgabe(f"  {e['tag']}: {STATUS[e['status']]}{n}")
+    return station
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m enams.abruf", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--von", type=dt.date.fromisoformat, help="erster Tag (UTC), Default: 6 Tage vor --bis")
+    ap.add_argument("--bis", type=dt.date.fromisoformat, help="letzter Tag (UTC), Default: heute")
+    ap.add_argument("--station", type=int, help="nur nötig, wenn die Datenbank mehrere Stationen enthält")
+    ap.add_argument("--ziel", type=Path, default=os.environ.get("ENAMS_TESTDATEN"),
+                    help="Ordner der Tages-ZIPs (Default: ENAMS_TESTDATEN)")
+    ap.add_argument("--neu", action="store_true", help="selbst erzeugte Tagesdateien auch dann neu holen, wenn sie vollständig sind")
+    a = ap.parse_args(argv)
+    if not a.ziel:
+        print("Bitte --ziel angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
+        return 2
+    bis = a.bis or dt.datetime.now(UTC).date()
+    von = a.von or bis - dt.timedelta(days=6)
+    if bis < von:
+        print("Ende des Zeitraums liegt vor dem Beginn.", file=sys.stderr)
+        return 2
+    cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
+    tage = [von + dt.timedelta(days=i) for i in range((bis - von).days + 1)]
+    print(f"Abgleich {von} bis {bis} nach {a.ziel}")
+    try:
+        station = abgleichen(cfg, a.ziel, tage, a.station, a.neu)
+    except AbrufFehler as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        return 1
+    print(f"Station {station}: fertig")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

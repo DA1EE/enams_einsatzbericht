@@ -9,7 +9,8 @@ ihr Protokoll im Ausgabeordner gefunden (oder --vorgaenger); Version, Zeitraum u
 wenn sie nicht angegeben sind. Die Beschreibung der Änderung kommt aus -m (mehrfach = Absätze), -F oder dem Formular
 (aenderungsnotiz); fehlt sie, öffnet sich vor dem Erzeugen ein Texteditor (ENAMS_EDITOR, VISUAL, EDITOR, sonst nano).
 
-Ohne --tageszips gilt ENAMS_TESTDATEN. Ausgabe nach --ausgabe, Default berichte/ (oder ENAMS_BERICHTE).
+Ohne --tageszips gilt ENAMS_TESTDATEN. Mit --aus-datenbank holt der Bericht fehlende Tage vorher aus der
+Gerätedatenbank (Zugangsdaten in config.local.json) und schreibt sie als Tages-ZIPs in diesen Ordner. Ausgabe nach --ausgabe, Default berichte/ (oder ENAMS_BERICHTE).
 Das Gerätebuch wird als ENAMS_Geraetebuch.ods im Ordner der Tagesdateien gesucht, wenn --geraetebuch fehlt.
 """
 from __future__ import annotations
@@ -27,6 +28,8 @@ def main(argv=None) -> int:
     ap.add_argument("--von", type=dt.date.fromisoformat, help="erster Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
     ap.add_argument("--bis", type=dt.date.fromisoformat, help="letzter Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
     ap.add_argument("--station", type=int, help="nur nötig, wenn der Ordner Tagesdateien mehrerer Stationen enthält")
+    ap.add_argument("--aus-datenbank", action="store_true",
+                    help="vorher fehlende Tage aus der Gerätedatenbank in den Ordner der Tages-ZIPs holen (wie python -m enams.abruf)")
     ap.add_argument("--baender", nargs="+", metavar="BAND", help='Bänder, z. B. "80 m" "40 m" (Default: bericht.baender)')
     ap.add_argument("--ausgabe", type=Path, default=standard_ausgabe(), help="Ausgabeordner (Default: %(default)s)")
     ap.add_argument("--geraetebuch", type=Path, help="Gerätebuch (.ods)")
@@ -47,7 +50,7 @@ def main(argv=None) -> int:
                                                        "Berichts oder dessen wetter/*.json (für eine neue Version mit gleichen Daten)")
     a = ap.parse_args(argv)
 
-    if not a.tageszips or not Path(a.tageszips).is_dir():
+    if not a.tageszips or not (Path(a.tageszips).is_dir() or a.aus_datenbank):
         print("Bitte --tageszips mit einem vorhandenen Ordner angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
         return 2
     if a.version is not None and (a.version < 1 or (a.version > 1 and a.bericht_id is None)):
@@ -69,9 +72,19 @@ def main(argv=None) -> int:
         return 1
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
     tageszips = Path(a.tageszips)
+    station = a.station
+    if a.aus_datenbank:
+        from ..abruf import abgleichen, AbrufFehler
+        from .daten import tage_im_zeitraum
+        print(f"Abgleich mit der Gerätedatenbank {von} bis {bis} …")
+        try:
+            station = abgleichen(cfg, tageszips, tage_im_zeitraum(von, bis), station)
+        except AbrufFehler as e:
+            print(f"Fehler: {e}", file=sys.stderr)
+            return 1
     protokoll = a.protokoll or WURZEL / cfg["protokoll"]["datenbank"]
     baender = a.baender or (vorgaenger or {}).get("baender")
-    auftrag = Auftrag(tageszips=tageszips, von=von, bis=bis, ausgabe=a.ausgabe, cfg=cfg, baender=baender, station=a.station,
+    auftrag = Auftrag(tageszips=tageszips, von=von, bis=bis, ausgabe=a.ausgabe, cfg=cfg, baender=baender, station=station,
                       geraetebuch=a.geraetebuch or standard_geraetebuch(tageszips), protokoll=protokoll,
                       formular=formular, bericht_id=a.bericht_id, version=version,
                       rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei,
