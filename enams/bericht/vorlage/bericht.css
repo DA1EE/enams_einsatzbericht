@@ -46,6 +46,12 @@ figure img { width: 100%; display: block; }
 figcaption { font-size: 8pt; color: #333; margin-top: 1.5mm; }
 figcaption b { color: #111; }
 
+/* Kopfzeile ab Seite 2: verkleinertes Logo, Kurztitel und Bericht-ID (laufendes Element, nur im PDF) */
+.kopfzeile { font: 7.5pt "DejaVu Sans", sans-serif; color: #555; white-space: nowrap; }
+.kopfzeile img { height: 5mm; vertical-align: middle; margin-right: 2mm; }
+@media print { .kopfzeile { position: running(kopfzeile); } }
+@media screen { .kopfzeile { display: none; } }
+
 /* Titelseite */
 .titelseite .logo { height: 22mm; margin-bottom: 8mm; }
 .titelseite .berichtstitel { font-size: 22pt; font-weight: bold; margin: 4mm 0 1mm; line-height: 1.15; border: none; string-set: none; }

@@ -16,15 +16,16 @@
 <meta name="generator" content="ENAMS-Auswertung {{ programm_version }}">
 <style>
 {% include "bericht.css" %}
-@page { @top-left { content: "{{ css_text(kurztitel) }} · {{ bericht_id }}"; } }
+@page { @top-left { content: element(kopfzeile); } }
 @page :first { @bottom-left { content: "Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ css_text(vorlage.owner) }} · erstellt mit ENAMS-Auswertung {{ programm_version }}"; font: 6.5pt "DejaVu Sans", sans-serif; color: #555; width: 82%; } }
 </style>
 </head>
 <body>
+<div class="kopfzeile">{% if logo %}<img src="{{ logo }}" alt="">{% endif %}{{ kurztitel }} · {{ bericht_id }}</div>{# Kopfzeile ab Seite 2 (nur PDF) #}
 
 {# ======================= 1. Rahmen und Identifikation (erste Seite) ======================= #}
 <section class="titelseite" id="abschnitt-1">
-  {% if logo %}<img class="logo" src="{{ logo }}" alt="Logo">{% endif %}
+  {% if logo %}<img class="logo" src="{{ logo }}" alt="DARC-Logo">{% endif %}
   <div class="berichtstitel" data-herkunft="formular">{{ formular.titel or "Einsatzbericht ENAMS-Station " ~ station.id }}</div>
   <div class="untertitel">{{ kurztitel }}</div>
 

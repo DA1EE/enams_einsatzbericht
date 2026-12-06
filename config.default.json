@@ -23,7 +23,7 @@
     "api_schluessel": ""
   },
   "bericht": {
-    "logo": "",
+    "logo": "vorlagen/DARC_Logo.svg",
     "rohdaten_zip_manuell": true,
     "rohdaten_zip_automatisch": false,
     "baender": ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"],

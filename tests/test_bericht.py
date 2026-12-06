@@ -190,6 +190,9 @@ def test_bericht_inhalt(synthetischer_bericht):
     for abschnitt in range(1, 9):
         assert f'id="abschnitt-{abschnitt}"' in html
     assert "Testbericht &lt;Prüfung&gt;" in html                              # Formularangaben werden maskiert
+    assert '<div class="kopfzeile">' in html and "@top-left { content: element(kopfzeile); }" in html   # Kopfzeile ab Seite 2
+    if (WURZEL / "vorlagen" / "DARC_Logo.svg").exists():                      # Logo nicht im Repository (.gitignore)
+        assert html.count('src="data:image/svg+xml;base64,') == 2              # Titelseite und Kopfzeile
     assert "Interpretation nicht verfügbar" in html
     assert "Wetter am Einsatzort" in html and "Bayreuth (3,4 km)" in html and "Abschätzung, nicht am Messort gemessen" in html
     assert "<b>1 h</b>" in html                                               # Gewitterstunde

@@ -1,10 +1,27 @@
-import datetime as dt, os, sys
+import atexit, datetime as dt, os, shutil, sys, tempfile
 from pathlib import Path
 import pytest
 
 WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL))
-TESTDATEN = Path(os.environ.get("ENAMS_TESTDATEN", WURZEL / "testdaten"))
+TESTDATEN_ORDNER = Path(os.environ.get("ENAMS_TESTDATEN", WURZEL / "testdaten"))
+
+
+def _ohne_ergaenzungen(ordner: Path) -> Path:
+    """Die Regressionswerte (z. B. KW 48: 893 von 1008 Messungen) gelten für die Tagesdateien des Geräts. Liegen im
+    Ordner Ergänzungen aus der Gerätedatenbank (*_ergaenzung.zip, Abgleich), lesen die Tests eine Spiegelung ohne sie
+    (symbolische Links, nichts wird kopiert; der Ordner selbst bleibt unverändert)."""
+    if not ordner.is_dir() or not any(ordner.glob("*_ergaenzung.zip")):
+        return ordner
+    spiegel = Path(tempfile.mkdtemp(prefix="enams-testdaten-"))
+    atexit.register(shutil.rmtree, spiegel, ignore_errors=True)
+    for p in ordner.iterdir():
+        if not p.name.endswith("_ergaenzung.zip"):
+            (spiegel / p.name).symlink_to(p.resolve())
+    return spiegel
+
+
+TESTDATEN = _ohne_ergaenzungen(TESTDATEN_ORDNER)
 KW48 = [dt.date(2026, 11, 23) + dt.timedelta(days=i) for i in range(7)]
 
 
