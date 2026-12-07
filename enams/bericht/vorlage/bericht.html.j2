@@ -376,6 +376,16 @@
       <td>{{ s.merkmale }}<br><span class="grau">{{ s.grundlage | join("; ") }}</span></td><td>{{ s.zeit }}</td><td>{{ s.frequenz }}</td>
       <td class="zahl">{{ prioritaet(s) }}</td></tr>{% endfor %}
   </table>
+  {% if bilder.stoerbild_verlauf %}
+  <figure id="stoerbild-verlauf">
+    <img src="{{ bilder.stoerbild_verlauf }}" alt="Störbild-Kategorien im Zeitverlauf je Band">
+    <figcaption><b>Störbild-Kategorien im Zeitverlauf je Band, {{ zeitraum.lesbar }}.</b> Je Band eine Zeile je Störer-Kategorie;
+      Balken = Zeiten, in denen ein Störer-Merkmal dieser Kategorie aktiv ist, dessen Frequenzbereich das Band berührt (Merkmale ohne
+      Frequenzbezug in allen Bändern), in der Farbe der Kategorie. Großbuchstaben = Störbild, zu dem das Merkmal gehört (Tabelle oben);
+      ein Störbild mit Merkmalen verschiedener Kategorien erscheint in mehreren Zeilen. Hellgrau = Nacht ({{ standort.name }}{% if standort_ist_default %},
+      Ersatzstandort{% endif %}), schraffiert = keine Messung, gelb mit Kleinbuchstaben = Eingriffe (4.2). Zeit in UTC.</figcaption>
+  </figure>
+  {% endif %}
   {% else %}
   <p data-herkunft="messung">Die automatischen Prüfungen haben im Berichtszeitraum keine Störer erkannt.</p>
   {% endif %}

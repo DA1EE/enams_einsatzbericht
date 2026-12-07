@@ -4,6 +4,7 @@
 - Wochenvergleich je Band: 7 Tages-Wasserfälle Mo–So in dB über Rural (7b)
 - Wochen-Spektrendiagramm je Band: 00/06/12/18 UTC je Tag in einer Bandbreite (7c)
 - Tages-Wasserfall über den gesamten Messbereich 66 kHz–31 MHz (7a, Anhang C)
+- Zeitverlauf der Störbild-Kategorien je Band über den Berichtszeitraum (7k)
 Merkmale erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich), Störer-Merkmale
 zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchstaben unten (7f, 7j).
 Die Diagrammfunktionen erhalten dazu die Kennzeichen aus stoerbilder.fuer_diagramme().
@@ -17,6 +18,7 @@ import matplotlib.pyplot as plt                 # noqa: E402
 import matplotlib.dates as mdates               # noqa: E402
 import matplotlib.transforms as mtrans          # noqa: E402
 import matplotlib.patheffects as patheffects    # noqa: E402
+from matplotlib.patches import Patch            # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
 from ..merkmale import Merkmal                         # noqa: E402
 from ..stoerbilder import Stoerbild, schriftfarbe      # noqa: E402
@@ -363,4 +365,123 @@ def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict) -> byte
         fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)
         cax.tick_params(labelsize=7)
     fig.subplots_adjust(left=0.06, right=0.9, top=0.93, bottom=0.1)
+    return _png(fig)
+
+
+# ---------- Zeitverlauf der Störbild-Kategorien je Band (7k) ----------
+
+def _zeilen_titel(text: str, breite: int = 30) -> str:
+    """Kategorietitel für die y-Achse auf höchstens zwei Zeilen umbrechen."""
+    import textwrap
+    zeilen = textwrap.wrap(text, breite)
+    return "\n".join(zeilen[:2]) + ("…" if len(zeilen) > 2 else "")
+
+
+def _bereiche_ohne_messung(daten: Berichtsdaten, von: dt.datetime, bis: dt.datetime) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Zusammenhängende Rasterzeitpunkte ohne Messung im Zeitraum [von, bis)."""
+    raster = dt.timedelta(minutes=daten.raster_min)
+    out: list[list[dt.datetime]] = []
+    t = von
+    while t < bis:
+        if t not in daten.vorhanden:
+            if out and out[-1][1] == t:
+                out[-1][1] = t + raster
+            else:
+                out.append([t, t + raster])
+        t += raster
+    return [(a, b) for a, b in out]
+
+
+def stoerbild_verlauf(daten: Berichtsdaten, stoerbilder: list[Stoerbild], katalog: dict, standort: dict) -> bytes:
+    """Je Band ein Teildiagramm über den Berichtszeitraum: eine Zeile je Störer-Kategorie, Balken = Zeitbereiche der
+    Störer-Merkmale dieser Kategorie, die das Band betreffen (Frequenzbereich überlappt das Band; Merkmale ohne
+    Frequenzbezug in allen Bändern). Balken in der Farbe der Kategorie, darauf die Kennung des Störbilds, zu dem das
+    Merkmal gehört. Grau schraffiert = keine Messung, hellgrau = Nacht (Sonnenunter- bis -aufgang)."""
+    von = dt.datetime.combine(daten.tage[0], dt.time(), UTC)
+    bis = von + dt.timedelta(days=len(daten.tage))
+    x0, x1 = mdates.date2num(von), mdates.date2num(bis)
+    min_abstand = (x1 - x0) * 0.035                              # Abstand der Kennungen in einer Zeile
+
+    # je Band: Kategorie -> [(Störbild, Merkmal)], Kategorien in der Reihenfolge ihres ersten Auftretens
+    reihenfolge: dict[str, dt.datetime] = {}
+    for sb in stoerbilder:
+        for f in sb.merkmale:
+            beginn = min(a for a, _ in f.spans)
+            reihenfolge[f.kategorie] = min(reihenfolge.get(f.kategorie, beginn), beginn)
+    je_band: dict[str, dict[str, list]] = {}
+    for band, (lo, hi) in daten.baender.items():
+        zeilen: dict[str, list] = {}
+        for sb in stoerbilder:
+            for f in sb.merkmale:
+                if betrifft(f, lo, hi):
+                    zeilen.setdefault(f.kategorie, []).append((sb, f))
+        je_band[band] = dict(sorted(zeilen.items(), key=lambda kv: reihenfolge[kv[0]]))
+
+    hoehen = [max(1, len(z)) for z in je_band.values()]
+    # Legende oben: alle Kategorien, die in mindestens einem Band vorkommen, in der Reihenfolge der Zeilen
+    gezeigt = sorted({kat for z in je_band.values() for kat in z}, key=lambda kat: reihenfolge[kat])
+    legende = [Patch(fc=getattr(katalog.get(kat), "farbe", "") or FARBE_MARKER,
+                     label=katalog[kat].titel if kat in katalog else kat) for kat in gezeigt]
+    spalten = 3
+    kopf_zoll = 0.25 + (0.12 + 0.18 * -(-len(legende) // spalten) if legende else 0)   # Titel, Legende mit Überschrift
+    hoehe = 0.7 + kopf_zoll + 0.34 * sum(hoehen) + 0.4 * len(hoehen)
+    fig, achsen = plt.subplots(len(hoehen), 1, figsize=(11, hoehe),
+                               sharex=True, gridspec_kw={"height_ratios": hoehen}, squeeze=False)
+    achsen = achsen[:, 0]
+    luecken = _bereiche_ohne_messung(daten, von, bis)
+    for ax, (band, zeilen) in zip(achsen, je_band.items()):
+        n = max(1, len(zeilen))
+        for tag in daten.tage:                                   # Nacht hellgrau
+            auf, unter = sonnenzeiten_utc(tag, standort["lat"], standort["lon"])
+            start = dt.datetime.combine(tag, dt.time(), UTC)
+            if auf is not None and unter is not None:
+                for a, b in ((start, auf), (unter, start + dt.timedelta(days=1))):
+                    ax.axvspan(mdates.date2num(a), mdates.date2num(b), color="#eceff1", lw=0, zorder=0)
+        for a, b in luecken:                                     # keine Messung: schraffiert
+            ax.axvspan(mdates.date2num(a), mdates.date2num(b), fc="none", ec="#9e9e9e", hatch="////", lw=0, zorder=0.5)
+        for t in daten.tage[1:]:
+            ax.axvline(mdates.date2num(dt.datetime.combine(t, dt.time(), UTC)), color="#757575", lw=0.6, ls=":", zorder=1)
+        titel = []
+        for i, (kat, eintraege) in enumerate(zeilen.items()):
+            y = n - 1 - i                                        # erste Kategorie oben
+            k = katalog.get(kat)
+            farbe = getattr(k, "farbe", "") or FARBE_MARKER
+            titel.append((y, _zeilen_titel(k.titel if k else kat)))
+            ax.broken_barh([(mdates.date2num(max(a, von)), mdates.date2num(min(b, bis)) - mdates.date2num(max(a, von)))
+                            for _, f in eintraege for a, b in f.spans if a < bis and b > von],
+                           (y - 0.32, 0.64), fc=farbe, ec=farbe, lw=0.6, zorder=2)
+            positionen = []                                      # Kennung je Störbild über nahe beieinander liegenden Bereichen
+            for sb in {s.kennung: s for s, _ in eintraege}.values():
+                spans = [(mdates.date2num(max(a, von)), mdates.date2num(min(b, bis)))
+                         for s, f in eintraege if s is sb for a, b in f.spans if a < bis and b > von]
+                for a, b in zusammenfassen(spans, min_abstand):
+                    positionen.append(((a + b) / 2, sb))
+            for x, ebene, sb in ebenen(positionen, min_abstand * 0.6):
+                ax.text(x, y + (0.0, 0.3, -0.3)[ebene % 3], sb.kennung, ha="center", va="center",
+                        fontsize=6.5, fontweight="bold", color=schriftfarbe(sb.farbe), zorder=4,
+                        bbox=dict(boxstyle="round,pad=0.2", fc=sb.farbe, ec="white", lw=0.5))
+        if not zeilen:
+            ax.text((x0 + x1) / 2, 0, "keine Störbilder in diesem Band", ha="center", va="center", fontsize=8, color="#616161")
+        _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t))
+        ax.set_ylim(-0.6, n - 0.4)
+        ax.set_yticks([y for y, _ in titel], [t for _, t in titel], fontsize=7.5)
+        ax.tick_params(axis="y", length=0)
+        ax.set_title(band, loc="left", fontsize=9.5, fontweight="bold", pad=3)
+        for seite in ("top", "right"):
+            ax.spines[seite].set_visible(False)
+    ax = achsen[-1]
+    ax.set_xlim(x0, x1)
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
+    if len(daten.tage) <= 7:
+        ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[6, 12, 18]))
+    ax.tick_params(axis="x", labelsize=7)
+    ax.set_xlabel("Datum (Zeit in UTC)", fontsize=8)
+    fig.suptitle(f"Störbild-Kategorien im Zeitverlauf je Band, Station {daten.station}", fontsize=9,
+                 y=1 - 0.08 / hoehe, va="top")
+    if legende:
+        fig.legend(handles=legende, loc="upper center", bbox_to_anchor=(0.5, 1 - 0.3 / hoehe), ncol=spalten,
+                   fontsize=7.5, frameon=False, handlelength=1.6, handleheight=0.9, columnspacing=2.0,
+                   title="Kategorie der Störer-Merkmale", title_fontsize=7.5)
+    fig.tight_layout(rect=(0, 0, 1, 1 - kopf_zoll / hoehe))
     return _png(fig)

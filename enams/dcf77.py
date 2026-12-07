@@ -6,6 +6,9 @@ from .referenz import pegel_bandbreite
 
 F_DCF77_HZ = 77_500.0
 BANDBREITEN_BINS = {"1.52 kHz": 5, "2.75 kHz": 9, "9.15 kHz": 30}
+BIN_BREITE_HZ = 305.17                     # Bin-Bandbreite des ENAMS (siehe referenz.pegel_bandbreite)
+# Breites Messfenster (9,15 kHz) um den Träger in MHz: Frequenzbereich der Merkmale DCF77_BANDBREITENABWEICHUNG
+FENSTER_BREIT_MHZ = tuple(round((F_DCF77_HZ + s * BANDBREITEN_BINS["9.15 kHz"] * BIN_BREITE_HZ / 2) / 1e6, 6) for s in (-1, 1))
 
 
 def kennzahlen(sp: Spektren) -> dict[str, np.ndarray]:

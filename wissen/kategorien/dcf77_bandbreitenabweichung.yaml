@@ -24,10 +24,10 @@ erkennung:
   helfer: dcf77
   status: umgesetzt
   parameter: [dcf77.bandbreiten_schwelle_db, merkmale.zusammenfassen_max_abstand_min]
-  liefert: [Zeitbereiche, Differenz in dB]
+  liefert: [Zeitbereiche, Frequenzbereich (9,15-kHz-Fenster um 77,5 kHz), Differenz in dB]
 beispiele:
   - station: 332
     zeitraum: 2026-11-29 12:50–13:40 UTC
     notiz: zwei kurze Ereignisse am Sonntagmittag
-version: 2
-geaendert: 2026-12-05
+version: 3
+geaendert: 2026-12-07

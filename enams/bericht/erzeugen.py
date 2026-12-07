@@ -296,6 +296,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                 "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, kennzeichen, standort)),
                 "spektren": _bild(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg))})
     bilder["tage"] = [{"tag": t, "bild": _bild(diagramme.tages_wasserfall(d, t, standort))} for t in tage]
+    bilder["stoerbild_verlauf"] = (_bild(diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort))
+                                   if stoerbilder else None)
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
     name = lambda inhalt, endung: dateiname(erzeugt, d.station, zeitraum_datei, bericht_id, a.version, inhalt, endung)  # noqa: E731

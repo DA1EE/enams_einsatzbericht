@@ -8,6 +8,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
+from .dcf77 import FENSTER_BREIT_MHZ
 
 
 @dataclass
@@ -92,9 +93,13 @@ def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]
             for a, b in spans:
                 if gruppen and a - gruppen[-1][-1][1] <= zus: gruppen[-1].append((a, b))
                 else: gruppen.append([(a, b)])
+            # Bandbreitenabweichung betrifft nur das breite Messfenster um 77,5 kHz (nicht die Amateurfunkbänder);
+            # Gerätefehler und Sender aus bleiben ohne Frequenzbereich (betreffen die Messung als Ganzes)
+            kz = ({"von_mhz": FENSTER_BREIT_MHZ[0], "bis_mhz": FENSTER_BREIT_MHZ[1]}
+                  if kat == "DCF77_BANDBREITENABWEICHUNG" else {})
             for g in gruppen:
                 zeiten = ", ".join(f"{_hm(a)}–{_hm(b)}" for a, b in g)
-                out.append(Merkmal(typ, schwere, f"{text} ({zeiten} UTC)", g, kategorie=kat))
+                out.append(Merkmal(typ, schwere, f"{text} ({zeiten} UTC)", g, kategorie=kat, kennzahlen=dict(kz)))
     return out
 
 
