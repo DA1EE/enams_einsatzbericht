@@ -8,12 +8,12 @@ jobs:
   lesefassung:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Werkzeug-Image bauen
         run: docker build -f Dockerfile.docs -t enams-docs .
       - name: HTML und PDF erzeugen
         run: docker run --rm -v "$PWD":/work enams-docs make docs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: architektur-lesefassung
           path: |
