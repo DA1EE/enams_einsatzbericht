@@ -11,6 +11,7 @@ beschreibung: >-
 merkmale:
   - Pegelsprung von mehreren dB über viele Bins innerhalb eines Messintervalls
   - Beginn und Ende scharf, dazwischen nahezu konstant
+  - Beginn oder Ende kann außerhalb der Daten liegen (Ende des Zeitraums, Datenlücke); dann ist nur eine Flanke beobachtet
   - oft abends oder zu festen Uhrzeiten, häufig an bestimmten Wochentagen
 ursachen:
   - Beleuchtung mit Schaltnetzteil (LED-Treiber), Heizungs- oder Pumpensteuerung
@@ -29,11 +30,16 @@ erkennung:
   status: umgesetzt
   verfahren: >-
     Je Band Median über die Bins je Messzeitpunkt bilden (Rauschboden); Sprünge größer als ein Schwellwert
-    zwischen zwei Messintervallen suchen; Paare aus Anstieg und Abfall zu Zeitbereichen verbinden.
+    zwischen zwei Messintervallen suchen; Paare aus Anstieg und Abfall zu Zeitbereichen verbinden. Ein Anstieg ohne
+    Abfall bis zum Ende des lückenlosen Abschnitts (Ende der Daten oder Datenlücke) ist ein Ereignis mit offenem Ende,
+    ein Abfall ohne Anstieg seit Beginn des Abschnitts eines mit offenem Beginn; der Pegel ohne Störer muss dabei auf
+    Höhe des üblichen Rauschbodens liegen (sonst Gerätefehler), und ein Einbruch mit Rückkehr zählt nicht.
     Gleiche Schaltzeiten in mehreren Bändern ergeben ein Merkmal; das Differenzspektrum wird auf eine
     Periode (versteckter Kamm) geprüft.
-  parameter: [aenderung.schwelle_db, aenderung.fenster, aenderung.min_steilheit, aenderung.min_messungen]
-  liefert: [Zeitbereich, Frequenzbereiche mit Pegelanstieg in dB, Wochentag, Periode im Differenzspektrum]
+  parameter: [aenderung.schwelle_db, aenderung.fenster, aenderung.min_steilheit, aenderung.min_messungen,
+              aenderung.offen_boden_quantil]
+  liefert: [Zeitbereich, Frequenzbereiche mit Pegelanstieg in dB, Wochentag, Periode im Differenzspektrum,
+            offenes Ende oder offener Beginn mit Grund (Datenende, Datenbeginn, Datenlücke)]
 beispiele:
   - station: 332
     zeitraum: 2026-11-23 17:50–21:30 UTC und 2026-11-24 18:20–21:10 UTC
@@ -41,5 +47,8 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-29 14:40–16:30 UTC
     notiz: ca. 0,2–18 MHz, bis +20 dB auf 160 und 80 m, Peak/RMS sinkt auf etwa 0 dB (Dauerrauschen)
-version: 3
-geaendert: 2026-12-05
+  - station: 332
+    zeitraum: ab 2026-12-06 15:10 UTC, Ende nicht beobachtet (Datenlücke ab 2026-12-07 11:10 UTC)
+    notiz: 160 m +17 dB, 80 m +7 dB; gleichzeitig LF-Oberwellen einer Taktfrequenz von 6,40 kHz (153,8 und 159,9 kHz)
+version: 4
+geaendert: 2026-12-07

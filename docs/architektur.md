@@ -799,8 +799,8 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 | standort | 0.1.1 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
 | raster | 0.3.1 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
 | eingriffe | 0.2.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
-| aenderung | 0.1.1 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen |
-| linien | 0.1.1 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz |
+| aenderung | 0.2.0 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen; einzelne Flanke bei offenem Beginn oder Ende |
+| linien | 0.2.0 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden |
 | tagesgang | 0.1.0 | SOLAR\_WECHSELRICHTER, DAEMMERUNGSSTOERER, WIEDERKEHRENDER\_STOERER | Tagesprofil je Band: folgt der Sonne, Dämmerung zu Dämmerung, feste Uhrzeiten |
 | wochengang | 0.1.0 | WOCHENMUSTER | Werktage gegen Wochenende je Band |
 | streuung | 0.1.0 | ERHOEHTE\_STREUUNG | Kurzzeitschwankung von Messung zu Messung je Band und Tag |
@@ -811,6 +811,8 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 | dauertraeger | 0.1.0 | SCHMALBANDIGER\_DAUERTRAEGER | Schmale Linien über lange Zeit auf derselben Frequenz |
 
 Versionsstand 05.12.2026: PATCH-Stufe für luecken, dcf77, zeitversatz, kalibrierung, standort, raster, aenderung und linien, weil im Code „Finding“ zu „Merkmal“ umbenannt wurde (7k); die Ergebnisse sind unverändert. eingriffe 0.2.0: Eingriffe im Text und in der Kennzahl `eingriff` mit Kleinbuchstaben.
+
+Versionsstand 07.12.2026: aenderung 0.2.0 meldet Ereignisse mit offenem Beginn oder Ende; linien 0.2.0 vergleicht nur mit Messungen ohne Störer und weist die Quelle in einem Band auch über den gleichzeitig schaltenden Rauschboden nach. Anlass war der 06.12.2026 ab 15:10 UTC (160 m +17 dB), den bis dahin kein Helfer zur richtigen Zeit meldete.
 
 Rücksetzung 05.12.2026: luecken, dcf77, zeitversatz, kalibrierung und standort standen seit dem ersten Commit auf 1.0.0 und gehen einmalig von 1.0.1 auf 0.1.1 zurück. Alle Helfer sind noch in Erprobung; 1.0.0 bekommt ein Helfer erst, wenn seine Ergebnisse auf mehreren Einsätzen bestätigt sind. Ältere Berichte und Einträge der Wissensdatenbank nennen noch 1.0.0 bzw. 1.0.1; sie entsprechen inhaltlich 0.1.0 bzw. 0.1.1.
 
@@ -840,12 +842,15 @@ Ein Gerät, das ein- und ausgeschaltet wird, hebt den Rauschboden eines oder meh
 1. Pegel je Messung und Band = Median über alle Bins (robust gegen einzelne Signale).
 2. Kanten: Median der 3 Messungen nach einem Zeitpunkt minus Median der 3 davor (`aenderung.fenster`). Kandidat ab 3 dB (`aenderung.schwelle_db`), wenn beide Fenster lückenlos sind und der größte Einzelschritt mindestens 40 % des Sprungs ausmacht (`aenderung.min_steilheit`). Die Kante liegt beim größten Einzelschritt.
 3. Ereignis = Anstieg und der nächste Abfall, nach dem der Pegel wieder beim Ausgangswert liegt (Abweichung höchstens 1,5 dB oder 30 % des Anstiegs). Dauer mindestens 3 Messungen und höchstens 12 Stunden (`aenderung.max_dauer_h`). Dazwischen liegt der Pegel im Median mindestens 3 dB über dem Ausgangswert, und mindestens 80 % der Messungen liegen über der halben Sprunghöhe (`aenderung.min_plateau`). So bleiben einzelne Spitzen in unruhigen Phasen außen vor.
-4. Ereignisse mehrerer Bänder mit gleichen Schaltzeiten (± 2 Messschritte) werden ein Merkmal.
+3a. Offene Ereignisse (ab 0.2.0): Ein Anstieg ohne passenden Abfall, nach dem der Pegel bis zum Ende des lückenlosen Abschnitts oben bleibt, ist ein Ereignis mit offenem Ende; der Abschnitt endet mit den Daten, an einer Datenlücke (mehr als 1,5 Messschritte) oder an einer Messung ohne Pegel. Umgekehrt ist ein Abfall ohne Anstieg seit Beginn des Abschnitts ein Ereignis mit offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau aus Schritt 3, die Höchstdauer nicht, weil die Dauer unbekannt ist. Nicht offen ist ein Ereignis, wenn im Abschnitt eine Gegenflanke von mindestens der halben Sprunghöhe liegt, wenn die Flanke nur zum Pegel vor einer Gegenflanke zurückführt (Einbruch) oder wenn der Pegel ohne Störer unter dem üblichen Rauschboden liegt (10-%-Quantil des Bandpegels minus Rückkehr-Toleranz, `aenderung.offen_boden_quantil`; ein Abfall weit darunter ist ein Gerätefehler). Text und Kennzahlen nennen `ende_offen` bzw. `beginn_offen` mit Grund (Ende bzw. Beginn der Daten oder Datenlücke); das Differenzspektrum vergleicht dann nur mit der beobachteten Seite.
+4. Ereignisse mehrerer Bänder mit gleichen Schaltzeiten (± 2 Messschritte) und gleicher Art (geschlossen, Ende offen, Beginn offen) werden ein Merkmal.
 5. Differenzspektrum je Band (während minus davor und danach): Hat es eine deutliche Periode (Autokorrelation ≥ 0,4 über mindestens 8 Perioden), steckt im Störer ein Kammspektrum; die Periode steht in Kennzahlen und Text.
 
 Kennzahlen: Bereiche mit Anstieg (und Periode), größter Anstieg, Frequenzumfang, Dauer, Wochentag, Messungen.
 
 Ergebnis auf KW 48 (Bänder 160–10 m): 11 Merkmale. Darunter sind die Katalogbeispiele 80 m 23.11. 17:50–21:30 und 24.11. 18:20–21:10 sowie 80 m 26.11. 10:20–11:30. Dazu kommt das Ereignis 29.11. 14:50–16:30 gleichzeitig in 160, 80, 60, 30, 17 und 15 m mit bis zu 19 dB. Im Differenzspektrum hat es eine Periode von 2,10 kHz. Abends schaltet auf 80 m und 40 m häufig etwas für 1–3 Stunden. Weil die Schaltzeiten zwischen den Bändern um mehr als 20 Minuten abweichen, bleiben das getrennte Merkmale.
+
+Ergebnis 0.2.0 (16.11.–07.12.2026): Die geschlossenen Ereignisse sind unverändert (38). Neu ist ein Ereignis mit offenem Ende ab 06.12. 15:10 UTC in 160 m (+17,3 dB) und 80 m (+6,6 dB) bis mindestens 07.12. 11:10 UTC, danach Datenlücke. Der Pegeleinbruch am 27.11. 07:10 UTC (alle Bänder rund 20 dB unter dem Rauschboden, danach Datenlücke) erscheint nicht als offenes Ereignis.
 
 **Helfer „linien“: Oberwellen einer Taktfrequenz im LF-Bereich**
 
@@ -854,11 +859,15 @@ Schaltnetzteile und Motorsteuerungen takten typischerweise mit 5–100 kHz. Ihre
 1. Linien: Bins mindestens 10 dB über dem gleitenden Median (10 kHz) (`linien.schwelle_db`), ±1 Bin Toleranz. Bekannte Sender (DCF77, DCF49, Langwellen-Rundfunk; `linien.bekannte_khz`) werden ausgelassen. Eine Linie muss zeitweise fehlen (höchstens 80 % der Messungen, `linien.max_anteil`) und mindestens einmal 3 Messungen am Stück anliegen; Dauerträger meldet sie nicht.
 2. Linien, die gemeinsam schalten (Jaccard-Ähnlichkeit der An-Zeiten ≥ 0,6, `linien.min_gleichlauf`), bilden eine Gruppe.
 3. Grundfrequenz: größte Frequenz 2–100 kHz, deren Vielfache mindestens zwei Linien der Gruppe auf 1,5 Bins genau erklären. Gruppen mit bis zu 1 % abweichender Grundfrequenz gehören zur selben, leicht driftenden Quelle.
-4. Gegenprobe je Band und Zeitbereich: Differenzspektrum (während minus bis zu 6 Messungen davor und danach am selben Tag). Ist die Autokorrelation bei der Grundfrequenz um mindestens 0,5 höher als in den Tälern bei der halben und anderthalbfachen Grundfrequenz (`linien.min_band_r`), gilt der Kamm im Band als nachgewiesen.
+4. Gegenprobe je Band und Zeitbereich: Differenzspektrum (während minus bis zu 6 Messungen davor und danach am selben Tag). Ab 0.2.0 zählt ein Vergleichsblock (davor bzw. danach) nur, wenn der Bandpegel dort nicht ebenfalls angehoben ist (höchstens 1,5 dB bzw. die halbe Anhebung über dem niedrigeren Block, `linien.ref_toleranz_db`). Sonst läuft der Störer im Band noch, z. B. weil die LF-Linie wegen wandernder Taktfrequenz früher verloren geht. Zwei Nachweise:
+   - Kamm: Ist die Autokorrelation bei der Grundfrequenz um mindestens 0,5 höher als in den Tälern bei der halben und anderthalbfachen Grundfrequenz (`linien.min_band_r`), gilt der Kamm im Band als nachgewiesen.
+   - Gleichlauf (ab 0.2.0): Der Bandpegel (Median über die Bins) hat am Beginn oder Ende des Zeitbereichs eine scharfe Kante von mindestens 3 dB (Kantenerkennung des Helfers aenderung, `linien.gleichlauf_db`) höchstens einen Messschritt neben der Schaltzeit der LF-Linien (`linien.gleichlauf_schritte`) und liegt im Zeitbereich mindestens 3 dB über dem Vergleich. Das trägt auch, wenn der Kamm im Band verwischt ist: Wandert die Taktfrequenz, verschieben sich hohe Ordnungen um mehr als den Linienabstand (6,40 → 6,43 kHz ergibt bei 1,9 MHz rund 9 kHz).
 
-Kennzahlen: Grundfrequenz (Median, kleinster und größter Wert), Linien mit Ordnung und Anhebung, Bänder mit Nachweis und Zeitbereichen, Messungen, Tage, Zeitbereiche.
+Kennzahlen: Grundfrequenz (Median, kleinster und größter Wert), Linien mit Ordnung und Anhebung, Bänder mit Nachweis (`zeitbereiche` und `r` für den Kamm, `gleichlauf_zeitbereiche` und `gleichlauf_anhebung_db` für den Gleichlauf), Messungen, Tage, Zeitbereiche.
 
 Ergebnis auf KW 48: 3 Merkmale. Das wichtigste ist eine Quelle mit 16,0 kHz Takt (15,98–16,09 kHz, Oberwellen bei 80 und 96 kHz) am 25.11. 15:50–16:40, am 26.11. 11:10–14:10 und am 29.11. 10:50–13:40 und 14:20–17:10. Ihr Kamm ist im 160-m-Band am 26.11. und 29.11. nachgewiesen. Es ist derselbe Kamm, den der Raster-Helfer am 29.11. mit 15,97 kHz und breiten Linien findet; am 26.11. liegt er dort unter dessen Schwelle. Die Quelle erklärt auch die DCF77-Bandbreitenabweichung an diesen Tagen (80 kHz liegt im 9,15-kHz-Fenster). Dazu kommen eine 30-kHz-Quelle (90 und 120 kHz) am 23.11. 08:20–15:20 und eine 5,31-kHz-Quelle mit sechs Oberwellen am 23. und 24.11. morgens, beide ohne Nachweis in den Bändern.
+
+Ergebnis 0.2.0: KW 48 unverändert. Am 06.12. ab 15:10 UTC schaltet eine Quelle mit 6,40 kHz Takt (Oberwellen 153,8 und 159,9 kHz); ihr Kamm ist in den Bändern verwischt, der Rauschboden schaltet aber in 160 m (+17,2 dB), 80 m (+7,1 dB) und 40 m (+3,9 dB) mit. Am 16.11. 14:20–15:30 schaltet der Rauschboden von 160 bis 17 m mit einer Quelle mit 40,23 kHz Takt (160 m +17,2 dB; dazu passt das Ereignis des Helfers aenderung 14:30–15:40). Grenzwertig ist 12 m am 16.11. 20:20–21:00 (+4,2 dB, nur die Einschaltflanke passt).
 
 **Kommandozeile**
 

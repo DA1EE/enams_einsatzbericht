@@ -16,6 +16,14 @@ Verfahren je Frequenzbereich (z. B. Band):
    der Messungen dazwischen über der halben Sprunghöhe (ein Rechteck, keine Folge einzelner Spitzen).
    Messungen ohne Pegel (Lücken in den Daten) beenden jede Kante.
    Ein Einbruch (erst Abfall, dann Anstieg) ist kein Ereignis; Gerätefehler meldet der Helfer dcf77.
+3a. Offene Ereignisse: Ein Anstieg ohne passenden Abfall, nach dem der Pegel bis zum Ende des lückenlosen Abschnitts
+   (Ende der Daten, Datenlücke oder Messung ohne Pegel) oben bleibt, ist ein Ereignis mit offenem Ende; umgekehrt ist
+   ein Abfall ohne vorausgehenden Anstieg, vor dem der Pegel seit Beginn des Abschnitts oben war, ein Ereignis mit
+   offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau wie in Schritt 3; max_dauer_h nicht, weil die Dauer
+   unbekannt ist. Liegt im Abschnitt eine Gegenflanke von mindestens der halben Sprunghöhe, ist das Ereignis nicht offen;
+   ebenso, wenn die Flanke nur zum Pegel vor einer Gegenflanke zurückführt (Einbruch: erst Abfall, dann Anstieg).
+   Der Ausgangswert (Pegel ohne Störer) muss mindestens beim üblichen Rauschboden liegen (Quantil offen_boden_quantil
+   des Bandpegels abzüglich der Rückkehr-Toleranz); ein Abfall weit darunter ist ein Gerätefehler, kein Abschalten.
 4. Ereignisse mehrerer Bereiche mit gleichen Schaltzeiten (± toleranz_schritte Messschritte) werden ein Merkmal.
 5. Differenzspektrum je Bereich (Ereignis minus Zustand davor und danach): enthält es eine deutliche Periode
    (Autokorrelation ≥ min_periode_r über mindestens 8 Perioden), steckt im Breitbandstörer ein Kammspektrum;
@@ -29,7 +37,7 @@ from .. import merkmale as mm
 from . import helfer
 
 STANDARD = {"schwelle_db": 3.0, "fenster": 3, "min_steilheit": 0.4, "rueckkehr_db": 1.5, "rueckkehr_anteil": 0.3,
-            "min_messungen": 3, "max_dauer_h": 12.0, "min_plateau": 0.8, "toleranz_schritte": 2, "min_periode_r": 0.4, "periode_min_khz": 2.0, "periode_max_khz": 100.0}
+            "min_messungen": 3, "max_dauer_h": 12.0, "min_plateau": 0.8, "toleranz_schritte": 2, "offen_boden_quantil": 0.1, "min_periode_r": 0.4, "periode_min_khz": 2.0, "periode_max_khz": 100.0}
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 
@@ -97,18 +105,44 @@ def kanten(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> l
     return out
 
 
+def abschnitt(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, i: int) -> tuple[int, int]:
+    """Grenzen [von, bis) des lückenlosen Abschnitts um Messung i: Eine Lücke in der Zeit (mehr als 1,5 Messschritte)
+    oder eine Messung ohne Pegel beendet ihn."""
+    a = i
+    while a > 0 and not np.isnan(pegel[a - 1]) and zeiten[a] - zeiten[a - 1] <= 1.5 * schritt:
+        a -= 1
+    e = i + 1
+    while e < len(pegel) and not np.isnan(pegel[e]) and zeiten[e] - zeiten[e - 1] <= 1.5 * schritt:
+        e += 1
+    return a, e
+
+
+def _plateau_ok(innen: np.ndarray, basis: float, p: dict) -> tuple[bool, float]:
+    """Anhebung (Median über basis) und Plateau-Anteil prüfen (Schritt 3). Rückgabe (erfüllt, Anhebung)."""
+    if not innen.size:
+        return False, 0.0
+    anstieg = float(np.nanmedian(innen) - basis)
+    plateau = float(np.mean(innen > basis + 0.5 * anstieg))
+    return anstieg >= p["schwelle_db"] and plateau >= p["min_plateau"], anstieg
+
+
 def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
-    """Anstieg mit dem nächsten passenden Abfall zu einem Ereignis [beginn, ende) verbinden."""
+    """Anstieg mit dem nächsten passenden Abfall zu einem Ereignis [beginn, ende) verbinden; Anstiege ohne Abfall und
+    Abfälle ohne Anstieg innerhalb eines lückenlosen Abschnitts ergeben Ereignisse mit offenem Ende bzw. Beginn."""
     ks = kanten(pegel, zeiten, schritt, p)
-    out, belegt = [], -1
+    out, belegt, verbraucht = [], -1, set()
+    with np.errstate(all="ignore"):
+        boden = float(np.nanquantile(pegel, p["offen_boden_quantil"])) if np.isfinite(pegel).any() else np.nan
     for a in ks:
         if a["sprung"] <= 0 or a["i"] <= belegt:
             continue
         toleranz = max(p["rueckkehr_db"], p["rueckkehr_anteil"] * a["sprung"])
+        gepaart = False
         for b in ks:
             if b["i"] <= a["i"] or b["sprung"] >= 0:
                 continue
             if abs(b["nach"] - a["vor"]) <= toleranz and -b["sprung"] >= 0.5 * a["sprung"]:
+                gepaart = True
                 dauer = zeiten[b["beginn"]] - zeiten[a["beginn"]]
                 innen = pegel[a["beginn"] + 1:b["beginn"]]
                 anstieg = float(np.nanmedian(innen) - a["vor"]) if innen.size else a["sprung"]
@@ -118,8 +152,37 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
                     out.append({"beginn": a["beginn"], "ende": b["beginn"], "anstieg_db": anstieg,
                                 "vorher_db": a["vor"], "nachher_db": b["nach"]})
                     belegt = b["i"]
+                    verbraucht |= {a["i"], b["i"]}
                 break
-    return out
+        if gepaart:
+            continue
+        von, bis = abschnitt(pegel, zeiten, schritt, a["i"])           # Anstieg ohne Abfall: Ende offen?
+        if any(b["sprung"] < 0 and a["i"] < b["i"] < bis and -b["sprung"] >= 0.5 * a["sprung"] for b in ks):
+            continue
+        if any(b["sprung"] < 0 and von <= b["i"] < a["i"] and b["i"] not in verbraucht        # Rückkehr nach einem Einbruch
+               and -b["sprung"] >= 0.5 * a["sprung"] and abs(b["vor"] - a["nach"]) <= toleranz for b in ks):
+            continue
+        ok, anstieg = _plateau_ok(pegel[a["beginn"] + 1:bis], a["vor"], p)
+        if ok and bis - a["beginn"] >= p["min_messungen"] and a["vor"] >= boden - toleranz:
+            out.append({"beginn": a["beginn"], "ende": bis, "anstieg_db": anstieg, "vorher_db": a["vor"],
+                        "nachher_db": None, "ende_offen": True, "datenende": bis == len(pegel)})
+            belegt = len(pegel) if bis == len(pegel) else bis - 1
+            verbraucht.add(a["i"])
+    for b in ks:                                                      # Abfall ohne Anstieg: Beginn offen?
+        if b["sprung"] >= 0 or b["i"] in verbraucht or any(e["beginn"] <= b["i"] < e["ende"] for e in out):
+            continue
+        von, bis = abschnitt(pegel, zeiten, schritt, b["i"])
+        if any(a["sprung"] > 0 and von <= a["i"] < b["i"] and a["sprung"] >= 0.5 * -b["sprung"] for a in ks):
+            continue
+        toleranz = max(p["rueckkehr_db"], p["rueckkehr_anteil"] * -b["sprung"])
+        if any(a["sprung"] > 0 and b["i"] < a["i"] < bis and a["sprung"] >= 0.5 * -b["sprung"]  # Beginn eines Einbruchs
+               and abs(a["nach"] - b["vor"]) <= toleranz for a in ks):
+            continue
+        ok, anstieg = _plateau_ok(pegel[von:b["beginn"]], b["nach"], p)
+        if ok and b["beginn"] - von >= p["min_messungen"] and b["nach"] >= boden - toleranz:
+            out.append({"beginn": von, "ende": b["beginn"], "anstieg_db": anstieg, "vorher_db": None,
+                        "nachher_db": b["nach"], "beginn_offen": True, "datenbeginn": von == 0})
+    return sorted(out, key=lambda e: e["beginn"])
 
 
 def periode(f: np.ndarray, d: np.ndarray, bw: float, p: dict) -> tuple[float, float] | None:
@@ -155,7 +218,7 @@ def _mittel_db(werte: np.ndarray) -> np.ndarray:
         return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
 
 
-@helfer("aenderung", "0.1.1", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.2.0", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("aenderung", {}).items() if x in STANDARD}, **parameter}
@@ -165,17 +228,23 @@ def pruefe(k, **parameter):
         with np.errstate(all="ignore"):
             pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
         for e in ereignisse(pegel, b["zeiten"], schritt, p):
-            w = p["fenster"]
-            innen = b["werte"][:, e["beginn"] + 1:max(e["ende"] - 1, e["beginn"] + 2)]
-            ref = b["werte"][:, list(range(max(e["beginn"] - w, 0), e["beginn"])) + list(range(e["ende"], min(e["ende"] + w, len(b["zeiten"]))))]
+            w, n = p["fenster"], len(b["zeiten"])
+            ende_offen, beginn_offen = e.get("ende_offen", False), e.get("beginn_offen", False)
+            # Innen ohne die Flanken; Vergleich nur mit beobachteten Zuständen ohne Störer (bei offenem Ende nur davor)
+            innen = b["werte"][:, e["beginn"] + (0 if beginn_offen else 1):e["ende"] if ende_offen else max(e["ende"] - 1, e["beginn"] + 2)]
+            davor = [] if beginn_offen else list(range(max(e["beginn"] - w, 0), e["beginn"]))
+            danach = [] if ende_offen else list(range(e["ende"], min(e["ende"] + w, n)))
+            ref = b["werte"][:, davor + danach]
             per = periode(b["f"], _mittel_db(innen) - _mittel_db(ref), b["bw"], p) if innen.size and ref.size else None
-            roh.append({**e, "von": b["zeiten"][e["beginn"]], "bis": b["zeiten"][e["ende"]],
+            bis = b["zeiten"][e["ende"] - 1] + schritt if ende_offen else b["zeiten"][e["ende"]]
+            roh.append({**e, "von": b["zeiten"][e["beginn"]], "bis": bis, "ende_offen": ende_offen, "beginn_offen": beginn_offen,
                         "f_lo": float(b["f"][0]), "f_hi": float(b["f"][-1]), "periode": per})
     tol = p["toleranz_schritte"] * schritt
     gruppen: list[list[dict]] = []                                              # gleiche Schaltzeiten -> ein Merkmal
     for e in sorted(roh, key=lambda x: x["von"]):
         for g in gruppen:
-            if abs(e["von"] - g[0]["von"]) <= tol and abs(e["bis"] - g[0]["bis"]) <= tol:
+            if (abs(e["von"] - g[0]["von"]) <= tol and abs(e["bis"] - g[0]["bis"]) <= tol
+                    and (e["ende_offen"], e["beginn_offen"]) == (g[0]["ende_offen"], g[0]["beginn_offen"])):
                 g.append(e); break
         else:
             gruppen.append([e])
@@ -193,8 +262,21 @@ def pruefe(k, **parameter):
         liste = ", ".join(f"{_z(b['von_mhz'], 2)}–{_z(b['bis_mhz'], 2)} MHz +{_z(b['anstieg_db'])} dB" for b in bereiche[:6])
         if len(bereiche) > 6:
             liste += f" und {len(bereiche) - 6} weitere Bereiche"
-        text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB und fällt wieder ab "
-                f"({kz['wochentag']} {von:%d.%m. %H:%M}–{bis:{'%H:%M' if bis.date() == von.date() else '%d.%m. %H:%M'}} UTC, {len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}: {liste})")
+        umfang = f"{len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}: {liste}"
+        bis_text = f"{bis:{'%H:%M' if bis.date() == von.date() else '%d.%m. %H:%M'}}"
+        if g[0]["ende_offen"]:
+            kz.update(ende_offen=True, ende_grund="datenende" if all(e["datenende"] for e in g) else "datenluecke")
+            danach = "Ende der Daten" if kz["ende_grund"] == "datenende" else "danach Datenlücke"
+            text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Abfall ist nicht beobachtet "
+                    f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC bis mindestens {bis_text} UTC, {danach}; {umfang})")
+        elif g[0]["beginn_offen"]:
+            kz.update(beginn_offen=True, beginn_grund="datenbeginn" if all(e["datenbeginn"] for e in g) else "datenluecke")
+            davor = "Beginn der Daten" if kz["beginn_grund"] == "datenbeginn" else "davor Datenlücke"
+            text = (f"Pegel fällt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Anstieg davor ist nicht beobachtet "
+                    f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC, {davor}, bis {bis_text} UTC; {umfang})")
+        else:
+            text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB und fällt wieder ab "
+                    f"({kz['wochentag']} {von:%d.%m. %H:%M}–{bis_text} UTC, {umfang})")
         if perioden:
             b0 = max(perioden, key=lambda b: b["periode_r"])
             text += f"; Differenzspektrum periodisch mit {_z(b0['periode_khz'], 2)} kHz (Kammspektrum)"

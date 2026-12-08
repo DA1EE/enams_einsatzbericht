@@ -13,6 +13,8 @@ merkmale:
   - mindestens zwei schmale Linien im LF-Bereich auf Vielfachen derselben Grundfrequenz
   - alle Linien schalten zur gleichen Zeit ein und aus
   - im Differenzspektrum eines Bandes (Gerät an minus aus) Periode gleich der Grundfrequenz
+  - oder der Rauschboden eines Bandes schaltet zur selben Zeit wie die LF-Linien (Kamm im Band verwischt, z. B. bei
+    wandernder Taktfrequenz)
 ursachen:
   - Schaltnetzteile, Umrichter von Wärmepumpen, Ladegeräten oder Haushaltsgeräten
   - Induktionskochfelder, Motorsteuerungen
@@ -31,11 +33,17 @@ erkennung:
   funktion: enams.erkenner.oberwellen_taktfrequenz
   helfer: linien
   status: umgesetzt
-  parameter: [linien.schwelle_db, linien.min_messungen, linien.min_gleichlauf, linien.bekannte_khz]
-  liefert: [Grundfrequenz in kHz, Oberwellen mit Ordnung und Anhebung, Zeitbereiche, Bänder mit nachgewiesenem Kamm]
+  parameter: [linien.schwelle_db, linien.min_messungen, linien.min_gleichlauf, linien.bekannte_khz,
+              linien.min_band_r, linien.ref_toleranz_db, linien.gleichlauf_db, linien.gleichlauf_schritte]
+  liefert: [Grundfrequenz in kHz, Oberwellen mit Ordnung und Anhebung, Zeitbereiche, Bänder mit nachgewiesenem Kamm,
+            Bänder mit gleichzeitig schaltendem Rauschboden]
 beispiele:
   - station: 332
     zeitraum: 2026-11-26 11:10–14:20 UTC und 2026-11-29 10:50–17:10 UTC
     notiz: Grundfrequenz ca. 15,97 kHz, Oberwellen bei 80,0 und 95,8 kHz; auf 160 m nur 2–4 dB flacher Kamm
-version: 2
-geaendert: 2026-12-05
+  - station: 332
+    zeitraum: 2026-12-06 15:10 UTC – 2026-12-07 01:50 UTC (LF-Linien; im Band länger)
+    notiz: Grundfrequenz 6,40 kHz (wandert bis ca. 6,43 kHz), Oberwellen bei 153,8 und 159,9 kHz; Rauschboden 160 m
+      +17 dB und 80 m +7 dB schaltet mit, Kamm im Band verwischt
+version: 3
+geaendert: 2026-12-07

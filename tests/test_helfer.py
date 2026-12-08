@@ -213,6 +213,50 @@ def test_aenderung_29_11_breitbandstoerer():
     assert dt.datetime(2026, 11, 29, 16, 20, tzinfo=UTC) <= e <= dt.datetime(2026, 11, 29, 16, 40, tzinfo=UTC)
 
 
+def _aenderung(spektren):
+    from enams.helfer import aenderung
+    from enams.erkenner import Kontext
+    return aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=spektren))
+
+
+def test_aenderung_offenes_ende_und_offener_beginn():
+    """Anstieg ohne Abfall bis zum Ende der Daten bzw. Abfall ohne Anstieg seit Beginn -> Ereignis mit offener Seite."""
+    t = lambda h, m: dt.datetime(2026, 11, 29, h, m, tzinfo=UTC)                         # noqa: E731
+    f, = _aenderung([_band_reihe(1.81e6, 622, [0.0] * 8 + [8.0] * 10, 4)])
+    assert f.kennzahlen["ende_offen"] and f.kennzahlen["ende_grund"] == "datenende" and "beginn_offen" not in f.kennzahlen
+    assert f.spans == [(t(13, 20), t(15, 0))] and "ein Abfall ist nicht beobachtet" in f.text and "Ende der Daten" in f.text
+    f, = _aenderung([_band_reihe(1.81e6, 622, [8.0] * 10 + [0.0] * 8, 5)])
+    assert f.kennzahlen["beginn_offen"] and f.kennzahlen["beginn_grund"] == "datenbeginn" and "ende_offen" not in f.kennzahlen
+    assert f.spans == [(t(12, 0), t(13, 40))] and "ein Anstieg davor ist nicht beobachtet" in f.text
+
+
+def test_aenderung_offenes_ende_vor_datenluecke():
+    """Der Abfall fällt in eine Datenlücke: Ende offen, Zeitbereich bis zur letzten Messung vor der Lücke."""
+    vorher = _band_reihe(1.81e6, 622, [0.0] * 8 + [8.0] * 6, 6)
+    spaeter = _band_reihe(1.81e6, 622, [0.0] * 6, 7, t0=dt.datetime(2026, 11, 29, 18, 0, tzinfo=UTC))
+    f, = _aenderung([vorher, spaeter])
+    assert f.kennzahlen["ende_offen"] and f.kennzahlen["ende_grund"] == "datenluecke" and "danach Datenlücke" in f.text
+    assert f.spans == [(dt.datetime(2026, 11, 29, 13, 20, tzinfo=UTC), dt.datetime(2026, 11, 29, 14, 20, tzinfo=UTC))]
+
+
+def test_aenderung_geraetefehler_ist_kein_offenes_ereignis():
+    """Pegel fällt am Ende weit unter den üblichen Rauschboden (Gerätefehler wie am 27.11.2026) -> kein Merkmal."""
+    assert _aenderung([_band_reihe(1.81e6, 622, [0.0] * 30 + [-20.0] * 3, 8)]) == []
+
+
+@pytest.mark.testdaten
+def test_aenderung_06_12_offenes_ende():
+    """Echte Daten: 06.12.2026 ab 15:10 UTC 160 m +17 dB und 80 m, Abfall in der Datenlücke ab 07.12. 11:10 UTC."""
+    from enams.quellen.csv_dateien import lese_tageszip
+    bereiche = [(1.81e6, 2.0e6), (3.5e6, 3.8e6)]
+    sp = [lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", bereiche) for tag in ("2026-12-06", "2026-12-07")]
+    f = [x for x in _aenderung([s.band(lo, hi) for s in sp for lo, hi in bereiche]) if x.kennzahlen.get("ende_offen")]
+    assert len(f) == 1 and f[0].kennzahlen["ende_grund"] == "datenluecke"
+    assert f[0].spans == [(dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC), dt.datetime(2026, 12, 7, 11, 10, tzinfo=UTC))]
+    b160, = [b for b in f[0].kennzahlen["bereiche"] if b["von_mhz"] == 1.81]
+    assert b160["anstieg_db"] > 15
+
+
 # --- Helfer linien ----------------------------------------------------------------------------------------------
 
 def _lf_reihe(f0_hz, an, n=20, seed=0):
@@ -249,6 +293,51 @@ def test_linien_dauerlinien_sind_kein_merkmal():
     from enams.erkenner import Kontext
     lf = _lf_reihe(16e3, range(20))                                         # immer an: Dauerträger, kein Schaltvorgang
     assert linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, lf=[lf])) == []
+
+
+def _linien_breitband(versatz: int):
+    """LF-Oberwellen von 16 kHz in den Messungen 6–13; im 160-m-Band ab Messung 6 + versatz +12 dB breitbandig bis zum
+    Ende (ohne Kamm), wie eine Quelle, deren LF-Linie früher verloren geht als ihr Breitbandrauschen."""
+    from enams.helfer import linien
+    from enams.erkenner import Kontext
+    lf = _lf_reihe(16e3, range(6, 14))
+    band = _band_reihe(1.81e6, 622, [0.0] * (6 + versatz) + [12.0] * (14 - versatz), 3, t0=lf.zeiten_utc[0])
+    return linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[band], lf=[lf]))
+
+
+def test_linien_gleichlauf_ohne_kamm():
+    """Rauschboden schaltet mit den LF-Linien ein: Nachweis über Gleichlauf, obwohl kein Kamm im Band; der Block danach
+    (Störer im Band noch an) zählt nicht als Vergleich."""
+    f, = _linien_breitband(0)
+    n, = f.kennzahlen["baender_nachgewiesen"]
+    assert n["von_mhz"] == 1.81 and n["zeitbereiche"] == [] and n["r"] is None
+    assert n["gleichlauf_zeitbereiche"] == ["29.11. 11:00–12:20"] and n["gleichlauf_anhebung_db"] == pytest.approx(12, abs=1)
+    assert "Rauschboden schaltet mit in 1,81–2,00 MHz" in f.text and "Kamm auch" not in f.text
+
+
+def test_linien_kein_gleichlauf_bei_versetzter_kante():
+    """Bandpegel steigt 30 Minuten nach den LF-Linien: kein Gleichlauf (höchstens ein Messschritt Abstand)."""
+    f, = _linien_breitband(3)
+    assert f.kennzahlen["baender_nachgewiesen"] == []
+
+
+@pytest.mark.testdaten
+def test_linien_06_12_gleichlauf_160m():
+    """Echte Daten: 6,40-kHz-Quelle ab 06.12.2026 15:10 UTC; Kamm in 160 m verwischt, Rauschboden schaltet mit."""
+    from enams.quellen.csv_dateien import lese_tageszip
+    from enams.helfer import linien
+    from enams.erkenner import Kontext
+    lf, band = [], []
+    for tag in ("2026-12-06", "2026-12-07"):
+        sp = lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
+        lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
+    f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 12, 6), dt.date(2026, 12, 7)],
+                                          raster_min=10, spektren=band, lf=lf))
+         if abs(x.kennzahlen["grundfrequenz_khz"] - 6.40) < 0.05]
+    assert len(f) == 1 and f[0].spans[0][0] == dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC)
+    n, = f[0].kennzahlen["baender_nachgewiesen"]
+    assert n["von_mhz"] == 1.81 and n["gleichlauf_zeitbereiche"][0].startswith("06.12. 15:10")
+    assert n["gleichlauf_anhebung_db"] > 15
 
 
 @pytest.mark.testdaten

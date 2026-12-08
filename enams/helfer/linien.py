@@ -15,8 +15,15 @@ Verfahren:
    Gruppe erklären (Abweichung höchstens 1,5 Bins). Gruppen ohne gemeinsame Grundfrequenz werden nicht gemeldet.
 5. Gruppen mit nahezu gleicher Grundfrequenz (±1 %, die Taktfrequenz wandert leicht) sind eine Quelle.
 6. Gegenprobe in den Bändern (Kontext.spektren): je Zeitbereich Differenzspektrum während minus direkt davor
-   und danach. Ist es mit f0 periodisch – Autokorrelation bei f0 um mindestens min_band_r höher als im Tal
-   bei f0/2 und 1,5·f0 –, gilt der Kamm im Band als nachgewiesen.
+   und danach. Ein Vergleichsblock (davor bzw. danach) zählt nur, wenn der Bandpegel dort nicht ebenfalls angehoben
+   ist (höchstens max(ref_toleranz_db, halbe Anhebung) über dem niedrigeren Block); sonst läuft der Störer im Band
+   noch, etwa weil die LF-Linie wegen wandernder Taktfrequenz früher verloren geht. Zwei Nachweise:
+   a) Kamm: Differenzspektrum mit f0 periodisch – Autokorrelation bei f0 um mindestens min_band_r höher als im Tal
+      bei f0/2 und 1,5·f0.
+   b) Gleichlauf: Der Bandpegel (Median über die Bins) hat am Beginn oder Ende des Zeitbereichs eine scharfe Kante
+      (Kantenerkennung des Helfers aenderung, mindestens gleichlauf_db) höchstens gleichlauf_schritte Messschritte
+      neben der Schaltzeit der LF-Linien, und liegt im Zeitbereich mindestens gleichlauf_db über dem Vergleich.
+      Das trägt auch dann, wenn der Kamm im Band breitbandig verwischt ist (wandernde Taktfrequenz, hohe Ordnung).
 """
 from __future__ import annotations
 import datetime as dt
@@ -28,6 +35,7 @@ from .aenderung import bereiche_zusammenfuehren
 
 STANDARD = {"boden_khz": 10.0, "schwelle_db": 10.0, "min_messungen": 3, "max_anteil": 0.8, "min_gleichlauf": 0.6,
             "min_khz": 2.0, "max_khz": 100.0, "max_ordnung": 40, "min_band_r": 0.5,
+            "ref_toleranz_db": 1.5, "gleichlauf_db": 3.0, "gleichlauf_schritte": 1,
             "bekannte_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
             "bekannte_toleranz_khz": 0.8}
 
@@ -134,29 +142,51 @@ def _periodizitaet(d: np.ndarray, bw: float, f0: float) -> float | None:
 
 
 def band_nachweis(baender: list[dict], spans: list[tuple], f0: float, schritt: dt.timedelta, p: dict) -> list[dict]:
-    """Ist der Kamm mit f0 in einem Band nachweisbar? Je Zeitbereich: Mittel während minus Mittel direkt davor und danach
-    (je bis zu 6 Messungen, gleicher Tag), damit Tagesgang und andere Ereignisse den Vergleich nicht überdecken."""
-    from .aenderung import _mittel_db
+    """Ist die Quelle in einem Band nachweisbar (Schritt 6)? Je Zeitbereich: Mittel während minus Mittel direkt davor und
+    danach (je bis zu 6 Messungen, gleicher Tag, nur Blöcke ohne Störer), damit Tagesgang und andere Ereignisse den
+    Vergleich nicht überdecken. Rückgabe je Band mit Nachweis: Kamm-Zeitbereiche (zeitbereiche, r) und
+    Gleichlauf-Zeitbereiche (gleichlauf_zeitbereiche)."""
+    from .aenderung import _mittel_db, kanten, STANDARD as KANTEN
     out = []
+    tol = p["gleichlauf_schritte"] * schritt
     for b in baender:
-        beste, bereiche = None, []
+        with np.errstate(all="ignore"):
+            pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
+        ks = kanten(pegel, b["zeiten"], schritt, {**KANTEN, "schwelle_db": p["gleichlauf_db"]})
+        kamm, gleich, kamm_zb, gleich_zb = None, None, [], []
         for a, e in spans:
             innen = [j for j, t in enumerate(b["zeiten"]) if a <= t < e]
             vor = [j for j, t in enumerate(b["zeiten"]) if a - 6 * schritt <= t < a and t.date() == a.date()]
             nach = [j for j, t in enumerate(b["zeiten"]) if e <= t < e + 6 * schritt and t.date() == (e - schritt).date()]
-            ref = vor + nach
-            if len(innen) < p["min_messungen"] or len(ref) < 2:
+            bloecke = [x for x in (vor, nach) if x]
+            if len(innen) < p["min_messungen"] or not bloecke:
+                continue
+            p_innen = float(np.nanmedian(pegel[innen]))
+            basis = min(float(np.nanmedian(pegel[x])) for x in bloecke)
+            grenze = basis + max(p["ref_toleranz_db"], 0.5 * (p_innen - basis))
+            sauber = [x for x in bloecke if float(np.nanmedian(pegel[x])) <= grenze]
+            ref = [j for x in sauber for j in x]
+            if len(ref) < 2:
                 continue
             d = _mittel_db(b["werte"][:, innen]) - _mittel_db(b["werte"][:, ref])
+            zeit = f"{a:%d.%m. %H:%M}–{e:%H:%M}"
             r = _periodizitaet(d, b["bw"], f0)
-            if r is None or r < p["min_band_r"]:
-                continue
-            bereiche.append(f"{a:%d.%m. %H:%M}–{e:%H:%M}")
-            if beste is None or r > beste["r"]:
-                beste = {"von_mhz": round(float(b["f"][0]) / 1e6, 3), "bis_mhz": round(float(b["f"][-1]) / 1e6, 3), "r": round(r, 2),
-                         "anhebung_db": round(float(np.nanmedian(d)), 1)}
-        if beste:
-            out.append({**beste, "zeitbereiche": bereiche})
+            if r is not None and r >= p["min_band_r"]:
+                kamm_zb.append(zeit)
+                if kamm is None or r > kamm["r"]:
+                    kamm = {"r": round(r, 2), "anhebung_db": round(float(np.nanmedian(d)), 1)}
+            anhebung = p_innen - float(np.nanmedian(pegel[ref]))
+            kante_an = vor in sauber and any(k["sprung"] > 0 and abs(b["zeiten"][k["i"]] - a) <= tol for k in ks)
+            kante_aus = nach in sauber and any(k["sprung"] < 0 and abs(b["zeiten"][k["i"]] - e) <= tol for k in ks)
+            if (kante_an or kante_aus) and anhebung >= p["gleichlauf_db"]:
+                gleich_zb.append(zeit)
+                if gleich is None or anhebung > gleich["anhebung_db"]:
+                    gleich = {"anhebung_db": round(anhebung, 1)}
+        if kamm or gleich:
+            out.append({"von_mhz": round(float(b["f"][0]) / 1e6, 3), "bis_mhz": round(float(b["f"][-1]) / 1e6, 3),
+                        "r": kamm["r"] if kamm else None, "anhebung_db": (kamm or gleich)["anhebung_db"],
+                        "zeitbereiche": kamm_zb, "gleichlauf_zeitbereiche": gleich_zb,
+                        **({"gleichlauf_anhebung_db": gleich["anhebung_db"]} if gleich else {})})
     return out
 
 
@@ -178,7 +208,7 @@ def zusammenfuehren(gruppen: list[tuple[float, list[dict], list[int]]], toleranz
     return out
 
 
-@helfer("linien", "0.1.1", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
+@helfer("linien", "0.2.0", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
         ("OBERWELLEN_TAKTFREQUENZ",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("linien", {}).items() if x in STANDARD}, **parameter}
@@ -222,8 +252,12 @@ def pruefe(k, **parameter):
         if len(f0s) > 1 and max(f0s) - min(f0s) >= 10:
             takt += f" ({_z(min(f0s) / 1e3, 2)}–{_z(max(f0s) / 1e3, 2)})"
         text = f"Oberwellen einer Taktfrequenz von {takt} schalten gemeinsam ({oberwellen}; {zeit})"
-        if nachweis:
+        if any(n["zeitbereiche"] for n in nachweis):
             text += "; Kamm auch nachweisbar in " + ", ".join(
-                f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz ({', '.join(n['zeitbereiche'])})" for n in nachweis)
+                f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz ({', '.join(n['zeitbereiche'])})" for n in nachweis if n["zeitbereiche"])
+        if any(n["gleichlauf_zeitbereiche"] for n in nachweis):
+            text += "; Rauschboden schaltet mit in " + ", ".join(
+                f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz (+{_z(n['gleichlauf_anhebung_db'])} dB; {', '.join(n['gleichlauf_zeitbereiche'])})"
+                for n in nachweis if n["gleichlauf_zeitbereiche"])
         out.append(mm.Merkmal("Geschaltete Oberwellen", "warnung", text, spans, kategorie="OBERWELLEN_TAKTFREQUENZ", kennzahlen=kz))
     return out

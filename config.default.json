@@ -97,6 +97,7 @@
     "max_dauer_h": 12.0,
     "min_plateau": 0.8,
     "toleranz_schritte": 2,
+    "offen_boden_quantil": 0.1,
     "min_periode_r": 0.4
   },
   "linien": {
@@ -105,6 +106,9 @@
     "max_anteil": 0.8,
     "min_gleichlauf": 0.6,
     "min_band_r": 0.5,
+    "ref_toleranz_db": 1.5,
+    "gleichlauf_db": 3.0,
+    "gleichlauf_schritte": 1,
     "bekannte_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0]
   },
   "tagesgang": {
