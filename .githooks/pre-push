@@ -1,16 +1,22 @@
 #!/bin/sh
 # Prüft vor dem Push alle neuen Commits einzeln (zweite Sicherung, falls ein Commit ohne Hook entstand).
+# Lassen sich die neuen Commits nicht bestimmen, bricht der Push ab, statt ungeprüft durchzugehen.
 pruefung="$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py"
-null=0000000000000000000000000000000000000000
+ist_null() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }     # 40 (SHA-1) oder 64 (SHA-256) Nullen
+abbruch() { echo "Push abgebrochen: $1" >&2; exit 1; }
 while read -r lokal_ref lokal_sha remote_ref remote_sha; do
-  [ "$lokal_sha" = "$null" ] && continue                         # Zweig wird gelöscht
-  if [ "$remote_sha" = "$null" ]; then
-    commits=$(git rev-list "$lokal_sha" --not --remotes)          # neuer Zweig: alles, was noch nicht auf dem Server ist
+  ist_null "$lokal_sha" && continue                                       # Zweig wird gelöscht
+  if ! ist_null "$remote_sha" && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    commits=$(git rev-list "$remote_sha..$lokal_sha") \
+      || abbruch "neue Commits für $remote_ref nicht bestimmbar ($remote_sha..$lokal_sha)."
   else
-    commits=$(git rev-list "$remote_sha..$lokal_sha")
+    # Neuer Zweig oder Stand des Servers lokal unbekannt (nicht abgerufen, anderes Hash-Verfahren):
+    # alles prüfen, was auf keinem bekannten Server-Zweig liegt.
+    commits=$(git rev-list "$lokal_sha" --not --remotes) \
+      || abbruch "neue Commits für $remote_ref nicht bestimmbar ($lokal_sha)."
   fi
   for c in $commits; do
-    python3 -I "$pruefung" --bereich "$c^!" || { echo "Push abgebrochen (Commit $c)." >&2; exit 1; }
+    python3 -I "$pruefung" --bereich "$c^!" || abbruch "Geheimnis-Prüfung schlägt an (Commit $c)."
   done
 done
 exit 0
