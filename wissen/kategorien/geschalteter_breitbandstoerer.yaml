@@ -11,6 +11,7 @@ beschreibung: >-
 merkmale:
   - Pegelsprung von mehreren dB über viele Bins innerhalb eines Messintervalls
   - Beginn und Ende scharf, dazwischen nahezu konstant
+  - Dauer höchstens 24 h; was länger anhält, ist ein dauerhafter Pegelsprung
   - Beginn oder Ende kann außerhalb der Daten liegen (Ende des Zeitraums, Datenlücke); dann ist nur eine Flanke beobachtet
   - oft abends oder zu festen Uhrzeiten, häufig an bestimmten Wochentagen
 ursachen:
@@ -21,6 +22,8 @@ abgrenzung:
     unterschied: folgt Sonnenauf- und -untergang, nicht festen Uhrzeiten
   - kategorie: KURZER_BREITBANDIMPULS
     unterschied: nur ein bis zwei Messintervalle lang
+  - kategorie: PEGELSPRUNG_DAUERHAFT
+    unterschied: der neue Pegel hält mindestens 24 h an
 massnahmen:
   - Wochenvergleich auf Wiederholung nach Wochentag und Uhrzeit prüfen
   - Zeiten mit Anwohnern oder Betreibern abgleichen
@@ -30,14 +33,15 @@ erkennung:
   status: umgesetzt
   verfahren: >-
     Je Band Median über die Bins je Messzeitpunkt bilden (Rauschboden); Sprünge größer als ein Schwellwert
-    zwischen zwei Messintervallen suchen; Paare aus Anstieg und Abfall zu Zeitbereichen verbinden. Ein Anstieg ohne
+    zwischen zwei Messintervallen suchen; Paare aus Anstieg und Abfall (höchstens 24 h auseinander) zu Zeitbereichen
+    verbinden. Ein Anstieg ohne
     Abfall bis zum Ende des lückenlosen Abschnitts (Ende der Daten oder Datenlücke) ist ein Ereignis mit offenem Ende,
     ein Abfall ohne Anstieg seit Beginn des Abschnitts eines mit offenem Beginn; der Pegel ohne Störer muss dabei auf
     Höhe des üblichen Rauschbodens liegen (sonst Gerätefehler), und ein Einbruch mit Rückkehr zählt nicht.
     Gleiche Schaltzeiten in mehreren Bändern ergeben ein Merkmal; das Differenzspektrum wird auf eine
     Periode (versteckter Kamm) geprüft.
   parameter: [aenderung.schwelle_db, aenderung.fenster, aenderung.min_steilheit, aenderung.min_messungen,
-              aenderung.offen_boden_quantil]
+              aenderung.max_dauer_h, aenderung.offen_boden_quantil]
   liefert: [Zeitbereich, Frequenzbereiche mit Pegelanstieg in dB, Wochentag, Periode im Differenzspektrum,
             offenes Ende oder offener Beginn mit Grund (Datenende, Datenbeginn, Datenlücke)]
 beispiele:
@@ -50,5 +54,5 @@ beispiele:
   - station: 332
     zeitraum: ab 2026-12-06 15:10 UTC, Ende nicht beobachtet (Datenlücke ab 2026-12-07 11:10 UTC)
     notiz: 160 m +17 dB, 80 m +7 dB; gleichzeitig LF-Oberwellen einer Taktfrequenz von 6,40 kHz (153,8 und 159,9 kHz)
-version: 4
-geaendert: 2026-12-07
+version: 5
+geaendert: 2026-12-08

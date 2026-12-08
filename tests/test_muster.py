@@ -146,6 +146,29 @@ def test_sprung_dauerhaft_aber_nicht_ereignis(cfg):
     assert sprung.pruefe(_kontext(cfg, zeiten, _band(zeiten, ereignis))) == []
 
 
+def test_sprung_ereignis_vor_datenluecke_am_ende(cfg):
+    """Wie am 06./07.12.2026: Anstieg 20 h vor dem Ende der Daten, Rückkehr in einer Datenlücke. Die Segmentierung legt
+    die Stufe wegen min_stunden früher; die Kante liegt aber im letzten Tag und der Pegel kehrt zurück: kein Merkmal."""
+    from enams.helfer import sprung
+    t0, aus = dt.datetime(2026, 11, 27, 15, 10, tzinfo=UTC), dt.datetime(2026, 11, 28, 11, 10, tzinfo=UTC)
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 6) if not aus <= t < aus.replace(hour=21)]
+    tagesgang = lambda t: 2 * np.sin(2 * np.pi * (t.hour * 60 + t.minute) / 1440)  # noqa: E731
+    pegel = [10 + tagesgang(t) + (16 if t0 <= t < aus else 0) for t in zeiten]
+    assert sprung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel))) == []
+
+
+def test_sprung_rueckkehr_kurz_vor_dem_ende(cfg):
+    """Stufe über 36 h, danach 6 h wieder auf dem alten Pegel: gemeldet bis zur Rückkehr, nicht bis zum Ende."""
+    from enams.helfer import sprung
+    zeiten = _zeiten(dt.date(2026, 11, 23), 6)
+    t0, t1 = dt.datetime(2026, 11, 27, 6, 0, tzinfo=UTC), dt.datetime(2026, 11, 28, 18, 0, tzinfo=UTC)
+    tagesgang = lambda t: 2 * np.sin(2 * np.pi * (t.hour * 60 + t.minute) / 1440)  # noqa: E731
+    pegel = [10 + tagesgang(t) + (6 if t0 <= t < t1 else 0) for t in zeiten]
+    f, = sprung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert f.spans[0][0] == t0 and f.kennzahlen["rueckkehr"] and f.kennzahlen["bis"] == "2026-11-28T17:50:00+00:00"
+    assert "bis 28.11. 17:50 UTC, danach wieder auf dem Pegel davor" in f.text
+
+
 # ---------- wetterbezug (M9) ----------
 
 def test_wetterbezug_feuchte_und_regen(cfg):

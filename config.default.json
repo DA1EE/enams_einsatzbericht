@@ -94,7 +94,7 @@
     "rueckkehr_db": 1.5,
     "rueckkehr_anteil": 0.3,
     "min_messungen": 3,
-    "max_dauer_h": 12.0,
+    "max_dauer_h": 24.0,
     "min_plateau": 0.8,
     "toleranz_schritte": 2,
     "offen_boden_quantil": 0.1,
@@ -142,7 +142,8 @@
     "min_stunden": 24,
     "min_anteil_tage": 0.8,
     "max_spruenge": 3,
-    "max_tiefe": 3
+    "max_tiefe": 3,
+    "min_rueckkehr_stunden": 2
   },
   "wetterbezug": {
     "min_r": 0.5,

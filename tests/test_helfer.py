@@ -239,6 +239,19 @@ def test_aenderung_offenes_ende_vor_datenluecke():
     assert f.spans == [(dt.datetime(2026, 11, 29, 13, 20, tzinfo=UTC), dt.datetime(2026, 11, 29, 14, 20, tzinfo=UTC))]
 
 
+def test_aenderung_rechteck_ueber_18_stunden():
+    """Ab 0.3.0 gilt ein Anstieg mit Abfall bis 24 h später als Ereignis (bis 0.2.0: 12 h); 18 h über Nacht."""
+    t0 = dt.datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+    f, = _aenderung([_band_reihe(1.81e6, 622, [0.0] * 12 + [8.0] * 108 + [0.0] * 12, 9)])
+    assert "ende_offen" not in f.kennzahlen and "beginn_offen" not in f.kennzahlen
+    assert f.spans == [(t0 + dt.timedelta(hours=2), t0 + dt.timedelta(hours=20))] and f.kennzahlen["dauer_min"] == 18 * 60
+
+
+def test_aenderung_rechteck_ueber_30_stunden_ist_kein_ereignis():
+    """Länger als max_dauer_h (24 h): kein Ereignis von aenderung, auch kein offenes (Fall für den Helfer sprung)."""
+    assert _aenderung([_band_reihe(1.81e6, 622, [0.0] * 12 + [8.0] * 180 + [0.0] * 12, 10)]) == []
+
+
 def test_aenderung_geraetefehler_ist_kein_offenes_ereignis():
     """Pegel fällt am Ende weit unter den üblichen Rauschboden (Gerätefehler wie am 27.11.2026) -> kein Merkmal."""
     assert _aenderung([_band_reihe(1.81e6, 622, [0.0] * 30 + [-20.0] * 3, 8)]) == []
@@ -255,6 +268,19 @@ def test_aenderung_06_12_offenes_ende():
     assert f[0].spans == [(dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC), dt.datetime(2026, 12, 7, 11, 10, tzinfo=UTC))]
     b160, = [b for b in f[0].kennzahlen["bereiche"] if b["von_mhz"] == 1.81]
     assert b160["anstieg_db"] > 15
+
+
+@pytest.mark.testdaten
+def test_sprung_06_12_kein_dauerhafter_sprung():
+    """Echte Daten 30.11.–07.12.2026: Der Störer ab 06.12. 15:10 UTC (160 m +17 dB) ist am 07.12. vor 11:30 UTC wieder
+    aus. sprung 0.1.0 meldete ihn als dauerhafte Stufe ab 13:30 UTC bis zum Ende; es ist ein Ereignis (aenderung)."""
+    from enams.quellen.csv_dateien import lese_tageszip
+    from enams.helfer import sprung
+    from enams.erkenner import Kontext
+    tage = [dt.date(2026, 11, 30) + dt.timedelta(days=i) for i in range(8)]
+    sp = [lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", [(1.81e6, 2.0e6)]) for tag in tage]
+    assert sprung.pruefe(Kontext(cfg={"sprung": {}, "baender_khz": {"160 m": [1810, 2000]}}, tage=tage, raster_min=10,
+                                 spektren=[s.band(1.81e6, 2.0e6) for s in sp])) == []
 
 
 # --- Helfer linien ----------------------------------------------------------------------------------------------

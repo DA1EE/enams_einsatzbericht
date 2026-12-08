@@ -12,11 +12,13 @@ beschreibung: >-
 merkmale:
   - Stufe von mindestens 3 dB gegenüber dem Tagesgang vor dem Sprung
   - an mindestens 80 % der Tage danach mindestens die halbe Stufe
+  - neuer Pegel hält mindestens 24 h an (bis zur Rückkehr auf den alten Pegel, zur nächsten Stufe oder zum Ende der Daten)
 ursachen:
   - neues Gerät in der Nachbarschaft (Wallbox, Wärmepumpe, Photovoltaik), Defekt, Abschaltung, Änderung am Messaufbau
 abgrenzung:
   - kategorie: GESCHALTETER_BREITBANDSTOERER
-    unterschied: dort kehrt der Pegel nach Stunden zurück
+    unterschied: dort kehrt der Pegel nach höchstens 24 h zurück; auch ein Störer, der weniger als 24 h vor dem Ende der Daten
+      einschaltet oder nach weniger als 24 h zurückkehrt (06.12.2026 15:10 bis 07.12. etwa 11:20 UTC, 160 m +17 dB)
   - kategorie: EINGRIFF_WIRKUNG
     unterschied: dort ist die Ursache als Eingriff vor Ort protokolliert
 massnahmen:
@@ -28,12 +30,17 @@ erkennung:
   verfahren: >-
     Je Band Residuum gegen den Median je Tageszeit; binäre Segmentierung mit Medianen (mindestens 24 h je Abschnitt).
     Die Stufe wird gegen den Tagesgang vor dem Sprung geprüft und muss an 80 % der Tage danach halb erreicht werden;
-    Kandidaten bis Tiefe 3, höchstens drei Stufen je Band.
-  parameter: [sprung.schwelle_db, sprung.min_stunden, sprung.min_anteil_tage, sprung.max_spruenge, sprung.max_tiefe]
-  liefert: [Band, Zeitpunkt, Stufe in dB, Anteil der Tage danach]
+    Kandidaten bis Tiefe 3, höchstens drei Stufen je Band. Ein Kandidat weniger als 48 h vor dem Ende (nach dem Beginn)
+    der Daten wird auf die scharfe Kante gelegt, die die Stufe erklärt; die Segmentierung kann ihn dort wegen der 24 h
+    nicht hinlegen. Fällt der Pegel danach (Abschnitte ab 2 h) wieder auf den alten Pegel zurück, endet die Stufe an
+    der Gegenkante. Liegen dann vor oder nach dem Zeitpunkt weniger als 24 h Daten, ist es keine dauerhafte Stufe,
+    sondern ein Ereignis (geschalteter Breitbandstörer, gegebenenfalls mit offenem Ende).
+  parameter: [sprung.schwelle_db, sprung.min_stunden, sprung.min_anteil_tage, sprung.max_spruenge, sprung.max_tiefe,
+              sprung.min_rueckkehr_stunden]
+  liefert: [Band, Zeitpunkt, Stufe in dB, Anteil der Tage danach, Ende der Stufe, Rückkehr auf den alten Pegel]
 beispiele:
   - station: 332
     zeitraum: ab 2026-11-15 13:40 UTC, ab 2026-11-23 20:40 UTC und ab 2026-11-24 21:50 UTC
     notiz: 630 m, Rauschboden erst etwa 7 dB tiefer, dann in zwei Stufen von je etwa 4 dB höher (Kalibrierlauf mit den Testdaten 13.11.–03.12.2026)
-version: 2
-geaendert: 2026-12-05
+version: 3
+geaendert: 2026-12-08

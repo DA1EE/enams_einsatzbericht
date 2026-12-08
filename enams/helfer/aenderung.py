@@ -11,7 +11,7 @@ Verfahren je Frequenzbereich (z. B. Band):
    (scharfe Kante, kein allmählicher Verlauf). Je Kante wird nur das lokale Maximum behalten.
 3. Ereignis = Anstieg und der nächste Abfall, nach dem der Pegel wieder beim Ausgangswert liegt
    (Abweichung höchstens max(rueckkehr_db, rueckkehr_anteil · Anstieg)), Dauer mindestens min_messungen und
-   höchstens max_dauer_h. Der Pegel muss während des Ereignisses (Median) mindestens schwelle_db über dem
+   höchstens max_dauer_h (24 h: länger zuständig ist der Helfer sprung). Der Pegel muss während des Ereignisses (Median) mindestens schwelle_db über dem
    Ausgangswert liegen – sonst waren Anstieg und Abfall zwei unabhängige Sprünge – und mindestens min_plateau
    der Messungen dazwischen über der halben Sprunghöhe (ein Rechteck, keine Folge einzelner Spitzen).
    Messungen ohne Pegel (Lücken in den Daten) beenden jede Kante.
@@ -37,7 +37,7 @@ from .. import merkmale as mm
 from . import helfer
 
 STANDARD = {"schwelle_db": 3.0, "fenster": 3, "min_steilheit": 0.4, "rueckkehr_db": 1.5, "rueckkehr_anteil": 0.3,
-            "min_messungen": 3, "max_dauer_h": 12.0, "min_plateau": 0.8, "toleranz_schritte": 2, "offen_boden_quantil": 0.1, "min_periode_r": 0.4, "periode_min_khz": 2.0, "periode_max_khz": 100.0}
+            "min_messungen": 3, "max_dauer_h": 24.0, "min_plateau": 0.8, "toleranz_schritte": 2, "offen_boden_quantil": 0.1, "min_periode_r": 0.4, "periode_min_khz": 2.0, "periode_max_khz": 100.0}
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 
@@ -218,7 +218,7 @@ def _mittel_db(werte: np.ndarray) -> np.ndarray:
         return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
 
 
-@helfer("aenderung", "0.2.0", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.3.0", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("aenderung", {}).items() if x in STANDARD}, **parameter}
