@@ -19,9 +19,10 @@ $(BUILD)/architektur.html: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
 	mkdir -p $(BUILD)
 	$(PANDOC) --embed-resources -o $@
 
-$(BUILD)/architektur.pdf: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
-	mkdir -p $(BUILD)
-	$(PANDOC) --pdf-engine=weasyprint -o $@
+# PDF aus der HTML-Fassung: Dort sind Bilder und Diagramme schon eingebettet; direkt aus pandoc fehlten die Bilder
+# aus docs/bilder (WeasyPrint löste ihre Pfade vom Projektordner aus auf).
+$(BUILD)/architektur.pdf: $(BUILD)/architektur.html
+	weasyprint $< $@
 
 # Beispielbilder aus den Testdaten neu erzeugen (nur mit Ordner testdaten/)
 bilder:

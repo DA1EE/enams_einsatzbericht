@@ -1115,11 +1115,12 @@ Das Architekturdokument bleibt Text (Markdown), damit es in Git versioniert und 
 | 2. Bilder | `make bilder`: Skripte in `docs/skripte/` erzeugen die PNGs aus den Testdaten | `docs/bilder/*.png` |
 | 3. Diagramme | Pandoc mit Lua-Filter `docs/pipeline/plantuml.lua`: jeder `plantuml`-Block → `plantuml -tsvg` | `build/diagramme/*.svg` |
 | 4. HTML | Pandoc mit Inhaltsverzeichnis, CSS, alle Bilder eingebettet | `build/architektur.html` (eine Datei) |
-| 5. PDF | Pandoc mit `--pdf-engine=weasyprint` (dieselbe Engine wie der Einsatzbericht), Seitenzahlen „Seite X von Y“ | `build/architektur.pdf` |
+| 5. PDF | WeasyPrint aus der HTML-Fassung (dieselbe Engine wie der Einsatzbericht), Seitenzahlen „Seite X von Y“ | `build/architektur.pdf` |
 | 6. Automatik | GitHub Actions bei jeder Änderung unter `docs/` | HTML und PDF als Build-Artefakt |
 
 - Alle Werkzeuge stecken in einem eigenen Container (`Dockerfile.docs`: Pandoc, PlantUML mit Java und Graphviz, WeasyPrint); lokal reicht `make docs` bzw. `docker run --rm -v "$PWD":/work enams-docs`.
 - Geprüft: Der Pandoc-Durchlauf mit Lua-Filter, Bildverknüpfung und eingebetteten Bildern läuft (mit einem Platzhalter für PlantUML). PlantUML selbst und WeasyPrint waren in der Entwicklungsumgebung nicht installierbar; die Diagramm-Syntax wird beim ersten echten Lauf geprüft.
+- Erster Lauf in GitHub Actions (08.12.2026) scheiterte: Debian Bookworm liefert Pandoc 2.17, das `--embed-resources` noch nicht kennt (ab 2.19). Seitdem baut der Container auf Debian Trixie (Pandoc 3.1). WeasyPrint 62.3 läuft nur mit pydyf bis 0.10 (neuere Versionen brechen die PDF-Erzeugung ab), deshalb ist pydyf festgelegt. Das PDF entsteht aus der HTML-Fassung, weil WeasyPrint beim Aufruf über Pandoc die Bilder aus `docs/bilder/` nicht fand (Pfade vom Projektordner aus aufgelöst; das PDF hatte keine Bilder). Ergebnis im Container: HTML und PDF (93 Seiten) mit allen Bildern und Diagrammen.
 
 ````lua
 -- docs/pipeline/plantuml.lua: rendert ```plantuml-Blöcke zu SVG und ersetzt sie durch eine Abbildung
@@ -1160,9 +1161,9 @@ $(BUILD)/architektur.html: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
 	mkdir -p $(BUILD)
 	$(PANDOC) --embed-resources -o $@
 
-$(BUILD)/architektur.pdf: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
-	mkdir -p $(BUILD)
-	$(PANDOC) --pdf-engine=weasyprint -o $@
+# PDF aus der HTML-Fassung: Dort sind Bilder und Diagramme schon eingebettet
+$(BUILD)/architektur.pdf: $(BUILD)/architektur.html
+	weasyprint $< $@
 
 bilder:
 	for s in docs/skripte/*.py; do python3 -I "$$s" docs/bilder; done
@@ -1176,12 +1177,12 @@ clean:
 
 ```dockerfile
 # Dockerfile.docs: Werkzeuge für die Lesefassung
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-trixie
 RUN apt-get update \
  && apt-get install -y --no-install-recommends make pandoc plantuml graphviz fonts-dejavu-core \
       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
  && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir weasyprint==62.3
+RUN pip install --no-cache-dir weasyprint==62.3 pydyf==0.10.0
 WORKDIR /work
 CMD ["make", "docs"]
 ```
