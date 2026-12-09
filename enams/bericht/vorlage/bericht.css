@@ -38,6 +38,7 @@ table { border-collapse: collapse; width: 100%; margin: 1mm 0 3mm; font-size: 8.
 th, td { border-bottom: 0.5pt solid var(--linie); padding: 1.1mm 1.6mm; text-align: left; vertical-align: top; }
 th { background: #f0f0f0; font-weight: bold; }
 td.zahl, th.zahl { text-align: right; white-space: nowrap; }
+td.nowrap { white-space: nowrap; }
 table.schluessel th { width: 34%; background: none; font-weight: normal; color: #333; }
 tr { break-inside: avoid; }
 

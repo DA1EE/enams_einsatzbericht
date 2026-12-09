@@ -169,6 +169,47 @@ def _merkmal_zeilen(merkmale, katalog, stoerbilder=()) -> list[dict]:
     return zeilen
 
 
+ZONENKUERZEL = {"CET": "MEZ", "CEST": "MESZ"}
+
+
+def _ortszeit(t: dt.datetime | None, zone: str) -> str:
+    """Ortszeit zu einem UTC-Zeitpunkt, z. B. '10:48 MEZ'; das Datum nur, wenn es vom UTC-Datum abweicht."""
+    if t is None:
+        return ""
+    from zoneinfo import ZoneInfo
+    o = t.astimezone(ZoneInfo(zone))
+    kuerzel = ZONENKUERZEL.get(o.tzname(), o.tzname())
+    return f"{o:%d.%m.} {o:%H:%M} {kuerzel}" if o.date() != t.astimezone(UTC).date() else f"{o:%H:%M} {kuerzel}"
+
+
+def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict) -> list[dict]:
+    """Zeilen der Tabelle „Eingriffe vor Ort“ (4.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
+    aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine Änderung ab der Schwelle,
+    oder nicht messbar, wenn vor oder nach dem Schaltzeitpunkt zu wenige Messungen liegen."""
+    from ..helfer.eingriffe import STANDARD as WIRKUNG
+    from ..zeitreihen import bandname
+    p = {**WIRKUNG, **cfg.get("eingriffe", {})}
+    zone = cfg.get("protokoll", {}).get("zeitzone_erfassung", "Europe/Berlin")
+    fenster = dt.timedelta(minutes=p["fenster_min"])
+
+    def messbar(t):
+        return (sum(1 for x in vorhanden if t - fenster <= x < t) >= p["min_messungen"]
+                and sum(1 for x in vorhanden if t <= x < t + fenster) >= p["min_messungen"])
+
+    zeilen = []
+    for e in eingriffe:
+        wirkung = [{"band": bandname(f.kennzahlen["von_mhz"] * 1e6, f.kennzahlen["bis_mhz"] * 1e6, cfg),
+                    "differenz_db": f.kennzahlen["differenz_db"], "nr": f.nr,
+                    "rueckschalten": f.kennzahlen.get("schaltvorgang") == "Rückschalten"}
+                   for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG" and f.kennzahlen.get("eingriff") == e.buchstabe]
+        zeiten = [e.beginn_utc] + ([e.ende_utc] if e.ende_utc else [])
+        zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
+                       "art": e.art, "geraet": e.geraet, "person": e.person, "notiz": e.notiz, "wirkung": wirkung,
+                       "messbar": any(messbar(t) for t in zeiten), "schwelle_db": p["schwelle_db"],
+                       "fenster_min": p["fenster_min"]})
+    return zeilen
+
+
 def _stoerbilder_cfg(cfg: dict) -> dict:
     c = cfg.get("stoerbilder") or {}
     return {"korrelation_min": float(c.get("korrelation_min", sb_mod.KORRELATION_MIN)),
@@ -345,7 +386,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "uebersicht_block_khz": bc.get("uebersicht_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
-        "eingriffe": d.eingriffe, "protokollstand": d.protokollstand,
+        "eingriffe": _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden, cfg), "protokollstand": d.protokollstand,
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
         "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,

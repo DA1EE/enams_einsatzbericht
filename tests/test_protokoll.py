@@ -51,6 +51,99 @@ def test_import_vorlage(tmp_path):
     assert e[0].beginn_utc == dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC) and e[1].art == "eingeschaltet" and e[1].ende_utc is None
 
 
+def _app_export(eintraege, station=332, **kopf):
+    return {"format": "enams-eingriffe/2", "station": station, "app_version": "0.12.0-prototyp", "schema_version": 1,
+            "erzeugt_utc": "2026-12-09T22:29:06Z", **kopf, "eingriffe": eintraege}
+
+
+def _app_eintrag(uid, zeit, schaltung, kategorie, beschreibung, storniert=False, unsicherheit=None):
+    return {"uid": uid, "zeitpunkt_utc": zeit, "unsicherheit_min": unsicherheit, "schaltung": schaltung,
+            "beschreibung": beschreibung, "kategorie": kategorie, "erfasst_utc": "2026-12-08T19:45:00Z",
+            "erfasst_von": "DA1EE", "storniert": storniert}
+
+
+def test_import_app_json(tmp_path):
+    """Export der Erfassungs-App: Schaltvorgänge mit uid; erneuter Import ändert nichts, Änderung und Storno wirken."""
+    import json
+    from enams.protokoll import oeffne, importiere_json, fuer_zeitraum
+    datei = tmp_path / "eingriffe_export.json"
+    eintraege = [_app_eintrag("u1", "2026-12-06T15:07:00Z", "ein", "Ecoflow Delta 3", "angesteckt zur Stromversorgung des ENAMS"),
+                 _app_eintrag("u2", "2026-12-07T16:36:00Z", "aus", "Hausstrom", "Haus vom Stromnetz getrennt", unsicherheit=5),
+                 _app_eintrag("u3", "2026-12-07T17:00:00Z", "aus", "Router", "nie wirksam", storniert=True)]
+    datei.write_text(json.dumps(_app_export(eintraege)), encoding="utf-8")
+    conn = oeffne(tmp_path / "p.sqlite")
+    assert importiere_json(conn, datei, 332) == {"neu": 2, "geaendert": 0, "storniert": 0, "unveraendert": 0, "uebersprungen": 1}
+    tag = lambda d: dt.datetime(2026, 12, d, tzinfo=UTC)                                          # noqa: E731
+    e = fuer_zeitraum(conn, 332, tag(6), tag(8))
+    assert [(x.buchstabe, x.beginn_utc, x.art, x.geraet, x.ende_utc, x.quelle) for x in e] == [
+        ("a", dt.datetime(2026, 12, 6, 15, 7, tzinfo=UTC), "eingeschaltet", "Ecoflow Delta 3", None, "import"),
+        ("b", dt.datetime(2026, 12, 7, 16, 36, tzinfo=UTC), "ausgeschaltet", "Hausstrom", None, "import")]
+    assert e[1].notiz == "Haus vom Stromnetz getrennt (Zeit unsicher ± 5 min)" and e[1].person == "DA1EE" and e[0].uid == "u1"
+    assert importiere_json(conn, datei, 332)["unveraendert"] == 2                    # erneuter Import: keine Doppel
+    eintraege[0]["zeitpunkt_utc"] = "2026-12-06T15:05:00Z"                          # in der App korrigiert
+    eintraege[1]["storniert"] = True                                                 # in der App storniert
+    datei.write_text(json.dumps(_app_export(eintraege)), encoding="utf-8")
+    assert importiere_json(conn, datei) == {"neu": 0, "geaendert": 1, "storniert": 1, "unveraendert": 0, "uebersprungen": 1}
+    e = fuer_zeitraum(conn, 332, tag(6), tag(8))
+    assert [(x.geraet, x.beginn_utc.minute) for x in e] == [("Ecoflow Delta 3", 5)]
+    hist = conn.execute("SELECT h.aktion FROM eingriffe_historie h JOIN eingriffe e ON e.id = h.eingriff_id "
+                        "WHERE e.uid = 'u2' ORDER BY h.id").fetchall()
+    assert [h[0] for h in hist] == ["angelegt", "geloescht"]
+
+
+@pytest.mark.parametrize("kopf, eintrag, meldung", [
+    ({"format": "enams-eingriffe/1"}, None, "Format"),
+    ({"schema_version": 2}, None, "Schema-Version"),
+    ({"station": 333}, None, "Station 333"),
+    ({}, {"schaltung": "umgesteckt"}, "Schaltung"),
+    ({}, {"zeitpunkt_utc": "2026-12-06T15:07:00"}, "ohne Zeitzone"),
+    ({}, {"uid": ""}, "ohne uid"),
+])
+def test_import_app_json_fehler(tmp_path, kopf, eintrag, meldung):
+    """Falsches Format, falsche Station oder ein fehlerhafter Eintrag: nichts wird importiert."""
+    import json
+    from enams.protokoll import oeffne, importiere_json
+    gut = _app_eintrag("u1", "2026-12-06T15:07:00Z", "ein", "Ecoflow Delta 3", "angesteckt")
+    schlecht = {**_app_eintrag("u2", "2026-12-06T16:00:00Z", "aus", "Wallbox", "aus"), **(eintrag or {})}
+    datei = tmp_path / "x.json"
+    datei.write_text(json.dumps({**_app_export([gut, schlecht]), **kopf}), encoding="utf-8")
+    conn = oeffne(tmp_path / "p.sqlite")
+    with pytest.raises(ValueError, match=meldung):
+        importiere_json(conn, datei, 332)
+    assert conn.execute("SELECT COUNT(*) FROM eingriffe").fetchone()[0] == 0
+
+
+def test_alte_ablage_bekommt_uid_spalte(tmp_path):
+    """Protokoll aus der Zeit vor dem JSON-Import (ohne Spalte uid): wird beim Öffnen ergänzt, Einträge bleiben."""
+    import sqlite3
+    from enams.protokoll import oeffne, fuer_zeitraum
+    pfad = tmp_path / "alt.sqlite"
+    alt = sqlite3.connect(pfad)
+    alt.executescript("""CREATE TABLE eingriffe (id INTEGER PRIMARY KEY, station INTEGER NOT NULL, beginn_utc TEXT NOT NULL,
+        ende_utc TEXT, art TEXT NOT NULL, geraet TEXT NOT NULL, ort TEXT, person TEXT, notiz TEXT, quelle TEXT NOT NULL,
+        erfasst_utc TEXT NOT NULL, geaendert_utc TEXT, geloescht INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO eingriffe (station, beginn_utc, art, geraet, quelle, erfasst_utc)
+        VALUES (332, '2026-11-23T18:00:00Z', 'ausgeschaltet', 'Wallbox', 'web', '2026-11-23T18:05:00Z');""")
+    alt.commit(); alt.close()
+    conn = oeffne(pfad)
+    e, = fuer_zeitraum(conn, 332, dt.datetime(2026, 11, 23, tzinfo=UTC), dt.datetime(2026, 11, 24, tzinfo=UTC))
+    assert e.geraet == "Wallbox" and e.uid is None
+
+
+def test_kommandozeile_import_und_liste(tmp_path, capsys):
+    import json
+    from enams.protokoll import main
+    datei = tmp_path / "eingriffe_export.json"
+    datei.write_text(json.dumps(_app_export([_app_eintrag("u1", "2026-12-06T15:07:00Z", "ein", "Ecoflow Delta 3", "angesteckt")])),
+                     encoding="utf-8")
+    db = tmp_path / "p.sqlite"
+    assert main(["--datenbank", str(db), "import", str(datei)]) == 0
+    assert "neu 1" in capsys.readouterr().out
+    assert main(["--datenbank", str(db), "liste", "--station", "332", "--von", "2026-12-06", "--bis", "2026-12-06"]) == 0
+    assert "a  06.12.2026 15:07 UTC  eingeschaltet Ecoflow Delta 3 – angesteckt" in capsys.readouterr().out
+    assert main(["--datenbank", str(db), "import", str(datei), "--station", "333"]) == 1
+
+
 def test_wirkung_eines_eingriffs():
     """Synthetisch: Gerät um 19:00 aus -> Pegel sinkt um 8 dB, um 19:40 wieder an -> steigt um 8 dB."""
     from enams.modell import Spektren

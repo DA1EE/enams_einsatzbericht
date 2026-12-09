@@ -7,9 +7,11 @@
 - In Diagrammen erscheinen Eingriffe mit Kleinbuchstaben (a, b, ... z, aa, ab ...), Merkmale mit Zahlen;
   Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k).
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
+- Import aus der Vorlage (CSV, Ortszeit) oder aus dem Export der Erfassungs-App (JSON, Format enams-eingriffe/2);
+  Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll liste.
 """
 from __future__ import annotations
-import csv, datetime as dt, io, json, sqlite3
+import argparse, csv, datetime as dt, io, json, sqlite3, sys
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -33,6 +35,7 @@ class Eingriff:
     quelle: str = "web"
     id: int | None = None
     erfasst_utc: dt.datetime | None = None
+    uid: str | None = None              # Kennung aus der Erfassungs-App (JSON-Import), verhindert Doppel
     buchstabe: str = ""                 # wird je Bericht vergeben
 
 
@@ -63,7 +66,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS eingriffe (
   id INTEGER PRIMARY KEY, station INTEGER NOT NULL, beginn_utc TEXT NOT NULL, ende_utc TEXT,
   art TEXT NOT NULL, geraet TEXT NOT NULL, ort TEXT, person TEXT, notiz TEXT, quelle TEXT NOT NULL,
-  erfasst_utc TEXT NOT NULL, geaendert_utc TEXT, geloescht INTEGER NOT NULL DEFAULT 0
+  erfasst_utc TEXT NOT NULL, geaendert_utc TEXT, geloescht INTEGER NOT NULL DEFAULT 0, uid TEXT
 );
 CREATE TABLE IF NOT EXISTS eingriffe_historie (
   id INTEGER PRIMARY KEY, eingriff_id INTEGER NOT NULL, zeitpunkt_utc TEXT NOT NULL,
@@ -90,6 +93,10 @@ def oeffne(pfad: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(pfad)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    if "uid" not in {r["name"] for r in conn.execute("PRAGMA table_info(eingriffe)")}:     # Ablage vor dem JSON-Import
+        conn.execute("ALTER TABLE eingriffe ADD COLUMN uid TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS eingriffe_uid ON eingriffe (uid)")
+    conn.commit()
     return conn
 
 
@@ -108,9 +115,10 @@ def erfasse(conn: sqlite3.Connection, e: Eingriff) -> int:
     """Neuen Eintrag anlegen (auch nachträglich: Beginn darf beliebig in der Vergangenheit liegen)."""
     _pruefen(e)
     jetzt = _jetzt()
-    cur = conn.execute("INSERT INTO eingriffe (station, beginn_utc, ende_utc, art, geraet, ort, person, notiz, quelle, erfasst_utc) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                       (e.station, _iso(e.beginn_utc), _iso(e.ende_utc), e.art, e.geraet.strip(), e.ort, e.person, e.notiz, e.quelle, _iso(jetzt)))
+    cur = conn.execute("INSERT INTO eingriffe (station, beginn_utc, ende_utc, art, geraet, ort, person, notiz, quelle, erfasst_utc, uid) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (e.station, _iso(e.beginn_utc), _iso(e.ende_utc), e.art, e.geraet.strip(), e.ort, e.person, e.notiz, e.quelle,
+                        _iso(jetzt), e.uid))
     conn.execute("INSERT INTO eingriffe_historie (eingriff_id, zeitpunkt_utc, person, aktion) VALUES (?, ?, ?, 'angelegt')",
                  (cur.lastrowid, _iso(jetzt), e.person))
     conn.commit()
@@ -149,7 +157,7 @@ def _aus_zeile(r) -> Eingriff:
     r = dict(r)
     return Eingriff(station=r["station"], beginn_utc=_zeit(r["beginn_utc"]), ende_utc=_zeit(r["ende_utc"]), art=r["art"],
                     geraet=r["geraet"], ort=r.get("ort") or "", person=r.get("person") or "", notiz=r.get("notiz") or "",
-                    quelle=r["quelle"], id=r.get("id"), erfasst_utc=_zeit(r.get("erfasst_utc")))
+                    quelle=r["quelle"], id=r.get("id"), erfasst_utc=_zeit(r.get("erfasst_utc")), uid=r.get("uid"))
 
 
 def fuer_zeitraum(conn: sqlite3.Connection, station: int, von: dt.datetime, bis: dt.datetime) -> list[Eingriff]:
@@ -194,3 +202,121 @@ def importiere_csv(conn: sqlite3.Connection, pfad: str | Path, station: int, zei
                 continue
             ids.append(erfasse(conn, e))
     return ids
+
+
+# ---------- Import aus der Erfassungs-App (JSON) ----------
+
+JSON_FORMAT = "enams-eingriffe/2"
+JSON_SCHEMA = 1
+SCHALTUNG = {"ein": "eingeschaltet", "aus": "ausgeschaltet"}
+
+
+def _aus_app(eintrag: dict, station: int) -> Eingriff:
+    """Ein Eintrag der App ist ein einzelner Schaltvorgang: Zeitpunkt, ein/aus, Gerät (kategorie), Beschreibung."""
+    uid = str(eintrag.get("uid") or "").strip()
+    if not uid:
+        raise ValueError("Eintrag ohne uid")
+    schaltung = str(eintrag.get("schaltung", "")).strip().lower()
+    if schaltung not in SCHALTUNG:
+        raise ValueError(f"Eintrag {uid}: Schaltung '{eintrag.get('schaltung')}' unbekannt, erlaubt: ein, aus")
+    zeit = str(eintrag.get("zeitpunkt_utc") or "")
+    if not zeit.endswith("Z") and "+" not in zeit[10:]:
+        raise ValueError(f"Eintrag {uid}: Zeitpunkt '{zeit}' ohne Zeitzone (erwartet UTC mit Z)")
+    beschreibung = str(eintrag.get("beschreibung") or "").strip()
+    notiz = beschreibung
+    if eintrag.get("unsicherheit_min"):
+        notiz = f"{notiz} (Zeit unsicher ± {eintrag['unsicherheit_min']} min)".strip()
+    return Eingriff(station=station, beginn_utc=nach_utc(zeit), art=SCHALTUNG[schaltung],
+                    geraet=str(eintrag.get("kategorie") or "").strip() or beschreibung, person=str(eintrag.get("erfasst_von") or ""),
+                    notiz=notiz, quelle="import", uid=uid)
+
+
+def importiere_json(conn: sqlite3.Connection, pfad: str | Path, station: int | None = None) -> dict:
+    """Export der Erfassungs-App einlesen. Je uid ein Eintrag: neu angelegt, bei geänderten Angaben geändert (alter Stand
+    in der Historie), bei storniert=true als gelöscht markiert. Erneuter Import derselben Datei ändert nichts.
+    Rückgabe: Zähler neu, geaendert, storniert, unveraendert, uebersprungen (storniert und nie importiert oder im
+    Protokoll bereits gelöscht)."""
+    daten = json.loads(Path(pfad).read_text(encoding="utf-8"))
+    if daten.get("format") != JSON_FORMAT:
+        raise ValueError(f"Format '{daten.get('format')}' nicht unterstützt, erwartet {JSON_FORMAT}")
+    if daten.get("schema_version") != JSON_SCHEMA:
+        raise ValueError(f"Schema-Version {daten.get('schema_version')} nicht unterstützt, erwartet {JSON_SCHEMA}")
+    st = daten.get("station")
+    if not isinstance(st, int):
+        raise ValueError("Station fehlt im Export")
+    if station is not None and st != station:
+        raise ValueError(f"Export gehört zu Station {st}, erwartet {station}")
+    eintraege = [(x, _aus_app(x, st)) for x in daten.get("eingriffe", [])]      # erst alles prüfen, dann schreiben
+    zaehler = dict.fromkeys(("neu", "geaendert", "storniert", "unveraendert", "uebersprungen"), 0)
+    for roh, e in eintraege:
+        alt = conn.execute("SELECT * FROM eingriffe WHERE uid = ?", (e.uid,)).fetchone()
+        person = e.person or "import"
+        if alt is not None and alt["station"] != st:
+            raise ValueError(f"Eintrag {e.uid} gehört im Protokoll zu Station {alt['station']}")
+        if roh.get("storniert"):
+            if alt is not None and not alt["geloescht"]:
+                loesche(conn, alt["id"], person)
+                zaehler["storniert"] += 1
+            else:
+                zaehler["uebersprungen"] += 1
+        elif alt is None:
+            erfasse(conn, e)
+            zaehler["neu"] += 1
+        elif alt["geloescht"]:
+            zaehler["uebersprungen"] += 1
+        else:
+            neu = {"beginn_utc": _iso(e.beginn_utc), "art": e.art, "geraet": e.geraet, "person": e.person, "notiz": e.notiz}
+            diff = {k: v for k, v in neu.items() if alt[k] != v}
+            if diff:
+                aendere(conn, alt["id"], person, **{k: (e.beginn_utc if k == "beginn_utc" else v) for k, v in diff.items()})
+                zaehler["geaendert"] += 1
+            else:
+                zaehler["unveraendert"] += 1
+    return zaehler
+
+
+# ---------- Kommandozeile ----------
+
+def main(argv=None) -> int:
+    from .konfig import lade, WURZEL
+    ap = argparse.ArgumentParser(prog="python -m enams.protokoll", description="Eingriffsprotokoll: Import und Liste")
+    ap.add_argument("--datenbank", type=Path, help="SQLite-Datei, Default aus der Konfiguration (protokoll.datenbank)")
+    sub = ap.add_subparsers(dest="befehl", required=True)
+    imp = sub.add_parser("import", help="Export der Erfassungs-App (.json) oder ausgefüllte Vorlage (.csv) einlesen")
+    imp.add_argument("datei", type=Path)
+    imp.add_argument("--station", type=int, help="bei .json zur Kontrolle, bei .csv Pflicht")
+    lst = sub.add_parser("liste", help="Eingriffe eines Zeitraums mit Buchstaben wie im Bericht")
+    lst.add_argument("--station", type=int, required=True)
+    lst.add_argument("--von", type=dt.date.fromisoformat, required=True, help="erster Tag (UTC), JJJJ-MM-TT")
+    lst.add_argument("--bis", type=dt.date.fromisoformat, required=True, help="letzter Tag (UTC), einschließlich")
+    a = ap.parse_args(argv)
+    cfg = lade()
+    db = a.datenbank or WURZEL / cfg["protokoll"]["datenbank"]
+    conn = oeffne(db)
+    try:
+        if a.befehl == "import":
+            if a.datei.suffix.lower() == ".json":
+                z = importiere_json(conn, a.datei, a.station)
+                print(f"{a.datei.name} -> {db}: " + ", ".join(f"{k} {v}" for k, v in z.items()))
+            else:
+                if a.station is None:
+                    ap.error("--station ist beim CSV-Import Pflicht")
+                ids = importiere_csv(conn, a.datei, a.station, cfg["protokoll"].get("zeitzone_erfassung", "Europe/Berlin"))
+                print(f"{a.datei.name} -> {db}: neu {len(ids)}")
+        else:
+            von = dt.datetime.combine(a.von, dt.time(), dt.timezone.utc)
+            bis = dt.datetime.combine(a.bis + dt.timedelta(days=1), dt.time(), dt.timezone.utc)
+            for e in fuer_zeitraum(conn, a.station, von, bis):
+                ende = f" bis {e.ende_utc:%d.%m. %H:%M}" if e.ende_utc else ""
+                print(f"{e.buchstabe:>3}  {e.beginn_utc:%d.%m.%Y %H:%M} UTC{ende}  {e.art:<13} {e.geraet}"
+                      + (f" – {e.notiz}" if e.notiz else ""))
+    except ValueError as f:
+        print(f"Fehler: {f}", file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

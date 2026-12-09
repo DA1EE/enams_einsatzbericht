@@ -243,12 +243,18 @@
   {% if eingriffe %}
   <p class="klein grau" data-herkunft="system">Eingriffe sind mit Kleinbuchstaben (a, b, c …) gekennzeichnet, chronologisch nach Beginn;
     dieselben Buchstaben stehen in den Diagrammen. Merkmale tragen Zahlen.</p>
-  <table>
-    <tr><th></th><th>Beginn (UTC)</th><th>Ende (UTC)</th><th>Art</th><th>Gerät</th><th>Ort</th><th>Person</th></tr>
-    {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td><td>{{ e.beginn_utc | utc }}</td><td>{{ e.ende_utc | utc if e.ende_utc else "–" }}</td>
-      <td>{{ e.art }}</td><td>{{ e.geraet }}</td><td>{{ e.ort }}</td><td>{{ e.person }}</td></tr>{% endfor %}
+  <table class="eingriffe">
+    <tr><th></th><th>Zeitpunkt</th><th>Art</th><th>Gerät</th><th>Notiz</th><th>Gemessene Änderung</th><th>Person</th></tr>
+    {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td>
+      <td class="nowrap">{{ e.beginn_utc.strftime("%d.%m.%Y %H:%M") }} UTC<br><span class="grau">{{ e.beginn_ort }}</span></td>
+      <td>{{ e.art }}</td><td>{{ e.geraet }}</td><td>{{ e.notiz or "–" }}</td>
+      <td class="nowrap">{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">{% if e.messbar %}keine ab {{ e.schwelle_db | zahl(0) }} dB{% else %}nicht messbar{% endif %}</span>{% endfor %}</td>
+      <td>{{ e.person }}</td></tr>{% endfor %}
   </table>
-  <p class="klein grau">Protokollstand: {{ protokollstand or "–" }}</p>
+  <p class="klein grau">Zeitpunkt in UTC, darunter die Ortszeit. Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort.
+    Gemessene Änderung: Median des Rauschpegels je Band in den {{ eingriffe[0].fenster_min }} Minuten nach gegen die {{ eingriffe[0].fenster_min }} Minuten
+    vor dem Zeitpunkt, aufgeführt ab {{ eingriffe[0].schwelle_db | zahl(0) }} dB; in Klammern die Nummer des Merkmals.
+    „nicht messbar“: zu wenige Messungen vor oder nach dem Zeitpunkt. Protokollstand: {{ protokollstand or "–" }}</p>
   {% else %}
   <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>
   {% endif %}
