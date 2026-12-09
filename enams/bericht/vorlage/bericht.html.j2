@@ -493,11 +493,16 @@
   <p class="klein grau" data-herkunft="system">Je Tag der gesamte Messbereich 66 kHz bis 31 MHz in dB über Rural (feste Skala −5 bis 40 dB).
     Je {{ uebersicht_block_khz | zahl(0) }} kHz ist der Median der Bins dargestellt, also der Rauschboden; einzelne schmale Träger fallen dabei heraus.
     Grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
-    rechts die Bänder des Berichts.</p>
+    rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
+    Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (4.2).</p>
   {% for t in bilder.tage %}
   <figure>
     <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
     <figcaption><b>Tages-Wasserfall {{ t.tag | datum }}.</b></figcaption>
+  </figure>
+  <figure class="tages-baender">
+    <img src="{{ t.baender }}" alt="Bänder am {{ t.tag | datum }}">
+    <figcaption><b>Bänder am {{ t.tag | datum }}.</b> Zeit in UTC.</figcaption>
   </figure>
   {% endfor %}
 </section>

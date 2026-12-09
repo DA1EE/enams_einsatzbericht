@@ -336,7 +336,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                 "band": band, "woche": diagramme.wochen_titel(woche),
                 "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, kennzeichen, standort)),
                 "spektren": _bild(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg))})
-    bilder["tage"] = [{"tag": t, "bild": _bild(diagramme.tages_wasserfall(d, t, standort))} for t in tage]
+    bilder["tage"] = [{"tag": t, "bild": _bild(diagramme.tages_wasserfall(d, t, standort)),
+                       "baender": _bild(diagramme.tages_baender(d, t, standort))} for t in tage]
     bilder["stoerbild_verlauf"] = (_bild(diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort))
                                    if stoerbilder else None)
 

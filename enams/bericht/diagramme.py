@@ -4,6 +4,7 @@
 - Wochenvergleich je Band: 7 Tages-Wasserfälle Mo–So in dB über Rural (7b)
 - Wochen-Spektrendiagramm je Band: 00/06/12/18 UTC je Tag in einer Bandbreite (7c)
 - Tages-Wasserfall über den gesamten Messbereich 66 kHz–31 MHz (7a, Anhang C)
+- Tages-Wasserfall je Band: die Bänder des Berichts übereinander über einer gemeinsamen Zeitachse (Anhang C)
 - Zeitverlauf der Störbild-Kategorien je Band über den Berichtszeitraum (7k)
 Merkmale erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich), Störer-Merkmale
 zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchstaben unten (7f, 7j).
@@ -365,6 +366,63 @@ def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict) -> byte
         fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)
         cax.tick_params(labelsize=7)
     fig.subplots_adjust(left=0.06, right=0.9, top=0.93, bottom=0.1)
+    return _png(fig)
+
+
+def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
+    """Wasserfall eines Tages je Band in voller Auflösung: je Band ein Teildiagramm mit eigener Frequenzachse,
+    übereinander (höchstes Band oben) über der gemeinsamen Zeitachse 00–24 UTC; feste Skala in dB über Rural,
+    gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe."""
+    baender = sorted(daten.baender.items(), key=lambda b: -b[1][0])
+    fig, achsen = plt.subplots(len(baender), 1, figsize=(11, max(4.0, 1.25 * len(baender) + 1.2)), sharex=True,
+                               squeeze=False)
+    achsen = achsen[:, 0]
+    sp_tag = daten.rms.get(tag) if tag in daten.tage else None
+    start = dt.datetime.combine(tag, dt.time(), UTC)
+    auf, unter = sonnenzeiten_utc(tag, standort["lat"], standort["lon"])
+    bild = None
+    for ax, (band, (lo, hi)) in zip(achsen, baender):
+        ax.set_facecolor("#eeeeee")
+        ax.set_ylabel(band, fontsize=8, rotation=0, ha="right", va="center")
+        sp = sp_tag.band(lo, hi) if sp_tag is not None else None
+        if sp is None or sp.frequenzen_hz.size == 0 or not sp.zeiten_utc:
+            ax.text(12, (lo + hi) / 2e6, "keine Daten", ha="center", va="center", fontsize=8, color="#616161")
+        else:
+            gitter, slots = auf_tagesraster(sp, tag, daten.raster_min)
+            d = db_ueber_rural(gitter, sp.frequenzen_hz, sp.bin_breite_hz)
+            x = np.arange(len(slots) + 1) * daten.raster_min / 60
+            f = sp.frequenzen_hz / 1e6
+            y = np.concatenate([f - sp.bin_breite_hz / 2e6, [f[-1] + sp.bin_breite_hz / 2e6]])
+            bild = ax.pcolormesh(x, y, np.ma.masked_invalid(d), cmap="turbo", vmin=SKALA[0], vmax=SKALA[1], shading="flat",
+                                 rasterized=True)
+            for t in (auf, unter):
+                if t is not None:
+                    ax.axvline(_stunden(tag)(t), color="white", lw=0.8, ls="--")
+        _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
+        ax.set_ylim(lo / 1e6, hi / 1e6)
+        ax.yaxis.set_major_locator(plt.MaxNLocator(3))
+        ax.tick_params(labelsize=6)
+    for t, zeichen in ((auf, "↑"), (unter, "↓")):                 # Sonnenzeiten einmal, im untersten Band
+        if t is not None:
+            ax = achsen[-1]
+            ax.text(_stunden(tag)(t), 0.03, f"{zeichen} {t:%H:%M}",
+                    transform=mtrans.blended_transform_factory(ax.transData, ax.transAxes), fontsize=6, color="white",
+                    ha="center", va="bottom", bbox=dict(boxstyle="round,pad=0.15", fc="black", alpha=0.4, ec="none"))
+    ax = achsen[-1]
+    ax.set_xlim(0, 24)
+    ax.set_xticks(range(0, 25, 1))
+    ax.set_xticks(np.arange(0, 24, daten.raster_min / 60), minor=True)
+    ax.tick_params(axis="x", labelsize=7)
+    ax.tick_params(axis="x", which="minor", length=1.5)
+    ax.set_xlabel("Uhrzeit (UTC)", fontsize=8)
+    fig.supylabel("Frequenz in MHz", fontsize=8)
+    fig.suptitle(f"Bänder am {WOCHENTAGE[tag.weekday()]} {tag:%d.%m.%Y}, Station {daten.station} – "
+                 f"Pegel in dB über Rural", fontsize=9)
+    fig.subplots_adjust(left=0.1, right=0.92, top=0.95, bottom=0.07, hspace=0.12)
+    if bild is not None:
+        cax = fig.add_axes((0.94, 0.15, 0.012, 0.7))
+        fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)
+        cax.tick_params(labelsize=7)
     return _png(fig)
 
 

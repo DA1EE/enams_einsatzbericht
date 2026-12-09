@@ -211,6 +211,7 @@ def test_bericht_dateien_und_namen(synthetischer_bericht):
 
 def test_bericht_inhalt(synthetischer_bericht):
     html = synthetischer_bericht.dateien["html"].read_text(encoding="utf-8")
+    assert html.count('alt="Tages-Wasserfall ') == html.count('alt="Bänder am ') == 2      # je Tag beide Diagramme
     for abschnitt in range(1, 9):
         assert f'id="abschnitt-{abschnitt}"' in html
     assert "Testbericht &lt;Prüfung&gt;" in html                              # Formularangaben werden maskiert
@@ -222,7 +223,7 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert "<b>1 h</b>" in html                                               # Gewitterstunde
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
-    assert html.count("data:image/png;base64,") == 5                          # DCF77 + Wasserfall + Spektren + 2 Tage (Anhang C)
+    assert html.count("data:image/png;base64,") == 7                          # DCF77 + Wasserfall + Spektren + 2 Tage × 2 (Anhang C)
     assert 'id="tages-wasserfaelle"' in html and html.count('alt="Tages-Wasserfall ') == 2
     glossar = html.split('id="glossar"')[1]                                  # Anhang D am Ende, im Inhaltsverzeichnis verlinkt
     assert 'href="#glossar"' in html and '<dt id="begriff-db-ueber-rural">dB über Rural</dt>' in glossar
