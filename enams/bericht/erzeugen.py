@@ -204,7 +204,7 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict)
                    for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG" and f.kennzahlen.get("eingriff") == e.buchstabe]
         zeiten = [e.beginn_utc] + ([e.ende_utc] if e.ende_utc else [])
         zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
-                       "art": e.art, "geraet": e.geraet, "person": e.person, "notiz": e.notiz, "wirkung": wirkung,
+                       "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "wirkung": wirkung,
                        "messbar": any(messbar(t) for t in zeiten), "schwelle_db": p["schwelle_db"],
                        "fenster_min": p["fenster_min"]})
     return zeilen
