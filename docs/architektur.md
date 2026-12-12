@@ -495,13 +495,11 @@ Hauptheatmap als Wasserfall: X-Achse Zeit, Y-Achse Frequenz, Farbe = Pegel; ein 
 
 - Standard: gesamter Messbereich 66 kHz bis 31 MHz.
 - Basis: voraggregierte bzw. gemittelte Werte. Farbe umschaltbar zwischen absolutem Pegel (dBµV/m) und Rauschzahl Fa in dB über Rural, jeweils mit fester Farbskala (Referenz: −5 bis 40 dB über Rural), damit Tage und Einsätze vergleichbar bleiben.
-- **Band-Fokus per Schieberegler:** Amateurfunkbänder bleiben immer voll sichtbar; alle Bereiche außerhalb der Bänder erhalten eine weiße Abdeckschicht, deren Deckkraft stufenlos von 0 bis 100 % regelbar ist (100 % = vollständig weiß).
 - Bandgrenzen aus derselben Konfigurationsdatei wie die Banddiagramme.
-- **Bericht:** Deckkraft ist ein Parameter der Berichtsvorlage, damit beide Varianten (gesamter Bereich / Band-Fokus) erzeugt und verglichen werden können.
 - Optional später: Tagesmuster-Heatmap pro Band (X Datum, Y Uhrzeit, Farbe = Abstand zur Rural-Kurve).
 - Zeitachse: bei Tagesdarstellung jede volle Stunde beschriftet, Hilfsstriche im Messraster (wie 7b).
 - Farbpalette: wie enams.de (Turbo, blau = niedrig, rot = hoch), Skala fest −5 bis 40 dB über Rural; gilt auch für den Wochenvergleich (7b). Fehlende Daten hellgrau schraffiert.
-- **Umsetzung im Bericht (Anhang C):** ein Wasserfall je Tag über 66 kHz bis 31 MHz, ohne Band-Fokus; rechts die Bänder des Berichts, gestrichelt Sonnenauf- und -untergang. Das Berichtsmodul liest jede Tagesdatei einmal vollständig (0,8 s je Tag, schneller als die Auswahl einzelner Zeilen beim Lesen) und verdichtet für die Übersicht je 30 kHz (`bericht.uebersicht_block_khz`) auf den Median der Bins. Das zeigt den Rauschboden wie die Diagramme auf enams.de; einzelne schmale Träger fallen dabei heraus, sie stehen in den Banddiagrammen. Speicherbedarf rund 0,4 MB je Tag statt 112 MB.
+- **Umsetzung im Bericht (Anhang C):** ein Wasserfall je Tag über 66 kHz bis 31 MHz; rechts die Bänder des Berichts, gestrichelt Sonnenauf- und -untergang. Das Berichtsmodul liest jede Tagesdatei einmal vollständig (0,8 s je Tag, schneller als die Auswahl einzelner Zeilen beim Lesen) und verdichtet für die Übersicht je 30 kHz (`bericht.uebersicht_block_khz`) auf den Median der Bins. Das zeigt den Rauschboden wie die Diagramme auf enams.de; einzelne schmale Träger fallen dabei heraus, sie stehen in den Banddiagrammen. Speicherbedarf rund 0,4 MB je Tag statt 112 MB.
 - **Bänder je Tag (Anhang C, Template-Version 0.12.0):** unter jedem Tages-Wasserfall ein zweites Diagramm desselben Tages mit den Bändern des Berichts in voller Auflösung: gemeinsame Zeitachse 0–24 UTC, je Band ein Teildiagramm mit eigener Frequenzachse, übereinander mit dem höchsten Band oben (wie die Frequenzachse des Tages-Wasserfalls), gleiche Farbskala −5 bis 40 dB über Rural; gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe (4.2). So lassen sich Schaltzeitpunkte über alle Bänder hinweg vergleichen, etwa ein Störer, der gleichzeitig auf 160 m, 80 m und 40 m einsetzt (`diagramme.tages_baender`).
 
 ## 7b. Wochenvergleich pro Band
@@ -1064,7 +1062,6 @@ Grenzen (bewusst so umgesetzt, Stand 05.12.2026):
 ## 8. Offene Punkte
 
 - Zentrale ENAMS-Datenbank: Zugang, Zugangsdaten und Schema klären
-- Heatmap: bis zur Entscheidung enthält der Bericht beide Varianten (gesamter Bereich und Band-Fokus); endgültige Variante nach Erprobung festlegen
 - Weitere Systemunterlagen werden nachgereicht (Referenz: enams.de)
 - Einsatzbericht: Web-Formular ausarbeiten; Formular für das Eingriffsprotokoll (Handy) gestalten
 
