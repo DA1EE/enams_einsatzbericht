@@ -41,6 +41,37 @@ def test_bis_ohne_uhrzeit_zaehlt_einschliesslich():
     assert einsatz_fuer(gb, _t(23, 1)) is None
 
 
+HEUTE = _t(33).date()                                                     # Donnerstag, 03.12.2026
+
+
+def test_einsatz_waehlen():
+    from enams.quellen.geraetebuch import waehle_einsatz, einsatz_tage
+    w = lambda text: waehle_einsatz(GERAETEBUCH, text, HEUTE)["standort"]  # noqa: E731
+    assert [w("1"), w("2"), w("kassel"), w(" Bay "), w("letzter")] == ["Bayreuth", "Kassel", "Kassel", "Bayreuth", "Kassel"]
+    with pytest.raises(ValueError, match=r"Nummer 3 gibt es nicht(.|\n)* 2  30.11.2026 – laufend     Kassel"):
+        w("3")
+    with pytest.raises(ValueError, match="Kein Einsatz mit Standort „Bonn“"):
+        w("Bonn")
+    doppelt = {"einsaetze": GERAETEBUCH["einsaetze"] + [{"von": _t(1), "bis": _t(5), "standort": "Kassel"}]}
+    with pytest.raises(ValueError, match="passt zu 2 Einsätzen"):
+        waehle_einsatz(doppelt, "Kassel", HEUTE)
+    assert waehle_einsatz(doppelt, "letzter", HEUTE)["von"] == _t(30, 6)                 # nach Beginn, nicht nach Zeile
+    bayreuth, kassel = GERAETEBUCH["einsaetze"]
+    assert einsatz_tage(bayreuth, HEUTE) == (_t(16).date(), _t(30).date())            # Bis mit Uhrzeit: bis zu diesem Tag
+    assert einsatz_tage(kassel, HEUTE) == (_t(30).date(), HEUTE)                      # laufend: bis heute
+    assert einsatz_tage({"von": _t(1), "bis": _t(20)}, HEUTE) == (_t(1).date(), _t(20).date())   # ohne Uhrzeit einschließlich
+    assert einsatz_tage({"von": _t(1), "bis": _t(40)}, HEUTE)[1] == HEUTE              # geplantes Ende in der Zukunft
+
+
+def test_wochen_zeitraum():
+    from enams.bericht.daten import wochen_zeitraum
+    assert wochen_zeitraum(1, HEUTE) == (_t(30).date(), HEUTE)                        # Montag dieser Woche bis heute
+    assert wochen_zeitraum(2, HEUTE) == (_t(23).date(), HEUTE)
+    assert wochen_zeitraum(1, _t(30).date()) == (_t(30).date(), _t(30).date())        # Montag: nur heute
+    with pytest.raises(ValueError):
+        wochen_zeitraum(0, HEUTE)
+
+
 @pytest.fixture
 def aufruf(tmp_path, monkeypatch):
     """enams.bericht ohne echte Berichtserzeugung: liefert die Aufträge und die Ausgabe."""
@@ -55,6 +86,7 @@ def aufruf(tmp_path, monkeypatch):
         kz = types.SimpleNamespace(merkmale_je_schwere={"fehler": 0, "warnung": 0, "info": 0}, abdeckung=1.0)
         return types.SimpleNamespace(bericht_id=uuid.uuid4(), version=auftrag.version, merkmale=[], kennzahlen=kz, dateien={})
     monkeypatch.setattr(cli, "erzeuge", erzeuge)
+    monkeypatch.setattr(cli, "_heute", lambda: HEUTE)
 
     def starte(*argumente):
         auftraege.clear()
@@ -95,3 +127,33 @@ def test_ohne_geraetebuch_ein_bericht(aufruf, tmp_path):
     (tmp_path / "ENAMS_Geraetebuch.ods").unlink()
     rc, auftraege = aufruf("--von", "2026-11-14", "--bis", "2026-12-02")
     assert rc == 0 and len(auftraege) == 1 and auftraege[0].einsatz is None
+
+
+def test_bericht_fuer_einsatz(aufruf, capsys):
+    zeitraum = lambda auftraege: [(x.von, x.bis, x.einsatz["standort"]) for x in auftraege]  # noqa: E731
+    rc, auftraege = aufruf("--einsatz", "Bayreuth")
+    assert rc == 0 and zeitraum(auftraege) == [(_t(16).date(), _t(30).date(), "Bayreuth")]
+    rc, auftraege = aufruf("--einsatz", "2")                              # laufend: bis heute, ohne Bayreuth am 30.11.
+    assert rc == 0 and zeitraum(auftraege) == [(_t(30).date(), HEUTE, "Kassel")]
+    rc, auftraege = aufruf("--einsatz", "bayreuth", "--von", "2026-11-25")
+    assert rc == 0 and zeitraum(auftraege) == [(_t(25).date(), _t(30).date(), "Bayreuth")]
+    rc, auftraege = aufruf("--einsatz", "Kassel", "--wochen", "2")       # auf den Einsatz begrenzt
+    assert rc == 0 and zeitraum(auftraege) == [(_t(30).date(), HEUTE, "Kassel")]
+    capsys.readouterr()
+    rc, auftraege = aufruf("--einsatz", "Kassel", "--von", "2026-11-01", "--bis", "2026-11-20")
+    assert rc == 1 and auftraege == [] and "außerhalb des Einsatzes Kassel" in capsys.readouterr().err
+    rc, auftraege = aufruf("--einsatz", "Bonn")
+    assert rc == 1 and "1  16.11.2026 – 30.11.2026  Bayreuth" in capsys.readouterr().err
+    rc, auftraege = aufruf("--einsaetze")
+    assert rc == 0 and auftraege == [] and "2  30.11.2026 – laufend     Kassel" in capsys.readouterr().out
+
+
+def test_bericht_fuer_wochen(aufruf, capsys):
+    rc, auftraege = aufruf("--wochen")
+    assert rc == 0 and [(x.von, x.bis, x.einsatz["standort"]) for x in auftraege] == [
+        (_t(30).date(), _t(30).date(), "Bayreuth"), (_t(30).date(), HEUTE, "Kassel")]
+    rc, auftraege = aufruf("--wochen", "2")
+    assert rc == 0 and [(x.von, x.bis) for x in auftraege] == [(_t(23).date(), _t(30).date()), (_t(30).date(), HEUTE)]
+    assert "KW 48–49" in capsys.readouterr().out
+    rc, auftraege = aufruf("--wochen", "--von", "2026-11-23")
+    assert rc == 2 and auftraege == []

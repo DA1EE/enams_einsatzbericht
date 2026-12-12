@@ -3,6 +3,13 @@
   python -m enams.bericht --tageszips <Ordner> --von 2026-11-23 --bis 2026-11-29
   python -m enams.bericht --tageszips <Ordner> --von 2026-11-23 --bis 2026-11-29 --baender "80 m" "40 m" --ohne-rohdaten
   python -m enams.bericht --tageszips <Ordner> --bericht-id 019aeb2c-... -m "Bänder 40 m und 20 m ergänzt"   (neue Version)
+  python -m enams.bericht --tageszips <Ordner> --einsatz Kassel          (ganzer Einsatz laut Gerätebuch)
+  python -m enams.bericht --tageszips <Ordner> --wochen                  (laufende Woche, Montag bis heute)
+  python -m enams.bericht --tageszips <Ordner> --wochen 2                (laufende und vorige Woche)
+
+Zeitraum: --von/--bis oder --wochen; mit --einsatz ohne Zeitraum der ganze Einsatz (laufend: bis heute), mit Zeitraum
+dessen Tage im Einsatz. --einsatz nimmt Nummer, Standort (oder eindeutigen Teil davon) oder „letzter“; --einsaetze
+listet die Einsätze im Gerätebuch. Alle Tage in UTC.
 
 Neue Version eines Berichts (Änderungshistorie wie bei git commit): --bericht-id genügt. Die Vorgängerversion wird über
 ihr Protokoll im Ausgabeordner gefunden (oder --vorgaenger); Version, Zeitraum und Bänder werden von ihr übernommen,
@@ -23,7 +30,7 @@ import argparse, datetime as dt, os, sys, time, uuid
 from pathlib import Path
 from ..konfig import lade, LOKAL_PFAD, DEFAULT_PFAD, WURZEL
 from .erzeugen import Auftrag, erzeuge, lade_formular, standard_ausgabe, standard_geraetebuch
-from .daten import tage_im_zeitraum
+from .daten import tage_im_zeitraum, wochen_zeitraum
 from . import historie as hist
 
 
@@ -33,6 +40,12 @@ def main(argv=None) -> int:
                     help="Ordner mit Tages-ZIPs <Station>_<Datum>.zip (Default: ENAMS_TESTDATEN)")
     ap.add_argument("--von", type=dt.date.fromisoformat, help="erster Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
     ap.add_argument("--bis", type=dt.date.fromisoformat, help="letzter Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
+    ap.add_argument("--wochen", type=int, nargs="?", const=1, metavar="N",
+                    help="statt --von/--bis: laufende Kalenderwoche (ohne N) bzw. die letzten N Wochen, Montag bis heute (UTC)")
+    ap.add_argument("--einsatz", metavar="EINSATZ",
+                    help="Bericht für einen Einsatz aus dem Gerätebuch: Nummer, Standort oder „letzter“; "
+                         "Zeitraum aus dem Gerätebuch, sofern nicht angegeben")
+    ap.add_argument("--einsaetze", action="store_true", help="Einsätze im Gerätebuch mit Nummer auflisten und beenden")
     ap.add_argument("--station", type=int, help="nur nötig, wenn der Ordner Tagesdateien mehrerer Stationen enthält")
     ap.add_argument("--aus-datenbank", action="store_true",
                     help="vorher fehlende Tage aus der Gerätedatenbank in den Ordner der Tages-ZIPs holen (wie python -m enams.abruf) "
@@ -60,16 +73,55 @@ def main(argv=None) -> int:
     if not a.tageszips or not (Path(a.tageszips).is_dir() or a.aus_datenbank):
         print("Bitte --tageszips mit einem vorhandenen Ordner angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
         return 2
+    if a.wochen is not None and (a.von or a.bis):
+        print("--wochen und --von/--bis schließen sich aus.", file=sys.stderr)
+        return 2
+    tageszips = Path(a.tageszips)
+    geraetebuch = a.geraetebuch or standard_geraetebuch(tageszips)
+    heute = _heute()
+    try:
+        buch = _lese_geraetebuch(geraetebuch)
+    except (ValueError, OSError) as fehler:
+        print(f"Fehler im Gerätebuch: {fehler}", file=sys.stderr)
+        return 1
+    if a.einsaetze or a.einsatz:
+        from ..quellen.geraetebuch import einsatz_liste, einsatz_tage, waehle_einsatz
+        if buch is None:
+            print(f"Fehler: Kein Gerätebuch gefunden ({geraetebuch or tageszips / 'ENAMS_Geraetebuch.ods'}); "
+                  "bitte --geraetebuch angeben.", file=sys.stderr)
+            return 1
+        if a.einsaetze:
+            print(f"Einsätze im Gerätebuch {geraetebuch} (Nummer, Zeitraum, Standort):\n{einsatz_liste(buch, heute)}")
+            return 0
     if a.version is not None and (a.version < 1 or (a.version > 1 and a.bericht_id is None)):
         print("Eine Version > 1 braucht die Bericht-ID der ersten Version (--bericht-id).", file=sys.stderr)
         return 2
     formular = lade_formular(a.formular)
     try:
         version, historie, vorgaenger = _vorgaenger(a)
-        von, bis = a.von or _tag(vorgaenger, 0), a.bis or _tag(vorgaenger, 1)
+        gewaehlt = waehle_einsatz(buch, a.einsatz, heute) if a.einsatz else None
+        if a.wochen is not None:
+            von, bis = wochen_zeitraum(a.wochen, heute)
+        elif gewaehlt:
+            von, bis = (x or y for x, y in zip((a.von, a.bis), einsatz_tage(gewaehlt, heute)))
+        else:
+            von, bis = a.von or _tag(vorgaenger, 0), a.bis or _tag(vorgaenger, 1)
         if not von or not bis:
-            print("Bitte --von und --bis angeben (bei einer neuen Version übernommen von der Vorgängerin).", file=sys.stderr)
+            print("Bitte --von und --bis, --wochen oder --einsatz angeben "
+                  "(bei einer neuen Version übernommen von der Vorgängerin).", file=sys.stderr)
             return 2
+        if gewaehlt:
+            e_von, e_bis = einsatz_tage(gewaehlt, heute)
+            if e_von > heute:
+                raise ValueError(f"Der Einsatz {gewaehlt.get('standort') or '?'} beginnt erst am {e_von:%d.%m.%Y}")
+            if bis < e_von or von > e_bis:
+                raise ValueError(f"Der Zeitraum {von:%d.%m.%Y} bis {bis:%d.%m.%Y} liegt außerhalb des Einsatzes "
+                                 f"{gewaehlt.get('standort') or '?'} ({e_von:%d.%m.%Y} bis {e_bis:%d.%m.%Y})")
+            von, bis = max(von, e_von), min(bis, e_bis)
+            print(f"Einsatz {gewaehlt.get('standort') or '?'}: Bericht für {von:%d.%m.%Y} bis {bis:%d.%m.%Y}")
+        elif a.wochen is not None:
+            print(f"Zeitraum {von:%d.%m.%Y} bis {bis:%d.%m.%Y} (KW {von.isocalendar().week}"
+                  + (f"–{bis.isocalendar().week}" if a.wochen > 1 else "") + ")")
         if vorgaenger and [von.isoformat(), bis.isoformat()] != vorgaenger.get("zeitraum"):
             print(f"Hinweis: Zeitraum {von} bis {bis} weicht von Version {version - 1} ab "
                   f"({' bis '.join(vorgaenger.get('zeitraum') or [])}).", file=sys.stderr)
@@ -78,15 +130,10 @@ def main(argv=None) -> int:
         print(f"Fehler: {fehler}", file=sys.stderr)
         return 1
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
-    tageszips = Path(a.tageszips)
-    geraetebuch = a.geraetebuch or standard_geraetebuch(tageszips)
-    try:
-        abschnitte = _abschnitte(geraetebuch, tage_im_zeitraum(von, bis))
-    except (ValueError, OSError) as fehler:
-        print(f"Fehler im Gerätebuch: {fehler}", file=sys.stderr)
-        return 1
-    hat_geraetebuch = bool(geraetebuch) and Path(geraetebuch).exists()
-    mit_einsatz = [x for x in abschnitte if x["einsatz"] is not None or not hat_geraetebuch]
+    abschnitte = _abschnitte(buch, tage_im_zeitraum(von, bis))
+    if gewaehlt:                                         # nur dieser Einsatz, nicht der andere am Tag eines Wechsels
+        abschnitte = [x for x in abschnitte if x["einsatz"] is gewaehlt]
+    mit_einsatz = [x for x in abschnitte if x["einsatz"] is not None or buch is None]
     if not mit_einsatz:
         print(f"Fehler: Kein Einsatz im Gerätebuch für {von} bis {bis} – Einsatz im Gerätebuch eintragen.", file=sys.stderr)
         return 1
@@ -152,12 +199,23 @@ def main(argv=None) -> int:
     return rc
 
 
-def _abschnitte(geraetebuch: Path | None, tage: list[dt.date]) -> list[dict]:
-    """Zeitraum nach den Einsätzen im Gerätebuch aufteilen; ohne Gerätebuch ein Abschnitt ohne Einsatz (Ersatzstandort)."""
+def _heute() -> dt.date:
+    return dt.datetime.now(dt.timezone.utc).date()
+
+
+def _lese_geraetebuch(geraetebuch: Path | None) -> dict | None:
     if not geraetebuch or not Path(geraetebuch).exists():
+        return None
+    from ..quellen.geraetebuch import lese_geraetebuch
+    return lese_geraetebuch(str(geraetebuch))
+
+
+def _abschnitte(buch: dict | None, tage: list[dt.date]) -> list[dict]:
+    """Zeitraum nach den Einsätzen im Gerätebuch aufteilen; ohne Gerätebuch ein Abschnitt ohne Einsatz (Ersatzstandort)."""
+    if buch is None:
         return [{"einsatz": None, "tage": tage, "teiltage": []}]
-    from ..quellen.geraetebuch import lese_geraetebuch, einsatz_abschnitte
-    return einsatz_abschnitte(lese_geraetebuch(str(geraetebuch)), tage)
+    from ..quellen.geraetebuch import einsatz_abschnitte
+    return einsatz_abschnitte(buch, tage)
 
 
 def _tage_text(tage: list[dt.date]) -> str:

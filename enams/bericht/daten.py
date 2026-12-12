@@ -73,6 +73,14 @@ def tage_im_zeitraum(von: dt.date, bis: dt.date) -> list[dt.date]:
     return [von + dt.timedelta(days=i) for i in range((bis - von).days + 1)]
 
 
+def wochen_zeitraum(wochen: int, heute: dt.date) -> tuple[dt.date, dt.date]:
+    """Die laufende Kalenderwoche (wochen = 1) bzw. dazu die wochen − 1 vorigen: von Montag bis heute."""
+    if wochen < 1:
+        raise ValueError("--wochen braucht eine Zahl ab 1")
+    montag = heute - dt.timedelta(days=heute.weekday())
+    return montag - dt.timedelta(weeks=wochen - 1), heute
+
+
 def finde_zips(ordner: Path, tage: list[dt.date], station: int | None = None) -> dict[dt.date, Path]:
     """Tages-ZIPs <Station>_<Datum>.zip im Zeitraum. Mehrere Stationen im Ordner -> --station nötig."""
     gefunden: dict[dt.date, Path] = {}

@@ -121,3 +121,45 @@ def einsatz_abschnitte(geraetebuch: dict, tage: list[dt.date]) -> list[dict]:
             ohne["tage"].append(tag)
     anfang = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
     return sorted(out, key=lambda x: (x["tage"][0], x["einsatz"]["von"] if x["einsatz"] else anfang))
+
+
+def einsatz_tage(einsatz: dict, heute: dt.date) -> tuple[dt.date, dt.date]:
+    """Erster und letzter Tag (UTC) eines Einsatzes; ein laufender (oder noch nicht beendeter) Einsatz reicht bis heute."""
+    ende = einsatz_ende(einsatz)
+    letzter = heute if ende is None else (ende - dt.timedelta(microseconds=1)).date()
+    return einsatz["von"].date(), min(letzter, heute)
+
+
+def einsatz_liste(geraetebuch: dict, heute: dt.date) -> str:
+    """Einsätze mit Nummer für die Auswahl per --einsatz, eine Zeile je Einsatz."""
+    zeilen = []
+    for i, e in enumerate(geraetebuch.get("einsaetze", []), 1):
+        von = e["von"].date()
+        bis = "laufend" if e.get("bis") is None else f"{einsatz_tage(e, max(heute, von))[1]:%d.%m.%Y}"
+        zeilen.append(f"  {i:>2}  {von:%d.%m.%Y} – {bis:<10}  {e.get('standort') or '?'}")
+    return "\n".join(zeilen) or "  (keine Einsätze eingetragen)"
+
+
+def waehle_einsatz(geraetebuch: dict, auswahl: str, heute: dt.date) -> dict:
+    """Einsatz nach Nummer (1 = erster Eintrag im Gerätebuch), „letzter“ oder Standort (Groß-/Kleinschreibung egal,
+    sonst genügt ein eindeutiger Teil des Namens). Nicht gefunden oder mehrdeutig: ValueError mit der Liste der Einsätze."""
+    einsaetze = geraetebuch.get("einsaetze", [])
+    text = auswahl.strip()
+    liste = f"\nEinsätze im Gerätebuch (Nummer, Zeitraum, Standort):\n{einsatz_liste(geraetebuch, heute)}"
+    if not einsaetze:
+        raise ValueError("Im Gerätebuch ist kein Einsatz eingetragen")
+    if text.isdigit():
+        if not 1 <= int(text) <= len(einsaetze):
+            raise ValueError(f"Einsatz Nummer {text} gibt es nicht (1 bis {len(einsaetze)}).{liste}")
+        return einsaetze[int(text) - 1]
+    if text.casefold() == "letzter":
+        return max(einsaetze, key=lambda e: e["von"])
+    name = text.casefold()
+    treffer = [e for e in einsaetze if (e.get("standort") or "").casefold() == name] or \
+              [e for e in einsaetze if name and name in (e.get("standort") or "").casefold()]
+    if not treffer:
+        raise ValueError(f"Kein Einsatz mit Standort „{text}“ im Gerätebuch.{liste}")
+    if len(treffer) > 1:
+        raise ValueError(f"„{text}“ passt zu {len(treffer)} Einsätzen; bitte die Nummer angeben.{liste}")
+    return treffer[0]
+

@@ -36,6 +36,8 @@ nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3
 | Befehl | Wirkung |
 | --- | --- |
 | `python -m enams.bericht --von 2026-11-23 --bis 2026-11-29` | Einsatzbericht (PDF, HTML, Protokoll, Rohdaten-ZIP) nach `berichte/`; Daten aus `ENAMS_TESTDATEN` oder `--tageszips`, Optionen mit `--help` |
+| `python -m enams.bericht --einsatz Bayreuth` | Bericht für einen Einsatz aus dem Gerätebuch (Nummer, Standort oder `letzter`); Zeitraum aus dem Gerätebuch, ein laufender Einsatz bis heute. `--einsaetze` listet die Einsätze mit Nummer |
+| `python -m enams.bericht --wochen` / `--wochen 2` | Bericht für die laufende Kalenderwoche bzw. die letzten beiden Wochen, jeweils Montag bis heute (UTC); mit `--einsatz` auf dessen Tage begrenzt |
 | `python -m enams.bericht --bericht-id <ID> -m "Was geändert wurde"` | Neue Version eines vorhandenen Berichts; Zeitraum, Bänder und Änderungshistorie von der Vorgängerversion. Ohne `-m` öffnet sich ein Texteditor für die Beschreibung (wie `git commit`) |
 | `python -m enams.abruf --von 2026-11-23 --bis 2026-11-29` | Tage aus der Datenbank des Empfängers als Tages-ZIPs nach `ENAMS_TESTDATEN` (oder `--ziel`) holen; ohne Datum die letzten 7 Tage. Dateien des Geräts werden nie überschrieben |
 | `python -m enams.bericht --aus-datenbank --von … --bis …` | wie oben, fehlende Tage vorher aus der Datenbank holen; Kalibrierdatum, Gerätesoftware und Umweltdaten aus der Datenbank in den Bericht |
