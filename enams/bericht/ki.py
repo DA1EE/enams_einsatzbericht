@@ -1,5 +1,5 @@
 """KI-Interpretation des Berichts (Architektur 7d, 7g, 7h): Kernaussagen für die Zusammenfassung und Interpretation für
-Abschnitt 7, formuliert von einem Sprachmodell in der Cloud.
+Abschnitt 7, formuliert von einem Sprachmodell (Claude in der Cloud oder ein lokales Modell über Ollama).
 
 - Eingabe: nur Kennzahlen, Merkmale, Störbilder, Eingriffe (ohne Personen und Notizen) und das Wissen aus dem Katalog
   mit Historie (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine Formularangaben.
@@ -8,16 +8,22 @@ Abschnitt 7, formuliert von einem Sprachmodell in der Cloud.
 - Ausfall: fehlt der Zugang, ist das Modell nicht erreichbar oder besteht kein Versuch die Prüfung, entsteht der Bericht
   ohne KI-Texte mit dem Hinweis „Interpretation nicht verfügbar“; der Grund steht im Protokoll.
 
-Anbieter: anthropic (Claude über das offizielle Python-SDK). Konfiguration im Abschnitt „sprachmodell“; der Zugang kommt
-aus sprachmodell.api_schluessel (lokale Datei oder ENAMS_LLM_API_KEY), sonst aus ANTHROPIC_API_KEY bzw. `ant auth login`.
+Anbieter (Konfiguration im Abschnitt „sprachmodell“):
+- anthropic: Claude über das offizielle Python-SDK; Zugang aus sprachmodell.api_schluessel (lokale Datei oder
+  ENAMS_LLM_API_KEY), sonst aus ANTHROPIC_API_KEY bzw. `ant auth login`.
+- ollama: lokales Modell über die Ollama-Schnittstelle /api/chat (sprachmodell.url), nur Python-Standardbibliothek;
+  Antwort im selben JSON-Schema (Parameter format), Kontextlänge passend zur Eingabe (num_ctx).
 """
 from __future__ import annotations
-import datetime as dt, hashlib, json, re
+import datetime as dt, hashlib, http.client, json, math, re, time, urllib.error, urllib.request
 from dataclasses import dataclass, field
 
 KI_NICHT_VERFUEGBAR = "Interpretation nicht verfügbar"
 STANDARD = {"aktiv": True, "anbieter": "anthropic", "modell": "claude-opus-5-5", "effort": "high", "fallbacks": "default",
-            "versuche": 3, "timeout_s": 300, "max_tokens": 16000}
+            "versuche": 3, "timeout_s": 300, "max_tokens": 16000, "url": "http://127.0.0.1:11434", "denken": None,
+            "num_ctx": None}
+ANBIETER = {"anthropic": "Anthropic, Cloud", "ollama": "lokal, Ollama"}
+ZEICHEN_JE_TOKEN = 2.5                                 # vorsichtige Schätzung für JSON mit deutschem Text (num_ctx)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 METHODE = ("Das ENAMS-Gerät misst die elektrische Feldstärke von ca. 66 kHz bis 31 MHz als Spektrum: RMS-Werte mit einer "
            "Bin-Breite von ca. 305 Hz und Peak-Werte mit ca. 9,8 kHz, jeweils in dB(µV/m). Die Auswertung vergleicht die "
@@ -28,7 +34,7 @@ SYSTEM = """Du ordnest die automatische Auswertung einer ENAMS-Messstation ein. 
 und Kurzwellenbereich, damit Funkamateure Störquellen an ihrem Standort erkennen und belegen können. Die Eingaben stammen \
 aus versionierten, deterministischen Analyseprogrammen: Kennzahlen, nummerierte Merkmale, Störbilder (Großbuchstaben, \
 Störer-Merkmale mit vermutlich gleicher Ursache), Eingriffe vor Ort (Kleinbuchstaben) und je vorkommender Kategorie die \
-Beschreibung aus dem Wissenskatalog mit der Historie früherer Berichte.
+Beschreibung aus dem Wissenskatalog mit der Historie früherer Berichte und den Nummern ihrer Merkmale (vorkommen).
 
 Deine Texte stehen im Einsatzbericht, blau markiert als KI-Interpretation, neben den Tabellen mit den Messwerten. Leser \
 sind Funkamateure und Messtechniker. Schreibe auf Deutsch, sachlich und knapp, ohne Markdown.
@@ -99,10 +105,12 @@ def _prozent(x):
     return None if x is None else round(x * 100, 1)
 
 
-def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list, katalog: dict, stoerbilder: list[dict],
+def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list[dict], stoerbilder: list[dict],
             eingriffe: list[dict], standort_ist_default: bool, einsatz: dict | None, dcf_cfg: dict, kategorien_rural: dict,
             wissen_eintraege: list[dict], abschnitte_liste: dict) -> dict:
-    """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen."""
+    """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen.
+    merkmale: Zeilen der Merkmalstabelle (erzeugen._merkmal_zeilen). Je Kategorie nur das Katalogwissen, die Historie und
+    die Nummern der Merkmale; deren Text und Zeit stehen einmal in „merkmale“ (hält die Eingabe für lokale Modelle klein)."""
     ref = dcf_cfg.get("referenz_bandbreite")
     dcf = None
     if kz.dcf:
@@ -129,8 +137,9 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                                          "median_gesamt": b.median_gesamt} for b in kz.baender],
             "stoerer_merkmale": kz.stoerer, "stoerbilder": kz.stoerbilder,
             "ungueltige_messungen": kz.ungueltig},
-        "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "titel": katalog[f.kategorie].titel if f.kategorie in katalog else f.kategorie,
-                      "schwere": f.schwere, "text": f.text} for f in merkmale],
+        "merkmale": [{"nr": f["nr"], "kategorie": f["kategorie"], "titel": f["kategorie_titel"], "schwere": f["schwere"],
+                      "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {})}
+                     for f in merkmale],
         "stoerbilder": [{"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
                          "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
                          "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"]}
@@ -139,7 +148,8 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                        "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
                        "wirkung": [{"band": w["band"], "differenz_db": w["differenz_db"], "merkmal": w["nr"]} for w in e["wirkung"]]}
                       for e in eingriffe],
-        "kategorien": wissen_eintraege,
+        "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"}, "vorkommen": [a["merkmal"] for a in e["aktuell"]]}
+                       for e in wissen_eintraege],
     }
 
 
@@ -281,8 +291,63 @@ def verweise(e: dict, abschnitte_liste: dict) -> list[dict]:
 def anfrage(p: dict, system: str, nutzer: str) -> dict:
     """Eine Anfrage an das Sprachmodell; Rückgabe: Antwort (JSON) und Angaben fürs Protokoll. Fehler: KIFehler.
     Tests ersetzen diese Funktion, sie rufen nie das Internet ab."""
-    if p["anbieter"] != "anthropic":
-        raise KIFehler(f"Anbieter „{p['anbieter']}“ wird nicht unterstützt (möglich: anthropic)", True)
+    if p["anbieter"] == "anthropic":
+        return _anfrage_anthropic(p, system, nutzer)
+    if p["anbieter"] == "ollama":
+        return _anfrage_ollama(p, system, nutzer)
+    raise KIFehler(f"Anbieter „{p['anbieter']}“ wird nicht unterstützt (möglich: {', '.join(ANBIETER)})", True)
+
+
+def _json_antwort(text: str) -> dict:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        raise KIFehler("Antwort ist kein gültiges JSON") from None
+
+
+def num_ctx(p: dict, system: str, nutzer: str) -> int:
+    """Kontextlänge für Ollama: Eingabe (vorsichtig geschätzt) plus Antwort, aufgerundet auf 4096. Ollama kürzt eine zu
+    lange Eingabe sonst stillschweigend von vorn."""
+    if p.get("num_ctx"):
+        return int(p["num_ctx"])
+    bedarf = (len(system) + len(nutzer)) / ZEICHEN_JE_TOKEN + int(p["max_tokens"]) + 512
+    return max(8192, math.ceil(bedarf / 4096) * 4096)
+
+
+def _anfrage_ollama(p: dict, system: str, nutzer: str) -> dict:
+    url = str(p["url"]).rstrip("/") + "/api/chat"
+    body = {"model": p["modell"], "stream": False, "format": SCHEMA,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": nutzer}],
+            "options": {"num_ctx": num_ctx(p, system, nutzer), "num_predict": int(p["max_tokens"])}}
+    if p.get("denken") is not None:
+        body["think"] = p["denken"]
+    anf = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    start = time.monotonic()
+    try:
+        with urllib.request.urlopen(anf, timeout=float(p["timeout_s"])) as antwort:
+            r = json.loads(antwort.read())
+    except urllib.error.HTTPError as e:
+        try:
+            meldung = json.loads(e.read()).get("error") or e.reason
+        except (ValueError, OSError):
+            meldung = e.reason
+        raise KIFehler(f"Ollama meldet Fehler {e.code}: {meldung}", e.code in (400, 404)) from None
+    except http.client.RemoteDisconnected:
+        raise KIFehler(f"Ollama hat die Verbindung nach {time.monotonic() - start:.0f} s ohne Antwort geschlossen (Server neu "
+                       "gestartet oder Modell abgebrochen, z. B. zu wenig Speicher)", True) from None
+    except TimeoutError:
+        raise KIFehler(f"keine Antwort von Ollama innerhalb von {p['timeout_s']} s (sprachmodell.timeout_s)", True) from None
+    except (urllib.error.URLError, OSError) as e:
+        raise KIFehler(f"Ollama unter {p['url']} nicht erreichbar: {getattr(e, 'reason', e)}", True) from None
+    info = {"modell": r.get("model", p["modell"]), "stop_reason": r.get("done_reason"),
+            "tokens_ein": r.get("prompt_eval_count"), "tokens_aus": r.get("eval_count"),
+            "num_ctx": body["options"]["num_ctx"], "dauer_s": round(time.monotonic() - start, 1)}
+    if r.get("done_reason") == "length":
+        raise KIFehler(f"Antwort abgeschnitten (sprachmodell.max_tokens = {p['max_tokens']})", True)
+    return {"antwort": _json_antwort((r.get("message") or {}).get("content", "")), **info}
+
+
+def _anfrage_anthropic(p: dict, system: str, nutzer: str) -> dict:
     try:
         import anthropic
     except ImportError:
@@ -318,10 +383,7 @@ def anfrage(p: dict, system: str, nutzer: str) -> dict:
         raise KIFehler(f"Antwort abgeschnitten (sprachmodell.max_tokens = {p['max_tokens']})")
     letzte = max((i for i, b in enumerate(r.content) if b.type == "fallback"), default=-1)   # Text nach einem Modellwechsel
     text = "".join(b.text for b in r.content[letzte + 1:] if b.type == "text")
-    try:
-        return {"antwort": json.loads(text), **info}
-    except json.JSONDecodeError:
-        raise KIFehler("Antwort ist kein gültiges JSON") from None
+    return {"antwort": _json_antwort(text), **info}
 
 
 def interpretiere(daten: dict, cfg: dict, abschnitte_liste: dict, fortschritt=lambda text: None) -> Interpretation:
@@ -330,12 +392,15 @@ def interpretiere(daten: dict, cfg: dict, abschnitte_liste: dict, fortschritt=la
     if not p["aktiv"]:
         return Interpretation(False, "Sprachmodell in der Konfiguration abgeschaltet (sprachmodell.aktiv)",
                               protokoll={"verfuegbar": False, "grund": "abgeschaltet"})
-    eingabe_json = json.dumps(daten, ensure_ascii=False, indent=1, default=str)
+    eingabe_json = json.dumps(daten, ensure_ascii=False, separators=(",", ":"), default=str)   # kompakt: weniger Tokens
     erlaubt = erlaubte_zahlen(json.loads(eingabe_json))
     merkmal_nrn = {m["nr"] for m in daten["merkmale"]}
     kennungen = {s["kennung"] for s in daten["stoerbilder"]}
-    protokoll = {"anbieter": p["anbieter"], "modell_angefragt": p["modell"], "effort": p.get("effort"),
-                 "fallbacks": p.get("fallbacks"), "system_sha256": hashlib.sha256(SYSTEM.encode()).hexdigest(),
+    cloud = p["anbieter"] == "anthropic"
+    protokoll = {"anbieter": p["anbieter"], "modell_angefragt": p["modell"],
+                 **({"effort": p.get("effort"), "fallbacks": p.get("fallbacks")} if cloud
+                    else {"url": p.get("url"), "denken": p.get("denken")}),
+                 "system_sha256": hashlib.sha256(SYSTEM.encode()).hexdigest(),
                  "eingabe_sha256": hashlib.sha256(eingabe_json.encode()).hexdigest(), "eingabe": daten, "versuche": []}
     hinweis, grund = "", ""
     for nr in range(1, int(p["versuche"]) + 1):
@@ -355,7 +420,7 @@ def interpretiere(daten: dict, cfg: dict, abschnitte_liste: dict, fortschritt=la
         fehler = pruefe(antwort, erlaubt, merkmal_nrn, kennungen, set(abschnitte_liste))
         protokoll["versuche"].append({"versuch": nr, **r, "ausgabe": antwort, "verworfen": fehler})
         if not fehler:
-            protokoll.update(verfuegbar=True, modell=r["modell"])
+            protokoll.update(verfuegbar=True, modell=r["modell"], anbieter_text=ANBIETER[p["anbieter"]])
             umsetzen = lambda liste: [{"text": e["text"].strip(), "verweise": verweise(e, abschnitte_liste)} for e in liste]  # noqa: E731
             return Interpretation(True, kernaussagen=umsetzen(antwort["kernaussagen"]),
                                   interpretation=umsetzen(antwort["interpretation"]), protokoll=protokoll)

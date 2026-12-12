@@ -370,7 +370,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
 
     eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden, cfg)
     stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog)
-    ki = _ki_interpretation(a, d, kz, merkmale, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
+    merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder)
+    ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
                             ist_default, f"6.{len(bilder['baender']) + 2}", fortschritt)
 
     glossar = lade_glossar()
@@ -386,7 +387,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
                      "tage_mit_daten": len(d.zips)},
         "raster_min": d.raster_min, "baender": baender,
-        "kz": kz, "merkmale": _merkmal_zeilen(merkmale, katalog, stoerbilder), "bilder": bilder, "glossar": glossar,
+        "kz": kz, "merkmale": merkmal_zeilen, "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen,
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["merkmale"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
         "spektren_bandbreite": bc.get("spektren_bandbreite", "2.75 kHz"),
@@ -398,7 +399,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,
         "ki": {"verfuegbar": ki.verfuegbar, "kernaussagen": ki.kernaussagen, "interpretation": ki.interpretation,
-               "modell": ki.protokoll.get("modell")},
+               "modell": ki.protokoll.get("modell"), "anbieter": ki.protokoll.get("anbieter_text")},
         "wetter": None if wetter is None else {**dataclasses.asdict(wetter), "roh": None, "sha256": wetter.sha256,
                                                 "tage": wetter_mod.tageswerte(wetter)},
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
@@ -447,7 +448,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     return Ergebnis(bericht_id, a.version, dateien, merkmale, kz)
 
 
-def _ki_interpretation(a: Auftrag, d, kz, merkmale, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
+def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
                        ist_default, stoerbilder_abschnitt, fortschritt) -> ki_mod.Interpretation:
     """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen und Merkmale); bei Ausfall ohne KI-Texte."""
     if not a.ki:
@@ -469,8 +470,8 @@ def _ki_interpretation(a: Auftrag, d, kz, merkmale, katalog, stoerbild_zeilen, e
     liste = ki_mod.abschnitte(stoerbilder_abschnitt)
     daten = ki_mod.eingabe(
         zeitraum={"lesbar": zeitraum_lesbar, "von": tage[0], "bis": tage[-1], "tage": len(tage), "tage_mit_daten": len(d.zips)},
-        raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz, merkmale=merkmale,
-        katalog=katalog, stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
+        raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz, merkmale=merkmal_zeilen,
+        stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
         einsatz=d.einsatz, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
         abschnitte_liste=liste)
     ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt)

@@ -151,7 +151,7 @@
     Interpretationen eines Sprachmodells erscheinen <span class="ki-beispiel">in blauer Schrift</span> mit Randbalken und dem Kürzel „KI“,
     damit die Trennung auch im Schwarzweißdruck erhalten bleibt.
     {% if ki.verfuegbar %}In diesem Bericht stammen die Kernaussagen der Zusammenfassung und die Interpretation in Abschnitt 7 vom
-    Sprachmodell {{ ki.modell }}. Es erhielt nur Kennzahlen, Merkmale, Störbilder, Eingriffe ohne Personen und das Wissen aus dem
+    Sprachmodell {{ ki.modell }} ({{ ki.anbieter }}). Es erhielt nur Kennzahlen, Merkmale, Störbilder, Eingriffe ohne Personen und das Wissen aus dem
     Katalog, keine Rohdaten. Jede Zahl in diesen Texten wurde automatisch gegen die Eingaben geprüft, jeder Verweis gegen die
     vorhandenen Merkmale, Störbilder und Abschnitte; Texte, die die Prüfung nicht bestehen, werden verworfen.
     {%- else %}In dieser Version des Berichts sind keine KI-Texte enthalten.{% endif %}</p>
@@ -173,7 +173,7 @@
     <tr><td>Vorlage {{ vorlage.name }}</td><td>{{ vorlage.version }}</td><td>Berichtslayout</td></tr>
     {% for h in helfer %}<tr><td>Analyse-Helfer {{ h.name }}</td><td>{{ h.version }}</td><td>{{ h.beschreibung }}</td></tr>{% endfor %}
     <tr><td>Störbild-Verfahren stoerbilder</td><td>{{ stoerbild_verfahren.version }}</td><td>{{ stoerbild_verfahren.beschreibung }}</td></tr>
-    {% if ki.verfuegbar %}<tr><td>Sprachmodell</td><td>{{ ki.modell }}</td><td>Kernaussagen (Zusammenfassung) und Interpretation (Abschnitt 7); nicht Teil der deterministischen Auswertung</td></tr>{% endif %}
+    {% if ki.verfuegbar %}<tr><td>Sprachmodell ({{ ki.anbieter }})</td><td>{{ ki.modell }}</td><td>Kernaussagen (Zusammenfassung) und Interpretation (Abschnitt 7); nicht Teil der deterministischen Auswertung</td></tr>{% endif %}
     {% if geraet.status == "ok" and geraet.software %}{% for sw in geraet.software %}
     <tr><td>Gerätesoftware</td><td>R_VERS {{ sw.r_vers or "–" }}<br>P_VERS {{ sw.p_vers or "–" }}</td>
       <td>Messung auf dem ENAMS-Gerät, laut Gerätedatenbank{% if geraet.software | length > 1 %}; {{ [(sw.von, sw.bis)] | zeitbereiche }} ({{ sw.messungen }} Messungen){% endif %}</td></tr>

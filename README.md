@@ -31,10 +31,18 @@ echo 'ENAMS_TESTDATEN=/pfad/zu/Messdaten' > .env   # Testdaten (nur lokal)
 Zugangsdaten gehören ausschließlich in `config.local.json` (wird beim ersten Start angelegt,
 nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3a.
 
-**KI-Interpretation:** Kernaussagen und Interpretation (Abschnitt 7) schreibt das Sprachmodell Claude (Abschnitt
-`sprachmodell` der Konfiguration). Zugang: `ant auth login` (Anmeldung im Browser) oder ein API-Schlüssel in
-`config.local.json` (`{"sprachmodell": {"api_schluessel": "…"}}`) bzw. `ENAMS_LLM_API_KEY`. Ohne Zugang entsteht der
-Bericht mit dem Hinweis „Interpretation nicht verfügbar“; `--ohne-ki` verzichtet bewusst auf die Anfrage.
+**KI-Interpretation:** Kernaussagen und Interpretation (Abschnitt 7) schreibt ein Sprachmodell (Abschnitt
+`sprachmodell` der Konfiguration). Default ist Claude in der Cloud; Zugang: `ant auth login` (Anmeldung im Browser) oder
+ein API-Schlüssel in `config.local.json` (`{"sprachmodell": {"api_schluessel": "…"}}`) bzw. `ENAMS_LLM_API_KEY`.
+Lokal über Ollama:
+
+```json
+{"sprachmodell": {"anbieter": "ollama", "url": "http://127.0.0.1:11435", "modell": "qwen3.6:27b", "denken": false,
+                  "max_tokens": 4096, "timeout_s": 7200}}
+```
+
+Ohne erreichbares Modell entsteht der Bericht mit dem Hinweis „Interpretation nicht verfügbar“; `--ohne-ki` verzichtet
+bewusst auf die Anfrage.
 
 ## Befehle
 

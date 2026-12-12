@@ -26,7 +26,10 @@
     "fallbacks": "default",
     "versuche": 3,
     "timeout_s": 300,
-    "max_tokens": 16000
+    "max_tokens": 16000,
+    "url": "http://127.0.0.1:11434",
+    "denken": null,
+    "num_ctx": null
   },
   "bericht": {
     "logo": "vorlagen/DARC_Logo.svg",

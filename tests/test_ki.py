@@ -117,7 +117,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
     assert '<tr id="merkmal-1">' in html
     bewertung = html.split('id="abschnitt-7"')[1].split('id="abschnitt-8"')[0]
     assert '<p data-herkunft="ki">Erster Absatz der Interpretation.' in bewertung and "Interpretation nicht verfügbar" not in html
-    assert "<td>Sprachmodell</td><td>claude-test</td>" in html and "In dieser Version des Berichts sind keine" not in html
+    assert "<td>Sprachmodell (Anthropic, Cloud)</td><td>claude-test</td>" in html and "In dieser Version des Berichts sind keine" not in html
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
     assert protokoll["ki"]["verfuegbar"] and protokoll["ki"]["modell"] == "claude-test"
     assert "DL0TST" not in json.dumps(gesehen) and "bericht_id" not in json.dumps(gesehen)
@@ -140,3 +140,54 @@ def test_bericht_ohne_ki_ruft_kein_modell(tmp_path, monkeypatch):
     html = e.dateien["html"].read_text(encoding="utf-8")
     assert html.count("Interpretation nicht verfügbar") == 2 and "In dieser Version des Berichts sind keine" in html
     assert json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))["ki"]["verfuegbar"] is False
+
+
+class _OllamaAntwort:
+    def __init__(self, daten):
+        self.daten = json.dumps(daten).encode()
+
+    def read(self):
+        return self.daten
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_ollama_anfrage_schema_kontext_und_fehler(monkeypatch):
+    """Ollama: /api/chat mit JSON-Schema, Kontextlänge passend zur Eingabe, Abbruch bei fehlendem Modell."""
+    import io, urllib.error
+    from enams.bericht import ki
+    gesendet = []
+
+    def urlopen(anf, timeout):
+        gesendet.append((anf.full_url, json.loads(anf.data), timeout))
+        return _OllamaAntwort({"model": "qwen-test", "done_reason": "stop", "prompt_eval_count": 900, "eval_count": 300,
+                               "message": {"role": "assistant", "content": json.dumps(_antwort())}})
+    monkeypatch.setattr(ki.urllib.request, "urlopen", urlopen)
+    cfg = {"sprachmodell": {"anbieter": "ollama", "url": "http://127.0.0.1:11435/", "modell": "qwen-test", "denken": False,
+                            "max_tokens": 6000, "timeout_s": 3600}}
+    r = ki.interpretiere(_daten(), cfg, _abschnitte())
+    assert r.verfuegbar and r.protokoll["modell"] == "qwen-test" and r.protokoll["anbieter_text"] == "lokal, Ollama"
+    url, body, timeout = gesendet[0]
+    assert url == "http://127.0.0.1:11435/api/chat" and timeout == 3600 and body["stream"] is False
+    assert body["format"] == ki.SCHEMA and body["think"] is False and body["options"]["num_predict"] == 6000
+    assert body["options"]["num_ctx"] % 4096 == 0 and body["options"]["num_ctx"] >= 6000 + len(body["messages"][1]["content"]) / 2.5
+    assert [m["role"] for m in body["messages"]] == ["system", "user"]
+    assert r.protokoll["versuche"][0]["num_ctx"] == body["options"]["num_ctx"] and "effort" not in r.protokoll
+
+    def fehlt(anf, timeout):
+        gesendet.append(1)
+        raise urllib.error.HTTPError(anf.full_url, 404, "Not Found", {}, io.BytesIO(b'{"error":"model \'x\' not found"}'))
+    monkeypatch.setattr(ki.urllib.request, "urlopen", fehlt)
+    gesendet.clear()
+    r = ki.interpretiere(_daten(), cfg, _abschnitte())
+    assert not r.verfuegbar and len(gesendet) == 1 and "model 'x' not found" in r.grund
+
+    def aus(anf, timeout):
+        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+    monkeypatch.setattr(ki.urllib.request, "urlopen", aus)
+    r = ki.interpretiere(_daten(), cfg, _abschnitte())
+    assert not r.verfuegbar and "nicht erreichbar" in r.grund and len(r.protokoll["versuche"]) == 1
