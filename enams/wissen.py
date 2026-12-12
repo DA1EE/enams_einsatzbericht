@@ -197,6 +197,11 @@ def historie(conn: sqlite3.Connection, kategorie: str, station: int | None = Non
 
 def ki_kontext(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Connection | None, station: int) -> str:
     """Eingabe für das Sprachmodell: nur Katalogwissen, aktuelle Vorkommen und Historie, keine Rohdaten."""
+    return json.dumps(ki_eintraege(katalog, merkmale, conn, station), ensure_ascii=False, indent=1)
+
+
+def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Connection | None, station: int) -> list[dict]:
+    """Je vorkommender Kategorie: Katalogbeschreibung, aktuelle Merkmale und Historie (ohne Bericht-IDs)."""
     eintraege = []
     for schluessel in sorted({f.kategorie for f in merkmale if f.kategorie}):
         k = katalog[schluessel]
@@ -209,4 +214,13 @@ def ki_kontext(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Conn
             "historie_station": historie(conn, schluessel, station) if conn else None,
             "historie_alle_stationen": historie(conn, schluessel) if conn else None,
         })
-    return json.dumps(eintraege, ensure_ascii=False, indent=1)
+    return eintraege
+
+
+def oeffne_lesend(pfad: str | Path) -> sqlite3.Connection | None:
+    """Wissensdatenbank nur lesen (für die Historie im Bericht); None, wenn es sie noch nicht gibt."""
+    if not Path(pfad).exists():
+        return None
+    conn = sqlite3.connect(f"file:{Path(pfad).resolve()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn

@@ -183,6 +183,7 @@ def synthetischer_bericht(tmp_path_factory):
     _tages_zip(ordner, 999, tage[1], fehlend_ab=138, seed=2)                 # 23:00–24:00 fehlt
     cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
     cfg["datenbank"]["zugang"]["passwort"] = "darf-nicht-ins-zip"
+    cfg["sprachmodell"]["aktiv"] = False                                     # nie ein Sprachmodell im Internet
     ausgabe = tmp_path_factory.mktemp("berichte")
     from test_wetter import brightsky_antwort                                # gespeicherte Antwort statt Internet
     wetter = ordner / "brightsky.json"

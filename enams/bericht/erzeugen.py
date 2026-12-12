@@ -21,14 +21,14 @@ from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import wetter as wetter_mod
-from ..wissen import lade_katalog
-from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod
+from ..wissen import ki_eintraege, lade_katalog, oeffne_lesend
+from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
 
 UTC = dt.timezone.utc
 VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
-KI_NICHT_VERFUEGBAR = "Interpretation nicht verfügbar"
+KI_NICHT_VERFUEGBAR = ki_mod.KI_NICHT_VERFUEGBAR
 WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
 SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
                    "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich); Großbuchstaben A, B …, Hypothese gleicher Ursache")
@@ -58,6 +58,7 @@ class Auftrag:
     aenderung: str | None = None              # Beschreibung dieser Version; None = Formular, bei Version 1 „Ersterstellung“
     einsatz: dict | None = None               # Einsatz aus dem Gerätebuch (None = Einsatz zum ersten Messzeitpunkt)
     geraetedaten: dict | None = None          # aus der Gerätedatenbank (enams.geraetedaten); None = ohne Datenbank
+    ki: bool = True                           # KI-Interpretation anfordern (False: Hinweis „Interpretation nicht verfügbar“)
 
 
 @dataclass
@@ -367,6 +368,11 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                {(h.name, h.version) for h in helfer.values()
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
+    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden, cfg)
+    stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog)
+    ki = _ki_interpretation(a, d, kz, merkmale, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
+                            ist_default, f"6.{len(bilder['baender']) + 2}", fortschritt)
+
     glossar = lade_glossar()
     kontext = {
         "kurztitel": kurztitel, "bericht_id": str(bericht_id), "version": a.version, "erzeugt": erzeugt,
@@ -381,16 +387,18 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                      "tage_mit_daten": len(d.zips)},
         "raster_min": d.raster_min, "baender": baender,
         "kz": kz, "merkmale": _merkmal_zeilen(merkmale, katalog, stoerbilder), "bilder": bilder, "glossar": glossar,
-        "stoerbilder": _stoerbild_zeilen(stoerbilder, katalog),
+        "stoerbilder": stoerbild_zeilen,
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["merkmale"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
         "spektren_bandbreite": bc.get("spektren_bandbreite", "2.75 kHz"),
         "uebersicht_block_khz": bc.get("uebersicht_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
-        "eingriffe": _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden, cfg), "protokollstand": d.protokollstand,
+        "eingriffe": eingriff_zeilen, "protokollstand": d.protokollstand,
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
         "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR,
+        "ki": {"verfuegbar": ki.verfuegbar, "kernaussagen": ki.kernaussagen, "interpretation": ki.interpretation,
+               "modell": ki.protokoll.get("modell")},
         "wetter": None if wetter is None else {**dataclasses.asdict(wetter), "roh": None, "sha256": wetter.sha256,
                                                 "tage": wetter_mod.tageswerte(wetter)},
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
@@ -419,6 +427,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
+        "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),
         "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
@@ -436,6 +445,38 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     dateien["pruefsummen"].write_text("".join(f"{sha256(str(p))}  {p.name}\n" for s, p in dateien.items() if s != "pruefsummen"),
                                       encoding="utf-8")
     return Ergebnis(bericht_id, a.version, dateien, merkmale, kz)
+
+
+def _ki_interpretation(a: Auftrag, d, kz, merkmale, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
+                       ist_default, stoerbilder_abschnitt, fortschritt) -> ki_mod.Interpretation:
+    """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen und Merkmale); bei Ausfall ohne KI-Texte."""
+    if not a.ki:
+        return ki_mod.Interpretation(False, "ohne KI-Interpretation erzeugt (--ohne-ki)",
+                                     protokoll={"verfuegbar": False, "grund": "ohne KI-Interpretation erzeugt (--ohne-ki)"})
+    cfg = a.cfg
+    if not ki_mod.parameter(cfg)["aktiv"]:
+        return ki_mod.interpretiere({}, cfg, {})
+    conn = None
+    try:
+        conn = oeffne_lesend(WURZEL / cfg["wissen"]["datenbank"]) if cfg.get("wissen", {}).get("datenbank") else None
+        wissen = ki_eintraege(katalog, merkmale, conn, d.station)
+    except Exception as e:                                   # Historie ist eine Ergänzung, kein Grund zum Abbruch
+        fortschritt(f"Historie der Wissensdatenbank nicht lesbar: {e}")
+        wissen = ki_eintraege(katalog, merkmale, None, d.station)
+    finally:
+        if conn is not None:
+            conn.close()
+    liste = ki_mod.abschnitte(stoerbilder_abschnitt)
+    daten = ki_mod.eingabe(
+        zeitraum={"lesbar": zeitraum_lesbar, "von": tage[0], "bis": tage[-1], "tage": len(tage), "tage_mit_daten": len(d.zips)},
+        raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz, merkmale=merkmale,
+        katalog=katalog, stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
+        einsatz=d.einsatz, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
+        abschnitte_liste=liste)
+    ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt)
+    if not ki.verfuegbar:
+        fortschritt(f"KI-Interpretation nicht verfügbar: {ki.grund}")
+    return ki
 
 
 def _ergaenzte_messungen(d) -> int:

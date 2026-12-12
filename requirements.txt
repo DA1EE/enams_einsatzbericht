@@ -8,3 +8,4 @@ odfpy            # Gerätebuch (.ods) über pandas
 matplotlib       # Diagramme im Bericht
 jinja2           # Berichtsvorlage (HTML)
 weasyprint>=62   # PDF aus der HTML-Vorlage (benötigt Pango)
+anthropic>=2.20  # KI-Interpretation im Bericht (Sprachmodell Claude)

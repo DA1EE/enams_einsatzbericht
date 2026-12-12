@@ -31,6 +31,11 @@ echo 'ENAMS_TESTDATEN=/pfad/zu/Messdaten' > .env   # Testdaten (nur lokal)
 Zugangsdaten gehören ausschließlich in `config.local.json` (wird beim ersten Start angelegt,
 nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3a.
 
+**KI-Interpretation:** Kernaussagen und Interpretation (Abschnitt 7) schreibt das Sprachmodell Claude (Abschnitt
+`sprachmodell` der Konfiguration). Zugang: `ant auth login` (Anmeldung im Browser) oder ein API-Schlüssel in
+`config.local.json` (`{"sprachmodell": {"api_schluessel": "…"}}`) bzw. `ENAMS_LLM_API_KEY`. Ohne Zugang entsteht der
+Bericht mit dem Hinweis „Interpretation nicht verfügbar“; `--ohne-ki` verzichtet bewusst auf die Anfrage.
+
 ## Befehle
 
 | Befehl | Wirkung |

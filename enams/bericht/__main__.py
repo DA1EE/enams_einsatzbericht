@@ -66,6 +66,8 @@ def main(argv=None) -> int:
     z.add_argument("--mit-rohdaten", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen")
     z.add_argument("--ohne-rohdaten", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP")
     ap.add_argument("--nur-html", action="store_true", help="kein PDF erzeugen")
+    ap.add_argument("--ohne-ki", action="store_true",
+                    help="keine KI-Interpretation anfordern (Bericht mit dem Hinweis „Interpretation nicht verfügbar“)")
     ap.add_argument("--wetter-datei", type=Path, help="gespeicherte Wetterdaten statt neuem Abruf: Rohdaten-ZIP eines früheren "
                                                        "Berichts oder dessen wetter/*.json (für eine neue Version mit gleichen Daten)")
     a = ap.parse_args(argv)
@@ -181,7 +183,7 @@ def main(argv=None) -> int:
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
-                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei,
+                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, ki=not a.ohne_ki,
                           historie=historie, aenderung=aenderung, geraetedaten=geraet)
         start = time.time()
         try:

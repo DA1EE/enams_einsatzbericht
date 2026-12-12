@@ -4,6 +4,7 @@
 {% macro sb_marke(kennung, farbe, schrift) %}<span class="sb-marke" style="background: {{ farbe }}; color: {{ schrift }}">{{ kennung }}</span>{% endmacro %}
 {% macro kategorie(titel, farbe) %}{% if farbe %}<span class="kat-farbe" style="color: {{ farbe }}">■</span> {% endif %}{{ titel }}{% endmacro %}
 {% macro prioritaet(s) %}<b>{{ s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}<br>{{ s.erhoehung_db | zahl(1, "dB") }}</span>{% endmacro %}
+{% macro ki_verweise(e) %}{% if e.verweise %} <span class="ki-verweis">(siehe {% for v in e.verweise %}<a href="{{ v.href }}">{{ v.text }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}{% endmacro %}
 {% macro css_text(x) %}{{ x | replace('\\', '') | replace('"', "'") }}{% endmacro %}
 {% set ref_bw = dcf_cfg.referenz_bandbreite %}
 <!DOCTYPE html>
@@ -115,7 +116,13 @@
     {% for b in kz.baender %}<tr><td>{{ b.band }}</td><td class="zahl">{{ b.median_tag | zahl }}</td><td class="zahl">{{ b.median_nacht | zahl }}</td><td class="zahl">{{ b.median_gesamt | zahl }}</td></tr>{% endfor %}
   </table>
   <h3>Kernaussagen</h3>
+  {% if ki.verfuegbar %}
+  <ul class="ki-liste" data-herkunft="ki">
+    {% for e in ki.kernaussagen %}<li>{{ e.text }}{{ ki_verweise(e) }}</li>{% endfor %}
+  </ul>
+  {% else %}
   <p data-herkunft="system">{{ ki_text }}</p>
+  {% endif %}
 </section>
 
 {# ======================= 2. Messobjekt ======================= #}
@@ -142,7 +149,12 @@
   <h2>Messwerte und Interpretation</h2>
   <p data-herkunft="system">Texte in schwarzer Schrift beruhen auf Formularangaben, Messdaten oder festen Regeln des Auswerteprogramms.
     Interpretationen eines Sprachmodells erscheinen <span class="ki-beispiel">in blauer Schrift</span> mit Randbalken und dem Kürzel „KI“,
-    damit die Trennung auch im Schwarzweißdruck erhalten bleibt. In dieser Version des Berichts sind keine KI-Texte enthalten.</p>
+    damit die Trennung auch im Schwarzweißdruck erhalten bleibt.
+    {% if ki.verfuegbar %}In diesem Bericht stammen die Kernaussagen der Zusammenfassung und die Interpretation in Abschnitt 7 vom
+    Sprachmodell {{ ki.modell }}. Es erhielt nur Kennzahlen, Merkmale, Störbilder, Eingriffe ohne Personen und das Wissen aus dem
+    Katalog, keine Rohdaten. Jede Zahl in diesen Texten wurde automatisch gegen die Eingaben geprüft, jeder Verweis gegen die
+    vorhandenen Merkmale, Störbilder und Abschnitte; Texte, die die Prüfung nicht bestehen, werden verworfen.
+    {%- else %}In dieser Version des Berichts sind keine KI-Texte enthalten.{% endif %}</p>
   <h2>Messmittel</h2>
   <table>
     <tr><th>Gerät</th><th>Typ</th><th>S/N</th><th>Kalibrierstatus</th></tr>
@@ -161,6 +173,7 @@
     <tr><td>Vorlage {{ vorlage.name }}</td><td>{{ vorlage.version }}</td><td>Berichtslayout</td></tr>
     {% for h in helfer %}<tr><td>Analyse-Helfer {{ h.name }}</td><td>{{ h.version }}</td><td>{{ h.beschreibung }}</td></tr>{% endfor %}
     <tr><td>Störbild-Verfahren stoerbilder</td><td>{{ stoerbild_verfahren.version }}</td><td>{{ stoerbild_verfahren.beschreibung }}</td></tr>
+    {% if ki.verfuegbar %}<tr><td>Sprachmodell</td><td>{{ ki.modell }}</td><td>Kernaussagen (Zusammenfassung) und Interpretation (Abschnitt 7); nicht Teil der deterministischen Auswertung</td></tr>{% endif %}
     {% if geraet.status == "ok" and geraet.software %}{% for sw in geraet.software %}
     <tr><td>Gerätesoftware</td><td>R_VERS {{ sw.r_vers or "–" }}<br>P_VERS {{ sw.p_vers or "–" }}</td>
       <td>Messung auf dem ENAMS-Gerät, laut Gerätedatenbank{% if geraet.software | length > 1 %}; {{ [(sw.von, sw.bis)] | zeitbereiche }} ({{ sw.messungen }} Messungen){% endif %}</td></tr>
@@ -416,7 +429,12 @@
     {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
   </ul>
   <h2>Interpretation</h2>
+  {% if ki.verfuegbar %}
+  {% for e in ki.interpretation %}<p data-herkunft="ki">{{ e.text }}{{ ki_verweise(e) }}</p>
+  {% endfor %}
+  {% else %}
   <p data-herkunft="system">{{ ki_text }}</p>
+  {% endif %}
 </section>
 
 {# ======================= 8. Qualitätssicherung und Archivierung ======================= #}
@@ -466,7 +484,7 @@
   {% if merkmale %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Störbild</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
-    {% for f in merkmale %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
+    {% for f in merkmale %}<tr id="merkmal-{{ f.nr }}"><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
       <td>{% if f.stoerbild %}{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}{% endif %}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
   {% else %}
