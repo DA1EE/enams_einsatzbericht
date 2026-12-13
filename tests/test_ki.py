@@ -123,6 +123,11 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
     assert "DL0TST" not in json.dumps(gesehen) and "bericht_id" not in json.dumps(gesehen)
     assert gesehen["kennzahlen"]["messungen"] == e.kennzahlen.messungen
     assert "6.3" in gesehen["abschnitte"]                                  # Störbilder bei einem Band: Abschnitt 6.3
+    # negative Ergebnisse: gelaufene Prüfungen ohne Merkmal, ohne die Eingriffswirkung (keine Eingriffe)
+    ohne = {o["kategorie"]: o for o in gesehen["ohne_befund"]}
+    gefunden = {m["kategorie"] for m in gesehen["merkmale"]}
+    assert ohne and not set(ohne) & gefunden and "EINGRIFF_WIRKUNG" not in ohne and "NUTZSIGNAL_FT8" not in ohne
+    assert ohne["SOLAR_WECHSELRICHTER"]["geprueft_durch"].startswith("tagesgang ") and ohne["SOLAR_WECHSELRICHTER"]["verfahren"]
 
 
 def test_bericht_ohne_ki_ruft_kein_modell(tmp_path, monkeypatch):
@@ -143,8 +148,9 @@ def test_bericht_ohne_ki_ruft_kein_modell(tmp_path, monkeypatch):
 
 
 class _OllamaAntwort:
-    def __init__(self, daten):
+    def __init__(self, daten, headers=None):
         self.daten = json.dumps(daten).encode()
+        self.headers = headers or {}
 
     def read(self):
         return self.daten
@@ -191,3 +197,75 @@ def test_ollama_anfrage_schema_kontext_und_fehler(monkeypatch):
     monkeypatch.setattr(ki.urllib.request, "urlopen", aus)
     r = ki.interpretiere(_daten(), cfg, _abschnitte())
     assert not r.verfuegbar and "nicht erreichbar" in r.grund and len(r.protokoll["versuche"]) == 1
+
+
+def test_mehrere_modelle_auswahl_und_zugang():
+    """sprachmodell.modelle: Auswahl per Name (Default auswahl), Zugang je Anbieter, Kommentare (_…) ignoriert,
+    alte flache Form als Modell „standard“, unbekannter Name als endgültiger Fehler."""
+    from enams.bericht import ki
+    from enams.konfig import lade
+    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    assert set(ki.modelle(cfg)) == {"claude", "chatgpt"} and ki.parameter(cfg)["name"] == "claude"
+    sm = cfg["sprachmodell"]
+    sm["auswahl"] = "lokal"
+    sm["zugang"]["ollama"]["url"] = "http://127.0.0.1:11435"
+    sm["zugang"]["anthropic"]["api_schluessel"] = "test-schluessel"          # Testwert, geheimnis-pruefung: ignorieren
+    sm["modelle"].update(lokal={"anbieter": "ollama", "modell": "qwen-test", "denken": False, "_hinweis": "Kommentar"},
+                         _ausgeschlossen={"phi:latest": "Kontext zu klein"})
+    p = ki.parameter(cfg)
+    assert (p["name"], p["anbieter"], p["modell"], p["url"], p["denken"]) == ("lokal", "ollama", "qwen-test",
+                                                                              "http://127.0.0.1:11435", False)
+    assert p["max_tokens"] == 4096 and "_hinweis" not in p and "api_schluessel" not in p    # Schlüssel nur für seinen Anbieter
+    c = ki.parameter(cfg, "claude")
+    assert c["api_schluessel"] == "test-schluessel" and c["effort"] == "high" and "url" not in c
+    assert ki.parameter(cfg, "chatgpt")["url"] == "https://api.openai.com/v1"
+    assert "_ausgeschlossen" not in ki.modelle(cfg)
+    liste = ki.modell_liste(cfg)
+    assert "* lokal" in liste and "phi:latest" in liste and "Kontext zu klein" in liste
+    with pytest.raises(ki.KIFehler, match="nicht konfiguriert"):
+        ki.parameter(cfg, "gibt-es-nicht")
+    r = ki.interpretiere(_daten(), cfg, _abschnitte(), modell="gibt-es-nicht")
+    assert not r.verfuegbar and "gibt-es-nicht" in r.grund
+    sm["modelle"]["lokal"]["anbieter"] = "unbekannt"
+    with pytest.raises(ki.KIFehler, match="nicht unterstützt"):
+        ki.parameter(cfg)
+    alt = {"sprachmodell": {"anbieter": "ollama", "modell": "qwen-alt", "url": "http://x:1", "versuche": 2}}
+    p = ki.parameter(alt)
+    assert (p["name"], p["modell"], p["url"], p["versuche"]) == ("standard", "qwen-alt", "http://x:1", 2)
+
+
+def test_openai_anfrage_schema_und_fehler(monkeypatch):
+    """ChatGPT: /chat/completions mit json_schema (strict), Schlüssel als Bearer, Protokoll; Abbruch bei 401."""
+    import io, urllib.error
+    from enams.bericht import ki
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    gesendet = []
+
+    def urlopen(anf, timeout):
+        gesendet.append((anf.full_url, json.loads(anf.data), anf.get_header("Authorization"), timeout))
+        return _OllamaAntwort({"model": "gpt-test-2026", "usage": {"prompt_tokens": 900, "completion_tokens": 300},
+                               "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "refusal": None,
+                                                                                 "content": json.dumps(_antwort())}}]},
+                              headers={"x-request-id": "req_oa"})
+    monkeypatch.setattr(ki.urllib.request, "urlopen", urlopen)
+    cfg = {"sprachmodell": {"auswahl": "gpt", "zugang": {"openai": {"api_schluessel": "sk-test"}},   # Testwert, geheimnis-pruefung: ignorieren
+                            "modelle": {"gpt": {"anbieter": "openai", "modell": "gpt-test", "effort": "low"}}}}
+    r = ki.interpretiere(_daten(), cfg, _abschnitte())
+    assert r.verfuegbar and r.protokoll["anbieter_text"] == "OpenAI, Cloud" and r.protokoll["auswahl"] == "gpt"
+    assert r.protokoll["modell"] == "gpt-test-2026" and r.protokoll["versuche"][0]["request_id"] == "req_oa"
+    url, body, auth, timeout = gesendet[0]
+    assert url == "https://api.openai.com/v1/chat/completions" and auth == "Bearer sk-test" and timeout == 300
+    assert body["response_format"]["json_schema"]["schema"] == ki.SCHEMA and body["response_format"]["json_schema"]["strict"]
+    assert body["reasoning_effort"] == "low" and body["max_completion_tokens"] == 16000
+    assert "sk-test" not in json.dumps(r.protokoll)
+
+    def abgelehnt(anf, timeout):
+        gesendet.append(1)
+        raise urllib.error.HTTPError(anf.full_url, 401, "Unauthorized", {}, io.BytesIO(b'{"error":{"message":"bad key"}}'))
+    monkeypatch.setattr(ki.urllib.request, "urlopen", abgelehnt)
+    gesendet.clear()
+    r = ki.interpretiere(_daten(), cfg, _abschnitte())
+    assert not r.verfuegbar and len(gesendet) == 1 and "API-Schlüssel" in r.grund
+    del cfg["sprachmodell"]["zugang"]
+    r = ki.interpretiere(_daten(), cfg, _abschnitte())
+    assert not r.verfuegbar and "kein API-Schlüssel" in r.grund

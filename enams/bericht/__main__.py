@@ -6,6 +6,8 @@
   python -m enams.bericht --tageszips <Ordner> --einsatz Kassel          (ganzer Einsatz laut Gerätebuch)
   python -m enams.bericht --tageszips <Ordner> --wochen                  (laufende Woche, Montag bis heute)
   python -m enams.bericht --tageszips <Ordner> --wochen 2                (laufende und vorige Woche)
+  python -m enams.bericht --tageszips <Ordner> --wochen --modell qwen4   (KI-Interpretation mit einem anderen Modell)
+  python -m enams.bericht --modelle                                      (konfigurierte Sprachmodelle auflisten)
 
 Zeitraum: --von/--bis oder --wochen; mit --einsatz ohne Zeitraum der ganze Einsatz (laufend: bis heute), mit Zeitraum
 dessen Tage im Einsatz. --einsatz nimmt Nummer, Standort (oder eindeutigen Teil davon) oder „letzter“; --einsaetze
@@ -68,9 +70,24 @@ def main(argv=None) -> int:
     ap.add_argument("--nur-html", action="store_true", help="kein PDF erzeugen")
     ap.add_argument("--ohne-ki", action="store_true",
                     help="keine KI-Interpretation anfordern (Bericht mit dem Hinweis „Interpretation nicht verfügbar“)")
+    ap.add_argument("--modell", metavar="NAME",
+                    help="Sprachmodell für die KI-Interpretation: Name aus sprachmodell.modelle (Default: sprachmodell.auswahl)")
+    ap.add_argument("--modelle", action="store_true", help="konfigurierte Sprachmodelle auflisten und beenden")
     ap.add_argument("--wetter-datei", type=Path, help="gespeicherte Wetterdaten statt neuem Abruf: Rohdaten-ZIP eines früheren "
                                                        "Berichts oder dessen wetter/*.json (für eine neue Version mit gleichen Daten)")
     a = ap.parse_args(argv)
+
+    if a.modelle or a.modell:
+        from . import ki as ki_mod
+        cfg_ki = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
+        if a.modelle:
+            print(ki_mod.modell_liste(cfg_ki))
+            return 0
+        try:
+            ki_mod.parameter(cfg_ki, a.modell)
+        except ki_mod.KIFehler as e:
+            print(f"Fehler: {e}", file=sys.stderr)
+            return 2
 
     if not a.tageszips or not (Path(a.tageszips).is_dir() or a.aus_datenbank):
         print("Bitte --tageszips mit einem vorhandenen Ordner angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
@@ -183,7 +200,7 @@ def main(argv=None) -> int:
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
-                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, ki=not a.ohne_ki,
+                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, ki=not a.ohne_ki, ki_modell=a.modell,
                           historie=historie, aenderung=aenderung, geraetedaten=geraet)
         start = time.time()
         try:

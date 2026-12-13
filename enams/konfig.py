@@ -19,7 +19,7 @@ LOKAL_VORLAGE = {
     "_hinweis": "Lokale Konfiguration. Nicht veröffentlichen (steht in .gitignore). "
                 "Werte hier überschreiben config.default.json.",
     "datenbank": {"zugang": {"host": "", "port": 3306, "benutzer": "", "passwort": ""}},
-    "sprachmodell": {"api_schluessel": ""},
+    "sprachmodell": {"zugang": {"anthropic": {"api_schluessel": ""}, "openai": {"api_schluessel": ""}}},
 }
 # Schlüsselnamen, die in der Default-Datei leer bleiben müssen
 GEHEIM = {"passwort", "password", "api_schluessel", "api_key", "token", "secret"}
@@ -28,7 +28,8 @@ UMGEBUNG = {
     "ENAMS_DB_HOST": ("datenbank", "zugang", "host"),
     "ENAMS_DB_USER": ("datenbank", "zugang", "benutzer"),
     "ENAMS_DB_PASSWORD": ("datenbank", "zugang", "passwort"),
-    "ENAMS_LLM_API_KEY": ("sprachmodell", "api_schluessel"),
+    "ENAMS_LLM_API_KEY": ("sprachmodell", "zugang", "anthropic", "api_schluessel"),
+    "ENAMS_OPENAI_API_KEY": ("sprachmodell", "zugang", "openai", "api_schluessel"),
 }
 
 

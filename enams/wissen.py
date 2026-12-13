@@ -217,6 +217,25 @@ def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Co
     return eintraege
 
 
+def ki_ohne_befund(katalog: dict[str, Kategorie], merkmale: list, ohne: set[str] = frozenset()) -> list[dict]:
+    """Negative Ergebnisse: umgesetzte Kategorien, deren Erkennung gelaufen ist und kein Merkmal geliefert hat.
+    ohne: Kategorien, die in diesem Zeitraum nichts zu prüfen hatten (z. B. Eingriffswirkung ohne Eingriffe)."""
+    from . import erkenner as _  # noqa: F401
+    from .helfer import alle
+    helfer = alle()
+    gefunden = {f.kategorie for f in merkmale}
+    out = []
+    for schluessel in sorted(katalog):
+        k = katalog[schluessel]
+        if k.status != "umgesetzt" or schluessel not in ERKENNER or schluessel in gefunden or schluessel in ohne:
+            continue
+        h = helfer.get(k.erkennung.get("helfer", ""))
+        out.append({"kategorie": schluessel, "titel": k.titel, "art": k.art,
+                    **({"verfahren": " ".join(k.erkennung["verfahren"].split())} if k.erkennung.get("verfahren") else {}),
+                    "geprueft_durch": f"{h.name} {h.version}" if h else k.erkennung.get("helfer")})
+    return out
+
+
 def oeffne_lesend(pfad: str | Path) -> sqlite3.Connection | None:
     """Wissensdatenbank nur lesen (für die Historie im Bericht); None, wenn es sie noch nicht gibt."""
     if not Path(pfad).exists():

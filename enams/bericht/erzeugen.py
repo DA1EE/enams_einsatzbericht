@@ -21,7 +21,7 @@ from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import wetter as wetter_mod
-from ..wissen import ki_eintraege, lade_katalog, oeffne_lesend
+from ..wissen import ki_eintraege, ki_ohne_befund, lade_katalog, oeffne_lesend
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
@@ -59,6 +59,7 @@ class Auftrag:
     einsatz: dict | None = None               # Einsatz aus dem Gerätebuch (None = Einsatz zum ersten Messzeitpunkt)
     geraetedaten: dict | None = None          # aus der Gerätedatenbank (enams.geraetedaten); None = ohne Datenbank
     ki: bool = True                           # KI-Interpretation anfordern (False: Hinweis „Interpretation nicht verfügbar“)
+    ki_modell: str | None = None              # Name aus sprachmodell.modelle (None = sprachmodell.auswahl)
 
 
 @dataclass
@@ -455,7 +456,7 @@ def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, sto
         return ki_mod.Interpretation(False, "ohne KI-Interpretation erzeugt (--ohne-ki)",
                                      protokoll={"verfuegbar": False, "grund": "ohne KI-Interpretation erzeugt (--ohne-ki)"})
     cfg = a.cfg
-    if not ki_mod.parameter(cfg)["aktiv"]:
+    if not ki_mod.aktiv(cfg):
         return ki_mod.interpretiere({}, cfg, {})
     conn = None
     try:
@@ -473,8 +474,9 @@ def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, sto
         raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz, merkmale=merkmal_zeilen,
         stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
         einsatz=d.einsatz, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
+        ohne_befund=ki_ohne_befund(katalog, merkmale, set() if eingriff_zeilen else {"EINGRIFF_WIRKUNG"}),
         abschnitte_liste=liste)
-    ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt)
+    ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt, a.ki_modell)
     if not ki.verfuegbar:
         fortschritt(f"KI-Interpretation nicht verfügbar: {ki.grund}")
     return ki

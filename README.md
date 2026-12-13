@@ -32,13 +32,26 @@ Zugangsdaten gehören ausschließlich in `config.local.json` (wird beim ersten S
 nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3a.
 
 **KI-Interpretation:** Kernaussagen und Interpretation (Abschnitt 7) schreibt ein Sprachmodell (Abschnitt
-`sprachmodell` der Konfiguration). Default ist Claude in der Cloud; Zugang: `ant auth login` (Anmeldung im Browser) oder
-ein API-Schlüssel in `config.local.json` (`{"sprachmodell": {"api_schluessel": "…"}}`) bzw. `ENAMS_LLM_API_KEY`.
-Lokal über Ollama:
+`sprachmodell` der Konfiguration). Unter `modelle` stehen beliebig viele benannte Modelle, je Modell der Anbieter
+(`anthropic`, `openai` für ChatGPT, `ollama` für lokale Modelle) und eigene Einstellungen; `auswahl` ist das
+Standardmodell, `--modell NAME` wählt ein anderes, `--modelle` listet alle. Zugang einmal je Anbieter unter `zugang`.
+Claude: `ant auth login` (Anmeldung im Browser) oder `zugang.anthropic.api_schluessel` bzw. `ENAMS_LLM_API_KEY`;
+ChatGPT: `zugang.openai.api_schluessel` bzw. `ENAMS_OPENAI_API_KEY` oder `OPENAI_API_KEY`. Beispiel für
+`config.local.json` (Claude und ChatGPT kommen aus `config.default.json` dazu; Einträge mit `_` sind Kommentare):
 
 ```json
-{"sprachmodell": {"anbieter": "ollama", "url": "http://127.0.0.1:11435", "modell": "qwen3.6:27b", "denken": false,
-                  "max_tokens": 4096, "timeout_s": 7200}}
+{"sprachmodell": {
+  "auswahl": "qwen4",
+  "zugang": {"ollama": {"url": "http://127.0.0.1:11435"}, "anthropic": {"api_schluessel": ""}},
+  "modelle": {
+    "qwen4":   {"anbieter": "ollama", "modell": "qwen4:latest", "denken": false, "max_tokens": 4096, "timeout_s": 7200},
+    "qwen3.6": {"anbieter": "ollama", "modell": "qwen3.6:27b", "denken": false, "max_tokens": 4096, "timeout_s": 7200},
+    "_ausgeschlossen": {"phi:latest": "Kontext nur 2048 Tokens"}}}}
+```
+
+```bash
+python -m enams.bericht --modelle                                   # konfigurierte Modelle, * = Standard
+python -m enams.bericht --wochen --modell claude                    # diesen Bericht mit Claude
 ```
 
 Ohne erreichbares Modell entsteht der Bericht mit dem Hinweis „Interpretation nicht verfügbar“; `--ohne-ki` verzichtet

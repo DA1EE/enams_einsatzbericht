@@ -19,17 +19,19 @@
   },
   "sprachmodell": {
     "aktiv": true,
-    "anbieter": "anthropic",
-    "modell": "claude-opus-5-5",
-    "api_schluessel": "",
-    "effort": "high",
-    "fallbacks": "default",
+    "auswahl": "claude",
     "versuche": 3,
-    "timeout_s": 300,
-    "max_tokens": 16000,
-    "url": "http://127.0.0.1:11434",
-    "denken": null,
-    "num_ctx": null
+    "zugang": {
+      "anthropic": {"api_schluessel": ""},
+      "openai": {"url": "https://api.openai.com/v1", "api_schluessel": ""},
+      "ollama": {"url": "http://127.0.0.1:11434"}
+    },
+    "modelle": {
+      "claude": {"anbieter": "anthropic", "modell": "claude-opus-5-5", "effort": "high", "fallbacks": "default",
+                 "timeout_s": 300, "max_tokens": 16000},
+      "chatgpt": {"anbieter": "openai", "modell": "gpt-5", "effort": "medium", "timeout_s": 300, "max_tokens": 16000,
+                  "_hinweis": "Modellname bei OpenAI prüfen und ggf. in config.local.json anpassen"}
+    }
   },
   "bericht": {
     "logo": "vorlagen/DARC_Logo.svg",
