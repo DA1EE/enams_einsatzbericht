@@ -1069,10 +1069,193 @@ Grenzen (bewusst so umgesetzt, Stand 05.12.2026):
 - Der Ruhepegel aus denselben Uhrzeiten anderer Tage ist bei wenigen Tagen und Contest-Wochenenden unzuverlässig; deshalb haben die Messungen unmittelbar vor und nach dem Störbild Vorrang. KW 48: abendlicher Störer J 19,0 h × 3,9 dB = 74, Breitband-Ereignis 29.11. 1,7 h × 19,6 dB = 33.
 - Störquelle (ein Störbild, durch einen Eingriff bestätigt, 7j) ist noch nicht umgesetzt.
 
+## 7l. Qualitäten nach ISO/IEC 25010
+
+Dieser Abschnitt ordnet die Qualitätsanforderungen an die ENAMS-Auswertung nach dem Produktqualitätsmodell der ISO/IEC 25010:2023. Die Norm unterscheidet neun Qualitätsmerkmale. Gegenüber der Fassung von 2011 heißt Benutzbarkeit jetzt Interaktionsfähigkeit und Übertragbarkeit jetzt Flexibilität; neu ist die Betriebssicherheit (safety). Die deutschen Bezeichnungen sind sinngemäß übersetzt.
+
+Jede Qualität wird über **Szenarien** greifbar: Ein Szenario beschreibt einen Auslöser in einer bestimmten Lage, die erwartete Reaktion des Systems und ein Maß, an dem sich prüfen lässt, ob sie erreicht ist. Die Spalte **Stand** bezieht sich auf Programmversion 0.14.0 (13.12.2026) und die Kommandozeile; die Web-Oberfläche ist noch nicht gebaut und hier nicht bewertet.
+
+- **erfüllt:** nachgewiesen durch automatischen Test oder Messung (genannt in der Spalte Maß)
+- **teilweise:** umgesetzt, aber nicht in allen Lagen geprüft oder Ziel nur zum Teil erreicht
+- **offen:** noch nicht umgesetzt oder nicht gemessen
+
+### Qualitätsziele
+
+Die Prioritäten sind ein Vorschlag, abgeleitet aus den bisherigen Entscheidungen in diesem Dokument.
+
+| Rang | Qualitätsziel | Merkmale nach ISO/IEC 25010 | Begründung |
+| --- | --- | --- | --- |
+| 1 | Nachvollziehbare, korrekte Ergebnisse | Funktionale Eignung (Korrektheit, Vollständigkeit), Sicherheit (Integrität, Verantwortlichkeit) | Ein Bericht kann Grundlage für Gespräche mit Nachbarn oder für eine Störungsmeldung sein. Jede Aussage muss sich auf Messwerte, Verfahren und Version zurückführen lassen (2a, 7i). |
+| 2 | Keine Zugangsdaten und privaten Daten nach außen | Sicherheit (Vertraulichkeit) | Das Projekt soll auf GitHub veröffentlicht werden (3a, 3b); Berichte, Rohdaten-ZIPs und Anfragen an Sprachmodelle verlassen den Rechner. |
+| 3 | Einfach erweiterbar | Wartbarkeit (Modularität, Modifizierbarkeit, Testbarkeit) | Prüfverfahren, Sprachmodelle und Datenquellen ändern sich laufend; ein Hobbyprojekt braucht kleine, sichere Änderungsschritte. |
+| 4 | Robuster Betrieb im eigenen Netz | Zuverlässigkeit, Betriebssicherheit, Kompatibilität | Die Auswertung läuft neben dem messenden Gerät, oft ohne Aufsicht, und darf dessen Daten nie gefährden. |
+| 5 | Verständlicher Bericht in vertretbarer Zeit und Größe | Interaktionsfähigkeit, Leistungseffizienz, Flexibilität | Leser sind Funkamateure; Betrieb auf einem Linux-Rechner oder einer NAS ohne Grafikkarte. |
+
+**Abbildung 10 – Qualitätsbaum.** Merkmale mit Priorität und den Kennungen ihrer Szenarien.
+
+```plantuml
+@startmindmap qualitaetsbaum
+title Abbildung 10 – Qualitätsbaum der ENAMS-Auswertung nach ISO/IEC 25010:2023
+* Produktqualität\nENAMS-Auswertung
+** Funktionale Eignung\n(hoch)
+*** Korrektheit: F1–F3
+*** Vollständigkeit: F4
+*** Angemessenheit: F5
+** Sicherheit\n(hoch)
+*** Vertraulichkeit: S1–S3
+*** Integrität: S4
+*** Verantwortlichkeit: S5
+*** Authentizität: S6
+** Wartbarkeit\n(hoch)
+*** Modularität: W1
+*** Modifizierbarkeit: W2, W3
+*** Analysierbarkeit: W4
+*** Testbarkeit: W5, W6
+** Zuverlässigkeit\n(mittel)
+*** Fehlertoleranz: Z1–Z3
+*** Wiederherstellbarkeit: Z4, Z5
+left side
+** Betriebssicherheit\n(mittel)
+*** Betriebsbeschränkung: B1
+*** Ausfallsicherheit: B2
+*** Gefahrenwarnung: B3
+** Kompatibilität\n(mittel)
+*** Interoperabilität: K1, K2
+*** Koexistenz: K3
+** Leistungseffizienz\n(mittel)
+*** Zeitverhalten: L1, L2
+*** Ressourcennutzung: L3, L4
+*** Kapazität: L5
+** Interaktionsfähigkeit\n(mittel)
+*** Erkennbarkeit: I1
+*** Erlernbarkeit: I2
+*** Schutz vor Bedienfehlern: I3, I4
+*** Inklusivität: I5
+** Flexibilität\n(mittel)
+*** Installierbarkeit: X1
+*** Anpassbarkeit: X2, X3
+*** Ersetzbarkeit: X4
+*** Skalierbarkeit: X5
+@endmindmap
+```
+
+### Funktionale Eignung (hoch)
+
+Leistet das Programm, was die Leser eines Berichts brauchen, und sind die Ergebnisse richtig?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| F1 | Ein Funkamateur erzeugt den Bericht für KW 48 aus den Tages-ZIPs der Station 332. | Kennzahlen und Merkmale stimmen mit den geprüften Werten der Testwoche überein. | Regressionstest `test_bericht_kw48_pdf`: Abdeckung, DCF77-Median 60,4 dB(µV/m) ± 0,1 dB, Gerätefehler 27.11. 07:10, Ausfall 25.11. 07:50 | erfüllt |
+| F2 | Das Sprachmodell schreibt eine Zahl in die Interpretation, die nicht aus den Kennzahlen folgt. | Der Entwurf wird verworfen und mit der Fehlerliste neu angefordert; nach `versuche` Fehlversuchen erscheint „Interpretation nicht verfügbar“. | Keine ungeprüfte Zahl im Bericht; Tests in `tests/test_ki.py` | erfüllt |
+| F3 | Derselbe Tag liegt als CSV des Geräts und in der Gerätedatenbank vor. | Beide Quellen ergeben dieselbe Frequenzachse und dieselben Pegel; eine Abweichung über 0,1 dB wird Merkmal. | Dump vom 30.11.2026: Werte auf 0,0003 dB gleich (4a) | erfüllt |
+| F4 | Am 25.11. fällt das Gerät von 07:50 bis 15:00 UTC aus. | Die Lücke erscheint als Merkmal und zählt nicht als ruhige Zeit; der Bericht nennt die Zahl verworfener Werte je Grund und alle Merkmale, auch die negativen Ergebnisse. | Merkmal KEINE\_MESSDATEN im Regressionstest; Regel „keine selektive Berichterstattung“ (7d) | erfüllt |
+| F5 | Ein Leser will wissen, welcher Störer am meisten stört. | Die Zusammenfassung nennt die fünf wichtigsten Störbilder nach Priorität (Dauer × Erhöhung), nicht nach Zahl der Merkmale. | Störbild J (Priorität 97) vor B (Priorität 0, 17 Merkmale) in KW 48 | erfüllt |
+
+### Leistungseffizienz (mittel)
+
+Wie schnell ist der Bericht fertig, und wie viel Speicher, Platz und Netz braucht er?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| L1 | Wochenbericht KW 48 mit zehn Bändern ohne Sprachmodell auf einem Rechner ohne Grafikkarte | Bericht mit HTML und PDF in wenigen Minuten | höchstens 5 min; gemessen 155 s | erfüllt |
+| L2 | Derselbe Bericht mit lokalem Sprachmodell (Ollama, nur CPU) | Bericht ist bis zum nächsten Morgen sicher fertig, auch mit Wiederholungen. | gemessen: `qwen4` 13 min, mit Denkmodus 37 min; `qwen3.6` 41 min. Ziel unter 15 min mit Denkmodus braucht eine Grafikkarte (8). | teilweise |
+| L3 | Ein Wochenbericht wird per E-Mail verschickt oder archiviert. | Dateien bleiben handlich, ohne Verlust an Bildqualität. | KW 48: HTML 12,0 MB, PDF 15,5 MB (vorher 24,7 und 18,3 MB, 7g); Arbeitsspeicher ca. 0,9 GB | erfüllt |
+| L4 | Der Abgleich holt eine Woche aus der Gerätedatenbank. | Jeder Tag wird nur einmal geholt; danach dienen die Tagesdateien als Cache. | ca. 20 s und 51 MB je Tag (4a) | erfüllt |
+| L5 | Bericht über einen Einsatz von vier Wochen | Eingabe für das Sprachmodell passt in dessen Kontext; `num_ctx` wird aus der Eingabelänge bestimmt. | eine Woche ca. 18 600 Tokens; vier Wochen nicht gemessen | offen |
+
+### Kompatibilität (mittel)
+
+Arbeitet das Programm mit Gerät, Dateien und anderen Werkzeugen zusammen, ohne sie zu stören?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| K1 | Tagesdateien kommen teils vom Gerät, teils aus dem Abgleich mit der Datenbank. | Selbst erzeugte Dateien haben das Format des Geräts (RSFS/PSFS-CSV im ZIP) und sind mit denselben Werkzeugen lesbar; Ergänzungen der letzten Stunde liegen in eigener Datei daneben. | gleiche Frequenzachse und Werte (F3); Gerätedatei bleibt unverändert | erfüllt |
+| K2 | Ein Software-Update des Geräts ändert Spalten der Datenbank. | Die Schemaprüfung vor jedem Abgleich meldet fehlende oder geänderte Spalten, statt falsche Werte zu liefern. | Schema-Erkennung über INFORMATION\_SCHEMA (2a) | erfüllt |
+| K3 | Die Auswertung läuft im Netz des Empfängers, während das Gerät misst. | Messbetrieb und Datenbank des Geräts werden nicht beeinträchtigt. | nur lesende Sitzungen (B1), Cache statt wiederholter Abfragen; Last auf dem Gerät nicht gemessen | teilweise |
+
+### Interaktionsfähigkeit (mittel)
+
+Verstehen die Leser den Bericht, und kommen Nutzer mit der Bedienung zurecht?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| I1 | Ein Leser ohne Vorwissen will wissen, welche Aussagen gemessen und welche vom Sprachmodell formuliert sind. | KI-Texte sind blau, mit Randbalken und Kürzel „KI“; Abschnitt 3 erklärt den Farbschlüssel. Die Trennung bleibt im Schwarzweißdruck erhalten. | Herkunft je Textblock (7d); Test der Kennzeichnung `data-herkunft="ki"` in `tests/test_ki.py` | erfüllt |
+| I2 | Ein neuer Nutzer will seinen ersten Wochenbericht erzeugen. | Ein Befehl genügt (`python -m enams.bericht --wochen`); Fachbegriffe im Bericht führen zum Glossar (Anhang D). | erster Bericht nach README ohne fremde Hilfe in 30 min; nicht mit Nutzern erprobt | offen |
+| I3 | Der Nutzer gibt widersprüchliche oder falsche Optionen an, z. B. `--wochen` und `--von` zugleich oder ein unbekanntes Sprachmodell. | Abbruch vor der Auswertung mit verständlicher Meldung, ohne halbe Ausgabedateien. | Rückgabewert 2; Tests in `tests/test_einsaetze.py`, `tests/test_bericht.py` und `tests/test_ki.py` | erfüllt |
+| I4 | Der Nutzer erzeugt eine neue Version eines Berichts und vergisst die Beschreibung der Änderung. | Ein Texteditor öffnet sich; eine leere Beschreibung bricht ab (wie `git commit`). | Tests zur Änderungshistorie | erfüllt |
+| I5 | Ein Leser mit Screenreader öffnet das PDF. | Überschriften, Tabellen und Abbildungen sind als Struktur erkennbar; Diagramme haben einen Alternativtext. | Alternativtexte vorhanden; PDF ohne Tags (WeasyPrint-Option `pdf_tags` aus) | teilweise |
+
+### Zuverlässigkeit (mittel)
+
+Entsteht ein brauchbarer Bericht, auch wenn Dienste oder Verbindungen ausfallen?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| Z1 | Das Sprachmodell ist nicht erreichbar, lehnt ab oder überschreitet die Zeit. | Der Bericht entsteht trotzdem, mit „Interpretation nicht verfügbar“; der Grund steht im Protokoll. | Tests in `tests/test_ki.py`; Option `--ohne-ki` | erfüllt |
+| Z2 | Der Wetterdienst liefert keine Daten. | Der Bericht enthält statt der Tabelle den Satz „Wetterdaten konnten nicht automatisch bestimmt werden.“ | Tests in `tests/test_wetter.py` | erfüllt |
+| Z3 | Mit `--aus-datenbank` ist die Gerätedatenbank nicht erreichbar. | Der Bericht entsteht aus den vorhandenen Tagesdateien und nennt an den betroffenen Stellen den Grund („nicht abgerufen – …“). | 4a, Gerätedaten im Bericht | erfüllt |
+| Z4 | Ein Abgleich holt einen Tag, bevor er abgeschlossen ist, oder bricht ab. | Der nächste Abgleich ersetzt die selbst erzeugte Datei; Dateien des Geräts werden nie überschrieben. | Kennung im ZIP-Kommentar, Nachlauf 60 min (4a) | erfüllt |
+| Z5 | Die Berichtserzeugung bricht während des PDFs ab. | Es bleibt keine scheinbar fertige Version zurück: Das Protokoll wird als Letztes geschrieben und steht für „Version fertig“. | Reihenfolge in `erzeugen.py` | erfüllt |
+
+### Sicherheit (hoch)
+
+Sind Zugangsdaten und private Daten geschützt, und lässt sich nachweisen, was ein Bericht enthält und wer ihn geändert hat?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| S1 | Ein Entwickler will versehentlich `config.local.json`, `.env` oder einen API-Schlüssel committen. | Der pre-commit-Hook bricht ab; pre-push und GitHub Actions prüfen ein zweites und drittes Mal (3b). | 20 Testfälle der Geheimnis-Prüfung; Gesamtprüfung `make geheimnisse` | erfüllt |
+| S2 | Ein Bericht mit Rohdaten-ZIP wird an Dritte weitergegeben. | Konfiguration in Bericht, Protokoll und ZIP enthält keine Passwörter und Schlüssel. | `test_rohdaten_zip_ohne_zugangsdaten`, `ohne_geheimnisse` | erfüllt |
+| S3 | Für die Interpretation werden Daten an ein Sprachmodell in der Cloud geschickt. | Nur Kennzahlen und Merkmale gehen hinaus, keine Rohdaten, Koordinaten, Bericht-ID, Personen oder Notizen; wer keine Daten nach außen geben will, nutzt ein lokales Modell (`--modell qwen4`). | Inhalt der Eingabe im Protokoll (`ki.eingabe`), 7d | erfüllt |
+| S4 | Der Empfänger eines Berichts will prüfen, ob PDF, HTML und ZIP unverändert sind. | Prüfsummendatei mit SHA-256 je Datei; das Protokoll führt jede Eingabedatei mit SHA-256. | `…_Pruefsummen.sha256`, `eingaben[].sha256` | erfüllt |
+| S5 | Jemand fragt, wer eine Version erzeugt hat und was sich gegenüber der vorigen geändert hat. | Änderungshistorie mit Zeit, Software-Versionen und Beschreibung je Version; Versionen von Programm, Vorlage, Verfahren und Helfern im Bericht. | Abschnitt 8 des Berichts, Protokoll `historie` | erfüllt |
+| S6 | Ein Dritter will sicher sein, dass ein Bericht wirklich von dieser Station stammt. | Bericht ist digital signiert. | Prüfsummen zeigen nur Unverändertheit, nicht die Herkunft. | offen |
+
+### Wartbarkeit (hoch)
+
+Lässt sich das Programm mit kleinen, sicheren Schritten ändern und erweitern?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| W1 | Ein neues Prüfverfahren soll Störer einer neuen Art erkennen. | Neue Datei in `enams/helfer/` mit `@helfer("name", "0.1.0")` und Katalogeintrag; Analysekern und Bericht bleiben unverändert, der Helfer erscheint mit Version im Bericht. | Aufbau der vorhandenen Helfer (7i) | erfüllt |
+| W2 | Ein weiterer Anbieter von Sprachmodellen soll angebunden werden. | Eine Anfragefunktion in `ki.py` und ein Eintrag in der Konfiguration; Prüfung, Protokoll und Bericht bleiben gleich. | so geschehen für OpenAI (0.13.0) | erfüllt |
+| W3 | Ein Schwellwert oder eine Bandgrenze soll sich ändern. | Änderung in der Konfiguration, nicht im Code; der Wert erscheint in Anhang A und im Protokoll. | Grundsatz 2a | erfüllt |
+| W4 | Ein Leser meldet einen auffälligen Satz in der Interpretation. | Aus dem Protokoll lassen sich Eingabe, Systemanweisung (Prüfsumme), Modell, jede Antwort und die verworfenen Stellen nachvollziehen. | Protokoll `ki` (7d) | erfüllt |
+| W5 | Ein Entwickler ändert den Analysekern. | Die Testsuite läuft ohne Netz und ohne Sprachmodell durch; mit Testdaten zusätzlich die Regression KW 48. | 157 Tests in ca. 40 s; mit Testdaten Berichtstests in ca. 1 min | erfüllt |
+| W6 | Ein Helfer wird geändert, aber seine Version nicht erhöht. | Der Commit bricht ab; jede Version steigt je Commit um höchstens eine Stufe. | `tools/versions_pruefung.py` im pre-commit-Hook (3b) | erfüllt |
+
+### Flexibilität (mittel)
+
+Lässt sich das Programm in anderen Umgebungen betreiben und an andere Einsätze anpassen?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| X1 | Betrieb auf einer Synology NAS (x86\_64 oder ARMv8) im Container Manager | Container `enams` startet mit eingehängten Ordnern; Konfiguration und Daten überstehen Updates. | getestet auf Linux-Rechner; NAS noch nicht | teilweise |
+| X2 | Einsatz außerhalb Deutschlands | Wetter kommt von Open-Meteo statt Bright Sky; DCF77-Erwartungswerte passen zur Region. | Wetter umgesetzt; Erwartungswerte bisher nur Süddeutschland (8) | teilweise |
+| X3 | Ein Gerät ohne Netzwerkzugang | Auswertung allein aus den Tages-ZIPs; Gerätedaten fehlen mit Begründung. | Datei-Import (4a) | erfüllt |
+| X4 | Daten sollen das eigene Netz nicht verlassen. | Cloud-Modell wird durch ein lokales ersetzt, mit derselben Prüfung und demselben Bericht. | `--modell qwen4` (7d) | erfüllt |
+| X5 | Auswertung vieler Stationen über die zentrale ENAMS-Datenbank | Zweiter Adapter hinter derselben Repository-Schnittstelle | Zugang und Schema ungeklärt (8) | offen |
+
+### Betriebssicherheit (mittel)
+
+Kann das Programm Schaden anrichten, an den Messdaten des Geräts oder durch falsche Schlüsse im Bericht?
+
+| ID | Szenario | Erwartete Reaktion | Maß | Stand |
+| --- | --- | --- | --- | --- |
+| B1 | Die Auswertung greift auf die Gerätedatenbank zu; der Gerätebenutzer „enams“ darf auch löschen. | Jede Sitzung ist schreibgeschützt, es gibt nur SELECT-Abfragen; die Messdaten auf dem Gerät können nicht verändert werden. | `SET SESSION TRANSACTION READ ONLY` (4a) | erfüllt |
+| B2 | Eine Prüfung ist unsicher, z. B. die Zahlenprüfung der Interpretation schlägt fehl. | Lieber keine Aussage als eine ungeprüfte: Das Programm lässt den Text weg und sagt, warum. | F2, Z1 | erfüllt |
+| B3 | Ein Bericht wird als Beleg gegen einen vermuteten Störer in der Nachbarschaft verwendet. | Der Bericht trennt Messung und Interpretation, nennt Unsicherheiten („Abschätzung“, „nicht kalibriert“) und formuliert negative Ergebnisse als „nicht erkannt“ statt „ausgeschlossen“. Eine Störquelle wird erst nach Bestätigung durch einen Eingriff benannt. | Regeln der Systemanweisung (7d); Benennung nach Eingriff noch nicht umgesetzt (8) | teilweise |
+
+### Zielkonflikte
+
+- **Nachvollziehbarkeit gegen Speicherplatz:** Das Rohdaten-ZIP macht einen Bericht vollständig prüfbar, kostet aber ca. 350 MB je Woche. Die automatischen Wochenberichte lassen es deshalb weg und nennen stattdessen, wie sich die Rohdaten neu erzeugen lassen (7d).
+- **Vertraulichkeit gegen Zeit und Textqualität:** Ein lokales Sprachmodell hält alle Daten im Netz, braucht ohne Grafikkarte aber 13 bis 41 Minuten und schreibt schwächere Texte als das Cloud-Modell (7d).
+- **Dateigröße gegen Bildqualität:** Die Diagramme werden nur verlustfrei verkleinert (WebP, SVG); verlustbehaftete Verfahren wurden verworfen, weil feine Linien im Wasserfall Messinformation sind (7g).
+- **Korrektheit gegen Verfügbarkeit der Interpretation:** Die strenge Zahlenprüfung verwirft manche brauchbaren Texte. Gewollt ist lieber keine Interpretation als eine mit erfundener Zahl (B2).
+
 ## 8. Offene Punkte
 
 - Zentrale ENAMS-Datenbank: Zugang, Zugangsdaten und Schema klären
-- Weitere Systemunterlagen werden nachgereicht (Referenz: enams.de)
+- Qualitätsszenarien mit Stand „offen“ oder „teilweise“ (7l): I2, I5, K3, L2, L5, S6, X1, X2, X5, B3
 - Einsatzbericht: Web-Formular ausarbeiten; Formular für das Eingriffsprotokoll (Handy) gestalten
 
 * Sprachmodell: Betrieb in der Cloud festgelegt (7g); Anbieter Anthropic (Claude Opus 5.5) (0.11.0), Ollama (lokal, 0.12.0) und OpenAI (ChatGPT, 0.13.0, noch nicht mit echtem Zugang getestet) umgesetzt, Modellwahl je Aufruf (0.13.0) – Qualität der Texte an echten Wochenberichten vergleichen; lokal ist eine Grafikkarte nötig, damit ein Bericht nicht über eine Stunde dauert
