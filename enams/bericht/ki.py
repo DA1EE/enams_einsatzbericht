@@ -28,7 +28,8 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 METHODE = ("Das ENAMS-Gerät misst die elektrische Feldstärke von ca. 66 kHz bis 31 MHz als Spektrum: RMS-Werte mit einer "
            "Bin-Breite von ca. 305 Hz und Peak-Werte mit ca. 9,8 kHz, jeweils in dB(µV/m). Die Auswertung vergleicht die "
            "Messwerte mit der Rauschkategorie Rural nach ITU-R P.372 bei gleicher Bandbreite (Angabe in dB über Rural). "
-           "Die Antennenprüfung nutzt den Träger des Zeitzeichensenders DCF77 als Referenz.")
+           "Die Antennenprüfung nutzt den Träger des Zeitzeichensenders DCF77 als Referenz. Die Bänder 160 m bis 10 m "
+           "(1,8 bis 29,7 MHz) sind Amateurfunkbänder im Grenz- und Kurzwellenbereich.")
 
 SYSTEM = """Du ordnest die automatische Auswertung einer ENAMS-Messstation ein. ENAMS misst den Rauschpegel im Lang-, Mittel- \
 und Kurzwellenbereich, damit Funkamateure Störquellen an ihrem Standort erkennen und belegen können. Die Eingaben stammen \
@@ -48,7 +49,8 @@ Ersatzstandort) und auch negative Ergebnisse. Die Zahlen stehen schon in den Tab
 tragen.
 
 Regeln:
-- Verwende nur Zahlen, die in den Eingaben stehen; Runden ist erlaubt. Berechne keine neuen Werte (keine Differenzen, \
+- Verwende nur Zahlen, die in den Eingaben stehen; Runden ist erlaubt. Die Katalogtexte beschreiben typische Werte einer \
+Kategorie; als Ergebnis dieser Messung nennst du nur Werte aus Kennzahlen, Merkmalen und Störbildern. Berechne keine neuen Werte (keine Differenzen, \
 Summen, Anteile, Umrechnungen in Ortszeit) und schätze keine. Ein Programm prüft jede Zahl; ein Text mit einer anderen Zahl \
 wird verworfen.
 - Zahlen im deutschen Format: Komma als Dezimalzeichen, keine Tausendertrennzeichen. Zeiten in UTC wie in den Eingaben, \
@@ -138,7 +140,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
             "stoerer_merkmale": kz.stoerer, "stoerbilder": kz.stoerbilder,
             "ungueltige_messungen": kz.ungueltig},
         "merkmale": [{"nr": f["nr"], "kategorie": f["kategorie"], "titel": f["kategorie_titel"], "schwere": f["schwere"],
-                      "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {})}
+                      "tage": f["tage"], "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {})}
                      for f in merkmale],
         "stoerbilder": [{"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
                          "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
