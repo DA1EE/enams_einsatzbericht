@@ -304,6 +304,34 @@ def historie_dieser_version(a: Auftrag, erzeugt: dt.datetime) -> list[dict]:
                                                 f"{VORLAGE_NAME} {VORLAGE_VERSION}", aenderung)]
 
 
+@dataclass
+class Analyse:
+    katalog: dict
+    merkmale: list
+    kz: object                                   # kennzahlen.Kennzahlen
+    stoerbilder: list
+    kennzeichen: list                            # Merkmale und Störbilder für die Diagramme (stoerbilder.fuer_diagramme)
+
+
+def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Analyse:
+    """Merkmale, Kennzahlen und Störbilder eines Zeitraums wie im Bericht; auch für die Abbildungsskripte (docs/skripte)."""
+    katalog = lade_katalog(WURZEL / cfg["wissen"]["katalog"])
+    k = kz_mod.kontext(d, cfg, standort, ist_default, wetter)
+    merkmale = kz_mod.ermittle_merkmale(katalog, k)
+    kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
+    stoerbilder = sb_mod.bilde(merkmale, katalog, d.vorhanden, cfg)
+    pegel_cache: dict[tuple[float, float], dict | None] = {}
+
+    def pegel(lo_mhz: float, hi_mhz: float):
+        if (lo_mhz, hi_mhz) not in pegel_cache:
+            pegel_cache[lo_mhz, hi_mhz] = kz_mod.pegelreihe(d, lo_mhz * 1e6, hi_mhz * 1e6)
+        return pegel_cache[lo_mhz, hi_mhz]
+    ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden)
+    sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
+    kz.stoerbilder = len(stoerbilder)
+    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder))
+
+
 def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     cfg = a.cfg
     bc = cfg.get("bericht", {})
@@ -331,21 +359,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         fortschritt(f"Wetterdaten nicht verfügbar: {wetter_fehler}")
 
     fortschritt("Prüfe Merkmale …")
-    katalog = lade_katalog(WURZEL / cfg["wissen"]["katalog"])
-    k = kz_mod.kontext(d, cfg, standort, ist_default, wetter)
-    merkmale = kz_mod.ermittle_merkmale(katalog, k)
-    kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
-    stoerbilder = sb_mod.bilde(merkmale, katalog, d.vorhanden, cfg)
-    pegel_cache: dict[tuple[float, float], dict | None] = {}
-
-    def pegel(lo_mhz: float, hi_mhz: float):
-        if (lo_mhz, hi_mhz) not in pegel_cache:
-            pegel_cache[lo_mhz, hi_mhz] = kz_mod.pegelreihe(d, lo_mhz * 1e6, hi_mhz * 1e6)
-        return pegel_cache[lo_mhz, hi_mhz]
-    ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden)
-    sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
-    kz.stoerbilder = len(stoerbilder)
-    kennzeichen = sb_mod.fuer_diagramme(merkmale, stoerbilder)
+    an = analysiere(d, cfg, standort, ist_default, wetter)
+    katalog, merkmale, kz, stoerbilder, kennzeichen = an.katalog, an.merkmale, an.kz, an.stoerbilder, an.kennzeichen
 
     if a.bildformat not in BILDFORMATE:
         raise ValueError(f"Unbekanntes Bildformat {a.bildformat!r} (möglich: {', '.join(BILDFORMATE)})")

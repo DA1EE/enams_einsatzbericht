@@ -514,7 +514,7 @@ Pro Amateurfunkband und Kalenderwoche ein Diagramm mit maximal 7 Subplots, um wi
 - Zeitachse: jede volle Stunde beschriftet (00–24 UTC), Hilfsstriche im Messraster (z. B. 10 Minuten); Beschriftung unter jedem Subplot, nicht nur unter dem letzten.
 - Sonnenauf- und -untergang je Tag als gestrichelte senkrechte Referenzlinien, beschriftet mit Uhrzeit in UTC (↑ 06:52 / ↓ 15:26). Standort für die Berechnung konfigurierbar (`sun_location`: Name, Breite, Länge); Default Baunatal (51,26° N, 9,42° E). Im Bericht werden die Koordinaten des Einsatzes verwendet; fehlen sie, gilt Baunatal mit deutlicher Kennzeichnung (siehe 7d, Standort-Default).
 
-**Abbildung 4 – Wochenvergleich 80 m, KW 48/2026, Station 332** (Prototyp aus den Testdaten, Datei `wochenvergleich_80m_kw48.png`, Skript `docs/skripte/week80.py`). Sichtbar: geschaltete Störer Mo 17:50–21:30 und Di 18:20–21:10 UTC, FT8-Linie bei 3,573 MHz, Contestbetrieb am Wochenende, Pegelabfall nach Sonnenaufgang; Merkmale 1–6 als Marker.
+**Abbildung 4 – Wochenvergleich 80 m, KW 48/2026, Station 332** (Diagramm des Berichts aus den Testdaten, Datei `wochenvergleich_80m_kw48.png`, Skript `docs/skripte/week80.py`). Sichtbar: Störbild I (geschalteter Breitbandstörer, Priorität 99) an fast jedem Abend, z. B. Mo 17:50–21:30 und Di 18:20–21:10 UTC, Störbild K (Kammspektrum) mehrmals kurz; Ausfälle Mi und Fr (Merkmale 11 und 20, grau), Gerätefehler Fr 07:10–07:40 (Merkmal 19, rot); FT8-Linie bei 3,573 MHz, Contestbetrieb am Wochenende im unteren Bandteil, Sonnenauf- und -untergang gestrichelt.
 
 ![Abbildung 4 – Wochenvergleich 80 m, KW 48/2026 (wochenvergleich_80m_kw48.png)](bilder/wochenvergleich_80m_kw48.png)
 
@@ -531,11 +531,11 @@ Ein Messzeitpunkt über den gesamten Messbereich, dargestellt als Abstand zur Ru
 - FT8-Bereich in allen Spektrumsdiagrammen: an der x-Achse als farbiger Balken mit eigener Beschriftung „FT8“ und Frequenzbereich (z. B. 3,573–3,576 MHz), im Diagramm hell hinterlegt. Damit ist die Dauerlinie bei FT8 sofort als Nutzsignal erkennbar. Bereiche je Band in der Konfiguration (`ft8_khz`, Dial-Frequenz bis +3 kHz).
 - Peak-Werte in allen Spektrumsdiagrammen als eigene Linie: gleiche Farbe wie die zugehörige RMS-Linie, aber gestrichelt; Stufenlinie im Peak-Raster (ca. 9,8 kHz), umgerechnet in dB über der Rural-Kurve derselben Bandbreite. Im Tagesspektrum (2×2) trägt Peak die Farbe der nächstliegenden RMS-Bandbreite (9,15 kHz), im Wochen-Spektrendiagramm die Farbe des Zeitpunkts. Peak liegt erwartungsgemäß rund 10 dB über RMS (Spitzen- statt Effektivwert) und ist nicht direkt mit der Rural-Kurve vergleichbar.
 
-**Abbildung 5 – Wochen-Spektrendiagramm 80 m, KW 48/2026** (Datei `wochenvergleich_spektren_80m_kw48.png`, Skript `docs/skripte/spektren80.py`). Mittags (12z) liegt das Band am ruhigsten, knapp auf City-Niveau; Montag 18z liegt das ganze Band deutlich höher; Peak gestrichelt rund 10 dB über RMS.
+**Abbildung 5 – Wochen-Spektrendiagramm 80 m, KW 48/2026** (Diagramm des Berichts als Rasterbild, Datei `wochenvergleich_spektren_80m_kw48.png`, Skript `docs/skripte/spektren80.py`). Mittags (12z) liegt das Band am ruhigsten, knapp auf City-Niveau; Montag 18z liegt das ganze Band deutlich höher (Störbild I); am Wochenende Contestbetrieb im unteren Bandteil; Mi und Fr fehlt 12z (Ausfall).
 
 ![Abbildung 5 – Wochen-Spektrendiagramm 80 m, KW 48/2026 (wochenvergleich_spektren_80m_kw48.png)](bilder/wochenvergleich_spektren_80m_kw48.png)
 
-**Abbildung 6 – Tagesspektren 80 m, Mo 23.11.2026, 00/06/12/18z** (Datei `spektren_80m_2026-11-23.png`, Skript `docs/skripte/spektren80.py`). Breitbandiges Rauschen liegt in allen drei RMS-Bandbreiten gleich; schmale Träger erscheinen in 9,15 kHz niedriger und verbreitert.
+**Abbildung 6 – Tagesspektren 80 m, Mo 23.11.2026, 00/06/12/18z** (Datei `spektren_80m_2026-11-23.png`, Skript `docs/skripte/spektren80.py`; im Bericht noch nicht enthalten, Daten und Umrechnung aus dem Paket `enams`). Breitbandiges Rauschen liegt in allen drei RMS-Bandbreiten gleich; schmale Träger erscheinen in 9,15 kHz niedriger und verbreitert; Peak (9,8 kHz, gestrichelt) rund 10 dB über RMS; um 18 UTC ist der geschaltete Breitbandstörer aktiv (Merkmal 9).
 
 ![Abbildung 6 – Tagesspektren 80 m, 23.11.2026 (spektren_80m_2026-11-23.png)](bilder/spektren_80m_2026-11-23.png)
 
@@ -609,7 +609,7 @@ Der Zeitzeichensender DCF77 (77,5 kHz, Mainflingen) liegt im Messbereich von RMS
 
 Test KW 48 mit 60 ± 3 dBµV/m: Median 60,4 dBµV/m (1,52 und 2,75 kHz) bzw. 60,7 dBµV/m (9,15 kHz); rund 90 % der Messungen gültig, knapp 10 % darüber (v. a. Nacht Di/Mi bis ca. 65 dBµV/m), unter 0,5 % darunter (Gerätefehler, Merkmal 3).
 
-**Abbildung 7 – DCF77-Referenzsignal, KW 48/2026** (Datei `dcf77_kw48.png`, Skript `docs/skripte/dcf_plot.py`). Die drei Bandbreiten liegen fast übereinander im gültigen Bereich 57–63 dBµV/m; Einbruch am Freitag 07:10 (Merkmal 4), kurze Bandbreitenabweichungen Do und So (Merkmale 3 und 6).
+**Abbildung 7 – DCF77-Referenzsignal, KW 48/2026** (Diagramm des Berichts, Datei `dcf77_kw48.png`, Skript `docs/skripte/dcf_plot.py`). Die drei Bandbreiten liegen fast übereinander im gültigen Bereich 57–63 dB(µV/m), Median 60,4 dB(µV/m) in 1,52 kHz; Einbruch am Freitag 07:10 (Merkmal 19), Ausfälle Mi und Fr (Merkmale 11 und 20). Die kurzen Bandbreitenabweichungen Do und So gehören zu einem Störbild und erscheinen deshalb hier nicht (seit Programmversion 0.8.1).
 
 ![Abbildung 7 – DCF77-Referenzsignal, KW 48/2026 (dcf77_kw48.png)](bilder/dcf77_kw48.png)
 
@@ -1008,7 +1008,7 @@ Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer
 5. Auch Eingriffe ohne erkennbare Wirkung eintragen – ein negatives Ergebnis schließt eine Quelle aus.
 6. Zeiten wählen, zu denen die Störung sichtbar ist (z. B. abends, wenn ein geschalteter Störer läuft).
 
-**Abbildung 9 – Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026** (Prototyp, Datei `eingriffe_80m_2026-11-23_beispiel.png`, Skript `docs/skripte/eingriffe_80m.py`). Messdaten echt, Eingriffe A–C fiktiv: Wallbox, LED-Beleuchtung und Router hätten hier keine messbare Wirkung (unter 0,5 dB), die Pegelerhöhung ab 17:50 UTC stammt von einer anderen Quelle. Merkmal 1 ist die systematische Lücke 23–24 UTC.
+**Abbildung 9 – Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026** (Datei `eingriffe_80m_2026-11-23_beispiel.png`, Skript `docs/skripte/eingriffe_80m.py`; Pegelverlauf im Bericht noch nicht enthalten, Wirkung und Marker wie im Bericht). Messdaten echt, Eingriffe a–c fiktiv: Wallbox, LED-Beleuchtung und Router haben laut Helfer `eingriffe` keine Wirkung ab 3 dB; die Pegelerhöhung 17:50–21:30 UTC ist Störbild I und stammt von einer anderen Quelle.
 
 ![Abbildung 9 – Eingriffe vor Ort, 80 m, 23.11.2026 (eingriffe_80m_2026-11-23_beispiel.png)](bilder/eingriffe_80m_2026-11-23_beispiel.png)
 
@@ -1264,7 +1264,6 @@ Kann das Programm Schaden anrichten, an den Messdaten des Geräts oder durch fal
 - Gerätebuch (Entwurf): weitere Umgebungsmerkmale (Wallbox, Wärmepumpe, PLC)? Koordinaten und Land sind seit 05.12.2026 enthalten (4d).
 - DCF77: Erwartungswerte für weitere Regionen außer Süddeutschland festlegen und klären, ob Abschaltzeiten des Senders als Annotation eingebunden werden können
 - Dokumentation: PlantUML-Syntax der vier Diagramme beim ersten echten Pipeline-Lauf prüfen (in der Entwicklungsumgebung war PlantUML nicht verfügbar)
-- Dokumentation: Abbildungsskripte in `docs/skripte/` auf das Paket `enams` umstellen (week80.py und dcf\_plot.py nutzen noch Prototyp-Hilfsfunktionen und feste Pfade)
 
 * Glättungsverfahren der Übersichtsdiagramme in der Referenz klären
 * Störbilder (7k): Tagesrhythmus als Scheinkopplung ausschließen; Priorität für Linien und Kämme (Anhebung über den Rauschboden statt Rauschboden); Störquelle nach Bestätigung durch einen Eingriff
@@ -1300,13 +1299,14 @@ Das Architekturdokument bleibt Text (Markdown), damit es in Git versioniert und 
 - Beispielbilder als PNG unter `docs/bilder/`, Dateiname klein und ohne Leerzeichen. Der Dateiname steht im Alternativtext, z. B. `![Abbildung 4 – … (wochenvergleich_80m_kw48.png)](bilder/wochenvergleich_80m_kw48.png)`.
 - Vor jedem Diagramm und Bild steht eine fette Bildunterschrift „Abbildung n – …“ mit der Kernaussage in einem Satz, damit das Dokument auch ohne Rendering lesbar bleibt.
 - Die Daten hinter jedem Bild liegen als Text vor: Erzeugungsskript in `docs/skripte/`, Eingangsdaten sind die Testdaten von Station 332, die Kennzahlen stehen im Fließtext. Bilder werden nur neu erzeugt, nie von Hand bearbeitet.
+- Die Skripte nutzen das Paket `enams` (seit 13.12.2026): Laden und Auswerten wie im Bericht über `enams.bericht.erzeugen.analysiere` (gemeinsamer Teil `docs/skripte/_gemeinsam.py`), Abbildungen 4, 5 und 7 sind die Diagrammfunktionen des Berichts, Abbildungen 6 und 9 zeichnen Darstellungen, die der Bericht noch nicht hat, mit Daten, Merkmalen und Markern aus dem Paket. Testdaten aus `ENAMS_TESTDATEN` (Makefile liest `.env`) oder `testdaten/`, nur `config.default.json`, ohne Wetterdaten: gleiche Bilder auf jedem Rechner, kein Internet nötig. Aufruf einzeln: `python3 -I docs/skripte/week80.py <Zielordner>`.
 
 **Pipeline**
 
 | Schritt | Werkzeug | Ergebnis |
 | --- | --- | --- |
 | 1. Quelle | `docs/architektur.md` im Repository; bis zum Umzug Export aus Claude Docs als Markdown, danach `docs/pipeline/bilder_verknuepfen.py` (stellt Bildverweise auf `docs/bilder/` um) | versionierter Text |
-| 2. Bilder | `make bilder`: Skripte in `docs/skripte/` erzeugen die PNGs aus den Testdaten | `docs/bilder/*.png` |
+| 2. Bilder | `make bilder`: Skripte in `docs/skripte/` erzeugen die PNGs mit dem Paket `enams` aus den Testdaten | `docs/bilder/*.png` |
 | 3. Diagramme | Pandoc mit Lua-Filter `docs/pipeline/plantuml.lua`: jeder `plantuml`-Block → `plantuml -tsvg` | `build/diagramme/*.svg` |
 | 4. HTML | Pandoc mit Inhaltsverzeichnis, CSS, alle Bilder eingebettet | `build/architektur.html` (eine Datei) |
 | 5. PDF | WeasyPrint aus der HTML-Fassung (dieselbe Engine wie der Einsatzbericht), Seitenzahlen „Seite X von Y“ | `build/architektur.pdf` |
@@ -1359,8 +1359,10 @@ $(BUILD)/architektur.html: $(DOC) $(FILTER) $(CSS) $(wildcard docs/bilder/*)
 $(BUILD)/architektur.pdf: $(BUILD)/architektur.html
 	weasyprint $< $@
 
+PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+
 bilder:
-	for s in docs/skripte/*.py; do python3 -I "$$s" docs/bilder; done
+	for s in docs/skripte/[!_]*.py; do $(PYTHON) -I "$$s" docs/bilder || exit 1; done
 
 test:
 	python3 -m pytest -q
