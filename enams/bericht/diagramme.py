@@ -1,4 +1,5 @@
-"""Diagramme des Berichts (matplotlib, ohne Bildschirm). Rückgabe jeweils als PNG-Bytes.
+"""Diagramme des Berichts (matplotlib, ohne Bildschirm). Rückgabe als PNG-Bytes; die Wochen-Spektren für das PDF
+mit vektor=True als SVG (Linien als Vektoren, ab Programmversion 0.14.0).
 
 - DCF77-Referenzsignal über den Berichtszeitraum (Architektur 7e)
 - Wochenvergleich je Band: 7 Tages-Wasserfälle Mo–So in dB über Rural (7b)
@@ -35,6 +36,7 @@ FARBE_FEHLER, FARBE_MARKER = "#c62828", "#424242"
 FARBEN_BANDBREITE = {"1.52 kHz": "#1f77b4", "2.75 kHz": "#ff7f0e", "9.15 kHz": "#2ca02c"}
 FARBEN_ZEITPUNKT = {"00:00": "#0d2b6b", "06:00": "#5fa8e8", "12:00": "#f28e1c", "18:00": "#7b3fa0"}
 DPI = 150
+SPALTEN = round(11 * DPI)                         # Pixelspalten der Diagrammbreite (11 Zoll) beim Ausdünnen der Linien
 
 
 def _png(fig) -> bytes:
@@ -42,6 +44,39 @@ def _png(fig) -> bytes:
     fig.savefig(puffer, format="png", dpi=DPI, bbox_inches="tight")
     plt.close(fig)
     return puffer.getvalue()
+
+
+def _svg(fig) -> bytes:
+    """SVG mit Schrift als Pfaden (gleiches Schriftbild in Browser und PDF) und ohne Zeitstempel und zufällige
+    Kennungen, damit gleiche Daten dieselbe Datei ergeben (Prüfsummen)."""
+    puffer = io.BytesIO()
+    with matplotlib.rc_context({"svg.fonttype": "path", "svg.hashsalt": "enams"}):
+        fig.savefig(puffer, format="svg", dpi=DPI, bbox_inches="tight", metadata={"Date": None})
+    plt.close(fig)
+    return puffer.getvalue()
+
+
+def ausduennen(x: np.ndarray, y: np.ndarray, von: float, bis: float, spalten: int = SPALTEN) -> tuple[np.ndarray, np.ndarray]:
+    """Linie für die Vektorgrafik ausdünnen: je Pixelspalte zwischen von und bis nur kleinster und größter Wert, in
+    ihrer Reihenfolge. Das ergibt dasselbe Bild wie die Rastergrafik mit dieser Breite (Spitzen bleiben erhalten),
+    mit weniger Punkten. Fehlende Werte (NaN) bleiben als Lücke erhalten. Bei höchstens zwei Werten je Spalte unverändert."""
+    if x.size <= 2 * spalten or bis <= von:
+        return x, y
+    spalte = np.clip(((x - von) / (bis - von) * spalten).astype(int), 0, spalten - 1)
+    grenzen = np.flatnonzero(np.diff(spalte)) + 1
+    behalten = []
+    for a, b in zip(np.r_[0, grenzen], np.r_[grenzen, x.size]):
+        teil = y[a:b]
+        luecke = np.isnan(teil)
+        if luecke.all():
+            behalten.append(a)
+            continue
+        idx = {a + int(np.nanargmin(teil)), a + int(np.nanargmax(teil))}
+        if luecke.any():
+            idx.add(a + int(np.argmax(luecke)))
+        behalten.extend(sorted(idx))
+    behalten = np.asarray(behalten)
+    return x[behalten], y[behalten]
 
 
 def _z(x: float, stellen: int = 1) -> str:
@@ -268,7 +303,9 @@ def _ft8(ax, band: str, cfg: dict):
             fontsize=5.5, ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.15", fc="#fdd835", ec="none"))
 
 
-def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list, cfg: dict) -> bytes:
+def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list, cfg: dict,
+                    vektor: bool = True) -> bytes:
+    """Spektren je Tag zu festen Zeitpunkten. vektor: SVG mit ausgedünnten Linien (Standard), sonst PNG."""
     lo, hi = daten.baender[band]
     bc = cfg.get("bericht", {})
     bandbreite = bc.get("spektren_bandbreite", "2.75 kHz")
@@ -297,7 +334,10 @@ def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
                 j = index[zp]
                 werte = db_ueber_rural_bandbreite(sp.frequenzen_hz, sp.werte_dbuvm[:, [j]], sp.bin_breite_hz, n_bins)[:, 0]
                 m = (sp.frequenzen_hz >= lo) & (sp.frequenzen_hz <= hi)
-                ax.plot(sp.frequenzen_hz[m] / 1e6, werte[m], lw=0.7, color=FARBEN_ZEITPUNKT.get(zp, None), label=f"{zp[:2]}z")
+                fx, wx = sp.frequenzen_hz[m] / 1e6, werte[m]
+                if vektor:
+                    fx, wx = ausduennen(fx, wx, lo / 1e6, hi / 1e6)
+                ax.plot(fx, wx, lw=0.7, color=FARBEN_ZEITPUNKT.get(zp, None), label=f"{zp[:2]}z")
                 gezeigt.append(sp.zeiten_utc[j])
             _marker_frequenz(ax, merkmale, gezeigt, lo, hi)
             if fehlend:
@@ -313,7 +353,7 @@ def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
     fig.suptitle(f"Wochen-Spektren {band}, {wochen_titel(woche)}, Station {daten.station} – Bandbreite "
                  f"{bandbreite.replace('.', ',')}, Zeit in UTC", fontsize=10)
     fig.tight_layout(rect=(0, 0, 1, 0.98))
-    return _png(fig)
+    return _svg(fig) if vektor else _png(fig)
 
 
 # ---------- Tages-Wasserfall gesamter Bereich (Anhang C) ----------

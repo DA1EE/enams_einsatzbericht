@@ -8,6 +8,7 @@
   python -m enams.bericht --tageszips <Ordner> --wochen 2                (laufende und vorige Woche)
   python -m enams.bericht --tageszips <Ordner> --wochen --modell qwen4   (KI-Interpretation mit einem anderen Modell)
   python -m enams.bericht --modelle                                      (konfigurierte Sprachmodelle auflisten)
+  python -m enams.bericht --tageszips <Ordner> --wochen --bildformat png (alle Diagramme als PNG)
 
 Zeitraum: --von/--bis oder --wochen; mit --einsatz ohne Zeitraum der ganze Einsatz (laufend: bis heute), mit Zeitraum
 dessen Tage im Einsatz. --einsatz nimmt Nummer, Standort (oder eindeutigen Teil davon) oder „letzter“; --einsaetze
@@ -68,6 +69,9 @@ def main(argv=None) -> int:
     z.add_argument("--mit-rohdaten", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen")
     z.add_argument("--ohne-rohdaten", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP")
     ap.add_argument("--nur-html", action="store_true", help="kein PDF erzeugen")
+    ap.add_argument("--bildformat", choices=("webp", "png"), default="webp",
+                    help="Format der Diagramme im Bericht: webp (verlustfrei als WebP, im PDF die Wochen-Spektren als "
+                         "Vektorgrafik SVG; kleiner) oder png (alle als PNG wie bis Version 0.13.0); Default: %(default)s")
     ap.add_argument("--ohne-ki", action="store_true",
                     help="keine KI-Interpretation anfordern (Bericht mit dem Hinweis „Interpretation nicht verfügbar“)")
     ap.add_argument("--modell", metavar="NAME",
@@ -200,7 +204,7 @@ def main(argv=None) -> int:
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
-                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, ki=not a.ohne_ki, ki_modell=a.modell,
+                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
                           historie=historie, aenderung=aenderung, geraetedaten=geraet)
         start = time.time()
         try:

@@ -10,7 +10,7 @@ Das Protokoll trägt die vollständige Änderungshistorie (historie.py); eine ne
 ihrer Vorgängerin und ergänzt einen eigenen.
 """
 from __future__ import annotations
-import base64, copy, dataclasses, datetime as dt, json, os, uuid, zipfile
+import base64, copy, dataclasses, datetime as dt, io, json, os, uuid, zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 import yaml
@@ -60,6 +60,7 @@ class Auftrag:
     geraetedaten: dict | None = None          # aus der Gerätedatenbank (enams.geraetedaten); None = ohne Datenbank
     ki: bool = True                           # KI-Interpretation anfordern (False: Hinweis „Interpretation nicht verfügbar“)
     ki_modell: str | None = None              # Name aus sprachmodell.modelle (None = sprachmodell.auswahl)
+    bildformat: str = "webp"                  # webp: Diagramme verlustfrei als WebP, im PDF Wochen-Spektren als SVG; png: wie bis 0.13.0
 
 
 @dataclass
@@ -104,8 +105,24 @@ def ohne_geheimnisse(cfg: dict) -> dict:
     return out
 
 
-def _bild(png: bytes) -> str:
-    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+BILDFORMATE = ("webp", "png")
+WEBP_AUFWAND = 4          # Kompressionsaufwand 0–6 (Pillow „method“); KW 48: Stufe 4 8,8 MB in 13 s, Stufe 6 7,9 MB in 126 s
+
+
+def _bild(png: bytes, bildformat: str = "webp") -> str:
+    """Diagramm als data-URI für den Bericht. webp: verlustfrei (gleiche Pixel wie das PNG, ca. halbe Größe);
+    png: unverändert, wie bis Programmversion 0.13.0. SVG (Wochen-Spektren) bleibt SVG."""
+    if png.lstrip()[:5] in (b"<?xml", b"<svg "):
+        return "data:image/svg+xml;base64," + base64.b64encode(png).decode("ascii")
+    if bildformat == "png":
+        return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    if bildformat != "webp":
+        raise ValueError(f"Unbekanntes Bildformat {bildformat!r} (möglich: {', '.join(BILDFORMATE)})")
+    from PIL import Image
+    puffer = io.BytesIO()
+    with Image.open(io.BytesIO(png)) as bild:
+        bild.save(puffer, format="WEBP", lossless=True, method=WEBP_AUFWAND)
+    return "data:image/webp;base64," + base64.b64encode(puffer.getvalue()).decode("ascii")
 
 
 def _datei_uri(pfad: Path) -> str | None:
@@ -330,17 +347,23 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     kz.stoerbilder = len(stoerbilder)
     kennzeichen = sb_mod.fuer_diagramme(merkmale, stoerbilder)
 
+    if a.bildformat not in BILDFORMATE:
+        raise ValueError(f"Unbekanntes Bildformat {a.bildformat!r} (möglich: {', '.join(BILDFORMATE)})")
     fortschritt("Zeichne Diagramme …")
-    bilder = {"dcf77": _bild(diagramme.dcf77(d, kennzeichen, cfg)), "baender": []}
+    _bild_ = lambda png: _bild(png, a.bildformat)  # noqa: E731
+    bilder = {"dcf77": _bild_(diagramme.dcf77(d, kennzeichen, cfg)), "baender": []}
+    spektren_pdf: list[str] = []      # Wochen-Spektren für das PDF als SVG (webp: im HTML Rasterbild, dort kleiner)
     for band in baender:
         for woche in diagramme.wochen(tage):
             bilder["baender"].append({
                 "band": band, "woche": diagramme.wochen_titel(woche),
-                "wasserfall": _bild(diagramme.wochenvergleich(d, band, woche, kennzeichen, standort)),
-                "spektren": _bild(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg))})
-    bilder["tage"] = [{"tag": t, "bild": _bild(diagramme.tages_wasserfall(d, t, standort)),
-                       "baender": _bild(diagramme.tages_baender(d, t, standort))} for t in tage]
-    bilder["stoerbild_verlauf"] = (_bild(diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort))
+                "wasserfall": _bild_(diagramme.wochenvergleich(d, band, woche, kennzeichen, standort)),
+                "spektren": _bild_(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg, vektor=False))})
+            if a.pdf and a.bildformat == "webp":
+                spektren_pdf.append(_bild_(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg, vektor=True)))
+    bilder["tage"] = [{"tag": t, "bild": _bild_(diagramme.tages_wasserfall(d, t, standort)),
+                       "baender": _bild_(diagramme.tages_baender(d, t, standort))} for t in tage]
+    bilder["stoerbild_verlauf"] = (_bild_(diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort))
                                    if stoerbilder else None)
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
@@ -410,22 +433,27 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     }
 
     fortschritt("Erzeuge HTML …")
-    html = glossar_verlinken(_umgebung().get_template("bericht.html.j2").render(**kontext), glossar)
+    vorlage = _umgebung().get_template("bericht.html.j2")
+    html = glossar_verlinken(vorlage.render(**kontext), glossar)
     dateien["html"] = a.ausgabe / kontext["dateien"]["html"]
     dateien["html"].write_text(html, encoding="utf-8")
 
     if a.pdf:                                                    # vor dem Protokoll: ein Protokoll heißt „Version fertig“
         fortschritt("Erzeuge PDF …")
         from weasyprint import HTML
+        html_pdf = html
+        if spektren_pdf:                                         # gleicher Bericht, Wochen-Spektren als Vektorgrafik
+            bilder_pdf = {**bilder, "baender": [{**b, "spektren": svg} for b, svg in zip(bilder["baender"], spektren_pdf)]}
+            html_pdf = glossar_verlinken(vorlage.render(**{**kontext, "bilder": bilder_pdf}), glossar)
         dateien["pdf"] = a.ausgabe / kontext["dateien"]["pdf"]
-        HTML(string=html, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
+        HTML(string=html_pdf, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
 
     zu_sb = sb_mod.zuordnung(stoerbilder)
     protokoll = {
         "programm": f"ENAMS-Auswertung {__version__}", "vorlage": f"{VORLAGE_NAME} {VORLAGE_VERSION}",
         "bericht_id": str(bericht_id), "version": a.version, "erzeugt_utc": erzeugt.isoformat(),
         "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()], "baender": baender,
-        "historie": historie,
+        "historie": historie, "bildformat": a.bildformat,
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),

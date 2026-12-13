@@ -32,6 +32,41 @@ def test_ohne_geheimnisse_leert_zugangsdaten():
     assert cfg["datenbank"]["zugang"]["passwort"] == "geheim"          # Original unverändert
 
 
+def test_bild_webp_verlustfrei_und_png():
+    from PIL import Image
+    from enams.bericht.erzeugen import _bild
+    bild = Image.new("RGBA", (40, 20))
+    bild.putdata([(x * 6, y * 12, (x * y) % 256, 255 if x % 3 else 128) for y in range(20) for x in range(40)])
+    puffer = io.BytesIO()
+    bild.save(puffer, format="PNG")
+    png = puffer.getvalue()
+    import base64
+    assert _bild(png, "png") == "data:image/png;base64," + base64.b64encode(png).decode("ascii")   # unverändert
+    uri = _bild(png)
+    assert uri.startswith("data:image/webp;base64,")
+    webp = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))
+    assert webp.format == "WEBP" and webp.convert("RGBA").tobytes() == bild.tobytes()               # verlustfrei
+    with pytest.raises(ValueError, match="Bildformat"):
+        _bild(png, "gif")
+
+
+def test_ausduennen_je_pixelspalte():
+    from enams.bericht.diagramme import ausduennen
+    x = np.linspace(0.0, 1.0, 10_000)
+    y = np.sin(x * 50) + (x > 0.5) * 3.0
+    y[4000:4100] = np.nan                                                     # Lücke ohne Messwerte
+    y[7777] = 99.0                                                            # schmale Spitze
+    xd, yd = ausduennen(x, y, 0.0, 1.0, spalten=500)
+    assert xd.size <= 2 * 500 + 10 and np.all(np.diff(xd) > 0)                # je Spalte höchstens Minimum und Maximum, sortiert
+    assert 99.0 in yd and np.isnan(yd).any()                                  # Spitze und Lücke bleiben
+    spalte = lambda v: np.minimum((v * 500).astype(int), 499)                # noqa: E731
+    for s in (0, 123, 499):                                                   # gleiche Ausdehnung je Pixelspalte
+        assert np.nanmax(yd[spalte(xd) == s]) == np.nanmax(y[spalte(x) == s])
+        assert np.nanmin(yd[spalte(xd) == s]) == np.nanmin(y[spalte(x) == s])
+    xk, yk = ausduennen(x[:900], y[:900], 0.0, 1.0, spalten=500)              # wenige Werte: unverändert
+    assert xk.size == 900
+
+
 def test_verdichten_und_auswahl():
     """Übersicht: Median je Block, Bin-Bandbreite bleibt; Auswahl behält nur die Bereiche."""
     import datetime as dt
@@ -199,6 +234,40 @@ def synthetischer_bericht(tmp_path_factory):
     return erzeuge(a)
 
 
+@pytest.mark.parametrize("bildformat, svg_im_pdf", [("webp", True), ("png", False)])
+def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_im_pdf):
+    """webp: HTML-Datei mit WebP, das PDF bekommt die Wochen-Spektren als SVG (Vektoren); png: beide wie bis 0.13.0."""
+    weasyprint = pytest.importorskip("weasyprint")
+    from pathlib import Path
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    from enams.konfig import lade
+    tag = dt.date(2026, 11, 23)
+    _tages_zip(tmp_path, 999, tag, seed=3)
+    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg["sprachmodell"]["aktiv"] = False
+    from test_wetter import brightsky_antwort
+    wetter = tmp_path / "brightsky.json"
+    wetter.write_bytes(brightsky_antwort(tag, 1))
+    fuer_pdf = []
+
+    class HTMLAttrappe:                                                       # PDF nicht rendern, nur den Inhalt prüfen
+        def __init__(self, string, base_url=None):
+            fuer_pdf.append(string)
+
+        def write_pdf(self, ziel):
+            Path(ziel).write_bytes(b"%PDF-")
+    monkeypatch.setattr(weasyprint, "HTML", HTMLAttrappe)
+    e = erzeuge(Auftrag(tageszips=tmp_path, von=tag, bis=tag, ausgabe=tmp_path / "aus", cfg=cfg, baender=["80 m"],
+                        rohdaten_zip=False, wetter_datei=wetter, bildformat=bildformat))
+    html = e.dateien["html"].read_text(encoding="utf-8")
+    spektren = lambda text: text.split('alt="Wochen-Spektren ')[0].rsplit("<img", 1)[1]   # noqa: E731
+    assert spektren(html).startswith(f' src="data:image/{bildformat};base64,')
+    assert len(fuer_pdf) == 1
+    assert spektren(fuer_pdf[0]).startswith(' src="data:image/svg+xml;base64,' if svg_im_pdf else ' src="data:image/png;base64,')
+    teile = lambda text: text.split('alt="Wochen-Spektren ')[1]              # noqa: E731
+    assert teile(fuer_pdf[0]) == teile(html)                                  # sonst gleicher Bericht
+
+
 def test_bericht_dateien_und_namen(synthetischer_bericht):
     e = synthetischer_bericht
     assert set(e.dateien) == {"html", "protokoll", "rohdaten", "pruefsummen"}
@@ -224,7 +293,9 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert "<b>1 h</b>" in html                                               # Gewitterstunde
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
-    assert html.count("data:image/png;base64,") == 7                          # DCF77 + Wasserfall + Spektren + 2 Tage × 2 (Anhang C)
+    assert html.count("data:image/webp;base64,") == 7                         # DCF77 + Wasserfall + Spektren + 2 Tage × 2 (Anhang C)
+    assert "data:image/png;base64," not in html                               # Standard: WebP verlustfrei (--bildformat)
+    assert json.loads(synthetischer_bericht.dateien["protokoll"].read_text(encoding="utf-8"))["bildformat"] == "webp"
     assert 'id="tages-wasserfaelle"' in html and html.count('alt="Tages-Wasserfall ') == 2
     glossar = html.split('id="glossar"')[1]                                  # Anhang D am Ende, im Inhaltsverzeichnis verlinkt
     assert 'href="#glossar"' in html and '<dt id="begriff-db-ueber-rural">dB über Rural</dt>' in glossar
@@ -302,6 +373,8 @@ def test_kommandozeile_fehlermeldungen(tmp_path):
     assert main(["--tageszips", str(tmp_path / "fehlt"), "--von", "2026-11-23", "--bis", "2026-11-23"]) == 2
     assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--version", "2"]) == 2
     assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--nur-html"]) == 1
+    with pytest.raises(SystemExit):                                           # argparse: nur webp oder png
+        main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--bildformat", "gif"])
 
 
 # ---------- Änderungshistorie (wie git commit) ----------
