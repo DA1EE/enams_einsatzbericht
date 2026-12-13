@@ -5,14 +5,14 @@ Verfahren (deterministisch, ohne KI):
    1 = Messzeitpunkt liegt in einem Zeitbereich des Merkmals, sonst 0. Zeitpunkte ohne Messung zählen nicht.
 2. Paarweise Korrelation dieser Reihen (Pearson; bei 0/1-Reihen der Phi-Koeffizient).
 3. Gruppierung mit vollständiger Verknüpfung (complete linkage): Merkmale bilden nur dann ein gemeinsames Störbild,
-   wenn JEDES Paar darin mindestens die Schwelle stoerbilder.korrelation_min erreicht. Ketten (A ähnlich B,
+   wenn JEDES Paar darin mindestens die Schwelle interference_patterns.correlation_min erreicht. Ketten (A ähnlich B,
    B ähnlich C, A aber nicht C) werden so nicht zusammengefasst.
    Merkmale, deren Reihe sich nicht ändert (an allen Messzeitpunkten aktiv oder an keinem), haben keine bestimmte
    Korrelation; eine Kopplung lässt sich zeitlich nicht nachweisen.
-4. Wiederkehr (abschaltbar mit stoerbilder.wiederkehr): Viele Helfer melden jedes Auftreten als eigenes Merkmal, etwa
+4. Wiederkehr (abschaltbar mit interference_patterns.recurrence): Viele Helfer melden jedes Auftreten als eigenes Merkmal, etwa
    den abendlichen Breitbandstörer in 80 m an jedem Tag. Zwei Merkmale gelten als Wiederholung, wenn sie dieselbe
    Kategorie haben und ihre Frequenzbereiche sich überwiegend decken (Schnitt / Vereinigung mindestens
-   stoerbilder.frequenz_ueberdeckung_min). Die Gruppen aus Schritt 3, die eine Wiederholung verbindet, werden
+   interference_patterns.frequency_overlap_min). Die Gruppen aus Schritt 3, die eine Wiederholung verbindet, werden
    zusammengeführt (transitiv). Merkmale ohne Frequenzbereich werden so nicht verbunden.
    Merkmale ohne Partner bilden ein Störbild mit nur einem Merkmal.
 5. Kennzeichnung mit Großbuchstaben A … Z, AA, AB …, chronologisch nach erstem Auftreten (Merkmalsnummern sind
@@ -36,9 +36,9 @@ from dataclasses import dataclass, field
 import numpy as np
 from .merkmale import Merkmal
 
-VERSION = "0.1.0"
-KORRELATION_MIN = 0.8                      # Default für stoerbilder.korrelation_min
-FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für stoerbilder.frequenz_ueberdeckung_min
+VERSION = "0.1.1"
+KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
+FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
 RUHE_MIN = 6                               # Ruhemessungen, ohne die kein Ruhepegel bestimmt wird
 RUHE_MIN_JE_UHRZEIT = 2                    # Ruhemessungen zur selben Uhrzeit für den Ruhepegel je Uhrzeit
 RUHE_UMGEBUNG = np.timedelta64(2, "h")     # Ruhemessungen vor dem Einschalten und nach dem Ausschalten …
@@ -199,10 +199,10 @@ def _z(x: float, stellen: int = 2) -> str:
 def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | list[dt.datetime],
           cfg: dict | None = None) -> list[Stoerbild]:
     """Störbilder aus den Störer-Merkmalen eines Berichts. Die Merkmale müssen nummeriert sein."""
-    c = (cfg or {}).get("stoerbilder") or {}
-    schwelle = float(c.get("korrelation_min", KORRELATION_MIN))
-    mit_wiederkehr = bool(c.get("wiederkehr", True))
-    min_ueberdeckung = float(c.get("frequenz_ueberdeckung_min", FREQUENZ_UEBERDECKUNG_MIN))
+    c = (cfg or {}).get("interference_patterns") or {}
+    schwelle = float(c.get("correlation_min", KORRELATION_MIN))
+    mit_wiederkehr = bool(c.get("recurrence", True))
+    min_ueberdeckung = float(c.get("frequency_overlap_min", FREQUENZ_UEBERDECKUNG_MIN))
     stoerer = sorted((f for f in merkmale if ist_stoerer(f, katalog)), key=lambda f: f.nr)
     if not stoerer:
         return []

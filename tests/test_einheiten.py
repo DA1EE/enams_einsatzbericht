@@ -30,7 +30,7 @@ def test_sonnenzeiten_baunatal(tag, auf, unter):
 
 def test_standort_default():
     from enams.konfig import standort
-    cfg = {"standort_default": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "land": "DE"}}
+    cfg = {"default_location": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "country": "DE"}}
     s, ist_default = standort({"standort": "Bayreuth", "lat": None, "lon": None}, cfg)
     assert ist_default and s["name"] == "Baunatal"
 
@@ -38,7 +38,7 @@ def test_standort_default():
 def test_standort_aus_einsatz_gerundet():
     """Koordinaten aus dem Gerätebuch werden nur auf 0,1° gerundet verwendet."""
     from enams.konfig import standort
-    cfg = {"standort_default": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "land": "DE"}}
+    cfg = {"default_location": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "country": "DE"}}
     s, ist_default = standort({"standort": "Bayreuth", "lat": 49.94612, "lon": 11.57834, "land": None}, cfg)
     assert not ist_default and s == {"name": "Bayreuth", "lat": 49.9, "lon": 11.6, "land": "DE", "gerundet_grad": 0.1}
 

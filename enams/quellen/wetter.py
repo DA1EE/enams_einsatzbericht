@@ -2,7 +2,7 @@
 
 Quelle nach dem Land des Einsatzes:
 - DE: Bright Sky (api.brightsky.dev), aufbereitete Stationsmessungen des Deutschen Wetterdienstes; nächste Station
-  höchstens wetter.max_abstand_km entfernt. Es gelten die Nutzungsbedingungen des DWD.
+  höchstens weather.max_distance_km entfernt. Es gelten die Nutzungsbedingungen des DWD.
 - sonst: Open-Meteo Historical Weather API (Reanalyse-Modell), Namensnennung „Weather data by Open-Meteo.com“ (CC BY 4.0).
 
 Abgefragt wird mit den auf 0,1° gerundeten Koordinaten des Einsatzes (der genaue Standort verlässt den Rechner nicht).
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 UTC = dt.timezone.utc
-STANDARD = {"aktiv": True, "max_abstand_km": 50, "timeout_s": 20,
+STANDARD = {"enabled": True, "max_distance_km": 50, "timeout_s": 20,
             "brightsky_url": "https://api.brightsky.dev/weather",
             "open_meteo_url": "https://archive-api.open-meteo.com/v1/archive"}
 DATEINAMEN = {"brightsky": "wetter/brightsky.json", "open-meteo": "wetter/open-meteo.json"}
@@ -47,7 +47,7 @@ class Wetter:
 
 
 def parameter(cfg: dict) -> dict:
-    return {**STANDARD, **cfg.get("wetter", {})}
+    return {**STANDARD, **cfg.get("weather", {})}
 
 
 # ---------- Abruf ----------
@@ -71,7 +71,7 @@ def url_brightsky(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) -
     """Zeitraum [von 00:00, bis+1 00:00] UTC; überzählige Stunden filtert parse_brightsky()."""
     q = {"lat": f"{lat:.1f}", "lon": f"{lon:.1f}", "date": f"{von.isoformat()}T00:00+00:00",
          "last_date": f"{(bis + dt.timedelta(days=1)).isoformat()}T00:00+00:00", "tz": "Etc/UTC",
-         "max_dist": str(int(p["max_abstand_km"] * 1000))}
+         "max_dist": str(int(p["max_distance_km"] * 1000))}
     return f"{p['brightsky_url']}?{urllib.parse.urlencode(q)}"
 
 
@@ -85,8 +85,8 @@ def url_open_meteo(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) 
 def abrufen(standort: dict, von: dt.date, bis: dt.date, cfg: dict, programm: str = "") -> Wetter:
     """Wetterdaten für [von, bis] (ganze Tage UTC) am Standort abrufen. Fehler -> WetterFehler."""
     p = parameter(cfg)
-    if not p["aktiv"]:
-        raise WetterFehler("Wetterabruf in der Konfiguration abgeschaltet (wetter.aktiv)")
+    if not p["enabled"]:
+        raise WetterFehler("Wetterabruf in der Konfiguration abgeschaltet (weather.enabled)")
     lat, lon = round(float(standort["lat"]), 1), round(float(standort["lon"]), 1)
     jetzt = dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ")
     if (standort.get("land") or "DE").upper() == "DE":

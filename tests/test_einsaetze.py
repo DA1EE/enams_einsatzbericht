@@ -47,7 +47,7 @@ HEUTE = _t(33).date()                                                     # Donn
 def test_einsatz_waehlen():
     from enams.quellen.geraetebuch import waehle_einsatz, einsatz_tage
     w = lambda text: waehle_einsatz(GERAETEBUCH, text, HEUTE)["standort"]  # noqa: E731
-    assert [w("1"), w("2"), w("kassel"), w(" Bay "), w("letzter")] == ["Bayreuth", "Kassel", "Kassel", "Bayreuth", "Kassel"]
+    assert [w("1"), w("2"), w("kassel"), w(" Bay "), w("latest")] == ["Bayreuth", "Kassel", "Kassel", "Bayreuth", "Kassel"]
     with pytest.raises(ValueError, match=r"Nummer 3 gibt es nicht(.|\n)* 2  30.11.2026 – laufend     Kassel"):
         w("3")
     with pytest.raises(ValueError, match="Kein Einsatz mit Standort „Bonn“"):
@@ -55,7 +55,7 @@ def test_einsatz_waehlen():
     doppelt = {"einsaetze": GERAETEBUCH["einsaetze"] + [{"von": _t(1), "bis": _t(5), "standort": "Kassel"}]}
     with pytest.raises(ValueError, match="passt zu 2 Einsätzen"):
         waehle_einsatz(doppelt, "Kassel", HEUTE)
-    assert waehle_einsatz(doppelt, "letzter", HEUTE)["von"] == _t(30, 6)                 # nach Beginn, nicht nach Zeile
+    assert waehle_einsatz(doppelt, "latest", HEUTE)["von"] == _t(30, 6)                 # nach Beginn, nicht nach Zeile
     bayreuth, kassel = GERAETEBUCH["einsaetze"]
     assert einsatz_tage(bayreuth, HEUTE) == (_t(16).date(), _t(30).date())            # Bis mit Uhrzeit: bis zu diesem Tag
     assert einsatz_tage(kassel, HEUTE) == (_t(30).date(), HEUTE)                      # laufend: bis heute
@@ -90,13 +90,13 @@ def aufruf(tmp_path, monkeypatch):
 
     def starte(*argumente):
         auftraege.clear()
-        rc = cli.main(["--tageszips", str(tmp_path), "--ausgabe", str(tmp_path / "berichte"), *argumente])
+        rc = cli.main(["--day-zips", str(tmp_path), "--output", str(tmp_path / "berichte"), *argumente])
         return rc, list(auftraege)
     return starte
 
 
 def test_je_einsatz_ein_bericht(aufruf, capsys):
-    rc, auftraege = aufruf("--von", "2026-11-14", "--bis", "2026-12-02")
+    rc, auftraege = aufruf("--from", "2026-11-14", "--to", "2026-12-02")
     assert rc == 0
     assert [(x.von, x.bis, x.einsatz["standort"]) for x in auftraege] == [
         (_t(16).date(), _t(30).date(), "Bayreuth"), (_t(30).date(), _t(32).date(), "Kassel")]
@@ -106,54 +106,54 @@ def test_je_einsatz_ein_bericht(aufruf, capsys):
 
 
 def test_ein_einsatz_wie_bisher(aufruf):
-    rc, auftraege = aufruf("--von", "2026-11-23", "--bis", "2026-11-29")
+    rc, auftraege = aufruf("--from", "2026-11-23", "--to", "2026-11-29")
     assert rc == 0 and len(auftraege) == 1 and auftraege[0].einsatz["standort"] == "Bayreuth"
     assert (auftraege[0].von, auftraege[0].bis) == (_t(23).date(), _t(29).date())
 
 
 def test_kein_einsatz_und_neue_version(aufruf, capsys, tmp_path):
-    rc, auftraege = aufruf("--von", "2026-11-01", "--bis", "2026-11-15")
+    rc, auftraege = aufruf("--from", "2026-11-01", "--to", "2026-11-15")
     assert rc == 1 and auftraege == [] and "Kein Einsatz im Gerätebuch" in capsys.readouterr().err
     bid = uuid.uuid4()
     vorgaenger = tmp_path / "v1_Protokoll.json"
     vorgaenger.write_text(json.dumps({"bericht_id": str(bid), "version": 1, "zeitraum": ["2026-11-14", "2026-12-02"]}))
-    rc, auftraege = aufruf("--bericht-id", str(bid), "--vorgaenger", str(vorgaenger), "-m", "x")   # Zeitraum der Vorgängerin
+    rc, auftraege = aufruf("--report-id", str(bid), "--predecessor", str(vorgaenger), "-m", "x")   # Zeitraum der Vorgängerin
     assert rc == 1 and auftraege == [] and "mehrere Einsätze" in capsys.readouterr().err
-    rc, auftraege = aufruf("--bericht-id", str(bid), "--vorgaenger", str(vorgaenger), "-m", "x", "--von", "2026-11-16", "--bis", "2026-11-29")
+    rc, auftraege = aufruf("--report-id", str(bid), "--predecessor", str(vorgaenger), "-m", "x", "--from", "2026-11-16", "--to", "2026-11-29")
     assert rc == 0 and len(auftraege) == 1 and auftraege[0].version == 2
 
 
 def test_ohne_geraetebuch_ein_bericht(aufruf, tmp_path):
     (tmp_path / "ENAMS_Geraetebuch.ods").unlink()
-    rc, auftraege = aufruf("--von", "2026-11-14", "--bis", "2026-12-02")
+    rc, auftraege = aufruf("--from", "2026-11-14", "--to", "2026-12-02")
     assert rc == 0 and len(auftraege) == 1 and auftraege[0].einsatz is None
 
 
 def test_bericht_fuer_einsatz(aufruf, capsys):
     zeitraum = lambda auftraege: [(x.von, x.bis, x.einsatz["standort"]) for x in auftraege]  # noqa: E731
-    rc, auftraege = aufruf("--einsatz", "Bayreuth")
+    rc, auftraege = aufruf("--deployment", "Bayreuth")
     assert rc == 0 and zeitraum(auftraege) == [(_t(16).date(), _t(30).date(), "Bayreuth")]
-    rc, auftraege = aufruf("--einsatz", "2")                              # laufend: bis heute, ohne Bayreuth am 30.11.
+    rc, auftraege = aufruf("--deployment", "2")                              # laufend: bis heute, ohne Bayreuth am 30.11.
     assert rc == 0 and zeitraum(auftraege) == [(_t(30).date(), HEUTE, "Kassel")]
-    rc, auftraege = aufruf("--einsatz", "bayreuth", "--von", "2026-11-25")
+    rc, auftraege = aufruf("--deployment", "bayreuth", "--from", "2026-11-25")
     assert rc == 0 and zeitraum(auftraege) == [(_t(25).date(), _t(30).date(), "Bayreuth")]
-    rc, auftraege = aufruf("--einsatz", "Kassel", "--wochen", "2")       # auf den Einsatz begrenzt
+    rc, auftraege = aufruf("--deployment", "Kassel", "--weeks", "2")       # auf den Einsatz begrenzt
     assert rc == 0 and zeitraum(auftraege) == [(_t(30).date(), HEUTE, "Kassel")]
     capsys.readouterr()
-    rc, auftraege = aufruf("--einsatz", "Kassel", "--von", "2026-11-01", "--bis", "2026-11-20")
+    rc, auftraege = aufruf("--deployment", "Kassel", "--from", "2026-11-01", "--to", "2026-11-20")
     assert rc == 1 and auftraege == [] and "außerhalb des Einsatzes Kassel" in capsys.readouterr().err
-    rc, auftraege = aufruf("--einsatz", "Bonn")
+    rc, auftraege = aufruf("--deployment", "Bonn")
     assert rc == 1 and "1  16.11.2026 – 30.11.2026  Bayreuth" in capsys.readouterr().err
-    rc, auftraege = aufruf("--einsaetze")
+    rc, auftraege = aufruf("--deployments")
     assert rc == 0 and auftraege == [] and "2  30.11.2026 – laufend     Kassel" in capsys.readouterr().out
 
 
 def test_bericht_fuer_wochen(aufruf, capsys):
-    rc, auftraege = aufruf("--wochen")
+    rc, auftraege = aufruf("--weeks")
     assert rc == 0 and [(x.von, x.bis, x.einsatz["standort"]) for x in auftraege] == [
         (_t(30).date(), _t(30).date(), "Bayreuth"), (_t(30).date(), HEUTE, "Kassel")]
-    rc, auftraege = aufruf("--wochen", "2")
+    rc, auftraege = aufruf("--weeks", "2")
     assert rc == 0 and [(x.von, x.bis) for x in auftraege] == [(_t(23).date(), _t(30).date()), (_t(30).date(), HEUTE)]
     assert "KW 48–49" in capsys.readouterr().out
-    rc, auftraege = aufruf("--wochen", "--von", "2026-11-23")
+    rc, auftraege = aufruf("--weeks", "--from", "2026-11-23")
     assert rc == 2 and auftraege == []

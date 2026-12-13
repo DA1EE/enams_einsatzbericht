@@ -36,8 +36,8 @@ from scipy.ndimage import median_filter
 from .. import merkmale as mm
 from . import helfer
 
-STANDARD = {"schwelle_db": 3.0, "fenster": 3, "min_steilheit": 0.4, "rueckkehr_db": 1.5, "rueckkehr_anteil": 0.3,
-            "min_messungen": 3, "max_dauer_h": 24.0, "min_plateau": 0.8, "toleranz_schritte": 2, "offen_boden_quantil": 0.1, "min_periode_r": 0.4, "periode_min_khz": 2.0, "periode_max_khz": 100.0}
+STANDARD = {"threshold_db": 3.0, "window": 3, "min_steepness": 0.4, "return_db": 1.5, "return_fraction": 0.3,
+            "min_measurements": 3, "max_duration_h": 24.0, "min_plateau": 0.8, "tolerance_steps": 2, "open_floor_quantile": 0.1, "min_period_r": 0.4, "period_min_khz": 2.0, "period_max_khz": 100.0}
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 
@@ -71,7 +71,7 @@ def _lueckenlos(zeiten, i0: int, i1: int, schritt: dt.timedelta) -> bool:
 
 def kanten(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
     """Scharfe Pegelsprünge. Rückgabe je Kante: Index (erste Messung nach dem Sprung), Sprung, Pegel davor/danach."""
-    w = p["fenster"]
+    w = p["window"]
     kand = []
     for i in range(w, len(pegel) - w + 1):
         if not _lueckenlos(zeiten, i - w, i + w, schritt):
@@ -80,10 +80,10 @@ def kanten(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> l
             continue
         vor, nach = np.median(pegel[i - w:i]), np.median(pegel[i:i + w])
         s = nach - vor
-        if abs(s) < p["schwelle_db"]:
+        if abs(s) < p["threshold_db"]:
             continue
         schritte = np.diff(pegel[i - w:i + w]) * np.sign(s)
-        if schritte.max() < p["min_steilheit"] * abs(s):
+        if schritte.max() < p["min_steepness"] * abs(s):
             continue
         kand.append({"i": i, "sprung": float(s), "vor": float(vor), "nach": float(nach)})
     out = []                                                      # lokales Maximum je Kante
@@ -123,7 +123,7 @@ def _plateau_ok(innen: np.ndarray, basis: float, p: dict) -> tuple[bool, float]:
         return False, 0.0
     anstieg = float(np.nanmedian(innen) - basis)
     plateau = float(np.mean(innen > basis + 0.5 * anstieg))
-    return anstieg >= p["schwelle_db"] and plateau >= p["min_plateau"], anstieg
+    return anstieg >= p["threshold_db"] and plateau >= p["min_plateau"], anstieg
 
 
 def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
@@ -132,11 +132,11 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
     ks = kanten(pegel, zeiten, schritt, p)
     out, belegt, verbraucht = [], -1, set()
     with np.errstate(all="ignore"):
-        boden = float(np.nanquantile(pegel, p["offen_boden_quantil"])) if np.isfinite(pegel).any() else np.nan
+        boden = float(np.nanquantile(pegel, p["open_floor_quantile"])) if np.isfinite(pegel).any() else np.nan
     for a in ks:
         if a["sprung"] <= 0 or a["i"] <= belegt:
             continue
-        toleranz = max(p["rueckkehr_db"], p["rueckkehr_anteil"] * a["sprung"])
+        toleranz = max(p["return_db"], p["return_fraction"] * a["sprung"])
         gepaart = False
         for b in ks:
             if b["i"] <= a["i"] or b["sprung"] >= 0:
@@ -147,8 +147,8 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
                 innen = pegel[a["beginn"] + 1:b["beginn"]]
                 anstieg = float(np.nanmedian(innen) - a["vor"]) if innen.size else a["sprung"]
                 plateau = float(np.mean(innen > a["vor"] + 0.5 * anstieg)) if innen.size else 0.0
-                if (b["beginn"] - a["beginn"] >= p["min_messungen"] and dauer <= dt.timedelta(hours=p["max_dauer_h"])
-                        and anstieg >= p["schwelle_db"] and plateau >= p["min_plateau"]):
+                if (b["beginn"] - a["beginn"] >= p["min_measurements"] and dauer <= dt.timedelta(hours=p["max_duration_h"])
+                        and anstieg >= p["threshold_db"] and plateau >= p["min_plateau"]):
                     out.append({"beginn": a["beginn"], "ende": b["beginn"], "anstieg_db": anstieg,
                                 "vorher_db": a["vor"], "nachher_db": b["nach"]})
                     belegt = b["i"]
@@ -163,7 +163,7 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
                and -b["sprung"] >= 0.5 * a["sprung"] and abs(b["vor"] - a["nach"]) <= toleranz for b in ks):
             continue
         ok, anstieg = _plateau_ok(pegel[a["beginn"] + 1:bis], a["vor"], p)
-        if ok and bis - a["beginn"] >= p["min_messungen"] and a["vor"] >= boden - toleranz:
+        if ok and bis - a["beginn"] >= p["min_measurements"] and a["vor"] >= boden - toleranz:
             out.append({"beginn": a["beginn"], "ende": bis, "anstieg_db": anstieg, "vorher_db": a["vor"],
                         "nachher_db": None, "ende_offen": True, "datenende": bis == len(pegel)})
             belegt = len(pegel) if bis == len(pegel) else bis - 1
@@ -174,12 +174,12 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
         von, bis = abschnitt(pegel, zeiten, schritt, b["i"])
         if any(a["sprung"] > 0 and von <= a["i"] < b["i"] and a["sprung"] >= 0.5 * -b["sprung"] for a in ks):
             continue
-        toleranz = max(p["rueckkehr_db"], p["rueckkehr_anteil"] * -b["sprung"])
+        toleranz = max(p["return_db"], p["return_fraction"] * -b["sprung"])
         if any(a["sprung"] > 0 and b["i"] < a["i"] < bis and a["sprung"] >= 0.5 * -b["sprung"]  # Beginn eines Einbruchs
                and abs(a["nach"] - b["vor"]) <= toleranz for a in ks):
             continue
         ok, anstieg = _plateau_ok(pegel[von:b["beginn"]], b["nach"], p)
-        if ok and b["beginn"] - von >= p["min_messungen"] and b["nach"] >= boden - toleranz:
+        if ok and b["beginn"] - von >= p["min_measurements"] and b["nach"] >= boden - toleranz:
             out.append({"beginn": von, "ende": b["beginn"], "anstieg_db": anstieg, "vorher_db": None,
                         "nachher_db": b["nach"], "beginn_offen": True, "datenbeginn": von == 0})
     return sorted(out, key=lambda e: e["beginn"])
@@ -198,11 +198,11 @@ def periode(f: np.ndarray, d: np.ndarray, bw: float, p: dict) -> tuple[float, fl
     ak = ak / ak[0]
     lag_khz = np.arange(ak.size) * bw / 1e3
     span_khz = (f[-1] - f[0]) / 1e3
-    m = (lag_khz >= p["periode_min_khz"]) & (lag_khz <= min(p["periode_max_khz"], span_khz / 8))
+    m = (lag_khz >= p["period_min_khz"]) & (lag_khz <= min(p["period_max_khz"], span_khz / 8))
     if not m.any():
         return None
     j = np.where(m)[0][np.argmax(ak[m])]
-    if ak[j] < p["min_periode_r"]:
+    if ak[j] < p["min_period_r"]:
         return None
     # Feinere Lage: gewichteter Schwerpunkt der Nachbarbins
     lo, hi = max(j - 1, 0), min(j + 2, ak.size)
@@ -218,7 +218,7 @@ def _mittel_db(werte: np.ndarray) -> np.ndarray:
         return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
 
 
-@helfer("aenderung", "0.3.0", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.3.1", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("aenderung", {}).items() if x in STANDARD}, **parameter}
@@ -228,7 +228,7 @@ def pruefe(k, **parameter):
         with np.errstate(all="ignore"):
             pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
         for e in ereignisse(pegel, b["zeiten"], schritt, p):
-            w, n = p["fenster"], len(b["zeiten"])
+            w, n = p["window"], len(b["zeiten"])
             ende_offen, beginn_offen = e.get("ende_offen", False), e.get("beginn_offen", False)
             # Innen ohne die Flanken; Vergleich nur mit beobachteten Zuständen ohne Störer (bei offenem Ende nur davor)
             innen = b["werte"][:, e["beginn"] + (0 if beginn_offen else 1):e["ende"] if ende_offen else max(e["ende"] - 1, e["beginn"] + 2)]
@@ -239,7 +239,7 @@ def pruefe(k, **parameter):
             bis = b["zeiten"][e["ende"] - 1] + schritt if ende_offen else b["zeiten"][e["ende"]]
             roh.append({**e, "von": b["zeiten"][e["beginn"]], "bis": bis, "ende_offen": ende_offen, "beginn_offen": beginn_offen,
                         "f_lo": float(b["f"][0]), "f_hi": float(b["f"][-1]), "periode": per})
-    tol = p["toleranz_schritte"] * schritt
+    tol = p["tolerance_steps"] * schritt
     gruppen: list[list[dict]] = []                                              # gleiche Schaltzeiten -> ein Merkmal
     for e in sorted(roh, key=lambda x: x["von"]):
         for g in gruppen:

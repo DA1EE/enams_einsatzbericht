@@ -54,7 +54,7 @@ class Bandreihe:
 
 
 def bandname(lo_hz: float, hi_hz: float, cfg: dict) -> str:
-    for name, (a, b) in cfg.get("baender_khz", {}).items():
+    for name, (a, b) in cfg.get("bands_khz", {}).items():
         if abs(a * 1e3 - lo_hz) < 2e3 and abs(b * 1e3 - hi_hz) < 2e3:
             return name
     return f"{z(lo_hz / 1e6, 2)}–{z(hi_hz / 1e6, 2)} MHz"

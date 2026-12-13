@@ -40,8 +40,8 @@ erkennung:
     Höhe des üblichen Rauschbodens liegen (sonst Gerätefehler), und ein Einbruch mit Rückkehr zählt nicht.
     Gleiche Schaltzeiten in mehreren Bändern ergeben ein Merkmal; das Differenzspektrum wird auf eine
     Periode (versteckter Kamm) geprüft.
-  parameter: [aenderung.schwelle_db, aenderung.fenster, aenderung.min_steilheit, aenderung.min_messungen,
-              aenderung.max_dauer_h, aenderung.offen_boden_quantil]
+  parameter: [aenderung.threshold_db, aenderung.window, aenderung.min_steepness, aenderung.min_measurements,
+              aenderung.max_duration_h, aenderung.open_floor_quantile]
   liefert: [Zeitbereich, Frequenzbereiche mit Pegelanstieg in dB, Wochentag, Periode im Differenzspektrum,
             offenes Ende oder offener Beginn mit Grund (Datenende, Datenbeginn, Datenlücke)]
 beispiele:

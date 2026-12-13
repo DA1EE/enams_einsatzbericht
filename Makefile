@@ -45,4 +45,4 @@ hooks:
 
 # Alle versionierten Dateien prüfen
 geheimnisse:
-	python3 -I tools/geheimnis_pruefung.py --alle
+	python3 -I tools/geheimnis_pruefung.py --all

@@ -27,7 +27,7 @@ erkennung:
     der Sonnenhöhe; ab 3 dB und r ≥ 0,7 ein Merkmal. Mit Sonnenscheindauer aus den Wetterdaten: Tag-Nacht-Abstand
     je Tag gegen Sonnenschein (Spearman); ab r ≥ 0,4 Hinweis auf Photovoltaik (warnung), sonst info, weil Ausbreitung
     ähnlich wirken kann.
-  parameter: [tagesgang.schwelle_db, tagesgang.min_r_sonne, tagesgang.min_r_einstrahlung, tagesgang.min_tage]
+  parameter: [tagesgang.threshold_db, tagesgang.min_r_sun, tagesgang.min_r_irradiance, tagesgang.min_days]
   liefert: [Band, Tag-Nacht-Differenz in dB, Korrelation mit dem Sonnenstand, Korrelation mit Sonnenschein]
 beispiele: []
 version: 3

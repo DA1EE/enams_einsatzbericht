@@ -25,7 +25,7 @@ erkennung:
     Übersicht des gesamten Messbereichs ab 1,5 MHz ohne Rundfunkbänder (Median je 30-kHz-Block); Residuum gegen den
     Median der 6 Messungen davor und danach. Anteil der Blöcke über 3 · MAD (mindestens 1,5 dB) über 50 % für höchstens
     zwei Messungen in Folge, betroffene Blöcke über mindestens 3 MHz: Impuls. Je Tag ein Merkmal.
-  parameter: [breitband.faktor_mad, breitband.min_anteil, breitband.min_breite_mhz, breitband.impuls_max_messungen]
+  parameter: [breitband.factor_mad, breitband.min_fraction, breitband.min_width_mhz, breitband.impulse_max_measurements]
   liefert: [Zeitpunkt, Pegelanstieg in dB, Anteil und Breite der betroffenen Frequenzen, Neigung]
 beispiele:
   - station: 332

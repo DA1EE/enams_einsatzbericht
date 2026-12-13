@@ -60,7 +60,7 @@ def test_urls_nur_gerundete_koordinaten():
 def test_abgeschaltet_ruft_nichts_ab():
     from enams.quellen.wetter import abrufen, WetterFehler
     with pytest.raises(WetterFehler, match="abgeschaltet"):
-        abrufen({"lat": 49.9, "lon": 11.6, "land": "DE"}, VON, BIS, {"wetter": {"aktiv": False}})
+        abrufen({"lat": 49.9, "lon": 11.6, "land": "DE"}, VON, BIS, {"weather": {"enabled": False}})
 
 
 def test_lade_datei_aus_rohdaten_zip(tmp_path):

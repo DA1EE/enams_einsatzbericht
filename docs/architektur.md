@@ -119,6 +119,7 @@ Das Projekt soll auf GitHub veröffentlicht werden können, ohne Passwörter ode
 - Schutz: Das Programm verweigert den Start, wenn in der Default-Datei ein Passwort, API-Schlüssel oder Token eingetragen ist; ein Test prüft das zusätzlich bei jedem Lauf.
 - .gitignore: config.local.json, weitere \*.local.json, .env, secrets/, Mess- und Testdaten (testdaten/, daten/, berichte/, \*.zip, \*.sql) sowie Python-Zwischendateien.
 - Docker: Die lokale Datei liegt in einem Volume (Pfad über ENAMS\_CONFIG\_LOCAL einstellbar), damit sie Neustarts und Updates des Containers übersteht.
+- Schlüsselnamen: englisch (z. B. `language_model.default`, `raster.threshold_db`); die Abschnitte der Analyse-Helfer heißen wie der Helfer (`tagesgang`, `raster` usw.). Eine lokale Datei mit den früheren deutschen Namen (z. B. `sprachmodell.auswahl`, `raster.schwelle_db`) gilt weiter: Das Programm übernimmt sie beim Laden unter dem neuen Namen und meldet, welche umbenannt werden sollten (Zuordnung `UMBENANNT` in `enams/konfig.py`).
 
 **Abbildung 2 – Deployment.** Zwei Container teilen sich ein Konfigurations- und ein Datenvolume; die Gerätedatenbank wird nur lesend angesprochen, die lokale Konfiguration liegt außerhalb des Images.
 
@@ -194,7 +195,7 @@ Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schl�
 - Neue Helfer beginnen mit 0.1.0.
 - Einmalige, bewusste Rücksetzungen stehen fest im Skript (`RUECKSETZUNGEN`, genau ein Schritt alt → neu, siehe Versionsstand in 7i); sie gelten auch bei der Prüfung von Bereichen.
 - Ändern sich Dateien der Berichtsvorlage (`enams/bericht/vorlage/`), des Störbild-Verfahrens (`enams/stoerbilder.py`, 7k) oder eines Helfers (seine Datei in `enams/helfer/`), muss dessen Version steigen. Bewusst ohne neue Version, z. B. bei reinen Kommentaränderungen: `ENAMS_VERSION_UNVERAENDERT=1 git commit …`. Die Programmversion steigt bei Releases und ist davon ausgenommen.
-- Der pre-push-Hook prüft Versionen nicht, weil ältere Commits vor Einführung der Regel entstanden sind. Einzelne Bereiche lassen sich manuell prüfen, z. B. `python3 -I tools/versions_pruefung.py --bereich HEAD~3..HEAD`.
+- Der pre-push-Hook prüft Versionen nicht, weil ältere Commits vor Einführung der Regel entstanden sind. Einzelne Bereiche lassen sich manuell prüfen, z. B. `python3 -I tools/versions_pruefung.py --range HEAD~3..HEAD`.
 
 ```sh
 #!/bin/sh
@@ -222,7 +223,7 @@ while read -r lokal_ref lokal_sha remote_ref remote_sha; do
       || abbruch "neue Commits für $remote_ref nicht bestimmbar ($lokal_sha)."
   fi
   for c in $commits; do
-    python3 -I "$pruefung" --bereich "$c^!" || abbruch "Geheimnis-Prüfung schlägt an (Commit $c)."
+    python3 -I "$pruefung" --range "$c^!" || abbruch "Geheimnis-Prüfung schlägt an (Commit $c)."
   done
 done
 exit 0
@@ -344,9 +345,9 @@ Zwei Betriebsmodi über austauschbare Adapter hinter derselben Repository-Schnit
 - **Datei-Import (Startpunkt):** Datei-Import der Tages-ZIP-Archive (RSFS/PSFS-CSV bzw. .bin) aus /home/admin/data, z. B. für Geräte ohne Netzwerkzugriff.
 - Zugangsdaten nie im Code und nie in der veröffentlichten Konfiguration, sondern in config.local.json oder Umgebungsvariablen (siehe 3a); Datenbankzugriff ausschließlich lesend. Der Gerätebenutzer „enams“ hat SELECT und DELETE auf alle Datenbanken sowie DELETE, DROP und CREATE VIEW auf ENAMSpublic.aligneddata – zu viel für eine Auswertesoftware. Einen eigenen Lesebenutzer gibt es auf dem Gerät nicht. Die Anwendung nutzt daher den Benutzer „enams“, öffnet jede Sitzung schreibgeschützt (SET SESSION TRANSACTION READ ONLY) und setzt ausschließlich SELECT-Abfragen ab.
 - Lokaler Cache in der Anwendung, damit Auswertungen nicht bei jedem Aufruf die Gerätedatenbank oder die Internetverbindung belasten.
-- **Umsetzung lokaler Modus (05.12.2026):** Der Abgleich (`python -m enams.abruf`, im Bericht `--aus-datenbank`, Modul `enams/quellen/tagesdateien.py`) holt fehlende Tage aus aligneddata und schreibt sie als Tages-ZIP im Format des Geräts (RSFS/PSFS-CSV) in den Ordner der Tagesdateien. Bericht, Helfer und Rohdaten-ZIP arbeiten unverändert damit, und die Dateien sind zugleich der lokale Cache. Gegenüber der CSV des Geräts enthalten sie den ganzen Tag einschließlich der letzten Stunde. Kennung im ZIP-Kommentar: Programmversion, Quelle, Abrufzeit, Zahl der Messungen. Tagesdateien des Geräts (ohne Kennung) werden nie überschrieben; eine selbst erzeugte Datei, die vor Tagesende + `datenbank.nachlauf_min` (60 min) geholt wurde, ersetzt der nächste Abgleich. Die Station kommt aus der Datenbank (DEV\_ID), das Schema wird vor jedem Abgleich geprüft. Geprüft mit dem Dump vom 30.11.2026: gleiche Frequenzachse wie die CSV des Geräts, Werte auf 0,0003 dB gleich; etwa 51 MB und 20 s je Tag.
-- **Ergänzung der Gerätedateien (Programmversion 0.9.0):** Der CSV-Export des Geräts endet um 22:50 UTC; die letzte Stunde fehlt in jeder Tagesdatei des Geräts und auch in der des Folgetags (geprüft an 23.–30.11.2026: 138 statt 144 Zeitspalten), in der Datenbank ist sie vorhanden. Ursache vermutlich der Versatz von M\_Start (4e). Der Abgleich ergänzt deshalb Tage mit Gerätedatei: Er bestimmt die fehlenden Messzeiten des Tagesrasters, holt nur den Zeitraum von der ersten bis zur letzten fehlenden Messzeit aus aligneddata (meist 23:00–24:00) und schreibt die dort vorhandenen Messungen in `<Station>_<Datum>_ergaenzung.zip` neben die Gerätedatei (gleiches Format, Kennung im ZIP-Kommentar mit `ergaenzt` = Name der Gerätedatei). Die Gerätedatei bleibt unverändert. Für die Ergänzung gelten die Regeln einer selbst erzeugten Datei (vollständig nach Tagesende + Nachlauf, `--neu`). `lese_tageszip` und `zeiten_aus_tageszip` führen beide Dateien zusammen; bei gleicher Messzeit gilt die Gerätedatei, eine andere Frequenzachse ist ein Fehler. Der Bericht führt die Ergänzung als eigene Eingabedatei mit SHA-256 (Protokoll: `eingaben[].ergaenzung`), legt sie ins Rohdaten-ZIP und nennt in Abschnitt 5 die Zahl der ergänzten Messungen. Ohne Datenbank bleibt die Lücke und erscheint als Merkmal (SYSTEMATISCHE\_LUECKE).
-- **Gerätedaten im Bericht (Programmversion 0.8.0):** Die Tages-ZIPs enthalten nur Spektren. Mit `--aus-datenbank` liest der Bericht je Einsatz zusätzlich das Kalibrierdatum (nur CAL\_DATE aus alignmentdata), die Gerätesoftware (R\_VERS, P\_VERS, zusammenhängende Abschnitte gleicher Versionen) und die Umweltdaten (Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp als Minimum, Median und Maximum) aus aligneddata, ohne Spektren und ohne LOC\_GEO (`enams/geraetedaten.py`, `datenbank.lese_geraetedaten`, `abruf.geraetedaten`). Abschnitt 3 zeigt Kalibrierstatus und Gerätesoftware, Abschnitt 4 die Umweltdaten mit dem Hinweis „nicht kalibriert“, das Protokoll den Abschnitt `geraetedaten`. Ohne `--aus-datenbank` oder ohne Verbindung nennt der Bericht an diesen Stellen den Grund („nicht abgerufen – …“); die Fehlermeldung der Verbindung steht nur in der Ausgabe, nicht im Bericht.
+- **Umsetzung lokaler Modus (05.12.2026):** Der Abgleich (`python -m enams.abruf`, im Bericht `--from-database`, Modul `enams/quellen/tagesdateien.py`) holt fehlende Tage aus aligneddata und schreibt sie als Tages-ZIP im Format des Geräts (RSFS/PSFS-CSV) in den Ordner der Tagesdateien. Bericht, Helfer und Rohdaten-ZIP arbeiten unverändert damit, und die Dateien sind zugleich der lokale Cache. Gegenüber der CSV des Geräts enthalten sie den ganzen Tag einschließlich der letzten Stunde. Kennung im ZIP-Kommentar: Programmversion, Quelle, Abrufzeit, Zahl der Messungen. Tagesdateien des Geräts (ohne Kennung) werden nie überschrieben; eine selbst erzeugte Datei, die vor Tagesende + `database.trailing_min` (60 min) geholt wurde, ersetzt der nächste Abgleich. Die Station kommt aus der Datenbank (DEV\_ID), das Schema wird vor jedem Abgleich geprüft. Geprüft mit dem Dump vom 30.11.2026: gleiche Frequenzachse wie die CSV des Geräts, Werte auf 0,0003 dB gleich; etwa 51 MB und 20 s je Tag.
+- **Ergänzung der Gerätedateien (Programmversion 0.9.0):** Der CSV-Export des Geräts endet um 22:50 UTC; die letzte Stunde fehlt in jeder Tagesdatei des Geräts und auch in der des Folgetags (geprüft an 23.–30.11.2026: 138 statt 144 Zeitspalten), in der Datenbank ist sie vorhanden. Ursache vermutlich der Versatz von M\_Start (4e). Der Abgleich ergänzt deshalb Tage mit Gerätedatei: Er bestimmt die fehlenden Messzeiten des Tagesrasters, holt nur den Zeitraum von der ersten bis zur letzten fehlenden Messzeit aus aligneddata (meist 23:00–24:00) und schreibt die dort vorhandenen Messungen in `<Station>_<Datum>_ergaenzung.zip` neben die Gerätedatei (gleiches Format, Kennung im ZIP-Kommentar mit `ergaenzt` = Name der Gerätedatei). Die Gerätedatei bleibt unverändert. Für die Ergänzung gelten die Regeln einer selbst erzeugten Datei (vollständig nach Tagesende + Nachlauf, `--refresh`). `lese_tageszip` und `zeiten_aus_tageszip` führen beide Dateien zusammen; bei gleicher Messzeit gilt die Gerätedatei, eine andere Frequenzachse ist ein Fehler. Der Bericht führt die Ergänzung als eigene Eingabedatei mit SHA-256 (Protokoll: `eingaben[].ergaenzung`), legt sie ins Rohdaten-ZIP und nennt in Abschnitt 5 die Zahl der ergänzten Messungen. Ohne Datenbank bleibt die Lücke und erscheint als Merkmal (SYSTEMATISCHE\_LUECKE).
+- **Gerätedaten im Bericht (Programmversion 0.8.0):** Die Tages-ZIPs enthalten nur Spektren. Mit `--from-database` liest der Bericht je Einsatz zusätzlich das Kalibrierdatum (nur CAL\_DATE aus alignmentdata), die Gerätesoftware (R\_VERS, P\_VERS, zusammenhängende Abschnitte gleicher Versionen) und die Umweltdaten (Temp\_Outside, Humidity, Air\_Pressure, V\_Antenna, CPU\_Temp als Minimum, Median und Maximum) aus aligneddata, ohne Spektren und ohne LOC\_GEO (`enams/geraetedaten.py`, `datenbank.lese_geraetedaten`, `abruf.geraetedaten`). Abschnitt 3 zeigt Kalibrierstatus und Gerätesoftware, Abschnitt 4 die Umweltdaten mit dem Hinweis „nicht kalibriert“, das Protokoll den Abschnitt `geraetedaten`. Ohne `--from-database` oder ohne Verbindung nennt der Bericht an diesen Stellen den Grund („nicht abgerufen – …“); die Fehlermeldung der Verbindung steht nur in der Ausgabe, nicht im Bericht.
 - **Frequenzachse der Datenbank:** gleichmäßig von F\_Lower bis F\_Upper mit Bin\_Count Werten, wie in der CSV. BIN\_Width (305,176 Hz) und Peak\_Bin\_Width (9.765,62 Hz) sind nicht der Abstand der Bins (305,1727 bzw. 9.801,5 Hz); mit ihnen läge die Achse am oberen Ende um 1 RMS-Bin bzw. rund 113 kHz daneben (bis Programmversion 0.4.0 so im Adapter).
 
 **Abbildung des Gerätedatensatzes auf das Datenmodell (laut Bedienungsanleitung):**
@@ -416,8 +417,8 @@ Das Gerätebuch (ODS, Entwurf) liefert die Stammdaten zu Station und Einsätzen,
 | Land | Einsatz.land (ISO-Code, leer = DE) | DE |
 
 - Messungen werden über Zeitstempel und ENAMS-ID automatisch dem passenden Einsatz zugeordnet; Messungen außerhalb aller Einsätze werden gemeldet.
-- **Bericht je Einsatz (Programmversion 0.6.0):** Umfasst der angefragte Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht (eigene Bericht-ID) mit Standort, Koordinaten, Einordnung und Umgebungsmerkmalen dieses Einsatzes, auch für den Wetterabruf. Ein Tag (UTC) gehört zu jedem Einsatz, der einen Teil von ihm abdeckt: Am Tag eines Wechsels (z. B. „Bis 30.11.“ und „Von 30.11.“) steht er in beiden Berichten, jeweils ganz, also auch mit den Messungen vom anderen Standort; die Ausgabe nennt solche Tage, ebenso Tage, die ein Einsatz nur teilweise abdeckt. Tage ohne Einsatz werden nicht ausgewertet, die Ausgabe nennt sie; liegt kein Tag in einem Einsatz, bricht der Aufruf mit Fehlermeldung ab. Mit `--aus-datenbank` werden nur Tage mit Einsatz geholt. Eine neue Version (`--bericht-id`) gilt für genau einen Bericht; umfasst ihr Zeitraum mehrere Einsätze, bricht der Aufruf ab. Ohne Gerätebuch entsteht wie bisher ein Bericht mit Ersatzstandort und dem Merkmal STANDORT\_UNBEKANNT.
-- **Zeitraum aus Gerätebuch oder Kalender (Programmversion 0.10.0):** `--einsatz` wählt einen Einsatz nach Nummer (Reihenfolge im Gerätebuch, `--einsaetze` listet sie), Standort (Groß-/Kleinschreibung egal, ein eindeutiger Teil des Namens genügt) oder `letzter` (spätester Beginn). Ohne Zeitraum gilt der ganze Einsatz, ein laufender bis heute (UTC); mit `--von`/`--bis` oder `--wochen` nur dessen Tage darin. Es entsteht genau ein Bericht, auch wenn der erste oder letzte Tag mit einem anderen Einsatz geteilt ist. `--wochen` ersetzt `--von`/`--bis`: ohne Zahl die laufende Kalenderwoche, mit N die letzten N Wochen, jeweils von Montag bis heute; die Aufteilung nach Einsätzen gilt wie oben.
+- **Bericht je Einsatz (Programmversion 0.6.0):** Umfasst der angefragte Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht (eigene Bericht-ID) mit Standort, Koordinaten, Einordnung und Umgebungsmerkmalen dieses Einsatzes, auch für den Wetterabruf. Ein Tag (UTC) gehört zu jedem Einsatz, der einen Teil von ihm abdeckt: Am Tag eines Wechsels (z. B. „Bis 30.11.“ und „Von 30.11.“) steht er in beiden Berichten, jeweils ganz, also auch mit den Messungen vom anderen Standort; die Ausgabe nennt solche Tage, ebenso Tage, die ein Einsatz nur teilweise abdeckt. Tage ohne Einsatz werden nicht ausgewertet, die Ausgabe nennt sie; liegt kein Tag in einem Einsatz, bricht der Aufruf mit Fehlermeldung ab. Mit `--from-database` werden nur Tage mit Einsatz geholt. Eine neue Version (`--report-id`) gilt für genau einen Bericht; umfasst ihr Zeitraum mehrere Einsätze, bricht der Aufruf ab. Ohne Gerätebuch entsteht wie bisher ein Bericht mit Ersatzstandort und dem Merkmal STANDORT\_UNBEKANNT.
+- **Zeitraum aus Gerätebuch oder Kalender (Programmversion 0.10.0):** `--deployment` wählt einen Einsatz nach Nummer (Reihenfolge im Gerätebuch, `--deployments` listet sie), Standort (Groß-/Kleinschreibung egal, ein eindeutiger Teil des Namens genügt) oder `latest` (spätester Beginn). Ohne Zeitraum gilt der ganze Einsatz, ein laufender bis heute (UTC); mit `--from`/`--to` oder `--weeks` nur dessen Tage darin. Es entsteht genau ein Bericht, auch wenn der erste oder letzte Tag mit einem anderen Einsatz geteilt ist. `--weeks` ersetzt `--from`/`--to`: ohne Zahl die laufende Kalenderwoche, mit N die letzten N Wochen, jeweils von Montag bis heute; die Aufteilung nach Einsätzen gilt wie oben.
 - Koordinaten des Einsatzes bestimmen den Standort für Sonnenstand und Wetter. Der Import rundet sie sofort auf eine Nachkommastelle (0,1° ≈ 11 km Nord-Süd, ≈ 7 km Ost-West). Damit reicht die Genauigkeit für Sonnenauf- und -untergang (Fehler unter 1 Minute) und für die Wahl der Wetterstation, der genaue Standort gelangt aber weder in Bericht, Protokoll noch Rohdaten-ZIP. Im Gerätebuch dürfen genaue GPS-Koordinaten stehen. Fehlen die Koordinaten, gilt der Standort-Default (7d).
 - Die Einordnung bestimmt die erwartete Referenzlinie im Bericht (rural 0 dB, residential +5,3 dB, city +9,6 dB über Rural).
 - Später optional: Pflege der Einsätze direkt in der Web-Oberfläche statt per Datei.
@@ -429,7 +430,7 @@ Die Gerätedatenbank enthält drei Tabellen; die Auswertung liest Messungen aus 
 | Tabelle | Inhalt | Verwendung |
 | --- | --- | --- |
 | aligneddata | Eine Zeile je Messung, Low- und High-Band bereits zusammengeführt; eindeutig über DEV\_ID + M\_Start | Hauptquelle Messdaten, Umweltdaten, Einstellungen |
-| alignmentdata | Kalibrierdatensatz je Gerät: CAL\_DATE, Korrekturkurven AKF\_1/2 und CAL\_1/2 für Low- und High-Band (RMS), AKF9/CAL9 für das 9-kHz-Raster; derzeit 1 Datensatz | Kalibrierdatum für den Bericht (mit `--aus-datenbank`); Umrechnung dBm/Hz in dBµV/m |
+| alignmentdata | Kalibrierdatensatz je Gerät: CAL\_DATE, Korrekturkurven AKF\_1/2 und CAL\_1/2 für Low- und High-Band (RMS), AKF9/CAL9 für das 9-kHz-Raster; derzeit 1 Datensatz | Kalibrierdatum für den Bericht (mit `--from-database`); Umrechnung dBm/Hz in dBµV/m |
 | exportdata | Rohform vor dem Zusammenführen (getrennte Spektren M\_PS\_1/2, Korrekturen K\_Rx, K\_Tx, K\_Bn, K\_F); aligneddata.M\_ID verweist darauf | Nur zur Rückverfolgung |
 
 **Zuordnung aligneddata zu Datenmodell und Bericht:**
@@ -499,7 +500,7 @@ Hauptheatmap als Wasserfall: X-Achse Zeit, Y-Achse Frequenz, Farbe = Pegel; ein 
 - Optional später: Tagesmuster-Heatmap pro Band (X Datum, Y Uhrzeit, Farbe = Abstand zur Rural-Kurve).
 - Zeitachse: bei Tagesdarstellung jede volle Stunde beschriftet, Hilfsstriche im Messraster (wie 7b).
 - Farbpalette: wie enams.de (Turbo, blau = niedrig, rot = hoch), Skala fest −5 bis 40 dB über Rural; gilt auch für den Wochenvergleich (7b). Fehlende Daten hellgrau schraffiert.
-- **Umsetzung im Bericht (Anhang C):** ein Wasserfall je Tag über 66 kHz bis 31 MHz; rechts die Bänder des Berichts, gestrichelt Sonnenauf- und -untergang. Das Berichtsmodul liest jede Tagesdatei einmal vollständig (0,8 s je Tag, schneller als die Auswahl einzelner Zeilen beim Lesen) und verdichtet für die Übersicht je 30 kHz (`bericht.uebersicht_block_khz`) auf den Median der Bins. Das zeigt den Rauschboden wie die Diagramme auf enams.de; einzelne schmale Träger fallen dabei heraus, sie stehen in den Banddiagrammen. Speicherbedarf rund 0,4 MB je Tag statt 112 MB.
+- **Umsetzung im Bericht (Anhang C):** ein Wasserfall je Tag über 66 kHz bis 31 MHz; rechts die Bänder des Berichts, gestrichelt Sonnenauf- und -untergang. Das Berichtsmodul liest jede Tagesdatei einmal vollständig (0,8 s je Tag, schneller als die Auswahl einzelner Zeilen beim Lesen) und verdichtet für die Übersicht je 30 kHz (`report.overview_block_khz`) auf den Median der Bins. Das zeigt den Rauschboden wie die Diagramme auf enams.de; einzelne schmale Träger fallen dabei heraus, sie stehen in den Banddiagrammen. Speicherbedarf rund 0,4 MB je Tag statt 112 MB.
 - **Bänder je Tag (Anhang C, Template-Version 0.12.0):** unter jedem Tages-Wasserfall ein zweites Diagramm desselben Tages mit den Bändern des Berichts in voller Auflösung: gemeinsame Zeitachse 0–24 UTC, je Band ein Teildiagramm mit eigener Frequenzachse, übereinander mit dem höchsten Band oben (wie die Frequenzachse des Tages-Wasserfalls), gleiche Farbskala −5 bis 40 dB über Rural; gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe (4.2). So lassen sich Schaltzeitpunkte über alle Bänder hinweg vergleichen, etwa ein Störer, der gleichzeitig auf 160 m, 80 m und 40 m einsetzt (`diagramme.tages_baender`).
 
 ## 7b. Wochenvergleich pro Band
@@ -559,20 +560,20 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Zusammenfassung. Reihenfol
 - **Textherkunft:** Jeder Textblock hat das Attribut herkunft = formular | messung | ki. Formular- und Messdatentexte in Schwarz, KI-Interpretationen in Blau; Abschnitt 3 erläutert Blau als Kennzeichen KI-generierter Texte. KI-Blöcke tragen zusätzlich einen Randbalken und das Kürzel „KI“, damit die Trennung auch im Schwarzweißdruck erhalten bleibt.
 - **KI-Texte:** Das Sprachmodell erhält nur Kennzahlen und Merkmale. Jede Zahl im KI-Text wird automatisch gegen die Kennzahlen geprüft; passt sie nicht, wird der Text verworfen und neu erzeugt.
   - **Umsetzung** (`enams/bericht/ki.py`, Programmversion 0.11.0, Ollama ab 0.12.0, mehrere Modelle und OpenAI ab 0.13.0).
-  - **Konfiguration mehrerer Modelle** (ab 0.13.0): `sprachmodell.modelle` enthält benannte Modelle, je Modell `anbieter`, `modell` und die Einstellungen unten; `sprachmodell.auswahl` ist das Standardmodell (Default `claude`), `python -m enams.bericht --modell NAME` wählt für einen Aufruf ein anderes, `--modelle` listet alle (unbekannter Name: Abbruch vor dem Bericht). Adresse und API-Schlüssel stehen einmal je Anbieter unter `sprachmodell.zugang.<anbieter>`, Werte eines Modells haben Vorrang; ein Schlüssel geht nur an seinen Anbieter. Einträge, deren Name mit `_` beginnt, sind Kommentare (JSON kennt keine); `modelle._ausgeschlossen` nennt installierte Modelle, die für den Bericht nicht taugen, mit Grund. Gemeinsam für alle Modelle: `aktiv`, `versuche`. Die alte, flache Form (`anbieter`, `modell` usw. direkt im Abschnitt, Schlüssel unter `sprachmodell.api_schluessel`) gilt weiter als einzelnes Modell `standard`. Das Protokoll nennt das gewählte Modell (`ki.auswahl`). Drei Anbieter:
-    - `anthropic` (Default): Claude Opus 5.5 (`claude-opus-5-5`) in der Cloud über das Python-SDK `anthropic`; `api_schluessel` (nur lokale Datei oder `ENAMS_LLM_API_KEY`; leer: `ANTHROPIC_API_KEY` bzw. Anmeldung mit `ant auth login`), `effort` (Default high), `fallbacks` (Default `default`: lehnt das Modell eine Anfrage ab, übernimmt serverseitig das vom Anbieter empfohlene Ersatzmodell).
-    - `ollama`: lokales Modell über die Ollama-Schnittstelle `/api/chat` (`url`, Default `http://127.0.0.1:11434`), nur Python-Standardbibliothek, Daten verlassen das Netz nicht. Antwort im selben JSON-Schema (Parameter `format`); `num_ctx` ergibt sich aus der Länge der Eingabe (2,5 Zeichen je Token, plus `max_tokens`, aufgerundet auf 4096), weil Ollama eine zu lange Eingabe sonst stillschweigend kürzt; `denken` schaltet das Nachdenken von Modellen wie Qwen ein oder aus (leer: Voreinstellung des Modells). Im Docker-Container ist `127.0.0.1` der Container selbst: dort die Adresse des Rechners mit Ollama eintragen.
-    - `openai`: ChatGPT-Modelle über die Chat-Completions-Schnittstelle (`url`, Default `https://api.openai.com/v1`), nur Python-Standardbibliothek; Antwort im selben JSON-Schema (`response_format` mit `strict`), `max_tokens` als `max_completion_tokens`, `effort` als `reasoning_effort` (leer: Voreinstellung des Modells); Schlüssel aus `zugang.openai.api_schluessel` bzw. `ENAMS_OPENAI_API_KEY`, sonst `OPENAI_API_KEY`. Abgelehnter Schlüssel, erschöpftes Kontingent, unbekanntes Modell: kein weiterer Versuch.
-    - Je Modell: `modell`, `timeout_s`, `max_tokens` (Voreinstellung je Anbieter: Claude und ChatGPT 300 s und 16000, Ollama 3600 s und 4096), `aktiv` (einzelnes Modell abschalten). Lokale Einstellung des Entwicklungsrechners (13.12.2026): Standard `qwen4` (`qwen4:latest`), außerdem `qwen3.6` (`qwen3.6:27b`), `gemma4` (`gemma4:31b`), `claude` und `chatgpt`; Ollama (Alpaca) unter `127.0.0.1:11435`, `timeout_s` 7200; `qwen4` mit `denken` an und `max_tokens` 32768 (bei Ollama zählen die Denk-Tokens mit), die anderen lokalen Modelle mit `denken` aus und `max_tokens` 4096. Ausgeschlossen: `phi` (Kontext 2048 Tokens), `llama3.2:3b`, `mistral:7b` (Kontext 32 768, schwaches Deutsch), `hermes3:8b` und `llama3.2-vision:11b` (Llama 3.1 8B, zu klein für Eingabe und Zahlenprüfung). Messung KW 48 nur auf der CPU: `qwen3.6:27b` (12.12.2026) ca. 12 Tokens/s beim Einlesen und 3 Tokens/s beim Schreiben, KI-Teil 39 min; `qwen4:latest` (13.12.2026, Mixture of Experts, je Token ca. 3 Mrd. Parameter aktiv) 49 bzw. 10 Tokens/s, KI-Teil 11 min (43 s Laden, 374 s Einlesen von 18 431 Tokens, 234 s Schreiben von 2 339 Tokens); mit Denkmodus (13.12.2026) KI-Teil 35 min (37 s Laden, 358 s Einlesen von 18 624 Tokens, 1723 s Schreiben von 15 818 Tokens samt ca. 36 000 Zeichen Denken), deshalb `max_tokens` 32768 statt 16384. Die Antwort kommt als JSON nach festem Schema (structured outputs): 3 bis 5 Kernaussagen und 2 bis 5 Absätze Interpretation, je Eintrag Text und Verweise (Merkmalsnummern, Störbild-Kennungen, Abschnitte); die Verweise setzt das Programm als Sprungmarken hinter den Text.
+  - **Konfiguration mehrerer Modelle** (ab 0.13.0): `language_model.models` enthält benannte Modelle, je Modell `provider`, `model` und die Einstellungen unten; `language_model.default` ist das Standardmodell (Default `claude`), `python -m enams.bericht --model NAME` wählt für einen Aufruf ein anderes, `--models` listet alle (unbekannter Name: Abbruch vor dem Bericht). Adresse und API-Schlüssel stehen einmal je Anbieter unter `language_model.access.<provider>`, Werte eines Modells haben Vorrang; ein Schlüssel geht nur an seinen Anbieter. Einträge, deren Name mit `_` beginnt, sind Kommentare (JSON kennt keine); `language_model.models._excluded` nennt installierte Modelle, die für den Bericht nicht taugen, mit Grund. Gemeinsam für alle Modelle: `enabled`, `attempts`. Die alte, flache Form (`provider`, `model` usw. direkt im Abschnitt, Schlüssel unter `language_model.api_key`) gilt weiter als einzelnes Modell `standard`. Das Protokoll nennt das gewählte Modell (`ki.auswahl`). Drei Anbieter:
+    - `anthropic` (Default): Claude Opus 5.5 (`claude-opus-5-5`) in der Cloud über das Python-SDK `anthropic`; `api_key` (nur lokale Datei oder `ENAMS_LLM_API_KEY`; leer: `ANTHROPIC_API_KEY` bzw. Anmeldung mit `ant auth login`), `effort` (Default high), `fallbacks` (Default `default`: lehnt das Modell eine Anfrage ab, übernimmt serverseitig das vom Anbieter empfohlene Ersatzmodell).
+    - `ollama`: lokales Modell über die Ollama-Schnittstelle `/api/chat` (`url`, Default `http://127.0.0.1:11434`), nur Python-Standardbibliothek, Daten verlassen das Netz nicht. Antwort im selben JSON-Schema (Parameter `format`); `num_ctx` ergibt sich aus der Länge der Eingabe (2,5 Zeichen je Token, plus `max_tokens`, aufgerundet auf 4096), weil Ollama eine zu lange Eingabe sonst stillschweigend kürzt; `think` schaltet das Nachdenken von Modellen wie Qwen ein oder aus (leer: Voreinstellung des Modells). Im Docker-Container ist `127.0.0.1` der Container selbst: dort die Adresse des Rechners mit Ollama eintragen.
+    - `openai`: ChatGPT-Modelle über die Chat-Completions-Schnittstelle (`url`, Default `https://api.openai.com/v1`), nur Python-Standardbibliothek; Antwort im selben JSON-Schema (`response_format` mit `strict`), `max_tokens` als `max_completion_tokens`, `effort` als `reasoning_effort` (leer: Voreinstellung des Modells); Schlüssel aus `access.openai.api_key` bzw. `ENAMS_OPENAI_API_KEY`, sonst `OPENAI_API_KEY`. Abgelehnter Schlüssel, erschöpftes Kontingent, unbekanntes Modell: kein weiterer Versuch.
+    - Je Modell: `model`, `timeout_s`, `max_tokens` (Voreinstellung je Anbieter: Claude und ChatGPT 300 s und 16000, Ollama 3600 s und 4096), `enabled` (einzelnes Modell abschalten). Lokale Einstellung des Entwicklungsrechners (13.12.2026): Standard `qwen4` (`qwen4:latest`), außerdem `qwen3.6` (`qwen3.6:27b`), `gemma4` (`gemma4:31b`), `claude` und `chatgpt`; Ollama (Alpaca) unter `127.0.0.1:11435`, `timeout_s` 7200; `qwen4` mit `think` an und `max_tokens` 32768 (bei Ollama zählen die Denk-Tokens mit), die anderen lokalen Modelle mit `think` aus und `max_tokens` 4096. Ausgeschlossen: `phi` (Kontext 2048 Tokens), `llama3.2:3b`, `mistral:7b` (Kontext 32 768, schwaches Deutsch), `hermes3:8b` und `llama3.2-vision:11b` (Llama 3.1 8B, zu klein für Eingabe und Zahlenprüfung). Messung KW 48 nur auf der CPU: `qwen3.6:27b` (12.12.2026) ca. 12 Tokens/s beim Einlesen und 3 Tokens/s beim Schreiben, KI-Teil 39 min; `qwen4:latest` (13.12.2026, Mixture of Experts, je Token ca. 3 Mrd. Parameter aktiv) 49 bzw. 10 Tokens/s, KI-Teil 11 min (43 s Laden, 374 s Einlesen von 18 431 Tokens, 234 s Schreiben von 2 339 Tokens); mit Denkmodus (13.12.2026) KI-Teil 35 min (37 s Laden, 358 s Einlesen von 18 624 Tokens, 1723 s Schreiben von 15 818 Tokens samt ca. 36 000 Zeichen Denken), deshalb `max_tokens` 32768 statt 16384. Die Antwort kommt als JSON nach festem Schema (structured outputs): 3 bis 5 Kernaussagen und 2 bis 5 Absätze Interpretation, je Eintrag Text und Verweise (Merkmalsnummern, Störbild-Kennungen, Abschnitte); die Verweise setzt das Programm als Sprungmarken hinter den Text.
   - **Eingabe** (kompaktes JSON, KW 48 mit 52 Merkmalen ca. 40 000 Zeichen): Methode, Zeitraum, Kennzahlen (Abdeckung, DCF77, Einordnung, Median je Band, ungültige Messungen), alle Merkmale mit Text und Zeitbereich, Störbilder, Eingriffe (Buchstabe, Zeit, Art, Gerät, gemessene Wirkung; ohne Personen und Notizen), je Kategorie Katalogwissen mit Historie aus der Wissensdatenbank, falls vorhanden (`wissen.ki_eintraege()`, nur lesend), und die Nummern ihrer Merkmale (deren Text steht nur einmal in der Liste der Merkmale), die negativen Ergebnisse (`ohne_befund`, `wissen.ki_ohne_befund()`, ab 0.13.0: jede umgesetzte Prüfung ohne Merkmal mit Titel, Verfahren und Helfer samt Version; die Eingriffswirkung nur, wenn es Eingriffe gab) und die Liste der Abschnitte, auf die verwiesen werden darf. Nicht enthalten: Rohdaten, Bericht-ID, Koordinaten, Formularangaben.
-  - **Prüfung:** Jede Zahl im Text muss sich aus einer Zahl der Eingabe ergeben, auch gerundet (z. B. 57,534 → 57,5 oder 58; Anteile auch als Prozent), Datum (TT.MM.) und Uhrzeit (UTC) aus den Zeitangaben der Eingabe; Zahlen in Bezeichnern (DCF77, FT8, P.372) zählen nicht. Verweise müssen auf vorhandene Merkmale, Störbilder und Abschnitte zeigen, jede Kernaussage hat mindestens einen. Besteht ein Entwurf nicht, folgt ein neuer Versuch mit der Liste der Fehler; nach `versuche` Fehlversuchen oder bei fehlendem Zugang erscheint „Interpretation nicht verfügbar“.
-  - **Nachvollziehbarkeit:** Das Protokoll (`ki`) enthält Anbieter, angefragtes und tatsächlich verwendetes Modell, Effort bzw. Ollama-Adresse und `denken`, Prüfsummen von Systemanweisung und Eingabe, die vollständige Eingabe und je Versuch Antwort, verworfene Stellen, Request-ID, Tokenzahlen, bei Ollama `num_ctx`, Dauer und deren Anteile laut Ollama (`laden_s`, `eingabe_s`, `ausgabe_s`, ab 0.13.0), mit Denkmodus die Länge des Nachdenkens in Zeichen (`denken_zeichen`); bei Ausfall den Grund. Abschnitt 3 nennt Modell und Anbieter („Anthropic, Cloud“ bzw. „lokal, Ollama“). `--ohne-ki` erzeugt den Bericht ohne Anfrage; Tests rufen nie ein Sprachmodell ab (`sprachmodell.aktiv` aus, Anfrage ersetzt).
+  - **Prüfung:** Jede Zahl im Text muss sich aus einer Zahl der Eingabe ergeben, auch gerundet (z. B. 57,534 → 57,5 oder 58; Anteile auch als Prozent), Datum (TT.MM.) und Uhrzeit (UTC) aus den Zeitangaben der Eingabe; Zahlen in Bezeichnern (DCF77, FT8, P.372) zählen nicht. Verweise müssen auf vorhandene Merkmale, Störbilder und Abschnitte zeigen, jede Kernaussage hat mindestens einen. Besteht ein Entwurf nicht, folgt ein neuer Versuch mit der Liste der Fehler; nach `attempts` Fehlversuchen oder bei fehlendem Zugang erscheint „Interpretation nicht verfügbar“.
+  - **Nachvollziehbarkeit:** Das Protokoll (`ki`) enthält Anbieter, angefragtes und tatsächlich verwendetes Modell, Effort bzw. Ollama-Adresse und `think`, Prüfsummen von Systemanweisung und Eingabe, die vollständige Eingabe und je Versuch Antwort, verworfene Stellen, Request-ID, Tokenzahlen, bei Ollama `num_ctx`, Dauer und deren Anteile laut Ollama (`laden_s`, `eingabe_s`, `ausgabe_s`, ab 0.13.0), mit Denkmodus die Länge des Nachdenkens in Zeichen (`denken_zeichen`); bei Ausfall den Grund. Abschnitt 3 nennt Modell und Anbieter („Anthropic, Cloud“ bzw. „lokal, Ollama“). `--no-ai` erzeugt den Bericht ohne Anfrage; Tests rufen nie ein Sprachmodell ab (`language_model.enabled` aus, Anfrage ersetzt).
 - **Keine selektive Berichterstattung:** Auffällige oder ungültige Messungen werden markiert, nie gelöscht, und bleiben in den Diagrammen sichtbar. Der Bericht nennt die Zahl verworfener Werte je Grund und führt alle Merkmale auf, auch negative Ergebnisse.
 - **Einheiten und Stellen:** Feldstärkepegel in dB(µV/m) (Bezug 1 µV/m), Frequenzen in Hz, kHz oder MHz, Zeiten in UTC nach ISO 8601. Pegel mit 0,1 dB, Anteile mit 0,1 %, Frequenzen in Bin-Auflösung; Rundungsregeln zentral konfiguriert.
 - **Rohdaten-ZIP:** Das Berichtspaket besteht aus PDF und einem ZIP mit den Rohdaten des Zeitraums, die das Programm aus der Datenbank erzeugt (Tagesdateien im CSV-Format der Geräte, vollständig inklusive der letzten Stunde), dem Kalibrierdatensatz und der verwendeten Konfiguration; der Bericht nennt Dateiname, Größe und SHA-256-Prüfsumme (KW 48: ca. 350 MB gepackt). Um Speicherplatz zu sparen, legen die automatischen Wochenberichte kein Rohdaten-ZIP an; Abschnitt 5 nennt stattdessen Station, Zeitraum und Datenquelle, aus denen die Rohdaten jederzeit neu erzeugt werden können. Bei Berichten auf Knopfdruck ist das ZIP standardmäßig dabei und abwählbar (Konfiguration \`bericht.rohdaten\_zip\_manuell\` / \`bericht.rohdaten\_zip\_automatisch\`).
 - **Wetterdaten:** stündlich für die Koordinaten des Einsatzes beim Erstellen des Berichts abgerufen; Auswahl der Quelle nach dem Land des Einsatzes. Standort in Deutschland: Bright Sky (api.brightsky.dev, aufbereitete DWD-Stationsmessungen, Abfrage mit Koordinaten und Zeitraum, kein Schlüssel, maximaler Stationsabstand konfigurierbar, Default 50 km; es gelten die Nutzungsbedingungen des DWD). Standort außerhalb Deutschlands: Open-Meteo Historical Weather API (archive-api.open-meteo.com, weltweite stündliche Reanalyse-Modelldaten, kein Schlüssel für nicht-kommerzielle Nutzung, Namensnennung nach CC BY 4.0 im Bericht: „Weather data by Open-Meteo.com“), weil Bright Sky Beobachtungen fast nur für Deutschland liefert. Der Bericht nennt Quelle, Station bzw. Modell, Entfernung zum Einsatzort, Abrufzeit und den Hinweis „Abschätzung, nicht am Messort gemessen“, bei DWD-Daten zusätzlich „vorläufig“, solange die Qualitätskontrolle nicht abgeschlossen ist. Liefert die Quelle keine Daten, erscheint im Bericht nur der Textblock „Wetterdaten konnten nicht automatisch bestimmt werden.“ (Herkunft: System, schwarz). Der Container braucht Internetzugang zu beiden Diensten.
-  - **Umsetzung** (`enams/quellen/wetter.py`, nur Python-Standardbibliothek): Abruf mit den auf 0,1° gerundeten Einsatzkoordinaten, Timeout 20 s, Konfigurationsabschnitt `wetter` (`aktiv`, `max_abstand_km`, `timeout_s`, Dienst-URLs). Bright Sky: Zeitraum [erster Tag 00:00, letzter Tag + 1 00:00] UTC, überzählige Stunden werden verworfen; Stationen mit Anteil an den Stunden; Hinweis „vorläufig“, wenn Werte nicht aus dem qualitätsgeprüften Archiv (`historical`) stammen. Im Bericht (Abschnitt 4) eine Tagestabelle: Temperatur min/max, Niederschlag, Wind und Böen max, Stunden mit Gewitter, Stunden mit Daten. Für die Muster-Helfer (7i) zusätzlich je Stunde Bewölkung (%), relative Luftfeuchte (%) und Sonnenscheindauer (min); bei Open-Meteo `cloud_cover`, `relative_humidity_2m` und `sunshine_duration`.
-  - **Reproduzierbarkeit:** Die unveränderte Antwort kommt ins Rohdaten-ZIP (`wetter/brightsky.json` bzw. `wetter/open-meteo.json`), Prüfsumme, Stationen und Abrufzeit ins Protokoll (`wetter`; bei Ausfall der Grund). Eine neue Berichtsversion mit denselben Wetterdaten: `--wetter-datei <Rohdaten-ZIP des früheren Berichts>`. Tests rufen nie das Internet ab (`wetter.aktiv` aus, gespeicherte Beispielantworten).
+  - **Umsetzung** (`enams/quellen/wetter.py`, nur Python-Standardbibliothek): Abruf mit den auf 0,1° gerundeten Einsatzkoordinaten, Timeout 20 s, Konfigurationsabschnitt `weather` (`enabled`, `max_distance_km`, `timeout_s`, Dienst-URLs). Bright Sky: Zeitraum [erster Tag 00:00, letzter Tag + 1 00:00] UTC, überzählige Stunden werden verworfen; Stationen mit Anteil an den Stunden; Hinweis „vorläufig“, wenn Werte nicht aus dem qualitätsgeprüften Archiv (`historical`) stammen. Im Bericht (Abschnitt 4) eine Tagestabelle: Temperatur min/max, Niederschlag, Wind und Böen max, Stunden mit Gewitter, Stunden mit Daten. Für die Muster-Helfer (7i) zusätzlich je Stunde Bewölkung (%), relative Luftfeuchte (%) und Sonnenscheindauer (min); bei Open-Meteo `cloud_cover`, `relative_humidity_2m` und `sunshine_duration`.
+  - **Reproduzierbarkeit:** Die unveränderte Antwort kommt ins Rohdaten-ZIP (`wetter/brightsky.json` bzw. `wetter/open-meteo.json`), Prüfsumme, Stationen und Abrufzeit ins Protokoll (`wetter`; bei Ausfall der Grund). Eine neue Berichtsversion mit denselben Wetterdaten: `--weather-file <Rohdaten-ZIP des früheren Berichts>`. Tests rufen nie das Internet ab (`weather.enabled` aus, gespeicherte Beispielantworten).
   - Geprüft 05.12.2026 mit KW 48, Station 332: DWD-Station Creußen-Bühl, 6,2 km, 168 von 168 Stunden, alle qualitätsgeprüft.
 - **Formular:** Web-Formular je Bericht für Rahmen, Aufbau, Ablauf und Bilder.
 - **Versionen:** Bericht-ID bleibt gleich, die Version steigt; jede Version wird archiviert, die Änderungshistorie entsteht automatisch und wird um einen Freitext ergänzt (Ablauf wie bei einem git commit, siehe 7g „Änderungshistorie“).
@@ -637,15 +638,15 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
 
 | Element | Inhalt |
 | --- | --- |
-| Diagramme | mit matplotlib gezeichnet (150 dpi) und in HTML und PDF eingebettet. Ab Programmversion 0.14.0 (`--bildformat webp`, Standard): im HTML alle Diagramme verlustfrei als WebP (Pillow, Aufwand 4: gleiche Pixel wie das PNG, etwa halbe Größe; Aufwand 6 spart kaum mehr, dauert aber zehnmal so lange). Für das PDF wird die Vorlage ein zweites Mal gefüllt, darin die Wochen-Spektren als SVG mit Schrift als Pfaden, jede Linie je Pixelspalte (11 Zoll × 150 dpi) auf kleinsten und größten Wert ausgedünnt (`diagramme.ausduennen`, gleiches Bild wie die Rastergrafik, Spitzen und Lücken bleiben); im PDF bleiben sie beim Vergrößern scharf. Grund für die Aufteilung: Im HTML ist das SVG größer als WebP (KW 48: 5,5 statt 3,2 MB), im PDF kleiner, weil WeasyPrint Rasterbilder selbst neu mit Flate packt (WebP bringt dort nichts), Vektoren aber übernimmt. KW 48 mit zehn Bändern: HTML 12,0 statt 24,7 MB, PDF 15,5 statt 18,3 MB, Laufzeit ohne KI 155 statt 125 s. `--bildformat png` bettet alle Diagramme in HTML und PDF als PNG ein wie bis 0.13.0; das Protokoll nennt das Format (`bildformat`). Verworfen: 256 Farben (Stufen in der Farbskala), JPEG (unscharfe Schrift, kaum kleiner), verlustfreies JPEG 2000 im PDF (dreimal so groß), Flate-Stufe 9 (−2 %), Ghostscript (größer), Wasserfälle in Originalauflösung als SVG (PDF −18 %, HTML größer; die Größe steckt im Messrauschen, nicht in der Pixelzahl) |
-| Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile ab Seite 2 (vor Kurztitel und Bericht-ID); offizielle Logodatei des DARC, Pfad in der Konfiguration (`bericht.logo`, Default `vorlagen/DARC_Logo.svg`), wird nicht aus dem Internet geladen, sondern in HTML und PDF eingebettet. Die Datei ist nicht im Repository (`.gitignore`); fehlt sie, entsteht der Bericht ohne Logo |
+| Diagramme | mit matplotlib gezeichnet (150 dpi) und in HTML und PDF eingebettet. Ab Programmversion 0.14.0 (`--image-format webp`, Standard): im HTML alle Diagramme verlustfrei als WebP (Pillow, Aufwand 4: gleiche Pixel wie das PNG, etwa halbe Größe; Aufwand 6 spart kaum mehr, dauert aber zehnmal so lange). Für das PDF wird die Vorlage ein zweites Mal gefüllt, darin die Wochen-Spektren als SVG mit Schrift als Pfaden, jede Linie je Pixelspalte (11 Zoll × 150 dpi) auf kleinsten und größten Wert ausgedünnt (`diagramme.ausduennen`, gleiches Bild wie die Rastergrafik, Spitzen und Lücken bleiben); im PDF bleiben sie beim Vergrößern scharf. Grund für die Aufteilung: Im HTML ist das SVG größer als WebP (KW 48: 5,5 statt 3,2 MB), im PDF kleiner, weil WeasyPrint Rasterbilder selbst neu mit Flate packt (WebP bringt dort nichts), Vektoren aber übernimmt. KW 48 mit zehn Bändern: HTML 12,0 statt 24,7 MB, PDF 15,5 statt 18,3 MB, Laufzeit ohne KI 155 statt 125 s. `--image-format png` bettet alle Diagramme in HTML und PDF als PNG ein wie bis 0.13.0; das Protokoll nennt das Format (`bildformat`). Verworfen: 256 Farben (Stufen in der Farbskala), JPEG (unscharfe Schrift, kaum kleiner), verlustfreies JPEG 2000 im PDF (dreimal so groß), Flate-Stufe 9 (−2 %), Ghostscript (größer), Wasserfälle in Originalauflösung als SVG (PDF −18 %, HTML größer; die Größe steckt im Messrauschen, nicht in der Pixelzahl) |
+| Logo | DARC-Logo auf der ersten Seite oben und verkleinert in der Kopfzeile ab Seite 2 (vor Kurztitel und Bericht-ID); offizielle Logodatei des DARC, Pfad in der Konfiguration (`report.logo`, Default `vorlagen/DARC_Logo.svg`), wird nicht aus dem Internet geladen, sondern in HTML und PDF eingebettet. Die Datei ist nicht im Repository (`.gitignore`); fehlt sie, entsteht der Bericht ohne Logo |
 | Kopfzeile (alle Seiten außer der ersten) | links Berichtsname (Kurztitel) und Bericht-ID (UUID), rechts das Kapitel, in dem die Seite liegt (laufende Kopfzeile) |
 | Hinweis zur Reproduzierbarkeit | am unteren Rand der ersten Seite über der Fußzeile, kleine Schrift, graue Trennlinie, Überschrift „Hinweis“, nicht blau: „Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. …“ mit Verweis auf Versionen (Abschnitt 3), Parameter (Anhang A) und Prüfsummen (Protokoll) |
 | Fußzeile erste Seite | links: „Vorlage Einsatzbericht ENAMS · Template-Version 0.9.1 · Template Owner: Lucas, DA1EE · erstellt mit ENAMS-Auswertung 0.9.0“; rechts: „Seite 1 von Y“ |
 | Fußzeile alle Seiten | rechts „Seite X von Y“ |
 | Inhaltsverzeichnis | nach der ersten Seite, alle Kapitel und Unterkapitel mit Seitenzahl; jeder Eintrag ist eine Sprungmarke zum Kapitel; zusätzlich PDF-Lesezeichen |
-| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein. 0.4.0: Muster-Helfer tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger (7i); Wetterdaten mit Bewölkung, Luftfeuchte und Sonnenscheindauer. 0.5.0: Abgleich mit der Gerätedatenbank (`python -m enams.abruf`, `--aus-datenbank`), Frequenzachse der Datenbank korrigiert (4a), Betrieb mit Docker (Abb. 2). 0.6.0: je Einsatz im Gerätebuch ein eigener Bericht, der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet, „Bis“ ohne Uhrzeit zählt einschließlich (4d). 0.7.0: Störer-Merkmale werden zu Störbildern zusammengefasst, die Diagramme zeigen Störbilder (7k). 0.8.0: mit `--aus-datenbank` Kalibrierdatum, Gerätesoftware und Umweltdaten aus der Gerätedatenbank im Bericht (4a). 0.8.1: Antennenprüfung mit DCF77 ohne Störbilder (7k). 0.9.0: Tagesdateien des Geräts um die fehlende letzte Stunde aus der Gerätedatenbank ergänzt (`…_ergaenzung.zip`, 4a). 0.10.0: Eingriffe vor Ort aus der Erfassungs-App (JSON) oder der Vorlage (CSV) ins Eingriffsprotokoll (`python -m enams.protokoll import`, `… liste`), im Bericht mit Buchstabe, Ortszeit und gemessener Änderung; Bericht für einen Einsatz aus dem Gerätebuch (`--einsatz`, `--einsaetze`) und für die laufende bzw. die letzten N Wochen (`--wochen`, 4d). 0.11.0: KI-Interpretation im Bericht – Kernaussagen und Interpretation (Abschnitt 7) vom Sprachmodell Claude, jede Zahl und jeder Verweis automatisch geprüft, `--ohne-ki` (7d, KI-Texte). 0.12.0: KI-Interpretation auch mit einem lokalen Modell über Ollama (`sprachmodell.anbieter` = `ollama`); Eingabe für das Sprachmodell etwa halb so groß (Merkmale nur einmal, kompaktes JSON). 0.13.0: mehrere Sprachmodelle in der Konfiguration (`sprachmodell.modelle`, `auswahl`, Zugang je Anbieter), Auswahl mit `--modell`, Liste mit `--modelle`; ChatGPT als dritter Anbieter (`openai`); Eingabe für das Sprachmodell mit den negativen Ergebnissen (gelaufene Prüfungen ohne Merkmal); Systemanweisung mit Regeln zu Priorität der Störbilder, Bändern, negativen Ergebnissen („nicht erkannt“ statt „scheidet aus“) und Sprache; Protokoll mit Lade-, Einlese- und Schreibzeit des lokalen Modells. 0.14.0: Diagramme im HTML verlustfrei als WebP statt PNG (gleiche Pixel), im PDF die Wochen-Spektren als Vektorgrafik (SVG, Linien je Pixelspalte ausgedünnt); KW 48: HTML 12,0 statt 24,7 MB, PDF 15,5 statt 18,3 MB; `--bildformat png` für das bisherige Format, Protokoll mit `bildformat` |
-| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Merkmale, die keine Störer sind; alle Merkmale stehen in Anhang B. 0.4.0: Marker der Merkmale in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4. 0.5.0: Anhang D Glossar, Begriffe im Text mit Sprungmarke zum Glossar (HTML: Erklärung beim Darüberfahren); „Merkmal“ statt „Finding“; Eingriffe mit Kleinbuchstaben, Hinweis dazu in Abschnitt 4.2. 0.6.0: Änderungshistorie in Abschnitt 8 mit allen Versionen (Erstellzeit, Software, Beschreibung), Glossarbegriff „Änderungshistorie“. 0.7.0: Abschnitt „Störbilder“ statt „Störer“ in Abschnitt 6 mit Priorität (Dauer × Erhöhung) und Kategoriefarben, Störer-Merkmale nach Störbild in Anhang B.1, die fünf wichtigsten Störbilder in der Zusammenfassung, Großbuchstaben der Störbilder in den Diagrammen (Farbe der Kategorie) statt der Nummern der Störer-Merkmale, Spalte Störbild in Anhang B, Zeitbereiche der ungültigen Messungen in 5.2, Verfahren in Abschnitt 5, Parameter in Anhang A, Glossarbegriffe „Störbild“ und „Priorität“. 0.8.0: Kalibrierstatus und Gerätesoftware (Abschnitt 3) sowie Tabelle der Umweltdaten (Abschnitt 4) aus der Gerätedatenbank; ohne Datenbank der Grund statt „im CSV-Modus nicht verfügbar“. 0.8.1: Abbildung 1 (DCF77) ohne Störbilder, Bildunterschrift angepasst; Tabelle der Störbilder in Abschnitt 6 nach Störbild statt nach Priorität sortiert. 0.9.0: Abschnitt 5 nennt die aus der Gerätedatenbank ergänzten Messungen, Rohdaten-Inhalt mit Ergänzungsdateien. 0.9.1: DARC-Logo verkleinert in der Kopfzeile ab Seite 2. 0.10.0: Abbildung der Störbild-Kategorien im Zeitverlauf je Band in Abschnitt 6. 0.11.0: Tabelle der Eingriffe in Abschnitt 4.2 mit Zeitpunkt in UTC und Ortszeit, Notiz und gemessener Änderung je Band (Merkmalsnummer); Spalten Ende und Ort entfallen. 0.12.0: Anhang C zeigt je Tag zusätzlich die Bänder des Berichts übereinander über derselben Zeitachse. 0.13.0: Spalte Person in der Tabelle der Eingriffe (4.2) entfällt. 0.14.0: KI-Texte – Kernaussagen als Liste in der Zusammenfassung, Interpretation in Abschnitt 7, jeweils mit Verweisen (Merkmal, Störbild, Abschnitt) als Sprungmarke; Sprachmodell in Abschnitt 3 (Erläuterung und Software); Zeilen in Anhang B mit Sprungmarke je Merkmal (`#merkmal-<Nr>`). 0.14.1: Abschnitt 3 nennt zum Sprachmodell den Anbieter („Anthropic, Cloud“ bzw. „lokal, Ollama“) |
+| Programmversion | Version dieses Auswerteprogramms in Abschnitt 3 (Software) und in der Fußzeile der ersten Seite; Startversion 0.1.0, eine einzige Quelle im Code (`enams.__version__`). 0.2.0: „Merkmal“ statt „Finding“ in Bericht, Protokoll (`merkmale`) und Konfiguration (`merkmale`, alter Abschnitt `findings` wird übernommen). 0.3.0: Änderungshistorie mit Beschreibung je Version (`-m`, `-F` oder Texteditor), neue Version mit `--bericht-id` allein. 0.4.0: Muster-Helfer tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger (7i); Wetterdaten mit Bewölkung, Luftfeuchte und Sonnenscheindauer. 0.5.0: Abgleich mit der Gerätedatenbank (`python -m enams.abruf`, `--aus-datenbank`), Frequenzachse der Datenbank korrigiert (4a), Betrieb mit Docker (Abb. 2). 0.6.0: je Einsatz im Gerätebuch ein eigener Bericht, der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet, „Bis“ ohne Uhrzeit zählt einschließlich (4d). 0.7.0: Störer-Merkmale werden zu Störbildern zusammengefasst, die Diagramme zeigen Störbilder (7k). 0.8.0: mit `--aus-datenbank` Kalibrierdatum, Gerätesoftware und Umweltdaten aus der Gerätedatenbank im Bericht (4a). 0.8.1: Antennenprüfung mit DCF77 ohne Störbilder (7k). 0.9.0: Tagesdateien des Geräts um die fehlende letzte Stunde aus der Gerätedatenbank ergänzt (`…_ergaenzung.zip`, 4a). 0.10.0: Eingriffe vor Ort aus der Erfassungs-App (JSON) oder der Vorlage (CSV) ins Eingriffsprotokoll (`python -m enams.protokoll import`, `… liste`), im Bericht mit Buchstabe, Ortszeit und gemessener Änderung; Bericht für einen Einsatz aus dem Gerätebuch (`--einsatz`, `--einsaetze`) und für die laufende bzw. die letzten N Wochen (`--wochen`, 4d). 0.11.0: KI-Interpretation im Bericht – Kernaussagen und Interpretation (Abschnitt 7) vom Sprachmodell Claude, jede Zahl und jeder Verweis automatisch geprüft, `--ohne-ki` (7d, KI-Texte). 0.12.0: KI-Interpretation auch mit einem lokalen Modell über Ollama (`language_model.provider` = `ollama`); Eingabe für das Sprachmodell etwa halb so groß (Merkmale nur einmal, kompaktes JSON). 0.13.0: mehrere Sprachmodelle in der Konfiguration (`language_model.models`, `auswahl`, Zugang je Anbieter), Auswahl mit `--modell`, Liste mit `--modelle`; ChatGPT als dritter Anbieter (`openai`); Eingabe für das Sprachmodell mit den negativen Ergebnissen (gelaufene Prüfungen ohne Merkmal); Systemanweisung mit Regeln zu Priorität der Störbilder, Bändern, negativen Ergebnissen („nicht erkannt“ statt „scheidet aus“) und Sprache; Protokoll mit Lade-, Einlese- und Schreibzeit des lokalen Modells. 0.14.0: Diagramme im HTML verlustfrei als WebP statt PNG (gleiche Pixel), im PDF die Wochen-Spektren als Vektorgrafik (SVG, Linien je Pixelspalte ausgedünnt); KW 48: HTML 12,0 statt 24,7 MB, PDF 15,5 statt 18,3 MB; `--bildformat png` für das bisherige Format, Protokoll mit `bildformat` |
+| Template-Version | Startversion 0.1.0, steht in den Metadaten der Vorlage; ändert sich nur, wenn sich die Vorlage ändert. 0.2.0: Formularfelder Ziel, Autor:innen, Auftraggeber, Herkunft und Zustand des Messobjekts sowie Verfahrensanweisung entfernt. 0.3.0: Abschnitt 5.1 zeigt nur noch Merkmale, die keine Störer sind; alle Merkmale stehen in Anhang B. 0.4.0: Marker der Merkmale in den Wochen-Spektren; Anhang C mit Tages-Wasserfällen über den gesamten Messbereich; Hinweis zur Reproduzierbarkeit auf der ersten Seite; Wettertabelle in Abschnitt 4. 0.5.0: Anhang D Glossar, Begriffe im Text mit Sprungmarke zum Glossar (HTML: Erklärung beim Darüberfahren); „Merkmal“ statt „Finding“; Eingriffe mit Kleinbuchstaben, Hinweis dazu in Abschnitt 4.2. 0.6.0: Änderungshistorie in Abschnitt 8 mit allen Versionen (Erstellzeit, Software, Beschreibung), Glossarbegriff „Änderungshistorie“. 0.7.0: Abschnitt „Störbilder“ statt „Störer“ in Abschnitt 6 mit Priorität (Dauer × Erhöhung) und Kategoriefarben, Störer-Merkmale nach Störbild in Anhang B.1, die fünf wichtigsten Störbilder in der Zusammenfassung, Großbuchstaben der Störbilder in den Diagrammen (Farbe der Kategorie) statt der Nummern der Störer-Merkmale, Spalte Störbild in Anhang B, Zeitbereiche der ungültigen Messungen in 5.2, Verfahren in Abschnitt 5, Parameter in Anhang A, Glossarbegriffe „Störbild“ und „Priorität“. 0.8.0: Kalibrierstatus und Gerätesoftware (Abschnitt 3) sowie Tabelle der Umweltdaten (Abschnitt 4) aus der Gerätedatenbank; ohne Datenbank der Grund statt „im CSV-Modus nicht verfügbar“. 0.8.1: Abbildung 1 (DCF77) ohne Störbilder, Bildunterschrift angepasst; Tabelle der Störbilder in Abschnitt 6 nach Störbild statt nach Priorität sortiert. 0.9.0: Abschnitt 5 nennt die aus der Gerätedatenbank ergänzten Messungen, Rohdaten-Inhalt mit Ergänzungsdateien. 0.9.1: DARC-Logo verkleinert in der Kopfzeile ab Seite 2. 0.10.0: Abbildung der Störbild-Kategorien im Zeitverlauf je Band in Abschnitt 6. 0.11.0: Tabelle der Eingriffe in Abschnitt 4.2 mit Zeitpunkt in UTC und Ortszeit, Notiz und gemessener Änderung je Band (Merkmalsnummer); Spalten Ende und Ort entfallen. 0.12.0: Anhang C zeigt je Tag zusätzlich die Bänder des Berichts übereinander über derselben Zeitachse. 0.13.0: Spalte Person in der Tabelle der Eingriffe (4.2) entfällt. 0.14.0: KI-Texte – Kernaussagen als Liste in der Zusammenfassung, Interpretation in Abschnitt 7, jeweils mit Verweisen (Merkmal, Störbild, Abschnitt) als Sprungmarke; Sprachmodell in Abschnitt 3 (Erläuterung und Software); Zeilen in Anhang B mit Sprungmarke je Merkmal (`#merkmal-<Nr>`). 0.14.1: Abschnitt 3 nennt zum Sprachmodell den Anbieter („Anthropic, Cloud“ bzw. „lokal, Ollama“). 0.14.2: Anhang A nennt die Parameter mit ihren englischen Namen aus der Konfiguration (`findings.…`, `interference_patterns.…`) |
 
 - Technik: HTML-Vorlage mit CSS Paged Media, umgewandelt mit WeasyPrint. WeasyPrint beherrscht laufende Kopfzeilen mit dem aktuellen Kapitel (string-set), „Seite X von Y“ (counter(page), counter(pages)), Seitenzahlen im Inhaltsverzeichnis (target-counter), interne Links und PDF-Lesezeichen; dieselbe Vorlage dient als Vorschau im Web.
 - Das Nutzungsrecht am DARC-Logo liegt beim DARC; die Logodatei wird vom Template Owner bereitgestellt.
@@ -658,7 +659,7 @@ Der Bericht entsteht aus der Vorlage **Einsatzbericht ENAMS**. Vorlage und Progr
   - **Darstellung:** gepunktet unterstrichen in der Farbe des umgebenden Texts, bewusst nicht blau (Blau = KI-Text). Im PDF ist der Begriff eine Sprungmarke; in der HTML-Fassung erscheint die Erklärung zusätzlich beim Darüberfahren mit der Maus oder bei Tastaturfokus (Attribut `data-erklaerung`, CSS nur für den Bildschirm).
 - **Änderungshistorie** (Abschnitt 8, `enams/bericht/historie.py`), angelehnt an einen git commit:
   - Jede Version trägt die vollständige Historie im Protokoll (`historie`): je Version Nummer, Erstellzeit (UTC), Programm- und Template-Version und die Beschreibung der Änderung. Eine neue Version übernimmt die Einträge ihrer Vorgängerin aus deren Protokoll und ergänzt einen eigenen; der Bericht zeigt alle Einträge, die aktuelle Version hervorgehoben. Das Protokoll wird erst nach HTML und PDF geschrieben; liegt es vor, ist die Version fertig.
-  - Neue Version: `python -m enams.bericht --bericht-id <ID> -m "…"`. Gesucht wird die höchste vorhandene Version im Ausgabeordner, die neue ist die nächste; Zeitraum und Bänder werden übernommen, wenn sie nicht angegeben sind (abweichender Zeitraum: Hinweis). Liegt die Vorgängerin woanders: `--vorgaenger <Protokoll.json>`. Eine schon vorhandene Version oder eine Lücke (z. B. v4 ohne v3) bricht ab.
+  - Neue Version: `python -m enams.bericht --report-id <ID> -m "…"`. Gesucht wird die höchste vorhandene Version im Ausgabeordner, die neue ist die nächste; Zeitraum und Bänder werden übernommen, wenn sie nicht angegeben sind (abweichender Zeitraum: Hinweis). Liegt die Vorgängerin woanders: `--predecessor <Protokoll.json>`. Eine schon vorhandene Version oder eine Lücke (z. B. v4 ohne v3) bricht ab.
   - Beschreibung: `-m` (mehrfach = Absätze), `-F <Datei>` oder Formularfeld `aenderungsnotiz`. Fehlt sie bei Version > 1, öffnet sich vor dem Erzeugen ein Texteditor (`ENAMS_EDITOR`, `VISUAL`, `EDITOR`, sonst nano bzw. vi; z. B. `ENAMS_EDITOR="code --wait"`) mit einer Vorlage, die Bericht-ID, neue Version und die bisherige Historie als Kommentar (`#`) zeigt. Kommentarzeilen werden entfernt; bleibt nichts übrig, wird der Bericht nicht erzeugt. Erste Zeile = kurze Zusammenfassung, nach einer Leerzeile Einzelheiten; Zeilenumbrüche bleiben im Bericht erhalten. Version 1 ohne Beschreibung: „Ersterstellung“.
   - Protokolle aus der Zeit vor der Änderungshistorie ergeben einen rekonstruierten Eintrag („nicht dokumentiert“).
 
@@ -787,7 +788,7 @@ abgrenzung:
 erkennung:
   funktion: enams.erkenner.keine_messdaten
   status: umgesetzt
-  parameter: [merkmale.systematisch_min_tage]
+  parameter: [findings.systematic_min_days]
   liefert: [Zeitbereiche, Dauer in Minuten]
 version: 1
 geaendert: 2026-12-04
@@ -811,24 +812,26 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 | zeitversatz | 0.1.1 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
 | kalibrierung | 0.1.1 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
 | standort | 0.1.1 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
-| raster | 0.3.1 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
-| eingriffe | 0.2.0 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
-| aenderung | 0.3.0 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen; einzelne Flanke bei offenem Beginn oder Ende |
-| linien | 0.2.0 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden |
-| tagesgang | 0.1.0 | SOLAR\_WECHSELRICHTER, DAEMMERUNGSSTOERER, WIEDERKEHRENDER\_STOERER | Tagesprofil je Band: folgt der Sonne, Dämmerung zu Dämmerung, feste Uhrzeiten |
-| wochengang | 0.1.0 | WOCHENMUSTER | Werktage gegen Wochenende je Band |
-| streuung | 0.1.0 | ERHOEHTE\_STREUUNG | Kurzzeitschwankung von Messung zu Messung je Band und Tag |
-| sprung | 0.2.0 | PEGELSPRUNG\_DAUERHAFT | Dauerhafte Pegelstufe ab einem Zeitpunkt je Band |
-| wetterbezug | 0.1.0 | WETTERBEZUG | Pegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag |
-| breitband | 0.1.0 | KURZER\_BREITBANDIMPULS, BREITBAND\_EREIGNIS, BREITBAND\_NEIGUNG | Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform, Neigung |
-| kanten | 0.1.0 | PLATEAU\_KANTEN | Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden |
-| dauertraeger | 0.1.0 | SCHMALBANDIGER\_DAUERTRAEGER | Schmale Linien über lange Zeit auf derselben Frequenz |
+| raster | 0.3.2 | RASTERSTOERER, RUNDFUNK\_RASTER | Linien in regelmäßigem Frequenzabstand (Kammspektrum) |
+| eingriffe | 0.2.1 | EINGRIFF\_WIRKUNG | Pegel vor und nach jedem protokollierten Eingriff vor Ort (7j) |
+| aenderung | 0.3.1 | GESCHALTETER\_BREITBANDSTOERER | Scharfe Pegelsprünge je Band, gepaart zu Ein- und Ausschaltvorgängen; einzelne Flanke bei offenem Beginn oder Ende |
+| linien | 0.2.1 | OBERWELLEN\_TAKTFREQUENZ | Gemeinsam schaltende LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden |
+| tagesgang | 0.1.1 | SOLAR\_WECHSELRICHTER, DAEMMERUNGSSTOERER, WIEDERKEHRENDER\_STOERER | Tagesprofil je Band: folgt der Sonne, Dämmerung zu Dämmerung, feste Uhrzeiten |
+| wochengang | 0.1.1 | WOCHENMUSTER | Werktage gegen Wochenende je Band |
+| streuung | 0.1.1 | ERHOEHTE\_STREUUNG | Kurzzeitschwankung von Messung zu Messung je Band und Tag |
+| sprung | 0.2.1 | PEGELSPRUNG\_DAUERHAFT | Dauerhafte Pegelstufe ab einem Zeitpunkt je Band |
+| wetterbezug | 0.1.1 | WETTERBEZUG | Pegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag |
+| breitband | 0.1.1 | KURZER\_BREITBANDIMPULS, BREITBAND\_EREIGNIS, BREITBAND\_NEIGUNG | Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform, Neigung |
+| kanten | 0.1.1 | PLATEAU\_KANTEN | Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden |
+| dauertraeger | 0.1.1 | SCHMALBANDIGER\_DAUERTRAEGER | Schmale Linien über lange Zeit auf derselben Frequenz |
 
 Versionsstand 05.12.2026: PATCH-Stufe für luecken, dcf77, zeitversatz, kalibrierung, standort, raster, aenderung und linien, weil im Code „Finding“ zu „Merkmal“ umbenannt wurde (7k); die Ergebnisse sind unverändert. eingriffe 0.2.0: Eingriffe im Text und in der Kennzahl `eingriff` mit Kleinbuchstaben.
 
 Versionsstand 07.12.2026: aenderung 0.2.0 meldet Ereignisse mit offenem Beginn oder Ende; linien 0.2.0 vergleicht nur mit Messungen ohne Störer und weist die Quelle in einem Band auch über den gleichzeitig schaltenden Rauschboden nach. Anlass war der 06.12.2026 ab 15:10 UTC (160 m +17 dB), den bis dahin kein Helfer zur richtigen Zeit meldete.
 
 Versionsstand 08.12.2026: aenderung 0.3.0 verbindet Anstieg und Abfall bis 24 h statt 12 h auseinander; damit gibt es zwischen den Ereignissen von aenderung und den dauerhaften Stufen von sprung (ab 24 h) keine Lücke mehr. sprung 0.2.0 legt Stufen am Rand der Daten auf die scharfe Kante und erkennt die Rückkehr auf den alten Pegel. sprung 0.1.0 hatte den Störer vom 06.12. als dauerhafte Stufe ab 13:30 UTC (je nach Zeitraum 13:10–14:20 UTC) „bis zum Ende des Zeitraums“ gemeldet, obwohl er am 07.12. vor 11:30 UTC wieder aus war.
+
+Versionsstand 13.12.2026: PATCH-Stufe für raster, eingriffe, aenderung, linien, tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten und dauertraeger, weil ihre Parameter in der Konfiguration englische Namen bekommen haben (z. B. `threshold_db` statt `schwelle_db`); die Ergebnisse sind unverändert.
 
 Rücksetzung 05.12.2026: luecken, dcf77, zeitversatz, kalibrierung und standort standen seit dem ersten Commit auf 1.0.0 und gehen einmalig von 1.0.1 auf 0.1.1 zurück. Alle Helfer sind noch in Erprobung; 1.0.0 bekommt ein Helfer erst, wenn seine Ergebnisse auf mehreren Einsätzen bestätigt sind. Ältere Berichte und Einträge der Wissensdatenbank nennen noch 1.0.0 bzw. 1.0.1; sie entsprechen inhaltlich 0.1.0 bzw. 0.1.1.
 
@@ -840,8 +843,8 @@ Viele Störquellen erzeugen Linien im festen Abstand, etwa alle 20 kHz als Oberw
 2. Spitzen auf bekannten Kanalrastern (Rundfunk Lang- und Mittelwelle, 9 kHz) zählen und aus der weiteren Suche nehmen.
 3. Für jeden Kandidatenabstand die Phasenkohärenz der übrigen Spitzen berechnen, gewichtet mit ihrer Leistung; der größte Abstand mit nahezu maximaler Kohärenz ist das Grundraster (Teiler sind ebenfalls kohärent).
 4. Abstand und Lage durch Anpassen einer Geraden f = f0 + n·d an die zugeordneten Linien verfeinern.
-4b. Breite Linien: Findet dieser Durchlauf kein Raster, folgt ein zweiter auf dem über 2,7 kHz geglätteten Spektrum (`raster.glatt_khz`) mit einer Schwelle von 3 dB (`raster.schwelle_breit_db`), ab einem Abstand vom Dreifachen der Glättungsbreite. So ergibt eine breite, flache Linie genau eine Spitze.
-5. Treffer desselben Rasters über alle Messungen und Tage zu einem Merkmal mit mehreren Zeitbereichen zusammenfassen. Gleiches Raster heißt: Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich; die Toleranz ist `raster.toleranz_abstand` (Default 0,5 %) oder die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand)), je nachdem, was größer ist; der Versatz zählt nicht, weil er bei großen Abständen von Messung zu Messung schwankt. Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens zwei aufeinanderfolgenden Treffern derselben Linienform (schmal oder breit), einzelne Treffer gelten als Zufall. Vielfache eines bekannten Rasters werden nicht gemeldet.
+4b. Breite Linien: Findet dieser Durchlauf kein Raster, folgt ein zweiter auf dem über 2,7 kHz geglätteten Spektrum (`raster.smoothing_khz`) mit einer Schwelle von 3 dB (`raster.threshold_wide_db`), ab einem Abstand vom Dreifachen der Glättungsbreite. So ergibt eine breite, flache Linie genau eine Spitze.
+5. Treffer desselben Rasters über alle Messungen und Tage zu einem Merkmal mit mehreren Zeitbereichen zusammenfassen. Gleiches Raster heißt: Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich; die Toleranz ist `raster.tolerance_spacing` (Default 0,5 %) oder die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand)), je nachdem, was größer ist; der Versatz zählt nicht, weil er bei großen Abständen von Messung zu Messung schwankt. Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens zwei aufeinanderfolgenden Treffern derselben Linienform (schmal oder breit), einzelne Treffer gelten als Zufall. Vielfache eines bekannten Rasters werden nicht gemeldet.
 
 Kennzahlen je Merkmal: Abstand in kHz (Median, kleinster und größter Wert), Versatz, erste und letzte Linie, Anzahl Linien, Anhebung über dem Rauschboden, Anzahl Messungen, Tage und Zeitbereiche.
 
@@ -856,9 +859,9 @@ Geprüft: Ohne Vorwissen findet der Helfer auf der Mittelwelle nachts (30.11.202
 Ein Gerät, das ein- und ausgeschaltet wird, hebt den Rauschboden eines oder mehrerer Bänder schlagartig an und senkt ihn später ebenso schlagartig wieder ab; im Wasserfall erscheint ein Rechteck. Ausbreitung ändert sich dagegen allmählich. Der Raster-Helfer sieht solche Störer nicht, weil er Linien innerhalb einer Messung sucht und keine Änderungen über die Zeit.
 
 1. Pegel je Messung und Band = Median über alle Bins (robust gegen einzelne Signale).
-2. Kanten: Median der 3 Messungen nach einem Zeitpunkt minus Median der 3 davor (`aenderung.fenster`). Kandidat ab 3 dB (`aenderung.schwelle_db`), wenn beide Fenster lückenlos sind und der größte Einzelschritt mindestens 40 % des Sprungs ausmacht (`aenderung.min_steilheit`). Die Kante liegt beim größten Einzelschritt.
-3. Ereignis = Anstieg und der nächste Abfall, nach dem der Pegel wieder beim Ausgangswert liegt (Abweichung höchstens 1,5 dB oder 30 % des Anstiegs). Dauer mindestens 3 Messungen und höchstens 24 Stunden (`aenderung.max_dauer_h`; bis 0.2.0 12 Stunden). Was länger anhält, ist Sache des Helfers sprung (dauerhafte Stufe ab 24 h). Dazwischen liegt der Pegel im Median mindestens 3 dB über dem Ausgangswert, und mindestens 80 % der Messungen liegen über der halben Sprunghöhe (`aenderung.min_plateau`). So bleiben einzelne Spitzen in unruhigen Phasen außen vor.
-3a. Offene Ereignisse (ab 0.2.0): Ein Anstieg ohne passenden Abfall, nach dem der Pegel bis zum Ende des lückenlosen Abschnitts oben bleibt, ist ein Ereignis mit offenem Ende; der Abschnitt endet mit den Daten, an einer Datenlücke (mehr als 1,5 Messschritte) oder an einer Messung ohne Pegel. Umgekehrt ist ein Abfall ohne Anstieg seit Beginn des Abschnitts ein Ereignis mit offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau aus Schritt 3, die Höchstdauer nicht, weil die Dauer unbekannt ist. Nicht offen ist ein Ereignis, wenn im Abschnitt eine Gegenflanke von mindestens der halben Sprunghöhe liegt, wenn die Flanke nur zum Pegel vor einer Gegenflanke zurückführt (Einbruch) oder wenn der Pegel ohne Störer unter dem üblichen Rauschboden liegt (10-%-Quantil des Bandpegels minus Rückkehr-Toleranz, `aenderung.offen_boden_quantil`; ein Abfall weit darunter ist ein Gerätefehler). Text und Kennzahlen nennen `ende_offen` bzw. `beginn_offen` mit Grund (Ende bzw. Beginn der Daten oder Datenlücke); das Differenzspektrum vergleicht dann nur mit der beobachteten Seite.
+2. Kanten: Median der 3 Messungen nach einem Zeitpunkt minus Median der 3 davor (`aenderung.window`). Kandidat ab 3 dB (`aenderung.threshold_db`), wenn beide Fenster lückenlos sind und der größte Einzelschritt mindestens 40 % des Sprungs ausmacht (`aenderung.min_steepness`). Die Kante liegt beim größten Einzelschritt.
+3. Ereignis = Anstieg und der nächste Abfall, nach dem der Pegel wieder beim Ausgangswert liegt (Abweichung höchstens 1,5 dB oder 30 % des Anstiegs). Dauer mindestens 3 Messungen und höchstens 24 Stunden (`aenderung.max_duration_h`; bis 0.2.0 12 Stunden). Was länger anhält, ist Sache des Helfers sprung (dauerhafte Stufe ab 24 h). Dazwischen liegt der Pegel im Median mindestens 3 dB über dem Ausgangswert, und mindestens 80 % der Messungen liegen über der halben Sprunghöhe (`aenderung.min_plateau`). So bleiben einzelne Spitzen in unruhigen Phasen außen vor.
+3a. Offene Ereignisse (ab 0.2.0): Ein Anstieg ohne passenden Abfall, nach dem der Pegel bis zum Ende des lückenlosen Abschnitts oben bleibt, ist ein Ereignis mit offenem Ende; der Abschnitt endet mit den Daten, an einer Datenlücke (mehr als 1,5 Messschritte) oder an einer Messung ohne Pegel. Umgekehrt ist ein Abfall ohne Anstieg seit Beginn des Abschnitts ein Ereignis mit offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau aus Schritt 3, die Höchstdauer nicht, weil die Dauer unbekannt ist. Nicht offen ist ein Ereignis, wenn im Abschnitt eine Gegenflanke von mindestens der halben Sprunghöhe liegt, wenn die Flanke nur zum Pegel vor einer Gegenflanke zurückführt (Einbruch) oder wenn der Pegel ohne Störer unter dem üblichen Rauschboden liegt (10-%-Quantil des Bandpegels minus Rückkehr-Toleranz, `aenderung.open_floor_quantile`; ein Abfall weit darunter ist ein Gerätefehler). Text und Kennzahlen nennen `ende_offen` bzw. `beginn_offen` mit Grund (Ende bzw. Beginn der Daten oder Datenlücke); das Differenzspektrum vergleicht dann nur mit der beobachteten Seite.
 4. Ereignisse mehrerer Bänder mit gleichen Schaltzeiten (± 2 Messschritte) und gleicher Art (geschlossen, Ende offen, Beginn offen) werden ein Merkmal.
 5. Differenzspektrum je Band (während minus davor und danach): Hat es eine deutliche Periode (Autokorrelation ≥ 0,4 über mindestens 8 Perioden), steckt im Störer ein Kammspektrum; die Periode steht in Kennzahlen und Text.
 
@@ -874,12 +877,12 @@ Ergebnis 0.3.0 (13.11.–07.12.2026, KW 48 und 30.11.–07.12., alle Bänder): D
 
 Schaltnetzteile und Motorsteuerungen takten typischerweise mit 5–100 kHz. Ihre Oberwellen erscheinen im LF-Bereich 66–200 kHz als einzelne schmale Linien, die gemeinsam ein- und ausschalten; in den Bändern bilden dieselben Oberwellen einen Kamm, der dort oft nur wenige dB über dem Rauschen liegt. Der Helfer erkennt die Quelle im LF-Bereich und prüft den Kamm in den Bändern gegen.
 
-1. Linien: Bins mindestens 10 dB über dem gleitenden Median (10 kHz) (`linien.schwelle_db`), ±1 Bin Toleranz. Bekannte Sender (DCF77, DCF49, Langwellen-Rundfunk; `linien.bekannte_khz`) werden ausgelassen. Eine Linie muss zeitweise fehlen (höchstens 80 % der Messungen, `linien.max_anteil`) und mindestens einmal 3 Messungen am Stück anliegen; Dauerträger meldet sie nicht.
-2. Linien, die gemeinsam schalten (Jaccard-Ähnlichkeit der An-Zeiten ≥ 0,6, `linien.min_gleichlauf`), bilden eine Gruppe.
+1. Linien: Bins mindestens 10 dB über dem gleitenden Median (10 kHz) (`linien.threshold_db`), ±1 Bin Toleranz. Bekannte Sender (DCF77, DCF49, Langwellen-Rundfunk; `linien.known_khz`) werden ausgelassen. Eine Linie muss zeitweise fehlen (höchstens 80 % der Messungen, `linien.max_fraction`) und mindestens einmal 3 Messungen am Stück anliegen; Dauerträger meldet sie nicht.
+2. Linien, die gemeinsam schalten (Jaccard-Ähnlichkeit der An-Zeiten ≥ 0,6, `linien.min_sync`), bilden eine Gruppe.
 3. Grundfrequenz: größte Frequenz 2–100 kHz, deren Vielfache mindestens zwei Linien der Gruppe auf 1,5 Bins genau erklären. Gruppen mit bis zu 1 % abweichender Grundfrequenz gehören zur selben, leicht driftenden Quelle.
-4. Gegenprobe je Band und Zeitbereich: Differenzspektrum (während minus bis zu 6 Messungen davor und danach am selben Tag). Ab 0.2.0 zählt ein Vergleichsblock (davor bzw. danach) nur, wenn der Bandpegel dort nicht ebenfalls angehoben ist (höchstens 1,5 dB bzw. die halbe Anhebung über dem niedrigeren Block, `linien.ref_toleranz_db`). Sonst läuft der Störer im Band noch, z. B. weil die LF-Linie wegen wandernder Taktfrequenz früher verloren geht. Zwei Nachweise:
+4. Gegenprobe je Band und Zeitbereich: Differenzspektrum (während minus bis zu 6 Messungen davor und danach am selben Tag). Ab 0.2.0 zählt ein Vergleichsblock (davor bzw. danach) nur, wenn der Bandpegel dort nicht ebenfalls angehoben ist (höchstens 1,5 dB bzw. die halbe Anhebung über dem niedrigeren Block, `linien.ref_tolerance_db`). Sonst läuft der Störer im Band noch, z. B. weil die LF-Linie wegen wandernder Taktfrequenz früher verloren geht. Zwei Nachweise:
    - Kamm: Ist die Autokorrelation bei der Grundfrequenz um mindestens 0,5 höher als in den Tälern bei der halben und anderthalbfachen Grundfrequenz (`linien.min_band_r`), gilt der Kamm im Band als nachgewiesen.
-   - Gleichlauf (ab 0.2.0): Der Bandpegel (Median über die Bins) hat am Beginn oder Ende des Zeitbereichs eine scharfe Kante von mindestens 3 dB (Kantenerkennung des Helfers aenderung, `linien.gleichlauf_db`) höchstens einen Messschritt neben der Schaltzeit der LF-Linien (`linien.gleichlauf_schritte`) und liegt im Zeitbereich mindestens 3 dB über dem Vergleich. Das trägt auch, wenn der Kamm im Band verwischt ist: Wandert die Taktfrequenz, verschieben sich hohe Ordnungen um mehr als den Linienabstand (6,40 → 6,43 kHz ergibt bei 1,9 MHz rund 9 kHz).
+   - Gleichlauf (ab 0.2.0): Der Bandpegel (Median über die Bins) hat am Beginn oder Ende des Zeitbereichs eine scharfe Kante von mindestens 3 dB (Kantenerkennung des Helfers aenderung, `linien.sync_db`) höchstens einen Messschritt neben der Schaltzeit der LF-Linien (`linien.sync_steps`) und liegt im Zeitbereich mindestens 3 dB über dem Vergleich. Das trägt auch, wenn der Kamm im Band verwischt ist: Wandert die Taktfrequenz, verschieben sich hohe Ordnungen um mehr als den Linienabstand (6,40 → 6,43 kHz ergibt bei 1,9 MHz rund 9 kHz).
 
 Kennzahlen: Grundfrequenz (Median, kleinster und größter Wert), Linien mit Ordnung und Anhebung, Bänder mit Nachweis (`zeitbereiche` und `r` für den Kamm, `gleichlauf_zeitbereiche` und `gleichlauf_anhebung_db` für den Gleichlauf), Messungen, Tage, Zeitbereiche.
 
@@ -890,13 +893,13 @@ Ergebnis 0.2.0: KW 48 unverändert. Am 06.12. ab 15:10 UTC schaltet eine Quelle 
 **Kommandozeile**
 
 ```sh
-python -m enams.helfer liste
-python -m enams.helfer luecken --tageszips testdaten --von 2026-11-23 --bis 2026-11-29
-python -m enams.helfer raster  --tageszips testdaten --von 2026-11-30 --bis 2026-11-30 --bereich 0.45-1.75 --json
-python -m enams.helfer aenderung --tageszips testdaten --von 2026-11-29 --bis 2026-11-29        # Bänder aus bericht.baender
-python -m enams.helfer linien    --tageszips testdaten --von 2026-11-26 --bis 2026-11-26 --bereich 1.81-2.0
-python -m enams.helfer tagesgang --tageszips testdaten --von 2026-11-13 --bis 2026-12-03 --wetter-datei <Rohdaten-ZIP>
-python -m enams.helfer breitband --tageszips testdaten --von 2026-11-23 --bis 2026-11-29     # gesamter Messbereich
+python -m enams.helfer list
+python -m enams.helfer luecken --day-zips testdaten --from 2026-11-23 --to 2026-11-29
+python -m enams.helfer raster  --day-zips testdaten --from 2026-11-30 --to 2026-11-30 --range 0.45-1.75 --json
+python -m enams.helfer aenderung --day-zips testdaten --from 2026-11-29 --to 2026-11-29        # Bänder aus report.bands
+python -m enams.helfer linien    --day-zips testdaten --from 2026-11-26 --to 2026-11-26 --range 1.81-2.0
+python -m enams.helfer tagesgang --day-zips testdaten --from 2026-11-13 --to 2026-12-03 --weather-file <Rohdaten-ZIP>
+python -m enams.helfer breitband --day-zips testdaten --from 2026-11-23 --to 2026-11-29     # gesamter Messbereich
 ```
 
 ```text
@@ -926,14 +929,14 @@ Das Nachschlagewerk zur Klassifikation beschreibt elf Muster (M1–M11) und die 
 
 Die Zerlegung des Spektrogramms in Teilquellen (F12, nichtnegative Matrixfaktorisierung) ist im Nachschlagewerk optional und noch nicht umgesetzt (8).
 
-Gemeinsame Grundlagen stehen in `enams/zeitreihen.py`: Bandpegel je Messung (Median über die Bins eines Bandes), Tagesgang-Basislinie (Median je Tageszeit), MAD, die verdichtete Übersicht über den gesamten Messbereich in dB über Rural (ab 1,5 MHz, ohne Rundfunkbänder und dauerhaft belegte Blöcke) und die Liste der Rundfunkbänder (`rundfunk_khz`). `referenz.sonnenhoehe()` liefert die Sonnenhöhe je Zeitpunkt (NOAA). Der Kontext der Erkenner hat dafür drei neue Felder: `uebersicht` (verdichtete Tagesspektren), `traeger` (Linienkandidaten je Tag aus dem vollen Spektrum, beim Einlesen berechnet, weil nur dann alle Bins im Speicher sind) und `wetter` (stündliche Wetterdaten, falls abgerufen). Alle Parameter stehen im gleichnamigen Abschnitt von `config.default.json`; die Muster-Helfer melden Kategorien der Art stoerer und erscheinen im Bericht in der Störer-Tabelle.
+Gemeinsame Grundlagen stehen in `enams/zeitreihen.py`: Bandpegel je Messung (Median über die Bins eines Bandes), Tagesgang-Basislinie (Median je Tageszeit), MAD, die verdichtete Übersicht über den gesamten Messbereich in dB über Rural (ab 1,5 MHz, ohne Rundfunkbänder und dauerhaft belegte Blöcke) und die Liste der Rundfunkbänder (`broadcast_khz`). `referenz.sonnenhoehe()` liefert die Sonnenhöhe je Zeitpunkt (NOAA). Der Kontext der Erkenner hat dafür drei neue Felder: `uebersicht` (verdichtete Tagesspektren), `traeger` (Linienkandidaten je Tag aus dem vollen Spektrum, beim Einlesen berechnet, weil nur dann alle Bins im Speicher sind) und `wetter` (stündliche Wetterdaten, falls abgerufen). Alle Parameter stehen im gleichnamigen Abschnitt von `config.default.json`; die Muster-Helfer melden Kategorien der Art stoerer und erscheinen im Bericht in der Störer-Tabelle.
 
 - **tagesgang:** Tagsüber (Sonnenhöhe über 5°) gegen nachts (unter −6°). *Folgt der Sonne:* mindestens 3 dB höher am Tag und Korrelation mit max(sin Sonnenhöhe, 0) ab 0,7. Mit Wetterdaten wird der Tag-Nacht-Abstand je Tag mit der Sonnenscheindauer verglichen (Spearman ab 0,4): sonnige Tage stärker = Photovoltaik (warnung), sonst bleibt Ausbreitung möglich (info). *Dämmerung zu Dämmerung:* nachts mindestens 3 dB höher, und der Anstieg am Abend ist an mindestens 60 % der Tage eine scharfe Kante höchstens 45 min vom Sonnenuntergang (die Raumwelle steigt allmählich). *Feste Uhrzeiten:* Fenster in Ortszeit (Europe/Berlin), an mindestens 60 % der Tage mindestens 3 dB über dem Tagesmedian, mindestens 60 min lang, mit scharfen Kanten. Mindestens 3 Tage.
 - **wochengang:** Je Stunde der Ortszeit (06–18 Uhr) Median der Werktage minus Median des Wochenendes. Merkmal ab 3 dB, wenn 70 % der Stunden dieselbe Richtung zeigen und jede Woche für sich mindestens die halbe Schwelle erreicht. Mindestens zwei Wochenenden, sonst ließe sich ein Wochenmuster nicht von einer Änderung im Lauf der Woche trennen. Feiertage zählen als Werktage.
 - **streuung:** Je Band und Tag MAD der Differenzen aufeinanderfolgender Messungen / √2. Auffällig ist ein Tag ab dem 2,5-Fachen des Medians aller Tage und mindestens 1 dB. Ein einzelner Schaltvorgang ändert den Wert kaum; Motoren, Dimmer oder Funken lassen ihn steigen.
 - **sprung:** Binäre Segmentierung des Bandpegels nach Abzug der Tagesform (Median je Tageszeit über die um ihren Tagesmedian bereinigten Tage; so bleibt die Stufe zur richtigen Uhrzeit stehen). Kandidaten bis zur Tiefe 3, mindestens 24 h Daten auf beiden Seiten. Eine Stufe zählt ab 3 dB gegen den Tagesgang davor, wenn sie an mindestens 80 % der folgenden Tage mindestens zur Hälfte anhält; höchstens 3 Stufen je Band. Der Text nennt, bis wann der neue Pegel gilt (Rückkehr, nächste Stufe oder Ende des Zeitraums).
   - *Zeitpunkt am Rand der Daten (0.2.0):* Wegen der 24 h je Seite kann die Segmentierung eine Stufe kurz vor dem Ende (nach dem Beginn) der Daten nicht an ihren Ort legen; der Kandidat landet früher (später). Liegt ein Kandidat weniger als 48 h vor dem Ende (nach dem Beginn), gilt die größte scharfe Kante zwischen ihm und dem Ende (Beginn): Kantenerkennung wie in aenderung auf dem Residuum, Sprung in Richtung der Stufe mit mindestens der halben Stufe und 3 dB, und zwischen Kandidat und Kante liegt der Pegel noch beim alten (schon beim neuen) Pegel. Kandidaten mitten in der Reihe und allmähliche Übergänge behalten den Zeitpunkt der Segmentierung; dort wäre eine Stufe, die weniger als 24 h vor dem nächsten Kandidaten liegt, ohnehin ein Ereignis.
-  - *Rückkehr (0.2.0):* Fällt der Pegel nach der Stufe bis zum nächsten Kandidaten wieder auf den alten Pegel (Teilung mit mindestens `min_rueckkehr_stunden` = 2 h je Seite, Gegensprung mindestens 3 dB, danach höchstens die halbe Stufe vom alten Pegel entfernt), endet die Stufe an der größten scharfen Gegenkante; der Text lautet dann „bis … UTC, danach wieder auf dem Pegel davor“, Kennzahl `rueckkehr`.
+  - *Rückkehr (0.2.0):* Fällt der Pegel nach der Stufe bis zum nächsten Kandidaten wieder auf den alten Pegel (Teilung mit mindestens `min_return_hours` = 2 h je Seite, Gegensprung mindestens 3 dB, danach höchstens die halbe Stufe vom alten Pegel entfernt), endet die Stufe an der größten scharfen Gegenkante; der Text lautet dann „bis … UTC, danach wieder auf dem Pegel davor“, Kennzahl `rueckkehr`.
   - Liegen nach beiden Schritten vor oder nach dem Zeitpunkt (bis zum Ende der Stufe) weniger als 24 h Daten, meldet sprung nichts: Das ist ein geschaltetes Ereignis, für das aenderung zuständig ist (auch mit offenem Ende).
   - *Ergebnis 0.2.0:* Auf acht Zeiträumen zwischen 13.11. und 07.12.2026 (alle Bänder) sind alle Stufen gleich wie mit 0.1.0, auch 13.11.–03.12. und KW 48 in der Tabelle unten. Es entfallen nur die Stufen vom 06.12. (2200, 160, 80, 60 und 40 m), weil der Störer nach etwa 20 h wieder aus war.
 - **wetterbezug:** Stundenwerte von Pegel und Wettergröße, jeweils ohne den üblichen Tagesgang und ohne langsame Änderungen über Tage (gleitender Median über 24 h abgezogen). Bewölkung, Luftfeuchte und Wind: Spearman ab |r| = 0,5 bei mindestens 48 Stunden. Niederschlag: Pegel in Regenstunden mindestens 3 dB über trockenen Stunden, mindestens 6 Regenstunden. Die Temperatur ist bewusst nicht dabei: Über wenige Wochen folgt sie dem Tagesgang und den Wetterlagen und ergab auf den Testdaten Scheinkorrelationen in allen Bändern.
@@ -978,7 +981,7 @@ Wer das Gerät bei sich stehen hat, schaltet zur Störungssuche oft einzelne Ger
 - Web-Formular, für das Handy ausgelegt: Knopf „Jetzt“ setzt den Beginn auf die aktuelle Uhrzeit; bei offenen Eingriffen setzt „Zurückgeschaltet – jetzt“ das Ende. Zuletzt geschaltete Geräte stehen als Auswahl bereit.
 - Papier oder Tabelle: Vorlage `vorlagen/eingriffsprotokoll.csv` (Semikolon, Ortszeit als TT.MM.JJJJ HH:MM, öffnet in Excel und LibreOffice), ausgedruckt beim Gerät. Später als Datei im Web-Formular hochladen; Einträge mit gleichem Beginn und Gerät werden übersprungen, mehrfaches Hochladen ist unschädlich.
 - Nachträglich: Einträge lassen sich jederzeit anlegen, ändern und löschen, auch für zurückliegende Tage. Jede Änderung wird mit Zeitpunkt, Person und altem Stand in einer Historie gespeichert; Löschen markiert den Eintrag nur.
-- Erfassungs-App (JSON-Export, Format `enams-eingriffe/2`, Schema-Version 1): Jeder Eintrag ist ein einzelner Schaltvorgang mit Zeitpunkt in UTC, `schaltung` ein/aus, Gerät (`kategorie`), Beschreibung, erfassender Person und Kennung `uid`. Einlesen mit `python -m enams.protokoll import eingriffe_export.json`; Übernahme: `schaltung` ein → eingeschaltet, aus → ausgeschaltet; `kategorie` → Gerät; `beschreibung` → Notiz (mit „Zeit unsicher ± N min“, falls `unsicherheit_min` gesetzt); `erfasst_von` → Person; Quelle „import“; ein Ende wird nicht gebildet, jeder Schaltvorgang bleibt ein eigener Eintrag. Je `uid` entsteht genau ein Eintrag: Erneuter Import derselben Datei ändert nichts, in der App geänderte Angaben werden als Änderung übernommen (alter Stand in der Historie), `storniert: true` markiert den Eintrag als gelöscht. Passen Format, Schema-Version oder Station nicht oder ist ein Eintrag fehlerhaft (Schaltung unbekannt, Zeit ohne Zeitzone, keine `uid`), wird nichts importiert. Die Vorlage (CSV) lässt sich ebenso einlesen: `python -m enams.protokoll import protokoll.csv --station 332`. Kontrolle wie im Bericht: `python -m enams.protokoll liste --station 332 --von 2026-11-30 --bis 2026-12-07`.
+- Erfassungs-App (JSON-Export, Format `enams-eingriffe/2`, Schema-Version 1): Jeder Eintrag ist ein einzelner Schaltvorgang mit Zeitpunkt in UTC, `schaltung` ein/aus, Gerät (`kategorie`), Beschreibung, erfassender Person und Kennung `uid`. Einlesen mit `python -m enams.protokoll import eingriffe_export.json`; Übernahme: `schaltung` ein → eingeschaltet, aus → ausgeschaltet; `kategorie` → Gerät; `beschreibung` → Notiz (mit „Zeit unsicher ± N min“, falls `unsicherheit_min` gesetzt); `erfasst_von` → Person; Quelle „import“; ein Ende wird nicht gebildet, jeder Schaltvorgang bleibt ein eigener Eintrag. Je `uid` entsteht genau ein Eintrag: Erneuter Import derselben Datei ändert nichts, in der App geänderte Angaben werden als Änderung übernommen (alter Stand in der Historie), `storniert: true` markiert den Eintrag als gelöscht. Passen Format, Schema-Version oder Station nicht oder ist ein Eintrag fehlerhaft (Schaltung unbekannt, Zeit ohne Zeitzone, keine `uid`), wird nichts importiert. Die Vorlage (CSV) lässt sich ebenso einlesen: `python -m enams.protokoll import protokoll.csv --station 332`. Kontrolle wie im Bericht: `python -m enams.protokoll list --station 332 --from 2026-11-30 --to 2026-12-07`.
 - Ablage: SQLite `daten/protokoll.sqlite` im Datenvolume, nicht im Repository (enthält Personen und Räume). Zeiten in UTC; die Umrechnung aus Ortszeit übernimmt das Programm (Zeitzone konfigurierbar, Default Europe/Berlin, auch über die Sommerzeitumstellung).
 
 **Darstellung in den Diagrammen**
@@ -994,7 +997,7 @@ Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer
 
 **Im Bericht**
 
-- Abschnitt 4.2: Tabelle der Eingriffe (Template-Version 0.11.0) mit Buchstabe, Zeitpunkt in UTC und darunter in Ortszeit (Zeitzone `protokoll.zeitzone_erfassung`, MEZ/MESZ), Art, Gerät, Notiz und gemessener Änderung sowie Protokollstand (Zeitpunkt der letzten Änderung). Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort, nicht gemessen. Die gemessene Änderung stammt aus den Merkmalen EINGRIFF\_WIRKUNG dieses Eingriffs: je Band die Differenz mit Vorzeichen und der Merkmalsnummer, beim Rückschalten mit Zusatz. Ohne solches Merkmal steht „keine ab 3 dB“, wenn vor und nach dem Zeitpunkt genug Messungen liegen, sonst „nicht messbar“. Ende und Ort des Eingriffs erscheinen nicht, weil die Erfassung sie praktisch nie füllt; die erfassende Person erscheint ebenfalls nicht (Template-Version 0.13.0), sie bleibt im Protokoll.
+- Abschnitt 4.2: Tabelle der Eingriffe (Template-Version 0.11.0) mit Buchstabe, Zeitpunkt in UTC und darunter in Ortszeit (Zeitzone `intervention_log.entry_timezone`, MEZ/MESZ), Art, Gerät, Notiz und gemessener Änderung sowie Protokollstand (Zeitpunkt der letzten Änderung). Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort, nicht gemessen. Die gemessene Änderung stammt aus den Merkmalen EINGRIFF\_WIRKUNG dieses Eingriffs: je Band die Differenz mit Vorzeichen und der Merkmalsnummer, beim Rückschalten mit Zusatz. Ohne solches Merkmal steht „keine ab 3 dB“, wenn vor und nach dem Zeitpunkt genug Messungen liegen, sonst „nicht messbar“. Ende und Ort des Eingriffs erscheinen nicht, weil die Erfassung sie praktisch nie füllt; die erfassende Person erscheint ebenfalls nicht (Template-Version 0.13.0), sie bleibt im Protokoll.
 - Abschnitt 6: Buchstaben-Marker in den Diagrammen.
 - Abschnitt 7: Merkmale EINGRIFF\_WIRKUNG. Das Sprachmodell erhält Art, Gerät, Zeit und gemessene Änderung je Eingriff, aber keine Personen.
 - Nachtrag nach Berichtserzeugung: Ändert sich das Protokoll für einen bereits berichteten Zeitraum, zeigt die Web-Oberfläche „Protokoll seit Bericht geändert“; der Bericht kann als neue Version erzeugt werden (7d, Versionen).
@@ -1014,7 +1017,7 @@ Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer
 
 ## 7k. Begriffe und Kennzeichnung: Merkmal, Eingriff, Störbild
 
-Seit Programmversion 0.2.0 und Template-Version 0.5.0 heißt das Ergebnis einer automatischen Prüfung überall **Merkmal** statt „Finding“: im Bericht, im Glossar, im Protokoll (Schlüssel `merkmale`), in der Konfiguration (Abschnitt `merkmale`; eine lokale Konfiguration mit dem alten Abschnitt `findings` wird beim Laden übernommen) und im Code (Modul `enams/merkmale.py`, Klasse `Merkmal`). Auch Aussagen zur Datenqualität (Lücken, Gerätefehler, Kalibrierung) sind Merkmale; unterschieden werden sie über die Art im Wissenskatalog (7h) und den Schweregrad. Einen eigenen Begriff „Hinweis“ dafür gibt es bewusst nicht, weil „Hinweis“ im Bericht für den Schweregrad info steht.
+Seit Programmversion 0.2.0 und Template-Version 0.5.0 heißt das Ergebnis einer automatischen Prüfung überall **Merkmal** statt „Finding“: im Bericht, im Glossar, im Protokoll (Schlüssel `merkmale`), in der Konfiguration bis zur Umstellung auf englische Schlüssel (Abschnitt `merkmale`, seitdem wieder `findings`) und im Code (Modul `enams/merkmale.py`, Klasse `Merkmal`). Auch Aussagen zur Datenqualität (Lücken, Gerätefehler, Kalibrierung) sind Merkmale; unterschieden werden sie über die Art im Wissenskatalog (7h) und den Schweregrad. Einen eigenen Begriff „Hinweis“ dafür gibt es bewusst nicht, weil „Hinweis“ im Bericht für den Schweregrad info steht.
 
 **Kennzeichnung im Bericht und in den Diagrammen**
 
@@ -1042,9 +1045,9 @@ Umsetzung in `enams/stoerbilder.py` (deterministisch, ohne KI; eigene Versionsnu
 
 1. Je Störer-Merkmal eine Aktivitätsreihe über die vorhandenen Messzeitpunkte des Berichts: 1, wenn der Zeitpunkt in einem Zeitbereich des Merkmals liegt, sonst 0. Zeitpunkte ohne Messung zählen nicht.
 2. Paarweise Korrelation nach Pearson (bei 0/1-Reihen der Phi-Koeffizient).
-3. Gruppierung mit vollständiger Verknüpfung (complete linkage, scipy): Ein Störbild entsteht nur, wenn **jedes** Paar darin mindestens `stoerbilder.korrelation_min` erreicht (Default 0,8). Ketten (A ähnlich B, B ähnlich C, A aber nicht C) werden nicht zusammengefasst.
+3. Gruppierung mit vollständiger Verknüpfung (complete linkage, scipy): Ein Störbild entsteht nur, wenn **jedes** Paar darin mindestens `interference_patterns.correlation_min` erreicht (Default 0,8). Ketten (A ähnlich B, B ähnlich C, A aber nicht C) werden nicht zusammengefasst.
 4. Merkmale, deren Reihe sich nicht ändert (an allen Messzeitpunkten aktiv oder an keinem, z. B. Dauerträger oder Kanten über den ganzen Zeitraum), haben keine bestimmbare Korrelation.
-5. Wiederkehr (`stoerbilder.wiederkehr`, Default an): Zwei Merkmale gelten als erneutes Auftreten derselben Quelle, wenn sie dieselbe Kategorie haben und sich ihre Frequenzbereiche überwiegend decken (Schnitt durch Vereinigung mindestens `stoerbilder.frequenz_ueberdeckung_min`, Default 0,5; Kennzahl `bereiche` vor `von_mhz`/`bis_mhz`). Die Gruppen aus Schritt 3, die eine solche Wiederholung verbindet, werden zusammengeführt, auch über mehrere Schritte (transitiv). Merkmale ohne Frequenzbereich werden so nicht verbunden. Ohne Verbindung bildet ein Merkmal ein Störbild für sich.
+5. Wiederkehr (`interference_patterns.recurrence`, Default an): Zwei Merkmale gelten als erneutes Auftreten derselben Quelle, wenn sie dieselbe Kategorie haben und sich ihre Frequenzbereiche überwiegend decken (Schnitt durch Vereinigung mindestens `interference_patterns.frequency_overlap_min`, Default 0,5; Kennzahl `bereiche` vor `von_mhz`/`bis_mhz`). Die Gruppen aus Schritt 3, die eine solche Wiederholung verbindet, werden zusammengeführt, auch über mehrere Schritte (transitiv). Merkmale ohne Frequenzbereich werden so nicht verbunden. Ohne Verbindung bildet ein Merkmal ein Störbild für sich.
 6. Kennzeichnung A … Z, dann AA, AB …, chronologisch nach erstem Auftreten (Störbild A enthält das Merkmal mit der kleinsten Nummer). Jedes Störer-Merkmal gehört zu genau einem Störbild.
 7. Farbe: die der Hauptkategorie (Kategorie mit den meisten Merkmalen im Störbild, bei Gleichstand die des ersten Merkmals). Jede der 17 Störer-Kategorien hat im Wissenskatalog eine eigene Farbe (`farbe`, geprüft von `pruefe_katalog`). Die Farben sind nach größtem Farbabstand (OKLab) gewählt; die häufigsten Kategorien haben die deutlichsten. Bei 17 Farben sind nicht alle Paare für farbfehlsichtige Leser unterscheidbar, deshalb stehen Buchstabe und Kategoriename immer dabei. Die Schrift auf dem Kennzeichen ist schwarz oder weiß, je nach Kontrast.
 8. Priorität in dB h = Dauer × Erhöhung (`bewerte`). Dauer: gültige Messungen (ohne die ungültigen aus 5.2), in denen ein Merkmal des Störbilds aktiv ist, × Messraster. Erhöhung: Median über diese Messungen; je Messung der größte Wert über die Frequenzbereiche der aktiven Merkmale von Rauschboden (Median über die Bins, `kennzahlen.pegelreihe`; volle Bins, wenn sie 80 % des Bereichs abdecken, sonst die Übersicht) minus Ruhepegel. Ruhepegel aus Messungen ohne das Störbild: innerhalb ±2 h (mindestens 3, vor dem Einschalten und nach dem Ausschalten), sonst zur selben Uhrzeit an anderen Tagen (mindestens 2), sonst alle (mindestens 6). Ein Absinken zählt als 0 (gemessener Wert im Protokoll als `erhoehung_roh_db`). Ohne Frequenzbereich oder ohne Ruhemessungen bleibt die Priorität offen („–“).
@@ -1146,7 +1149,7 @@ Leistet das Programm, was die Leser eines Berichts brauchen, und sind die Ergebn
 | ID | Szenario | Erwartete Reaktion | Maß | Stand |
 | --- | --- | --- | --- | --- |
 | F1 | Ein Funkamateur erzeugt den Bericht für KW 48 aus den Tages-ZIPs der Station 332. | Kennzahlen und Merkmale stimmen mit den geprüften Werten der Testwoche überein. | Regressionstest `test_bericht_kw48_pdf`: Abdeckung, DCF77-Median 60,4 dB(µV/m) ± 0,1 dB, Gerätefehler 27.11. 07:10, Ausfall 25.11. 07:50 | erfüllt |
-| F2 | Das Sprachmodell schreibt eine Zahl in die Interpretation, die nicht aus den Kennzahlen folgt. | Der Entwurf wird verworfen und mit der Fehlerliste neu angefordert; nach `versuche` Fehlversuchen erscheint „Interpretation nicht verfügbar“. | Keine ungeprüfte Zahl im Bericht; Tests in `tests/test_ki.py` | erfüllt |
+| F2 | Das Sprachmodell schreibt eine Zahl in die Interpretation, die nicht aus den Kennzahlen folgt. | Der Entwurf wird verworfen und mit der Fehlerliste neu angefordert; nach `attempts` Fehlversuchen erscheint „Interpretation nicht verfügbar“. | Keine ungeprüfte Zahl im Bericht; Tests in `tests/test_ki.py` | erfüllt |
 | F3 | Derselbe Tag liegt als CSV des Geräts und in der Gerätedatenbank vor. | Beide Quellen ergeben dieselbe Frequenzachse und dieselben Pegel; eine Abweichung über 0,1 dB wird Merkmal. | Dump vom 30.11.2026: Werte auf 0,0003 dB gleich (4a) | erfüllt |
 | F4 | Am 25.11. fällt das Gerät von 07:50 bis 15:00 UTC aus. | Die Lücke erscheint als Merkmal und zählt nicht als ruhige Zeit; der Bericht nennt die Zahl verworfener Werte je Grund und alle Merkmale, auch die negativen Ergebnisse. | Merkmal KEINE\_MESSDATEN im Regressionstest; Regel „keine selektive Berichterstattung“ (7d) | erfüllt |
 | F5 | Ein Leser will wissen, welcher Störer am meisten stört. | Die Zusammenfassung nennt die fünf wichtigsten Störbilder nach Priorität (Dauer × Erhöhung), nicht nach Zahl der Merkmale. | Störbild J (Priorität 97) vor B (Priorität 0, 17 Merkmale) in KW 48 | erfüllt |
@@ -1180,8 +1183,8 @@ Verstehen die Leser den Bericht, und kommen Nutzer mit der Bedienung zurecht?
 | ID | Szenario | Erwartete Reaktion | Maß | Stand |
 | --- | --- | --- | --- | --- |
 | I1 | Ein Leser ohne Vorwissen will wissen, welche Aussagen gemessen und welche vom Sprachmodell formuliert sind. | KI-Texte sind blau, mit Randbalken und Kürzel „KI“; Abschnitt 3 erklärt den Farbschlüssel. Die Trennung bleibt im Schwarzweißdruck erhalten. | Herkunft je Textblock (7d); Test der Kennzeichnung `data-herkunft="ki"` in `tests/test_ki.py` | erfüllt |
-| I2 | Ein neuer Nutzer will seinen ersten Wochenbericht erzeugen. | Ein Befehl genügt (`python -m enams.bericht --wochen`); Fachbegriffe im Bericht führen zum Glossar (Anhang D). | erster Bericht nach README ohne fremde Hilfe in 30 min; nicht mit Nutzern erprobt | offen |
-| I3 | Der Nutzer gibt widersprüchliche oder falsche Optionen an, z. B. `--wochen` und `--von` zugleich oder ein unbekanntes Sprachmodell. | Abbruch vor der Auswertung mit verständlicher Meldung, ohne halbe Ausgabedateien. | Rückgabewert 2; Tests in `tests/test_einsaetze.py`, `tests/test_bericht.py` und `tests/test_ki.py` | erfüllt |
+| I2 | Ein neuer Nutzer will seinen ersten Wochenbericht erzeugen. | Ein Befehl genügt (`python -m enams.bericht --weeks`); Fachbegriffe im Bericht führen zum Glossar (Anhang D). | erster Bericht nach README ohne fremde Hilfe in 30 min; nicht mit Nutzern erprobt | offen |
+| I3 | Der Nutzer gibt widersprüchliche oder falsche Optionen an, z. B. `--weeks` und `--from` zugleich oder ein unbekanntes Sprachmodell. | Abbruch vor der Auswertung mit verständlicher Meldung, ohne halbe Ausgabedateien. | Rückgabewert 2; Tests in `tests/test_einsaetze.py`, `tests/test_bericht.py` und `tests/test_ki.py` | erfüllt |
 | I4 | Der Nutzer erzeugt eine neue Version eines Berichts und vergisst die Beschreibung der Änderung. | Ein Texteditor öffnet sich; eine leere Beschreibung bricht ab (wie `git commit`). | Tests zur Änderungshistorie | erfüllt |
 | I5 | Ein Leser mit Screenreader öffnet das PDF. | Überschriften, Tabellen und Abbildungen sind als Struktur erkennbar; Diagramme haben einen Alternativtext. | Alternativtexte vorhanden; PDF ohne Tags (WeasyPrint-Option `pdf_tags` aus) | teilweise |
 
@@ -1191,9 +1194,9 @@ Entsteht ein brauchbarer Bericht, auch wenn Dienste oder Verbindungen ausfallen?
 
 | ID | Szenario | Erwartete Reaktion | Maß | Stand |
 | --- | --- | --- | --- | --- |
-| Z1 | Das Sprachmodell ist nicht erreichbar, lehnt ab oder überschreitet die Zeit. | Der Bericht entsteht trotzdem, mit „Interpretation nicht verfügbar“; der Grund steht im Protokoll. | Tests in `tests/test_ki.py`; Option `--ohne-ki` | erfüllt |
+| Z1 | Das Sprachmodell ist nicht erreichbar, lehnt ab oder überschreitet die Zeit. | Der Bericht entsteht trotzdem, mit „Interpretation nicht verfügbar“; der Grund steht im Protokoll. | Tests in `tests/test_ki.py`; Option `--no-ai` | erfüllt |
 | Z2 | Der Wetterdienst liefert keine Daten. | Der Bericht enthält statt der Tabelle den Satz „Wetterdaten konnten nicht automatisch bestimmt werden.“ | Tests in `tests/test_wetter.py` | erfüllt |
-| Z3 | Mit `--aus-datenbank` ist die Gerätedatenbank nicht erreichbar. | Der Bericht entsteht aus den vorhandenen Tagesdateien und nennt an den betroffenen Stellen den Grund („nicht abgerufen – …“). | 4a, Gerätedaten im Bericht | erfüllt |
+| Z3 | Mit `--from-database` ist die Gerätedatenbank nicht erreichbar. | Der Bericht entsteht aus den vorhandenen Tagesdateien und nennt an den betroffenen Stellen den Grund („nicht abgerufen – …“). | 4a, Gerätedaten im Bericht | erfüllt |
 | Z4 | Ein Abgleich holt einen Tag, bevor er abgeschlossen ist, oder bricht ab. | Der nächste Abgleich ersetzt die selbst erzeugte Datei; Dateien des Geräts werden nie überschrieben. | Kennung im ZIP-Kommentar, Nachlauf 60 min (4a) | erfüllt |
 | Z5 | Die Berichtserzeugung bricht während des PDFs ab. | Es bleibt keine scheinbar fertige Version zurück: Das Protokoll wird als Letztes geschrieben und steht für „Version fertig“. | Reihenfolge in `erzeugen.py` | erfüllt |
 
@@ -1205,7 +1208,7 @@ Sind Zugangsdaten und private Daten geschützt, und lässt sich nachweisen, was 
 | --- | --- | --- | --- | --- |
 | S1 | Ein Entwickler will versehentlich `config.local.json`, `.env` oder einen API-Schlüssel committen. | Der pre-commit-Hook bricht ab; pre-push und GitHub Actions prüfen ein zweites und drittes Mal (3b). | 20 Testfälle der Geheimnis-Prüfung; Gesamtprüfung `make geheimnisse` | erfüllt |
 | S2 | Ein Bericht mit Rohdaten-ZIP wird an Dritte weitergegeben. | Konfiguration in Bericht, Protokoll und ZIP enthält keine Passwörter und Schlüssel. | `test_rohdaten_zip_ohne_zugangsdaten`, `ohne_geheimnisse` | erfüllt |
-| S3 | Für die Interpretation werden Daten an ein Sprachmodell in der Cloud geschickt. | Nur Kennzahlen und Merkmale gehen hinaus, keine Rohdaten, Koordinaten, Bericht-ID, Personen oder Notizen; wer keine Daten nach außen geben will, nutzt ein lokales Modell (`--modell qwen4`). | Inhalt der Eingabe im Protokoll (`ki.eingabe`), 7d | erfüllt |
+| S3 | Für die Interpretation werden Daten an ein Sprachmodell in der Cloud geschickt. | Nur Kennzahlen und Merkmale gehen hinaus, keine Rohdaten, Koordinaten, Bericht-ID, Personen oder Notizen; wer keine Daten nach außen geben will, nutzt ein lokales Modell (`--model qwen4`). | Inhalt der Eingabe im Protokoll (`ki.eingabe`), 7d | erfüllt |
 | S4 | Der Empfänger eines Berichts will prüfen, ob PDF, HTML und ZIP unverändert sind. | Prüfsummendatei mit SHA-256 je Datei; das Protokoll führt jede Eingabedatei mit SHA-256. | `…_Pruefsummen.sha256`, `eingaben[].sha256` | erfüllt |
 | S5 | Jemand fragt, wer eine Version erzeugt hat und was sich gegenüber der vorigen geändert hat. | Änderungshistorie mit Zeit, Software-Versionen und Beschreibung je Version; Versionen von Programm, Vorlage, Verfahren und Helfern im Bericht. | Abschnitt 8 des Berichts, Protokoll `historie` | erfüllt |
 | S6 | Ein Dritter will sicher sein, dass ein Bericht wirklich von dieser Station stammt. | Bericht ist digital signiert. | Prüfsummen zeigen nur Unverändertheit, nicht die Herkunft. | offen |
@@ -1232,7 +1235,7 @@ Lässt sich das Programm in anderen Umgebungen betreiben und an andere Einsätze
 | X1 | Betrieb auf einer Synology NAS (x86\_64 oder ARMv8) im Container Manager | Container `enams` startet mit eingehängten Ordnern; Konfiguration und Daten überstehen Updates. | getestet auf Linux-Rechner; NAS noch nicht | teilweise |
 | X2 | Einsatz außerhalb Deutschlands | Wetter kommt von Open-Meteo statt Bright Sky; DCF77-Erwartungswerte passen zur Region. | Wetter umgesetzt; Erwartungswerte bisher nur Süddeutschland (8) | teilweise |
 | X3 | Ein Gerät ohne Netzwerkzugang | Auswertung allein aus den Tages-ZIPs; Gerätedaten fehlen mit Begründung. | Datei-Import (4a) | erfüllt |
-| X4 | Daten sollen das eigene Netz nicht verlassen. | Cloud-Modell wird durch ein lokales ersetzt, mit derselben Prüfung und demselben Bericht. | `--modell qwen4` (7d) | erfüllt |
+| X4 | Daten sollen das eigene Netz nicht verlassen. | Cloud-Modell wird durch ein lokales ersetzt, mit derselben Prüfung und demselben Bericht. | `--model qwen4` (7d) | erfüllt |
 | X5 | Auswertung vieler Stationen über die zentrale ENAMS-Datenbank | Zweiter Adapter hinter derselben Repository-Schnittstelle | Zugang und Schema ungeklärt (8) | offen |
 
 ### Betriebssicherheit (mittel)
@@ -1459,46 +1462,46 @@ enams-auswertung/
 
 ```json
 {
-  "standort_default": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "land": "DE"},
-  "datenbank": {
-    "datenbank": "ENAMSpublic",
-    "tabelle_messungen": "aligneddata",
-    "tabelle_kalibrierung": "alignmentdata",
-    "nachlauf_min": 60,
-    "zugang": {"host": "", "port": 3306, "benutzer": "", "passwort": ""}
+  "default_location": {"name": "Baunatal", "lat": 51.2577, "lon": 9.4183, "country": "DE"},
+  "database": {
+    "database": "ENAMSpublic",
+    "table_measurements": "aligneddata",
+    "table_calibration": "alignmentdata",
+    "trailing_min": 60,
+    "access": {"host": "", "port": 3306, "user": "", "password": ""}
   },
-  "sprachmodell": {
-    "aktiv": true, "auswahl": "claude", "versuche": 3,
-    "zugang": {"anthropic": {"api_schluessel": ""}, "openai": {"url": "https://api.openai.com/v1", "api_schluessel": ""},
+  "language_model": {
+    "enabled": true, "default": "claude", "attempts": 3,
+    "access": {"anthropic": {"api_key": ""}, "openai": {"url": "https://api.openai.com/v1", "api_key": ""},
                "ollama": {"url": "http://127.0.0.1:11434"}},
-    "modelle": {
-      "claude": {"anbieter": "anthropic", "modell": "claude-opus-5-5", "effort": "high", "fallbacks": "default",
+    "models": {
+      "claude": {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high", "fallbacks": "default",
                  "timeout_s": 300, "max_tokens": 16000},
-      "chatgpt": {"anbieter": "openai", "modell": "gpt-5", "effort": "medium", "timeout_s": 300, "max_tokens": 16000}}
+      "chatgpt": {"provider": "openai", "model": "gpt-5", "effort": "medium", "timeout_s": 300, "max_tokens": 16000}}
   },
-  "bericht": {"logo": "vorlagen/DARC_Logo.svg", "rohdaten_zip_manuell": true, "rohdaten_zip_automatisch": false},
-  "protokoll": {"datenbank": "daten/protokoll.sqlite", "zeitzone_erfassung": "Europe/Berlin"},
-  "eingriffe": {"fenster_min": 30, "schwelle_db": 3.0, "min_messungen": 2},
+  "report": {"logo": "vorlagen/DARC_Logo.svg", "raw_data_zip_manual": true, "raw_data_zip_automatic": false},
+  "intervention_log": {"database": "daten/protokoll.sqlite", "entry_timezone": "Europe/Berlin"},
+  "eingriffe": {"window_min": 30, "threshold_db": 3.0, "min_measurements": 2},
   "dcf77": {
-    "standort": "Süddeutschland",
-    "erwartung_dbuvm": 60.0,
-    "toleranz_db": 3.0,
-    "referenz_bandbreite": "1.52 kHz",
-    "bandbreiten_schwelle_db": 3.0
+    "location": "Süddeutschland",
+    "expected_dbuvm": 60.0,
+    "tolerance_db": 3.0,
+    "reference_bandwidth": "1.52 kHz",
+    "bandwidth_threshold_db": 3.0
   },
-  "merkmale": {
-    "systematisch_min_tage": 5,
-    "sender_aus_toleranz_db": 6.0,
-    "geraetefehler_abfall_db": 20.0,
-    "zusammenfassen_max_abstand_min": 30,
-    "kalibrier_toleranz_db": 0.1
+  "findings": {
+    "systematic_min_days": 5,
+    "transmitter_off_tolerance_db": 6.0,
+    "device_fault_drop_db": 20.0,
+    "merge_max_gap_min": 30,
+    "calibration_tolerance_db": 0.1
   },
-  "stoerbilder": {
-    "korrelation_min": 0.8,
-    "wiederkehr": true,
-    "frequenz_ueberdeckung_min": 0.5
+  "interference_patterns": {
+    "correlation_min": 0.8,
+    "recurrence": true,
+    "frequency_overlap_min": 0.5
   },
-  "baender_khz": {
+  "bands_khz": {
     "2200 m": [135.7, 137.8], "630 m": [472.0, 479.0], "160 m": [1810.0, 2000.0],
     "80 m": [3500.0, 3800.0], "60 m": [5351.5, 5366.5], "40 m": [7000.0, 7200.0],
     "30 m": [10100.0, 10150.0], "20 m": [14000.0, 14350.0], "17 m": [18068.0, 18168.0],
@@ -1596,20 +1599,20 @@ LOKAL_PFAD = Path(os.environ.get("ENAMS_CONFIG_LOCAL", WURZEL / "config.local.js
 
 # Gerüst der lokalen Datei beim ersten Start; Werte trägt der Betreiber selbst ein.
 LOKAL_VORLAGE = {
-    "_hinweis": "Lokale Konfiguration. Nicht veröffentlichen (steht in .gitignore). "
+    "_note": "Lokale Konfiguration. Nicht veröffentlichen (steht in .gitignore). "
                 "Werte hier überschreiben config.default.json.",
-    "datenbank": {"zugang": {"host": "", "port": 3306, "benutzer": "", "passwort": ""}},
-    "sprachmodell": {"zugang": {"anthropic": {"api_schluessel": ""}, "openai": {"api_schluessel": ""}}},
+    "database": {"access": {"host": "", "port": 3306, "user": "", "password": ""}},
+    "language_model": {"access": {"anthropic": {"api_key": ""}, "openai": {"api_key": ""}}},
 }
 # Schlüsselnamen, die in der Default-Datei leer bleiben müssen
 GEHEIM = {"passwort", "password", "api_schluessel", "api_key", "token", "secret"}
 # Umgebungsvariablen haben Vorrang (z. B. Docker-Secrets): Variable -> Pfad in der Konfiguration
 UMGEBUNG = {
-    "ENAMS_DB_HOST": ("datenbank", "zugang", "host"),
-    "ENAMS_DB_USER": ("datenbank", "zugang", "benutzer"),
-    "ENAMS_DB_PASSWORD": ("datenbank", "zugang", "passwort"),
-    "ENAMS_LLM_API_KEY": ("sprachmodell", "zugang", "anthropic", "api_schluessel"),
-    "ENAMS_OPENAI_API_KEY": ("sprachmodell", "zugang", "openai", "api_schluessel"),
+    "ENAMS_DB_HOST": ("database", "access", "host"),
+    "ENAMS_DB_USER": ("database", "access", "user"),
+    "ENAMS_DB_PASSWORD": ("database", "access", "password"),
+    "ENAMS_LLM_API_KEY": ("language_model", "access", "anthropic", "api_key"),
+    "ENAMS_OPENAI_API_KEY": ("language_model", "access", "openai", "api_key"),
 }
 
 
@@ -1671,7 +1674,7 @@ def standort(einsatz: dict | None, cfg: dict) -> tuple[dict, bool]:
     if einsatz and einsatz.get("lat") is not None and einsatz.get("lon") is not None:
         return {"name": einsatz.get("standort") or "Einsatzort", "lat": round(float(einsatz["lat"]), n),
                 "lon": round(float(einsatz["lon"]), n), "land": einsatz.get("land") or "DE", "gerundet_grad": 10.0 ** -n}, False
-    return dict(cfg["standort_default"]), True
+    return dict(cfg["default_location"]), True
 ```
 
 ### enams/quellen/csv\_dateien.py
@@ -1783,11 +1786,11 @@ META_FELDER = ["R_VERS", "P_VERS", "DAT_TYP", "FFT_Window", "Noise_Bandwidth", "
 def verbinde(cfg: dict):
     """Schreibgeschützte Verbindung. Zugangsdaten stehen nie im Repository."""
     import pymysql  # erst hier, damit der CSV-Weg ohne Datenbanktreiber läuft
-    c = cfg["datenbank"]; z = c["zugang"]  # Zugangsdaten aus config.local.json oder Umgebungsvariablen
-    if not (z.get("host") and z.get("benutzer")):
+    c = cfg["database"]; z = c["access"]  # Zugangsdaten aus config.local.json oder Umgebungsvariablen
+    if not (z.get("host") and z.get("user")):
         raise RuntimeError("Datenbankzugang fehlt – in config.local.json eintragen")
-    conn = pymysql.connect(host=z["host"], port=int(z.get("port", 3306)), user=z["benutzer"],
-                           password=z.get("passwort", ""), database=c["datenbank"], autocommit=True)
+    conn = pymysql.connect(host=z["host"], port=int(z.get("port", 3306)), user=z["user"],
+                           password=z.get("password", ""), database=c["database"], autocommit=True)
     with conn.cursor() as cur:
         cur.execute("SET SESSION TRANSACTION READ ONLY")
         # Bewusst KEIN 'SET time_zone': M_Start dient nur als Schlüssel, die Messzeit kommt aus M_Times.
@@ -1862,7 +1865,7 @@ def zu_spektren(dekodiert: list[dict], art: str = "RMS") -> Spektren:
 def lese_messungen(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc: dt.datetime) -> list[dict]:
     """Messungen eines Zeitraums. Weil M_Start versetzt sein kann, wird großzügig abgefragt
     und anschließend nach der echten Messzeit (M_Times) gefiltert."""
-    t = cfg["datenbank"]["tabelle_messungen"]
+    t = cfg["database"]["table_measurements"]
     puffer = dt.timedelta(hours=3)
     sql = f"SELECT {', '.join(SPALTEN_MESSUNG)} FROM {t} WHERE DEV_ID=%s AND M_Start >= %s AND M_Start < %s ORDER BY M_Start"
     with conn.cursor() as cur:
@@ -1887,7 +1890,7 @@ def dekodiere_kalibrierung(rec: dict) -> dict:
 def lese_kalibrierung(conn, cfg: dict, station: int) -> dict | None:
     """Neuester Kalibrierdatensatz einer Station; dient im Bericht der Nachweisführung
     (die Korrekturen sind in den Spektren bereits angewendet)."""
-    t = cfg["datenbank"]["tabelle_kalibrierung"]
+    t = cfg["database"]["table_calibration"]
     with conn.cursor() as cur:
         cur.execute(f"SELECT * FROM {t} WHERE DEV_ID=%s ORDER BY CAL_DATE DESC LIMIT 1", (station,))
         r = cur.fetchone()
@@ -2118,8 +2121,8 @@ def kennzahlen(sp: Spektren) -> dict[str, np.ndarray]:
 def bewertung(k: dict[str, np.ndarray], cfg: dict) -> dict:
     """Anteil gültiger Messungen je Bandbreite im Bereich Erwartung ± Toleranz (Konfiguration je Standort)."""
     c = cfg["dcf77"]
-    lo, hi = c["erwartung_dbuvm"] - c["toleranz_db"], c["erwartung_dbuvm"] + c["toleranz_db"]
-    res = {"gueltig_von": lo, "gueltig_bis": hi, "standort": c["standort"]}
+    lo, hi = c["expected_dbuvm"] - c["tolerance_db"], c["expected_dbuvm"] + c["tolerance_db"]
+    res = {"gueltig_von": lo, "gueltig_bis": hi, "standort": c["location"]}
     for name in BANDBREITEN_BINS:
         v = k[name][~np.isnan(k[name])]
         res[name] = {"median": float(np.median(v)), "anteil_gueltig": float(np.mean((v >= lo) & (v <= hi))),
@@ -2179,7 +2182,7 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
     for tag, bs in pro_tag.items():
         for a, b in bs:
             fenster.setdefault((a.time(), b - a), []).append((a, b))
-    min_tage = cfg["merkmale"]["systematisch_min_tage"]
+    min_tage = cfg["findings"]["systematic_min_days"]
     systematisch = {k for k, v in fenster.items() if len(v) >= min_tage}
     out = []
     for (t0, dauer), spans in fenster.items():
@@ -2195,18 +2198,18 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
 
 def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]:
     """dcf: Spalten zeit (UTC), traeger, rauschen, l152, l915 (siehe dcf77.kennzahlen)."""
-    f, d = cfg["merkmale"], cfg["dcf77"]
+    f, d = cfg["findings"], cfg["dcf77"]
     r = dt.timedelta(minutes=raster_min)
-    zus = dt.timedelta(minutes=f["zusammenfassen_max_abstand_min"])
+    zus = dt.timedelta(minutes=f["merge_max_gap_min"])
     med_t, med_r = dcf.traeger.median(), dcf.rauschen.median()
-    fehler = dcf[(dcf.traeger < med_t - f["geraetefehler_abfall_db"]) & (dcf.rauschen < med_r - f["geraetefehler_abfall_db"])]
-    sender_aus = dcf[(dcf.traeger < med_t - f["sender_aus_toleranz_db"]) & ((dcf.rauschen - med_r).abs() < f["sender_aus_toleranz_db"])]
-    bandbreite = dcf[((dcf.l915 - dcf.l152) > d["bandbreiten_schwelle_db"]) & ~dcf.index.isin(fehler.index)]
+    fehler = dcf[(dcf.traeger < med_t - f["device_fault_drop_db"]) & (dcf.rauschen < med_r - f["device_fault_drop_db"])]
+    sender_aus = dcf[(dcf.traeger < med_t - f["transmitter_off_tolerance_db"]) & ((dcf.rauschen - med_r).abs() < f["transmitter_off_tolerance_db"])]
+    bandbreite = dcf[((dcf.l915 - dcf.l152) > d["bandwidth_threshold_db"]) & ~dcf.index.isin(fehler.index)]
     regeln = [
         (fehler, "Gerätefehler", "fehler", "DCF77-Träger und Rauschen gemeinsam eingebrochen → Antenne/Empfänger gestört, ungültig"),
         (sender_aus, "Referenzsender aus", "info", "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet"),
         (bandbreite, "DCF77 Bandbreitenabweichung", "warnung",
-         f"DCF77 bei 9,15 kHz > {d['bandbreiten_schwelle_db']:.0f} dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster"),
+         f"DCF77 bei 9,15 kHz > {d['bandwidth_threshold_db']:.0f} dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster"),
     ]
     out = []
     for sub, typ, schwere, text in regeln:
@@ -2237,7 +2240,7 @@ def versatz_mstart(meta: list[dict]) -> list[Merkmal]:
 def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.date, cfg: dict) -> list[Merkmal]:
     """CSV (dBµV/m) gegen Datenbank (bereits + 106,99 dB) für dieselben Messzeitpunkte."""
     d = np.nanmax(np.abs(csv_werte - db_werte))
-    if d <= cfg["merkmale"]["kalibrier_toleranz_db"]:
+    if d <= cfg["findings"]["calibration_tolerance_db"]:
         return []
     start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
     return [Merkmal("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab", [(start, start + dt.timedelta(days=1))])]
@@ -2642,7 +2645,7 @@ import numpy as np
 from .. import merkmale as mm
 from . import helfer
 
-STANDARD = {"fenster_min": 30, "schwelle_db": 3.0, "min_messungen": 2}
+STANDARD = {"window_min": 30, "threshold_db": 3.0, "min_measurements": 2}
 
 
 def _median(sp, von, bis):
@@ -2653,7 +2656,7 @@ def _median(sp, von, bis):
 @helfer("eingriffe", "0.1.0", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **k.cfg.get("eingriffe", {}), **parameter}
-    w = dt.timedelta(minutes=p["fenster_min"])
+    w = dt.timedelta(minutes=p["window_min"])
     out = []
     for e in getattr(k, "eingriffe", []):
         zeitpunkte = [("Schalten", e.beginn_utc)] + ([("Rückschalten", e.ende_utc)] if e.ende_utc else [])
@@ -2661,10 +2664,10 @@ def pruefe(k, **parameter):
             for sp in k.spektren:
                 vor, n1 = _median(sp, t - w, t)
                 nach, n2 = _median(sp, t, t + w)
-                if min(n1, n2) < p["min_messungen"] or np.isnan(vor) or np.isnan(nach):
+                if min(n1, n2) < p["min_measurements"] or np.isnan(vor) or np.isnan(nach):
                     continue
                 d = nach - vor
-                if abs(d) >= p["schwelle_db"]:
+                if abs(d) >= p["threshold_db"]:
                     bereich = f"{sp.frequenzen_hz[0] / 1e6:.2f}–{sp.frequenzen_hz[-1] / 1e6:.2f} MHz".replace(".", ",")
                     out.append(mm.Merkmal("Wirkung Eingriff", "info",
                                           f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {was}): Rauschpegel {bereich} "

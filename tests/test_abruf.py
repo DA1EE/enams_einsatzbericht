@@ -70,7 +70,7 @@ def test_abgleich_regeln(tmp_path):
     assert [x["status"] for x in r] == ["aktuell", "geraet"] and aufrufe == []  # vollständig: keine Abfrage
     assert r[1]["ergaenzt"] == 2
     r = abgleich(tmp_path, tage[:2], 332, _hole(m, aufrufe), spaet, "ENAMS-Auswertung x", neu=True)
-    assert [x["status"] for x in r] == ["aktualisiert", "ergaenzt"]             # --neu, Gerätedatei bleibt trotzdem
+    assert [x["status"] for x in r] == ["aktualisiert", "ergaenzt"]             # --refresh, Gerätedatei bleibt trotzdem
     with zipfile.ZipFile(tmp_path / "332_2026-12-01.zip") as zf:
         assert zf.namelist() == ["RSFS332_2026-12-01_300.csv"]
 

@@ -25,9 +25,9 @@ from .. import merkmale as mm
 from ..zeitreihen import Uebersicht, mad, nanmedian, uebersicht, z
 from . import helfer
 
-STANDARD = {"ab_khz": 1500.0, "belegt_db": 6.0, "faktor_mad": 3.0, "min_hub_db": 1.5, "min_anteil": 0.5, "min_breite_mhz": 3.0,
-            "nachbarn": 6, "impuls_max_messungen": 2, "ereignis_min_messungen": 3, "min_steilheit": 0.5, "neigung_schwelle_db": -6.0,
-            "neigung_min_niveau_db": 5.3}
+STANDARD = {"start_khz": 1500.0, "occupied_db": 6.0, "factor_mad": 3.0, "min_swing_db": 1.5, "min_fraction": 0.5, "min_width_mhz": 3.0,
+            "neighbors": 6, "impulse_max_measurements": 2, "event_min_measurements": 3, "min_steepness": 0.5, "slope_threshold_db": -6.0,
+            "slope_min_level_db": 5.3}
 
 
 def neigung(u: Uebersicht) -> np.ndarray:
@@ -43,7 +43,7 @@ def neigung(u: Uebersicht) -> np.ndarray:
 
 def anteil_ueber(r: np.ndarray, u: Uebersicht, p: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Je Messung: Anteil der Blöcke über der Schwelle, Median des Residuums dieser Blöcke, Frequenzspanne in MHz."""
-    schwelle = np.maximum(p["faktor_mad"] * mad(r, achse=1), p["min_hub_db"])[:, None]
+    schwelle = np.maximum(p["factor_mad"] * mad(r, achse=1), p["min_swing_db"])[:, None]
     ueber = r > schwelle
     with np.errstate(all="ignore"):
         anteil = np.nanmean(np.where(np.isnan(r), np.nan, ueber), axis=0)
@@ -87,7 +87,7 @@ def laeufe(an: np.ndarray, zeiten: list[dt.datetime], schritt: dt.timedelta) -> 
 
 def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
     """Steile Kante des Breitbandpegels an Beginn und Ende eines Ereignisses [a, b]."""
-    n = p["ereignis_min_messungen"]
+    n = p["event_min_measurements"]
     vor, nach = pegel[max(0, a - n):a], pegel[b + 1:b + 1 + n]
     innen = nanmedian(pegel[a:b + 1])
     if vor.size == 0 or nach.size == 0 or np.isnan(vor).all() or np.isnan(nach).all():
@@ -95,8 +95,8 @@ def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
     an, aus = innen - nanmedian(vor), innen - nanmedian(nach)
     d_an = np.diff(pegel[max(0, a - n):min(len(pegel), a + n)])
     d_aus = -np.diff(pegel[max(0, b - n + 1):min(len(pegel), b + n + 1)])
-    return bool(an > 0 and aus > 0 and np.nanmax(d_an, initial=0) >= p["min_steilheit"] * an
-                and np.nanmax(d_aus, initial=0) >= p["min_steilheit"] * aus)
+    return bool(an > 0 and aus > 0 and np.nanmax(d_an, initial=0) >= p["min_steepness"] * an
+                and np.nanmax(d_aus, initial=0) >= p["min_steepness"] * aus)
 
 
 def _gewitter(wetter, von: dt.datetime, bis: dt.datetime) -> int:
@@ -105,12 +105,12 @@ def _gewitter(wetter, von: dt.datetime, bis: dt.datetime) -> int:
     return sum(1 for s in wetter.stunden if s.get("gewitter") and von - dt.timedelta(hours=1) < s["zeit"] < bis)
 
 
-@helfer("breitband", "0.1.0", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.1.1", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
-    u = uebersicht(getattr(k, "uebersicht", []), p["ab_khz"], p["belegt_db"], k.cfg.get("rundfunk_khz"))
-    if u is None or u.werte.shape[0] < 20 or u.werte.shape[1] < 2 * p["nachbarn"]:
+    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], p["occupied_db"], k.cfg.get("broadcast_khz"))
+    if u is None or u.werte.shape[0] < 20 or u.werte.shape[1] < 2 * p["neighbors"]:
         return []
     schritt = dt.timedelta(minutes=k.raster_min)
     steig = neigung(u)
@@ -118,13 +118,13 @@ def pruefe(k, **parameter):
     out = []
 
     # Folgen gegen die Nachbarmessungen (kurz) und gegen die Basislinie (länger)
-    nb = anteil_ueber(residuum_nachbarn(u, p["nachbarn"]), u, p)
+    nb = anteil_ueber(residuum_nachbarn(u, p["neighbors"]), u, p)
     bl = anteil_ueber(residuum_basis(u, k.raster_min), u, p)
-    folgen_nb = laeufe((nb[0] > p["min_anteil"]) & (nb[2] >= p["min_breite_mhz"]), u.zeiten, schritt)
-    folgen_bl = laeufe((bl[0] > p["min_anteil"]) & (bl[2] >= p["min_breite_mhz"]), u.zeiten, schritt)
-    ereignisse = [(a, b, bl) for a, b in folgen_bl if b - a + 1 >= p["ereignis_min_messungen"]]
+    folgen_nb = laeufe((nb[0] > p["min_fraction"]) & (nb[2] >= p["min_width_mhz"]), u.zeiten, schritt)
+    folgen_bl = laeufe((bl[0] > p["min_fraction"]) & (bl[2] >= p["min_width_mhz"]), u.zeiten, schritt)
+    ereignisse = [(a, b, bl) for a, b in folgen_bl if b - a + 1 >= p["event_min_measurements"]]
     for a, b in folgen_nb:
-        if p["impuls_max_messungen"] < b - a + 1 <= p["nachbarn"] and not any(a <= e[1] and b >= e[0] for e in ereignisse):
+        if p["impulse_max_measurements"] < b - a + 1 <= p["neighbors"] and not any(a <= e[1] and b >= e[0] for e in ereignisse):
             ereignisse.append((a, b, nb))
     ereignisse.sort()
 
@@ -132,7 +132,7 @@ def pruefe(k, **parameter):
     anteil, hub, breite = nb
     impulse: dict[dt.date, list[dict]] = {}
     for a, b in folgen_nb:
-        if b - a + 1 <= p["impuls_max_messungen"] and not any(a <= e[1] and b >= e[0] for e in ereignisse):
+        if b - a + 1 <= p["impulse_max_measurements"] and not any(a <= e[1] and b >= e[0] for e in ereignisse):
             j = a + int(np.argmax(anteil[a:b + 1]))
             impulse.setdefault(u.zeiten[a].date(), []).append(
                 {"von": u.zeiten[a], "bis": u.zeiten[b] + schritt, "anteil": round(float(anteil[j]), 2),
@@ -141,9 +141,9 @@ def pruefe(k, **parameter):
     for tag, liste in sorted(impulse.items()):
         zeiten = ", ".join(f"{i['von']:%H:%M} (+{z(i['hub_db'])} dB, {round(i['anteil'] * 100)} %)" for i in liste)
         kz = {"impulse": [{**i, "von": i["von"].isoformat(), "bis": i["bis"].isoformat()} for i in liste],
-              "von_mhz": round(p["ab_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}
+              "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}
         out.append(mm.Merkmal("Kurzer Breitbandimpuls", "info",
-                              f"Spektrum am {tag:%d.%m.} für höchstens {p['impuls_max_messungen']} Messungen breitbandig angehoben: "
+                              f"Spektrum am {tag:%d.%m.} für höchstens {p['impulse_max_measurements']} Messungen breitbandig angehoben: "
                               f"{zeiten} UTC (Anteil der Frequenzblöcke)", [(i["von"], i["bis"]) for i in liste],
                               kategorie="KURZER_BREITBANDIMPULS", kennzahlen=kz))
 
@@ -157,7 +157,7 @@ def pruefe(k, **parameter):
               "breite_mhz": round(float(np.max(breite[a:b + 1])), 1), "messungen": int(b - a + 1),
               "ereignisform": "scharf" if scharf else "allmählich", "gewitterstunden": gewitter,
               "neigung_db_dekade": None if np.isnan(steig[a:b + 1]).all() else round(float(nanmedian(steig[a:b + 1])), 1),
-              "von_mhz": round(p["ab_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}
+              "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}
         text = (f"Rauschboden {von:%d.%m. %H:%M}–{bis:%H:%M} UTC über bis zu {round(kz['anteil_max'] * 100)} % des Messbereichs "
                 f"angehoben (Median +{z(kz['hub_db'])} dB, {z(kz['breite_mhz'])} MHz breit), Ereignisform {kz['ereignisform']}"
                 + (" – Schaltvorgang?" if scharf else ""))
@@ -175,7 +175,7 @@ def pruefe(k, **parameter):
         if m.sum() < 0.5 * 24 * 60 / k.raster_min:
             continue
         s, n = float(nanmedian(steig[m])), float(nanmedian(niveau[m]))
-        if s <= p["neigung_schwelle_db"] and n >= p["neigung_min_niveau_db"]:
+        if s <= p["slope_threshold_db"] and n >= p["slope_min_level_db"]:
             auffaellig.append((d, s, n))
     gruppen: list[list[tuple]] = []
     for e in auffaellig:
@@ -193,5 +193,5 @@ def pruefe(k, **parameter):
                               "stärker ab als die Rural-Kurve (Schaltnetzteile, LED, Stromleitung?)", [(von, bis)],
                               kategorie="BREITBAND_NEIGUNG",
                               kennzahlen={"neigung_db_dekade": round(s, 1), "niveau_db": round(n, 1), "tage": len(g),
-                                          "von_mhz": round(p["ab_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}))
+                                          "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}))
     return out

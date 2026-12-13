@@ -9,10 +9,10 @@ jobs:
         with:
           fetch-depth: 0
       - name: Versionierte Dateien prüfen
-        run: python3 -I tools/geheimnis_pruefung.py --alle
+        run: python3 -I tools/geheimnis_pruefung.py --all
       - name: Neue Commits prüfen
         if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         run: |
           for c in $(git rev-list ${{ github.event.before }}..${{ github.sha }}); do
-            python3 -I tools/geheimnis_pruefung.py --bereich "$c^!"
+            python3 -I tools/geheimnis_pruefung.py --range "$c^!"
           done

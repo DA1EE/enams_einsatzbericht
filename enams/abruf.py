@@ -1,14 +1,14 @@
 """Tages-ZIPs aus der Gerätedatenbank holen (lokaler Modus, Architektur 4a).
 
   python -m enams.abruf                                   # die letzten 7 Tage bis heute (UTC)
-  python -m enams.abruf --von 2026-11-23 --bis 2026-11-29
-  python -m enams.abruf --von 2026-11-30 --bis 2026-11-30 --neu   # selbst erzeugte Datei neu holen
+  python -m enams.abruf --from 2026-11-23 --to 2026-11-29
+  python -m enams.abruf --from 2026-11-30 --to 2026-11-30 --refresh   # selbst erzeugte Datei neu holen
 
-Zugangsdaten stehen in config.local.json (datenbank.zugang) oder in ENAMS_DB_HOST, ENAMS_DB_USER, ENAMS_DB_PASSWORD.
-Ziel ist der Ordner der Tages-ZIPs (--ziel, Default ENAMS_TESTDATEN). Tagesdateien des Geräts werden nie überschrieben;
+Zugangsdaten stehen in config.local.json (database.access) oder in ENAMS_DB_HOST, ENAMS_DB_USER, ENAMS_DB_PASSWORD.
+Ziel ist der Ordner der Tages-ZIPs (--target, Default ENAMS_TESTDATEN). Tagesdateien des Geräts werden nie überschrieben;
 fehlen ihnen Messzeiten (der Export des Geräts endet um 22:50), kommen die Messungen aus der Datenbank in
-<Station>_<Datum>_ergaenzung.zip daneben. Selbst erzeugte Dateien gelten als vollständig, wenn sie nach Tagesende + datenbank.nachlauf_min geholt wurden. Der Bericht
-ruft denselben Abgleich mit der Option --aus-datenbank auf.
+<Station>_<Datum>_ergaenzung.zip daneben. Selbst erzeugte Dateien gelten als vollständig, wenn sie nach Tagesende + database.trailing_min geholt wurden. Der Bericht
+ruft denselben Abgleich mit der Option --from-database auf.
 """
 from __future__ import annotations
 import argparse, datetime as dt, os, sys
@@ -33,10 +33,10 @@ def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None
     """Tage aus der Datenbank in den Ordner holen; liefert die Station. Fehler als AbrufFehler (ohne Zugangsdaten)."""
     conn = _verbinde(cfg)
     try:
-        c = cfg["datenbank"]
-        fehlend = db.pruefe_schema(conn, c["datenbank"], c["tabelle_messungen"], db.SPALTEN_MESSUNG)
+        c = cfg["database"]
+        fehlend = db.pruefe_schema(conn, c["database"], c["table_measurements"], db.SPALTEN_MESSUNG)
         if fehlend:
-            raise AbrufFehler(f"Tabelle {c['tabelle_messungen']} ohne erwartete Spalten: {', '.join(fehlend)}")
+            raise AbrufFehler(f"Tabelle {c['table_measurements']} ohne erwartete Spalten: {', '.join(fehlend)}")
         if station is None:
             vorhanden = db.stationen(conn, cfg)
             if len(vorhanden) != 1:
@@ -51,7 +51,7 @@ def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None
             return db.lese_messungen(conn, cfg, station, von, bis)
 
         ergebnis = abgleich(Path(ordner), tage, station, hole, dt.datetime.now(UTC), f"ENAMS-Auswertung {__version__}",
-                            c.get("nachlauf_min", 60), neu)
+                            c.get("trailing_min", 60), neu)
     finally:
         conn.close()
     for e in ergebnis:
@@ -79,10 +79,10 @@ def geraetedaten(cfg: dict, station: int, von: dt.date, bis: dt.date) -> dict:
     from .geraetedaten import zusammenfassen
     conn = _verbinde(cfg)
     try:
-        c = cfg["datenbank"]
-        fehlend = db.pruefe_schema(conn, c["datenbank"], c["tabelle_messungen"], db.SPALTEN_GERAET)
+        c = cfg["database"]
+        fehlend = db.pruefe_schema(conn, c["database"], c["table_measurements"], db.SPALTEN_GERAET)
         if fehlend:
-            raise AbrufFehler(f"Tabelle {c['tabelle_messungen']} ohne erwartete Spalten: {', '.join(fehlend)}")
+            raise AbrufFehler(f"Tabelle {c['table_measurements']} ohne erwartete Spalten: {', '.join(fehlend)}")
         anfang = dt.datetime.combine(von, dt.time(), UTC)
         ende = dt.datetime.combine(bis + dt.timedelta(days=1), dt.time(), UTC)
         return zusammenfassen(db.lese_geraetedaten(conn, cfg, station, anfang, ende),
@@ -97,15 +97,15 @@ def geraetedaten(cfg: dict, station: int, von: dt.date, bis: dt.date) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m enams.abruf", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--von", type=dt.date.fromisoformat, help="erster Tag (UTC), Default: 6 Tage vor --bis")
-    ap.add_argument("--bis", type=dt.date.fromisoformat, help="letzter Tag (UTC), Default: heute")
+    ap.add_argument("--from", dest="von", metavar="DATE", type=dt.date.fromisoformat, help="erster Tag (UTC), Default: 6 Tage vor --to")
+    ap.add_argument("--to", dest="bis", metavar="DATE", type=dt.date.fromisoformat, help="letzter Tag (UTC), Default: heute")
     ap.add_argument("--station", type=int, help="nur nötig, wenn die Datenbank mehrere Stationen enthält")
-    ap.add_argument("--ziel", type=Path, default=os.environ.get("ENAMS_TESTDATEN"),
+    ap.add_argument("--target", dest="ziel", metavar="DIR", type=Path, default=os.environ.get("ENAMS_TESTDATEN"),
                     help="Ordner der Tages-ZIPs (Default: ENAMS_TESTDATEN)")
-    ap.add_argument("--neu", action="store_true", help="selbst erzeugte Tagesdateien auch dann neu holen, wenn sie vollständig sind")
+    ap.add_argument("--refresh", dest="neu", action="store_true", help="selbst erzeugte Tagesdateien auch dann neu holen, wenn sie vollständig sind")
     a = ap.parse_args(argv)
     if not a.ziel:
-        print("Bitte --ziel angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
+        print("Bitte --target angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
         return 2
     bis = a.bis or dt.datetime.now(UTC).date()
     von = a.von or bis - dt.timedelta(days=6)

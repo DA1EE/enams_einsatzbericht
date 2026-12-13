@@ -19,7 +19,7 @@ from .. import merkmale as mm
 from ..zeitreihen import bandpegel, basislinie, nanmedian, z
 from . import helfer
 
-STANDARD = {"min_r": 0.5, "min_stunden": 48, "regen_schwelle_db": 3.0, "min_regenstunden": 6, "hochpass_h": 24}
+STANDARD = {"min_r": 0.5, "min_hours": 48, "rain_threshold_db": 3.0, "min_rain_hours": 6, "highpass_h": 24}
 GROESSEN = {"bewoelkung": "Bewölkung", "feuchte": "Luftfeuchte", "wind": "Wind"}
 
 
@@ -59,11 +59,11 @@ def wetter_residuen(stunden: list[dict], groesse: str) -> dict[dt.datetime, floa
 def bezug(pegel: dict[dt.datetime, float], stunden: list[dict], p: dict) -> list[dict]:
     from scipy.stats import spearmanr
     out = []
-    pegel = hochpass(pegel, p["hochpass_h"])
+    pegel = hochpass(pegel, p["highpass_h"])
     for g, name in GROESSEN.items():
-        w = hochpass(wetter_residuen(stunden, g), p["hochpass_h"])
+        w = hochpass(wetter_residuen(stunden, g), p["highpass_h"])
         t = sorted(set(pegel) & set(w))
-        if len(t) < p["min_stunden"]:
+        if len(t) < p["min_hours"]:
             continue
         x, y = np.array([pegel[s] for s in t]), np.array([w[s] for s in t])
         if np.std(x) == 0 or np.std(y) == 0:
@@ -74,14 +74,14 @@ def bezug(pegel: dict[dt.datetime, float], stunden: list[dict], p: dict) -> list
     regen = {s["zeit"]: (s.get("niederschlag") or 0) >= 0.1 for s in stunden if s.get("niederschlag") is not None}
     nass = [pegel[t] for t in pegel if regen.get(t) is True]
     trocken = [pegel[t] for t in pegel if regen.get(t) is False]
-    if len(nass) >= p["min_regenstunden"] and len(trocken) >= p["min_regenstunden"]:
+    if len(nass) >= p["min_rain_hours"] and len(trocken) >= p["min_rain_hours"]:
         d = float(np.median(nass) - np.median(trocken))
-        if abs(d) >= p["regen_schwelle_db"]:
+        if abs(d) >= p["rain_threshold_db"]:
             out.append({"groesse": "Niederschlag", "differenz_db": round(d, 1), "stunden": len(nass)})
     return out
 
 
-@helfer("wetterbezug", "0.1.0", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden)",
+@helfer("wetterbezug", "0.1.1", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden)",
         ("WETTERBEZUG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wetterbezug", {}).items() if x in STANDARD}, **parameter}
@@ -91,7 +91,7 @@ def pruefe(k, **parameter):
     out = []
     for r in bandpegel(k.spektren, k.cfg):
         ok = ~np.isnan(r.pegel)
-        if ok.sum() < p["min_stunden"]:
+        if ok.sum() < p["min_hours"]:
             continue
         zs = [t for t, o in zip(r.zeiten, ok) if o]
         res = r.pegel[ok] - basislinie(zs, r.pegel[ok], k.raster_min)

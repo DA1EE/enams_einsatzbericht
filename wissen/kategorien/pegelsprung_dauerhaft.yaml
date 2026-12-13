@@ -35,8 +35,8 @@ erkennung:
     nicht hinlegen. Fällt der Pegel danach (Abschnitte ab 2 h) wieder auf den alten Pegel zurück, endet die Stufe an
     der Gegenkante. Liegen dann vor oder nach dem Zeitpunkt weniger als 24 h Daten, ist es keine dauerhafte Stufe,
     sondern ein Ereignis (geschalteter Breitbandstörer, gegebenenfalls mit offenem Ende).
-  parameter: [sprung.schwelle_db, sprung.min_stunden, sprung.min_anteil_tage, sprung.max_spruenge, sprung.max_tiefe,
-              sprung.min_rueckkehr_stunden]
+  parameter: [sprung.threshold_db, sprung.min_hours, sprung.min_fraction_days, sprung.max_jumps, sprung.max_depth,
+              sprung.min_return_hours]
   liefert: [Band, Zeitpunkt, Stufe in dB, Anteil der Tage danach, Ende der Stufe, Rückkehr auf den alten Pegel]
 beispiele:
   - station: 332

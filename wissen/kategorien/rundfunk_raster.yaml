@@ -21,7 +21,7 @@ erkennung:
   funktion: enams.erkenner.rundfunk_raster
   helfer: raster
   status: umgesetzt
-  parameter: [raster.bekannte]
+  parameter: [raster.known]
   liefert: [Abstand in kHz, Anzahl Linien, Frequenzbereich]
 beispiele:
   - station: 332

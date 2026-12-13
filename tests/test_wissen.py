@@ -34,7 +34,7 @@ def test_kw48_mit_kategorien_und_historie(katalog, kw48_dcf_fenster, cfg, tmp_pa
         zeilen += [(z, k["traeger"][j], k["rauschen"][j], k["1.52 kHz"][j], k["9.15 kHz"][j]) for j, z in enumerate(sp.zeiten_utc)]
     ktx = Kontext(cfg=cfg, tage=KW48, raster_min=10, vorhanden={z for sp in kw48_dcf_fenster.values() for z in sp.zeiten_utc},
                   dcf=pd.DataFrame(zeilen, columns=["zeit", "traeger", "rauschen", "l152", "l915"]),
-                  standort=cfg["standort_default"], standort_ist_default=True)
+                  standort=cfg["default_location"], standort_ist_default=True)
     f = erkenne(katalog, ktx)
     assert [x.kategorie for x in f] == ["STANDORT_UNBEKANNT", "SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN",
                                         "DCF77_BANDBREITENABWEICHUNG", "GERAETEFEHLER_PEGELEINBRUCH",

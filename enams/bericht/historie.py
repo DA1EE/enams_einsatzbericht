@@ -4,7 +4,7 @@ Jede Version eines Berichts trägt die vollständige Historie im Protokoll (Schl
 Vorgängerversion plus einen eigenen mit Version, Erstellzeit, Programm- und Template-Version und der Beschreibung
 der Änderung. Die Vorgängerversion wird über ihr Protokoll gefunden (gleiche Bericht-ID, Version − 1).
 
-Die Beschreibung kommt wie bei git aus -m/--nachricht oder -F/--nachricht-datei; fehlt sie, öffnet sich ein Texteditor
+Die Beschreibung kommt wie bei git aus -m/--message oder -F/--message-file; fehlt sie, öffnet sich ein Texteditor
 (ENAMS_EDITOR, VISUAL, EDITOR, sonst nano bzw. vi) mit einer Vorlage, bevor der Bericht gebaut wird. Zeilen mit „#“
 am Anfang sind Kommentare und werden entfernt; bleibt nichts übrig, bricht die Erzeugung ab.
 """

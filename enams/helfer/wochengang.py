@@ -17,8 +17,8 @@ from .. import merkmale as mm
 from ..zeitreihen import bandpegel, nanmedian, z
 from . import helfer
 
-STANDARD = {"schwelle_db": 3.0, "min_werktage": 3, "min_wochenendtage": 1, "min_wochenenden": 2, "stunden": [6, 18],
-            "min_anteil": 0.7, "zeitzone": "Europe/Berlin"}
+STANDARD = {"threshold_db": 3.0, "min_workdays": 3, "min_weekend_days": 1, "min_weekends": 2, "hours": [6, 18],
+            "min_fraction": 0.7, "timezone": "Europe/Berlin"}
 
 
 def vergleich(zeiten: list[dt.datetime], pegel: np.ndarray, tz: ZoneInfo, p: dict) -> dict | None:
@@ -28,42 +28,42 @@ def vergleich(zeiten: list[dt.datetime], pegel: np.ndarray, tz: ZoneInfo, p: dic
     stunde = np.array([t.hour for t in lokal])
     tage_wt = {t.date() for t, w, o in zip(lokal, werktag, ok) if w and o}
     tage_we = {t.date() for t, w, o in zip(lokal, werktag, ok) if not w and o}
-    if len(tage_wt) < p["min_werktage"] or len(tage_we) < p["min_wochenendtage"]:
+    if len(tage_wt) < p["min_workdays"] or len(tage_we) < p["min_weekend_days"]:
         return None
     diffs = []
-    for h in range(*p["stunden"]):
+    for h in range(*p["hours"]):
         a, b = ok & werktag & (stunde == h), ok & ~werktag & (stunde == h)
         if a.sum() >= 3 and b.sum() >= 2:
             diffs.append(float(nanmedian(pegel[a]) - nanmedian(pegel[b])))
-    if len(diffs) < (p["stunden"][1] - p["stunden"][0]) / 2:
+    if len(diffs) < (p["hours"][1] - p["hours"][0]) / 2:
         return None
     d = float(np.median(diffs))
     gleich = np.mean(np.sign(diffs) == np.sign(d)) if d else 0.0
-    if abs(d) < p["schwelle_db"] or gleich < p["min_anteil"]:
+    if abs(d) < p["threshold_db"] or gleich < p["min_fraction"]:
         return None
-    im_fenster = ok & (stunde >= p["stunden"][0]) & (stunde < p["stunden"][1])
+    im_fenster = ok & (stunde >= p["hours"][0]) & (stunde < p["hours"][1])
     wochen = {}
     for kw in sorted({t.isocalendar()[:2] for t in lokal}):
         w = np.array([t.isocalendar()[:2] == kw for t in lokal]) & im_fenster
         if (w & werktag).sum() >= 6 and (w & ~werktag).sum() >= 6:
             wochen[f"{kw[0]}-W{kw[1]:02d}"] = round(float(nanmedian(pegel[w & werktag]) - nanmedian(pegel[w & ~werktag])), 1)
-    if len(wochen) < p["min_wochenenden"] or not all(x * np.sign(d) >= p["schwelle_db"] / 2 for x in wochen.values()):
+    if len(wochen) < p["min_weekends"] or not all(x * np.sign(d) >= p["threshold_db"] / 2 for x in wochen.values()):
         return None
     return {"werktag_minus_wochenende_db": round(d, 1), "anteil_stunden": round(float(gleich), 2), "je_woche_db": wochen,
-            "werktage": len(tage_wt), "wochenendtage": len(tage_we), "stunden": f"{p['stunden'][0]:02d}–{p['stunden'][1]:02d}"}
+            "werktage": len(tage_wt), "wochenendtage": len(tage_we), "stunden": f"{p['hours'][0]:02d}–{p['hours'][1]:02d}"}
 
 
-@helfer("wochengang", "0.1.0", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",))
+@helfer("wochengang", "0.1.1", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wochengang", {}).items() if x in STANDARD}, **parameter}
-    tz = ZoneInfo(p["zeitzone"])
+    tz = ZoneInfo(p["timezone"])
     out = []
     for r in bandpegel(k.spektren, k.cfg):
         v = vergleich(r.zeiten, r.pegel, tz, p)
         if not v:
             continue
         hoch_werktags = v["werktag_minus_wochenende_db"] > 0
-        a, b = p["stunden"]
+        a, b = p["hours"]
         spans = []
         for d in sorted({t.astimezone(tz).date() for t in r.zeiten}):
             if (d.weekday() < 5) == hoch_werktags:

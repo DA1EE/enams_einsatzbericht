@@ -2,7 +2,7 @@
 
 Jede Tagesdatei wird genau einmal vollständig gelesen (schneller als zeilenweise Auswahl beim Lesen). Behalten werden
 - die Frequenzbereiche, die der Bericht im Detail braucht: LF-Bereich 66–200 kHz (mit DCF77-Fenster) und die Bänder,
-- eine Übersicht über den gesamten Messbereich, verdichtet auf Blöcke von bericht.uebersicht_block_khz (Median je
+- eine Übersicht über den gesamten Messbereich, verdichtet auf Blöcke von report.overview_block_khz (Median je
   Block und Messung, also der Rauschboden; einzelne Träger fallen dabei heraus) für die Tages-Wasserfälle in Anhang C
   und die Helfer breitband und kanten,
 - je Tag die Kandidaten für Dauerträger (Helfer dauertraeger, braucht alle Bins und läuft deshalb beim Einlesen).
@@ -18,7 +18,7 @@ from ..quellen.csv_dateien import ergaenzung_pfad, lese_tageszip
 from ..dcf77 import kennzahlen as dcf_kennzahlen
 
 DCF_FENSTER_HZ = (70e3, 85e3)
-UEBERSICHT_BLOCK_KHZ = 30.0                         # Default für bericht.uebersicht_block_khz
+UEBERSICHT_BLOCK_KHZ = 30.0                         # Default für report.overview_block_khz
 LF_BEREICH_HZ = (66e3, 200e3)                       # LF-Oberwellen (Helfer linien), enthält das DCF77-Fenster
 ZIP_MUSTER = re.compile(r"^(?P<station>\d+)_(?P<datum>\d{4}-\d{2}-\d{2})\.zip$")
 
@@ -76,7 +76,7 @@ def tage_im_zeitraum(von: dt.date, bis: dt.date) -> list[dt.date]:
 def wochen_zeitraum(wochen: int, heute: dt.date) -> tuple[dt.date, dt.date]:
     """Die laufende Kalenderwoche (wochen = 1) bzw. dazu die wochen − 1 vorigen: von Montag bis heute."""
     if wochen < 1:
-        raise ValueError("--wochen braucht eine Zahl ab 1")
+        raise ValueError("--weeks braucht eine Zahl ab 1")
     montag = heute - dt.timedelta(days=heute.weekday())
     return montag - dt.timedelta(weeks=wochen - 1), heute
 
@@ -100,7 +100,7 @@ def finde_zips(ordner: Path, tage: list[dt.date], station: int | None = None) ->
 
 
 def band_bereiche(cfg: dict, namen: list[str]) -> dict[str, tuple[float, float]]:
-    alle = cfg["baender_khz"]
+    alle = cfg["bands_khz"]
     unbekannt = [n for n in namen if n not in alle]
     if unbekannt:
         raise ValueError(f"Unbekannte Bänder: {', '.join(unbekannt)} (verfügbar: {', '.join(alle)})")
@@ -116,7 +116,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
         raise FileNotFoundError(f"Keine Tagesdateien für {tage[0]}–{tage[-1]} in {ordner}")
     bd = band_bereiche(cfg, baender)
     bereiche = [LF_BEREICH_HZ, *bd.values()]
-    block_hz = cfg.get("bericht", {}).get("uebersicht_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
+    block_hz = cfg.get("report", {}).get("overview_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
     from ..helfer.dauertraeger import tageslinien
     rms, uebersicht, traeger = {}, {}, {}
     for t, z in sorted(zips.items()):

@@ -5,8 +5,8 @@ Ohne Abhängigkeiten (nur Python-Standardbibliothek und git). Geprüft werden nu
 und hinzugefügte Dateien, damit alte, bereits geprüfte Inhalte nicht erneut stören.
 
   --staged          was gerade committet wird (pre-commit-Hook)
-  --bereich A..B    alle Commits, die gepusht werden (pre-push-Hook)
-  --alle            alle versionierten Dateien (GitHub Actions)
+  --range A..B    alle Commits, die gepusht werden (pre-push-Hook)
+  --all            alle versionierten Dateien (GitHub Actions)
 
 Fehlalarm: Zeile mit dem Kommentar "geheimnis-pruefung: ignorieren" markieren.
 Notfalls ganz überspringen: git commit --no-verify bzw. git push --no-verify (bewusst entscheiden!).
@@ -102,8 +102,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--staged", action="store_true")
-    g.add_argument("--bereich")
-    g.add_argument("--alle", action="store_true")
+    g.add_argument("--range", dest="bereich", metavar="RANGE")
+    g.add_argument("--all", dest="alle", action="store_true")
     args = ap.parse_args()
     try:
         dateien, zeilen = sammle(args)

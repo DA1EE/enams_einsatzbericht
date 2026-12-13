@@ -1,218 +1,218 @@
 {
-  "standort_default": {
+  "default_location": {
     "name": "Baunatal",
     "lat": 51.2577,
     "lon": 9.4183,
-    "land": "DE"
+    "country": "DE"
   },
-  "datenbank": {
-    "datenbank": "ENAMSpublic",
-    "tabelle_messungen": "aligneddata",
-    "tabelle_kalibrierung": "alignmentdata",
-    "nachlauf_min": 60,
-    "zugang": {
+  "database": {
+    "database": "ENAMSpublic",
+    "table_measurements": "aligneddata",
+    "table_calibration": "alignmentdata",
+    "trailing_min": 60,
+    "access": {
       "host": "",
       "port": 3306,
-      "benutzer": "",
-      "passwort": ""
+      "user": "",
+      "password": ""
     }
   },
-  "sprachmodell": {
-    "aktiv": true,
-    "auswahl": "claude",
-    "versuche": 3,
-    "zugang": {
-      "anthropic": {"api_schluessel": ""},
-      "openai": {"url": "https://api.openai.com/v1", "api_schluessel": ""},
+  "language_model": {
+    "enabled": true,
+    "default": "claude",
+    "attempts": 3,
+    "access": {
+      "anthropic": {"api_key": ""},
+      "openai": {"url": "https://api.openai.com/v1", "api_key": ""},
       "ollama": {"url": "http://127.0.0.1:11434"}
     },
-    "modelle": {
-      "claude": {"anbieter": "anthropic", "modell": "claude-opus-5-5", "effort": "high", "fallbacks": "default",
+    "models": {
+      "claude": {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high", "fallbacks": "default",
                  "timeout_s": 300, "max_tokens": 16000},
-      "chatgpt": {"anbieter": "openai", "modell": "gpt-5", "effort": "medium", "timeout_s": 300, "max_tokens": 16000,
-                  "_hinweis": "Modellname bei OpenAI prüfen und ggf. in config.local.json anpassen"}
+      "chatgpt": {"provider": "openai", "model": "gpt-5", "effort": "medium", "timeout_s": 300, "max_tokens": 16000,
+                  "_note": "Modellname bei OpenAI prüfen und ggf. in config.local.json anpassen"}
     }
   },
-  "bericht": {
+  "report": {
     "logo": "vorlagen/DARC_Logo.svg",
-    "rohdaten_zip_manuell": true,
-    "rohdaten_zip_automatisch": false,
-    "baender": ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"],
-    "spektren_bandbreite": "2.75 kHz",
-    "uebersicht_block_khz": 30.0,
-    "spektren_zeitpunkte_utc": ["00:00", "06:00", "12:00", "18:00"]
+    "raw_data_zip_manual": true,
+    "raw_data_zip_automatic": false,
+    "bands": ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"],
+    "spectra_bandwidth": "2.75 kHz",
+    "overview_block_khz": 30.0,
+    "spectra_times_utc": ["00:00", "06:00", "12:00", "18:00"]
   },
-  "wetter": {
-    "aktiv": true,
-    "max_abstand_km": 50,
+  "weather": {
+    "enabled": true,
+    "max_distance_km": 50,
     "timeout_s": 20,
     "brightsky_url": "https://api.brightsky.dev/weather",
     "open_meteo_url": "https://archive-api.open-meteo.com/v1/archive"
   },
-  "wissen": {
-    "katalog": "wissen/kategorien",
-    "datenbank": "daten/wissen.sqlite"
+  "knowledge": {
+    "catalog": "wissen/kategorien",
+    "database": "daten/wissen.sqlite"
   },
-  "protokoll": {
-    "datenbank": "daten/protokoll.sqlite",
-    "zeitzone_erfassung": "Europe/Berlin"
+  "intervention_log": {
+    "database": "daten/protokoll.sqlite",
+    "entry_timezone": "Europe/Berlin"
   },
   "eingriffe": {
-    "fenster_min": 30,
-    "schwelle_db": 3.0,
-    "min_messungen": 2
+    "window_min": 30,
+    "threshold_db": 3.0,
+    "min_measurements": 2
   },
   "dcf77": {
-    "standort": "Süddeutschland",
-    "erwartung_dbuvm": 60.0,
-    "toleranz_db": 3.0,
-    "referenz_bandbreite": "1.52 kHz",
-    "bandbreiten_schwelle_db": 3.0,
-    "min_anteil_gueltig": 0.8
+    "location": "Süddeutschland",
+    "expected_dbuvm": 60.0,
+    "tolerance_db": 3.0,
+    "reference_bandwidth": "1.52 kHz",
+    "bandwidth_threshold_db": 3.0,
+    "min_fraction_valid": 0.8
   },
   "raster": {
     "min_khz": 2.0,
     "max_khz": 200.0,
-    "boden_khz": 30.0,
-    "schwelle_db": 6.0,
-    "min_zaehne": 8,
-    "min_kohaerenz": 0.6,
-    "toleranz_abstand": 0.005,
-    "min_messungen": 2,
-    "glatt_khz": 2.7,
-    "schwelle_breit_db": 3.0,
-    "bekannte": [
+    "floor_khz": 30.0,
+    "threshold_db": 6.0,
+    "min_teeth": 8,
+    "min_coherence": 0.6,
+    "tolerance_spacing": 0.005,
+    "min_measurements": 2,
+    "smoothing_khz": 2.7,
+    "threshold_wide_db": 3.0,
+    "known": [
       {
         "name": "Rundfunk Mittelwelle",
-        "abstand_khz": 9.0,
-        "versatz_khz": 0.0,
-        "von_khz": 522,
-        "bis_khz": 1611
+        "spacing_khz": 9.0,
+        "offset_khz": 0.0,
+        "from_khz": 522,
+        "to_khz": 1611
       },
       {
         "name": "Rundfunk Langwelle",
-        "abstand_khz": 9.0,
-        "versatz_khz": 0.0,
-        "von_khz": 148,
-        "bis_khz": 284
+        "spacing_khz": 9.0,
+        "offset_khz": 0.0,
+        "from_khz": 148,
+        "to_khz": 284
       }
     ]
   },
   "aenderung": {
-    "schwelle_db": 3.0,
-    "fenster": 3,
-    "min_steilheit": 0.4,
-    "rueckkehr_db": 1.5,
-    "rueckkehr_anteil": 0.3,
-    "min_messungen": 3,
-    "max_dauer_h": 24.0,
+    "threshold_db": 3.0,
+    "window": 3,
+    "min_steepness": 0.4,
+    "return_db": 1.5,
+    "return_fraction": 0.3,
+    "min_measurements": 3,
+    "max_duration_h": 24.0,
     "min_plateau": 0.8,
-    "toleranz_schritte": 2,
-    "offen_boden_quantil": 0.1,
-    "min_periode_r": 0.4
+    "tolerance_steps": 2,
+    "open_floor_quantile": 0.1,
+    "min_period_r": 0.4
   },
   "linien": {
-    "schwelle_db": 10.0,
-    "min_messungen": 3,
-    "max_anteil": 0.8,
-    "min_gleichlauf": 0.6,
+    "threshold_db": 10.0,
+    "min_measurements": 3,
+    "max_fraction": 0.8,
+    "min_sync": 0.6,
     "min_band_r": 0.5,
-    "ref_toleranz_db": 1.5,
-    "gleichlauf_db": 3.0,
-    "gleichlauf_schritte": 1,
-    "bekannte_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0]
+    "ref_tolerance_db": 1.5,
+    "sync_db": 3.0,
+    "sync_steps": 1,
+    "known_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0]
   },
   "tagesgang": {
-    "schwelle_db": 3.0,
-    "min_tage": 3,
-    "min_r_sonne": 0.7,
-    "min_r_einstrahlung": 0.4,
-    "daemmerung_toleranz_min": 45,
-    "min_anteil_tage": 0.6,
-    "min_steilheit": 0.4,
-    "min_dauer_min": 60,
-    "zeitzone": "Europe/Berlin"
+    "threshold_db": 3.0,
+    "min_days": 3,
+    "min_r_sun": 0.7,
+    "min_r_irradiance": 0.4,
+    "twilight_tolerance_min": 45,
+    "min_fraction_days": 0.6,
+    "min_steepness": 0.4,
+    "min_duration_min": 60,
+    "timezone": "Europe/Berlin"
   },
   "wochengang": {
-    "schwelle_db": 3.0,
-    "min_werktage": 3,
-    "min_wochenendtage": 1,
-    "min_wochenenden": 2,
-    "stunden": [6, 18],
-    "min_anteil": 0.7,
-    "zeitzone": "Europe/Berlin"
+    "threshold_db": 3.0,
+    "min_workdays": 3,
+    "min_weekend_days": 1,
+    "min_weekends": 2,
+    "hours": [6, 18],
+    "min_fraction": 0.7,
+    "timezone": "Europe/Berlin"
   },
   "streuung": {
-    "faktor": 2.5,
+    "factor": 2.5,
     "min_db": 1.0,
-    "min_tage": 3,
-    "min_paare": 36
+    "min_days": 3,
+    "min_pairs": 36
   },
   "sprung": {
-    "schwelle_db": 3.0,
-    "min_stunden": 24,
-    "min_anteil_tage": 0.8,
-    "max_spruenge": 3,
-    "max_tiefe": 3,
-    "min_rueckkehr_stunden": 2
+    "threshold_db": 3.0,
+    "min_hours": 24,
+    "min_fraction_days": 0.8,
+    "max_jumps": 3,
+    "max_depth": 3,
+    "min_return_hours": 2
   },
   "wetterbezug": {
     "min_r": 0.5,
-    "min_stunden": 48,
-    "regen_schwelle_db": 3.0,
-    "min_regenstunden": 6,
-    "hochpass_h": 24
+    "min_hours": 48,
+    "rain_threshold_db": 3.0,
+    "min_rain_hours": 6,
+    "highpass_h": 24
   },
   "breitband": {
-    "ab_khz": 1500.0,
-    "belegt_db": 6.0,
-    "faktor_mad": 3.0,
-    "min_hub_db": 1.5,
-    "min_anteil": 0.5,
-    "min_breite_mhz": 3.0,
-    "nachbarn": 6,
-    "impuls_max_messungen": 2,
-    "ereignis_min_messungen": 3,
-    "min_steilheit": 0.5,
-    "neigung_schwelle_db": -6.0,
-    "neigung_min_niveau_db": 5.3
+    "start_khz": 1500.0,
+    "occupied_db": 6.0,
+    "factor_mad": 3.0,
+    "min_swing_db": 1.5,
+    "min_fraction": 0.5,
+    "min_width_mhz": 3.0,
+    "neighbors": 6,
+    "impulse_max_measurements": 2,
+    "event_min_measurements": 3,
+    "min_steepness": 0.5,
+    "slope_threshold_db": -6.0,
+    "slope_min_level_db": 5.3
   },
   "kanten": {
-    "ab_khz": 1500.0,
-    "kante_db": 5.0,
-    "fenster_bloecke": 3,
-    "min_steilheit": 0.5,
-    "min_anteil_tage": 0.5,
+    "start_khz": 1500.0,
+    "edge_db": 5.0,
+    "window_blocks": 3,
+    "min_steepness": 0.5,
+    "min_fraction_days": 0.5,
     "notch_db": 3.0,
     "plateau_min_mhz": 1.0,
-    "notch_umgebung_khz": 300.0,
+    "notch_neighborhood_khz": 300.0,
     "min_notches": 2
   },
   "dauertraeger": {
-    "schwelle_db": 6.0,
+    "threshold_db": 6.0,
     "block_bins": 64,
-    "min_anteil": 0.8,
-    "max_breite_bins": 3,
-    "max_je_band": 5,
-    "kamm_min_linien": 3,
-    "toleranz_bins": 1.5
+    "min_fraction": 0.8,
+    "max_width_bins": 3,
+    "max_per_band": 5,
+    "comb_min_lines": 3,
+    "tolerance_bins": 1.5
   },
-  "rundfunk_khz": [[148, 284], [522, 1611], [2300, 2495], [3200, 3400], [3900, 4000], [4750, 5060], [5900, 6200],
+  "broadcast_khz": [[148, 284], [522, 1611], [2300, 2495], [3200, 3400], [3900, 4000], [4750, 5060], [5900, 6200],
                    [7200, 7450], [9400, 9900], [11600, 12100], [13570, 13870], [15100, 15800], [17480, 17900],
                    [18900, 19020], [21450, 21850], [25670, 26100]],
-  "merkmale": {
-    "systematisch_min_tage": 5,
-    "sender_aus_toleranz_db": 6.0,
-    "geraetefehler_abfall_db": 20.0,
-    "zusammenfassen_max_abstand_min": 30,
-    "kalibrier_toleranz_db": 0.1
+  "findings": {
+    "systematic_min_days": 5,
+    "transmitter_off_tolerance_db": 6.0,
+    "device_fault_drop_db": 20.0,
+    "merge_max_gap_min": 30,
+    "calibration_tolerance_db": 0.1
   },
-  "stoerbilder": {
-    "korrelation_min": 0.8,
-    "wiederkehr": true,
-    "frequenz_ueberdeckung_min": 0.5
+  "interference_patterns": {
+    "correlation_min": 0.8,
+    "recurrence": true,
+    "frequency_overlap_min": 0.5
   },
-  "baender_khz": {
+  "bands_khz": {
     "2200 m": [135.7, 137.8],
     "630 m": [472.0, 479.0],
     "160 m": [1810.0, 2000.0],

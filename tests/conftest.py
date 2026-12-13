@@ -37,8 +37,8 @@ def pytest_collection_modifyitems(config, items):
 def cfg():
     from enams.konfig import lade
     c = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
-    c["wetter"]["aktiv"] = False                     # Tests rufen nie einen Wetterdienst im Internet ab
-    c["sprachmodell"]["aktiv"] = False               # … und nie ein Sprachmodell
+    c["weather"]["enabled"] = False                     # Tests rufen nie einen Wetterdienst im Internet ab
+    c["language_model"]["enabled"] = False               # … und nie ein Sprachmodell
     return c
 
 

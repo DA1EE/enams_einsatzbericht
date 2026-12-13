@@ -29,7 +29,7 @@ erkennung:
     Je Band Median nachts (Sonnenhöhe unter −6°) minus tagsüber (über 5°); ab 3 dB je Tag im Fenster um den
     Sonnenuntergang den größten Einzelschritt suchen. Merkmal, wenn er an mindestens 60 % der Tage (mindestens 3)
     höchstens 45 Minuten vom Sonnenuntergang entfernt liegt und mindestens 40 % des Anstiegs ausmacht.
-  parameter: [tagesgang.schwelle_db, tagesgang.daemmerung_toleranz_min, tagesgang.min_steilheit, tagesgang.min_anteil_tage]
+  parameter: [tagesgang.threshold_db, tagesgang.twilight_tolerance_min, tagesgang.min_steepness, tagesgang.min_fraction_days]
   liefert: [Band, Nacht-Tag-Differenz in dB, Beginn relativ zum Sonnenuntergang, Anzahl Tage mit Kante]
 beispiele: []
 version: 2

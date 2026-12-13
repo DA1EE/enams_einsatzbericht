@@ -1,6 +1,6 @@
 # ENAMS-Auswertung im Container: Analyse-Helfer und Berichtserzeugung über die Kommandozeile.
 # Bauen:   docker build -t enams-auswertung .        (oder: docker compose build)
-# Aufruf:  docker compose run --rm enams enams.bericht --von 2026-11-23 --bis 2026-11-29
+# Aufruf:  docker compose run --rm enams enams.bericht --from 2026-11-23 --to 2026-11-29
 # Zugangsdaten kommen nie ins Image: config.local.json liegt im Ordner /konfig (Volume), siehe README.
 FROM python:3.14-slim
 

@@ -6,7 +6,7 @@
 {% macro prioritaet(s) %}<b>{{ s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}<br>{{ s.erhoehung_db | zahl(1, "dB") }}</span>{% endmacro %}
 {% macro ki_verweise(e) %}{% if e.verweise %} <span class="ki-verweis">(siehe {% for v in e.verweise %}<a href="{{ v.href }}">{{ v.text }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}{% endmacro %}
 {% macro css_text(x) %}{{ x | replace('\\', '') | replace('"', "'") }}{% endmacro %}
-{% set ref_bw = dcf_cfg.referenz_bandbreite %}
+{% set ref_bw = dcf_cfg.reference_bandwidth %}
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -237,7 +237,7 @@
   <figure>
     <img src="{{ bilder.dcf77 }}" alt="DCF77-Referenzsignal">
     <figcaption><b>Abbildung 1 – DCF77-Referenzsignal, {{ zeitraum.lesbar }}.</b> Pegel bei 77,5 kHz in drei Bandbreiten; gültiger Bereich
-      {{ kz.dcf.gueltig_von | zahl(0) if kz.dcf else "–" }}–{{ kz.dcf.gueltig_bis | zahl(0) if kz.dcf else "–" }} dB(µV/m) grün ({{ dcf_cfg.standort }}).
+      {{ kz.dcf.gueltig_von | zahl(0) if kz.dcf else "–" }}–{{ kz.dcf.gueltig_bis | zahl(0) if kz.dcf else "–" }} dB(µV/m) grün ({{ dcf_cfg.location }}).
       Die drei Linien sollen nahezu übereinanderliegen. Nummern = Merkmale (Anhang B), Kleinbuchstaben = Eingriffe (4.2);
       Störbilder zeigt dieses Diagramm nicht (siehe 6.{{ bilder.baender | length + 2 }}).</figcaption>
   </figure>
@@ -301,9 +301,9 @@
     <li><b>DCF77-Pegel:</b> Leistungssumme um 77,5 kHz in drei Bandbreiten; Träger = stärkster Bin 77,3–77,7 kHz, Rauschen = Median 75,5–77,0 und 78,0–79,5 kHz.</li>
     <li><b>Einordnung:</b> Median aller Bänder in dB über Rural; höchste Kategorie, deren Abstand erreicht ist.</li>
     <li><b>Störbilder:</b> (1) gleichzeitig: je Störer-Merkmal eine Aktivitätsreihe über alle Messzeitpunkte (aktiv / nicht aktiv),
-      paarweise Korrelation nach Pearson; Merkmale gehören zusammen, wenn jedes Paar darin mindestens {{ stoerbilder_cfg.korrelation_min | zahl(2) }}
-      erreicht (vollständige Verknüpfung).{% if stoerbilder_cfg.wiederkehr %} (2) wiederkehrend: Merkmale derselben Kategorie, deren Frequenzbereiche
-      sich zu mindestens {{ (stoerbilder_cfg.frequenz_ueberdeckung_min * 100) | zahl(0) }} % decken (Schnitt durch Vereinigung), gelten als erneutes
+      paarweise Korrelation nach Pearson; Merkmale gehören zusammen, wenn jedes Paar darin mindestens {{ stoerbilder_cfg.correlation_min | zahl(2) }}
+      erreicht (vollständige Verknüpfung).{% if stoerbilder_cfg.recurrence %} (2) wiederkehrend: Merkmale derselben Kategorie, deren Frequenzbereiche
+      sich zu mindestens {{ (stoerbilder_cfg.frequency_overlap_min * 100) | zahl(0) }} % decken (Schnitt durch Vereinigung), gelten als erneutes
       Auftreten derselben Quelle; ihre Gruppen aus (1) werden zusammengeführt. Merkmale ohne Frequenzbereich werden so nicht verbunden.{% endif %}
       Merkmale ohne solche Verbindung bilden ein Störbild für sich. Farbe = Kategorie mit den meisten Merkmalen im Störbild.</li>
     <li><b>Priorität der Störbilder</b> in dB h = Dauer × Erhöhung. Dauer = Messungen, in denen ein Merkmal des Störbilds aktiv ist,
@@ -380,7 +380,7 @@
     × {{ bsp.erhoehung_db | zahl(1, "dB") }} = {{ bsp.prioritaet_dbh | zahl(0) }}.{% endif %} „–“: nicht bestimmbar (ohne Frequenzbereich
     oder ohne Messungen in Ruhe). Die Tabelle ist nach Störbild sortiert, die wichtigsten nach Priorität stehen in der Zusammenfassung.</p>
   <p class="klein grau" data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben:
-    Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.wiederkehr %}, und Merkmale derselben Kategorie im
+    Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, und Merkmale derselben Kategorie im
     gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend){% endif %}; Verfahren in Abschnitt 5, Spalte Grundlage.
     Ein Störbild ist eine Hypothese, keine bestätigte Störquelle. Die Farbe steht für die Kategorie und kennzeichnet das Störbild
     auch in den Diagrammen. Die einzelnen Störer-Merkmale stehen in <a href="#stoerer-merkmale">Anhang B.1</a>.</p>
@@ -416,7 +416,7 @@
   <h2>Plausibilitätsprüfung</h2>
   <ul data-herkunft="messung">
     <li>Datenabdeckung {{ kz.abdeckung | prozent }}; {{ kz.merkmale_je_schwere.fehler }} Merkmale mit Schweregrad „fehler“, {{ kz.merkmale_je_schwere.warnung }} Warnungen.</li>
-    {% if kz.dcf %}<li>DCF77 bei {{ ref_bw | replace(".", ",") }}: Median {{ kz.dcf[ref_bw].median | zahl(1, "dB(µV/m)") }}, Erwartung {{ dcf_cfg.erwartung_dbuvm | zahl(0) }} ± {{ dcf_cfg.toleranz_db | zahl(0) }} dB(µV/m);
+    {% if kz.dcf %}<li>DCF77 bei {{ ref_bw | replace(".", ",") }}: Median {{ kz.dcf[ref_bw].median | zahl(1, "dB(µV/m)") }}, Erwartung {{ dcf_cfg.expected_dbuvm | zahl(0) }} ± {{ dcf_cfg.tolerance_db | zahl(0) }} dB(µV/m);
       {{ kz.dcf[ref_bw].anteil_gueltig | prozent }} der Messungen im gültigen Bereich → Antennenaufbau {% if kz.dcf_plausibel %}plausibel{% else %}auffällig{% endif %}.</li>{% endif %}
   </ul>
   <h2>Vergleich mit Erwartungswerten</h2>
@@ -467,10 +467,10 @@
   <h1>Anhang A: Parameter der Auswertung</h1>
   <table class="klein">
     <tr><th>Parameter</th><th>Wert</th></tr>
-    <tr><td class="mono">dcf77</td><td>Standort {{ dcf_cfg.standort }}, Erwartung {{ dcf_cfg.erwartung_dbuvm | zahl(1) }} dB(µV/m), Toleranz ± {{ dcf_cfg.toleranz_db | zahl(1) }} dB,
-      Referenzbandbreite {{ ref_bw | replace(".", ",") }}, Bandbreitenschwelle {{ dcf_cfg.bandbreiten_schwelle_db | zahl(1) }} dB</td></tr>
-    {% for k, v in merkmale_cfg.items() %}<tr><td class="mono">merkmale.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
-    {% for k, v in stoerbilder_cfg.items() %}<tr><td class="mono">stoerbilder.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+    <tr><td class="mono">dcf77</td><td>Standort {{ dcf_cfg.location }}, Erwartung {{ dcf_cfg.expected_dbuvm | zahl(1) }} dB(µV/m), Toleranz ± {{ dcf_cfg.tolerance_db | zahl(1) }} dB,
+      Referenzbandbreite {{ ref_bw | replace(".", ",") }}, Bandbreitenschwelle {{ dcf_cfg.bandwidth_threshold_db | zahl(1) }} dB</td></tr>
+    {% for k, v in merkmale_cfg.items() %}<tr><td class="mono">findings.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+    {% for k, v in stoerbilder_cfg.items() %}<tr><td class="mono">interference_patterns.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
     <tr><td class="mono">bänder</td><td>{{ baender | join(", ") }}</td></tr>
     <tr><td class="mono">messraster</td><td>{{ raster_min }} min (aus den Daten bestimmt)</td></tr>
   </table>

@@ -23,7 +23,7 @@ erkennung:
   funktion: enams.erkenner.dcf77_bandbreitenabweichung
   helfer: dcf77
   status: umgesetzt
-  parameter: [dcf77.bandbreiten_schwelle_db, merkmale.zusammenfassen_max_abstand_min]
+  parameter: [dcf77.bandwidth_threshold_db, findings.merge_max_gap_min]
   liefert: [Zeitbereiche, Frequenzbereich (9,15-kHz-Fenster um 77,5 kHz), Differenz in dB]
 beispiele:
   - station: 332

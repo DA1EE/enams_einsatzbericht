@@ -12,7 +12,7 @@ import numpy as np
 from .. import merkmale as mm
 from . import helfer
 
-STANDARD = {"fenster_min": 30, "schwelle_db": 3.0, "min_messungen": 2}
+STANDARD = {"window_min": 30, "threshold_db": 3.0, "min_measurements": 2}
 
 
 def _median(sp, von, bis):
@@ -20,10 +20,10 @@ def _median(sp, von, bis):
     return (float(np.nanmedian(sp.werte_dbuvm[:, j])), len(j)) if j else (np.nan, 0)
 
 
-@helfer("eingriffe", "0.2.0", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
+@helfer("eingriffe", "0.2.1", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **k.cfg.get("eingriffe", {}), **parameter}
-    w = dt.timedelta(minutes=p["fenster_min"])
+    w = dt.timedelta(minutes=p["window_min"])
     out = []
     for e in getattr(k, "eingriffe", []):
         zeitpunkte = [("Schalten", e.beginn_utc)] + ([("Rückschalten", e.ende_utc)] if e.ende_utc else [])
@@ -31,10 +31,10 @@ def pruefe(k, **parameter):
             for sp in k.spektren:
                 vor, n1 = _median(sp, t - w, t)
                 nach, n2 = _median(sp, t, t + w)
-                if min(n1, n2) < p["min_messungen"] or np.isnan(vor) or np.isnan(nach):
+                if min(n1, n2) < p["min_measurements"] or np.isnan(vor) or np.isnan(nach):
                     continue
                 d = nach - vor
-                if abs(d) >= p["schwelle_db"]:
+                if abs(d) >= p["threshold_db"]:
                     bereich = f"{sp.frequenzen_hz[0] / 1e6:.2f}–{sp.frequenzen_hz[-1] / 1e6:.2f} MHz".replace(".", ",")
                     out.append(mm.Merkmal("Wirkung Eingriff", "info",
                                           f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {was}): Rauschpegel {bereich} "

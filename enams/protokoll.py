@@ -8,7 +8,7 @@
   Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k).
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
 - Import aus der Vorlage (CSV, Ortszeit) oder aus dem Export der Erfassungs-App (JSON, Format enams-eingriffe/2);
-  Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll liste.
+  Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
 """
 from __future__ import annotations
 import argparse, csv, datetime as dt, io, json, sqlite3, sys
@@ -280,18 +280,18 @@ def importiere_json(conn: sqlite3.Connection, pfad: str | Path, station: int | N
 def main(argv=None) -> int:
     from .konfig import lade, WURZEL
     ap = argparse.ArgumentParser(prog="python -m enams.protokoll", description="Eingriffsprotokoll: Import und Liste")
-    ap.add_argument("--datenbank", type=Path, help="SQLite-Datei, Default aus der Konfiguration (protokoll.datenbank)")
+    ap.add_argument("--database", dest="datenbank", metavar="FILE", type=Path, help="SQLite-Datei, Default aus der Konfiguration (intervention_log.database)")
     sub = ap.add_subparsers(dest="befehl", required=True)
     imp = sub.add_parser("import", help="Export der Erfassungs-App (.json) oder ausgefüllte Vorlage (.csv) einlesen")
-    imp.add_argument("datei", type=Path)
+    imp.add_argument("datei", type=Path, metavar="file")
     imp.add_argument("--station", type=int, help="bei .json zur Kontrolle, bei .csv Pflicht")
-    lst = sub.add_parser("liste", help="Eingriffe eines Zeitraums mit Buchstaben wie im Bericht")
+    lst = sub.add_parser("list", help="Eingriffe eines Zeitraums mit Buchstaben wie im Bericht")
     lst.add_argument("--station", type=int, required=True)
-    lst.add_argument("--von", type=dt.date.fromisoformat, required=True, help="erster Tag (UTC), JJJJ-MM-TT")
-    lst.add_argument("--bis", type=dt.date.fromisoformat, required=True, help="letzter Tag (UTC), einschließlich")
+    lst.add_argument("--from", dest="von", metavar="DATE", type=dt.date.fromisoformat, required=True, help="erster Tag (UTC), JJJJ-MM-TT")
+    lst.add_argument("--to", dest="bis", metavar="DATE", type=dt.date.fromisoformat, required=True, help="letzter Tag (UTC), einschließlich")
     a = ap.parse_args(argv)
     cfg = lade()
-    db = a.datenbank or WURZEL / cfg["protokoll"]["datenbank"]
+    db = a.datenbank or WURZEL / cfg["intervention_log"]["database"]
     conn = oeffne(db)
     try:
         if a.befehl == "import":
@@ -301,7 +301,7 @@ def main(argv=None) -> int:
             else:
                 if a.station is None:
                     ap.error("--station ist beim CSV-Import Pflicht")
-                ids = importiere_csv(conn, a.datei, a.station, cfg["protokoll"].get("zeitzone_erfassung", "Europe/Berlin"))
+                ids = importiere_csv(conn, a.datei, a.station, cfg["intervention_log"].get("entry_timezone", "Europe/Berlin"))
                 print(f"{a.datei.name} -> {db}: neu {len(ids)}")
         else:
             von = dt.datetime.combine(a.von, dt.time(), dt.timezone.utc)

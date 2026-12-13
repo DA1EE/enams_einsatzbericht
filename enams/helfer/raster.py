@@ -41,24 +41,24 @@ def _z(x: float, n: int) -> str:
     return f"{x:.{n}f}".replace(".", ",")
 
 
-STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "boden_khz": 30.0, "schwelle_db": 6.0, "min_zaehne": 8,
-            "min_kohaerenz": 0.6, "toleranz_abstand": 0.005, "min_messungen": 2,
-            "glatt_khz": 2.7, "schwelle_breit_db": 3.0}
+STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db": 6.0, "min_teeth": 8,
+            "min_coherence": 0.6, "tolerance_spacing": 0.005, "min_measurements": 2,
+            "smoothing_khz": 2.7, "threshold_wide_db": 3.0}
 
 
 def spitzen(f: np.ndarray, v: np.ndarray, p: dict) -> tuple[np.ndarray, np.ndarray, float]:
     """Lokale Maxima über dem Rauschboden: (Frequenzen, Erhöhung in dB, Bin-Breite)."""
     bw = float(np.median(np.diff(f)))
-    w_bins = int(round(p["boden_khz"] * 1e3 / bw)) | 1
+    w_bins = int(round(p["floor_khz"] * 1e3 / bw)) | 1
     r = v - median_filter(v, size=w_bins, mode="nearest")
-    lokal = (r[1:-1] >= r[:-2]) & (r[1:-1] >= r[2:]) & (r[1:-1] > p["schwelle_db"])
+    lokal = (r[1:-1] >= r[:-2]) & (r[1:-1] >= r[2:]) & (r[1:-1] > p["threshold_db"])
     i = np.where(lokal)[0] + 1
     return f[i], r[i], bw
 
 
 def raster_suche(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict) -> dict | None:
     """Unbekanntes Raster in einer Liste von Spitzen suchen (Schritte 3 und 4). None = kein Raster."""
-    if len(fk) < p["min_zaehne"]:
+    if len(fk) < p["min_teeth"]:
         return None
     span = fk.max() - fk.min()
     if span <= 0:
@@ -71,7 +71,7 @@ def raster_suche(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict) -> dict | 
     w = 10 ** (erh / 10); w = w / w.sum()
     ph = np.exp(2j * np.pi * fk[None, :] / kand[:, None])
     R = np.abs((ph * w[None, :]).sum(axis=1))
-    if R.max() < p["min_kohaerenz"]:
+    if R.max() < p["min_coherence"]:
         return None
     j = int(np.where(R >= 0.9 * R.max())[0].max())
     delta = kand[j]
@@ -86,7 +86,7 @@ def raster_suche(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict) -> dict | 
         tol = max(1.5 * bw, 0.05 * delta)
     n = np.round((fk - f0) / delta)
     auf = np.abs(fk - f0 - n * delta) <= tol
-    if auf.sum() < p["min_zaehne"]:
+    if auf.sum() < p["min_teeth"]:
         return None
     versatz = ((f0 + delta / 2) % delta) - delta / 2                # in (-d/2, d/2]
     return {"abstand_khz": round(float(delta) / 1e3, 3), "versatz_khz": round(float(versatz) / 1e3, 2),
@@ -99,13 +99,13 @@ def bekannte_raster(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict, bekannt
     """Spitzen auf bekannten Kanalrastern (z. B. Rundfunk 9 kHz) zählen. Rückgabe: (Treffer, Maske dieser Spitzen)."""
     maske, treffer = np.zeros(len(fk), bool), []
     for b in bekannte:
-        d, f0 = b["abstand_khz"] * 1e3, b.get("versatz_khz", 0.0) * 1e3
-        im = (fk >= b["von_khz"] * 1e3) & (fk <= b["bis_khz"] * 1e3)
+        d, f0 = b["spacing_khz"] * 1e3, b.get("offset_khz", 0.0) * 1e3
+        im = (fk >= b["from_khz"] * 1e3) & (fk <= b["to_khz"] * 1e3)
         n = np.round((fk - f0) / d)
         auf = im & (np.abs(fk - f0 - n * d) <= max(1.5 * bw, 0.05 * d))
-        if auf.sum() >= p["min_zaehne"]:
+        if auf.sum() >= p["min_teeth"]:
             maske |= auf
-            treffer.append((b, {"abstand_khz": b["abstand_khz"], "versatz_khz": b.get("versatz_khz", 0.0), "zaehne": int(auf.sum()),
+            treffer.append((b, {"abstand_khz": b["spacing_khz"], "versatz_khz": b.get("offset_khz", 0.0), "zaehne": int(auf.sum()),
                                 "von_mhz": round(float(fk[auf].min()) / 1e6, 4), "bis_mhz": round(float(fk[auf].max()) / 1e6, 4),
                                 "anhebung_db": round(float(np.median(erh[auf])), 1)}))
     return treffer, maske
@@ -119,18 +119,18 @@ def analysiere_spektrum(f: np.ndarray, v: np.ndarray, p: dict | None = None, bek
     unbekannt = raster_suche(fk[~maske], erh[~maske], bw, p)
     if unbekannt:
         unbekannt.update(linienform="schmal", toleranz_rel=bw / (unbekannt["linien"] * unbekannt["abstand_khz"] * 1e3))
-    elif p["glatt_khz"] and len(f) > 3:
-        n = max(3, int(round(p["glatt_khz"] * 1e3 / bw)) | 1)
+    elif p["smoothing_khz"] and len(f) > 3:
+        n = max(3, int(round(p["smoothing_khz"] * 1e3 / bw)) | 1)
         glatt = 10 * np.log10(uniform_filter1d(10 ** (np.asarray(v, float) / 10), n, mode="nearest"))
-        p2 = {**p, "schwelle_db": p["schwelle_breit_db"], "min_khz": max(p["min_khz"], 3 * n * bw / 1e3)}
+        p2 = {**p, "threshold_db": p["threshold_wide_db"], "min_khz": max(p["min_khz"], 3 * n * bw / 1e3)}
         fk2, erh2, _ = spitzen(f, glatt, p2)
         _, maske2 = bekannte_raster(fk2, erh2, bw, p2, list(bekannte))
         unbekannt = raster_suche(fk2[~maske2], erh2[~maske2], bw, p2)
         if unbekannt:
             unbekannt.update(linienform="breit", toleranz_rel=n * bw / (unbekannt["linien"] * unbekannt["abstand_khz"] * 1e3))
     for b in bekannte:                         # Rest eines bekannten Rasters (Vielfache/Teiler, Sender neben dem Kanal) nicht melden
-        if unbekannt and unbekannt["von_mhz"] * 1e3 <= b["bis_khz"] and unbekannt["bis_mhz"] * 1e3 >= b["von_khz"]:
-            q = max(unbekannt["abstand_khz"], b["abstand_khz"]) / min(unbekannt["abstand_khz"], b["abstand_khz"])
+        if unbekannt and unbekannt["von_mhz"] * 1e3 <= b["to_khz"] and unbekannt["bis_mhz"] * 1e3 >= b["from_khz"]:
+            q = max(unbekannt["abstand_khz"], b["spacing_khz"]) / min(unbekannt["abstand_khz"], b["spacing_khz"])
             if abs(q - round(q)) < 0.01 * q:
                 unbekannt = None
     return {"bekannt": bekannt, "unbekannt": unbekannt}
@@ -177,12 +177,12 @@ def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float) -> 
     return [(g["schluessel"], g["treffer"]) for g in gruppen]
 
 
-@helfer("raster", "0.3.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.3.2", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
     p = {**STANDARD, **{x: y for x, y in cfg.items() if x in STANDARD}, **parameter}
-    bekannte = cfg.get("bekannte", [])
+    bekannte = cfg.get("known", [])
     schritt = dt.timedelta(minutes=k.raster_min)
     treffer: list[tuple[str, dt.datetime, dict]] = []
     for sp in k.spektren:
@@ -192,7 +192,7 @@ def pruefe(k, **parameter):
             if e["unbekannt"]:
                 treffer.append(("unbekannt", t, e["unbekannt"]))
     out = []
-    for schluessel, g in gruppiere(treffer, p["toleranz_abstand"]):
+    for schluessel, g in gruppiere(treffer, p["tolerance_spacing"]):
         bereiche = _zeitbereiche([t for t, _ in g], schritt)
         if schluessel == "unbekannt":
             # Zufall ausschließen: je Zeitbereich mindestens min_messungen Treffer derselben Linienform
@@ -200,7 +200,7 @@ def pruefe(k, **parameter):
             for t, e in g:
                 form.setdefault(t, set()).add(e.get("linienform", "schmal"))
             bereiche = [b for b in bereiche
-                        if max(sum(lf in form[t] for t in b) for lf in ("schmal", "breit")) >= p["min_messungen"]]
+                        if max(sum(lf in form[t] for t in b) for lf in ("schmal", "breit")) >= p["min_measurements"]]
             if not bereiche:
                 continue
             behalten = {t for b in bereiche for t in b}

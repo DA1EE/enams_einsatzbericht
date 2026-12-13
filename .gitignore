@@ -47,3 +47,6 @@ desktop.ini
 !.vscode/launch.json
 .idea/
 *.swp
+
+# Anweisungen für Claude Code (nur lokal)
+CLAUDE.md

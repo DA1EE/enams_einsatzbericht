@@ -1,4 +1,4 @@
-# Formularangaben für einen Einsatzbericht (python -m enams.bericht --formular <Datei>).
+# Formularangaben für einen Einsatzbericht (python -m enams.bericht --form <Datei>).
 # Alle Felder sind optional; leere Felder erscheinen im Bericht als „nicht angegeben“.
 # Kopie lokal anlegen und ausfüllen – ausgefüllte Formulare enthalten Personen und Orte und gehören nicht ins Repository.
 

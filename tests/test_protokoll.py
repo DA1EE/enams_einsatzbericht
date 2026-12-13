@@ -137,11 +137,11 @@ def test_kommandozeile_import_und_liste(tmp_path, capsys):
     datei.write_text(json.dumps(_app_export([_app_eintrag("u1", "2026-12-06T15:07:00Z", "ein", "Ecoflow Delta 3", "angesteckt")])),
                      encoding="utf-8")
     db = tmp_path / "p.sqlite"
-    assert main(["--datenbank", str(db), "import", str(datei)]) == 0
+    assert main(["--database", str(db), "import", str(datei)]) == 0
     assert "neu 1" in capsys.readouterr().out
-    assert main(["--datenbank", str(db), "liste", "--station", "332", "--von", "2026-12-06", "--bis", "2026-12-06"]) == 0
+    assert main(["--database", str(db), "list", "--station", "332", "--from", "2026-12-06", "--to", "2026-12-06"]) == 0
     assert "a  06.12.2026 15:07 UTC  eingeschaltet Ecoflow Delta 3 – angesteckt" in capsys.readouterr().out
-    assert main(["--datenbank", str(db), "import", str(datei), "--station", "333"]) == 1
+    assert main(["--database", str(db), "import", str(datei), "--station", "333"]) == 1
 
 
 def test_wirkung_eines_eingriffs():

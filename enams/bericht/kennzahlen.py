@@ -155,8 +155,8 @@ def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, K
     dcf = daten.dcf[~daten.dcf.zeit.isin(ausgeschlossen)]
     dcf_res = dcf_bewertung({"1.52 kHz": dcf.l152.to_numpy(), "2.75 kHz": dcf.l275.to_numpy(),
                              "9.15 kHz": dcf.l915.to_numpy()}, cfg) if len(dcf) else {}
-    ref = cfg["dcf77"].get("referenz_bandbreite", "1.52 kHz")
-    min_anteil = cfg["dcf77"].get("min_anteil_gueltig", 0.8)
+    ref = cfg["dcf77"].get("reference_bandwidth", "1.52 kHz")
+    min_anteil = cfg["dcf77"].get("min_fraction_valid", 0.8)
     baender = bandkennzahlen(daten, standort, ausgeschlossen)
     gesamt = [b.median_gesamt for b in baender if b.median_gesamt is not None]
     kat_median = float(np.median(gesamt)) if gesamt else None

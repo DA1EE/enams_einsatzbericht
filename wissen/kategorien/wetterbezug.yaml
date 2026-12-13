@@ -28,8 +28,8 @@ erkennung:
     Stundenwerte: Residuum des Bandpegels gegen den Median je Tageszeit, Residuum der Wettergröße gegen den Median je
     Stunde, beide abzüglich des gleitenden 24-h-Medians; Spearman-Korrelation ab |r| ≥ 0,5 bei mindestens 48 Paaren. Niederschlag: Median in Regenstunden
     (≥ 0,1 mm) minus trocken, ab 3 dB bei mindestens 6 Regenstunden.
-  parameter: [wetterbezug.min_r, wetterbezug.min_stunden, wetterbezug.regen_schwelle_db, wetterbezug.min_regenstunden,
-              wetterbezug.hochpass_h]
+  parameter: [wetterbezug.min_r, wetterbezug.min_hours, wetterbezug.rain_threshold_db, wetterbezug.min_rain_hours,
+              wetterbezug.highpass_h]
   liefert: [Band, Wettergröße, Korrelation bzw. Differenz in dB, Anzahl Stunden]
 beispiele: []
 version: 2

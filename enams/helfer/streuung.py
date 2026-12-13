@@ -13,7 +13,7 @@ from .. import merkmale as mm
 from ..zeitreihen import bandpegel, mad, z
 from . import helfer
 
-STANDARD = {"faktor": 2.5, "min_db": 1.0, "min_tage": 3, "min_paare": 36}
+STANDARD = {"factor": 2.5, "min_db": 1.0, "min_days": 3, "min_pairs": 36}
 
 
 def kurzzeit(zeiten: list[dt.datetime], pegel: np.ndarray, schritt: dt.timedelta, min_paare: int) -> dict[dt.date, float]:
@@ -24,18 +24,18 @@ def kurzzeit(zeiten: list[dt.datetime], pegel: np.ndarray, schritt: dt.timedelta
     return {d: float(mad(np.array(x)) / np.sqrt(2)) for d, x in diffs.items() if len(x) >= min_paare}
 
 
-@helfer("streuung", "0.1.0", "Kurzzeitstreuung des Pegels je Band und Tag gegen den Median des Zeitraums", ("ERHOEHTE_STREUUNG",))
+@helfer("streuung", "0.1.1", "Kurzzeitstreuung des Pegels je Band und Tag gegen den Median des Zeitraums", ("ERHOEHTE_STREUUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("streuung", {}).items() if x in STANDARD}, **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)
     je_tag: dict[dt.date, list[dict]] = {}
     for r in bandpegel(k.spektren, k.cfg):
-        s = kurzzeit(r.zeiten, r.pegel, schritt, p["min_paare"])
-        if len(s) < p["min_tage"]:
+        s = kurzzeit(r.zeiten, r.pegel, schritt, p["min_pairs"])
+        if len(s) < p["min_days"]:
             continue
         typisch = float(np.median(list(s.values())))
         for d, v in s.items():
-            if v >= p["min_db"] and v >= p["faktor"] * typisch:
+            if v >= p["min_db"] and v >= p["factor"] * typisch:
                 je_tag.setdefault(d, []).append({**r.kennzahlen, "streuung_db": round(v, 2), "typisch_db": round(typisch, 2)})
     out = []
     for d, baender in sorted(je_tag.items()):

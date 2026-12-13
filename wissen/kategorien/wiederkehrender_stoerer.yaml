@@ -26,7 +26,7 @@ erkennung:
     Je Band Pegel relativ zum Tagesmedian; Ortszeit-Fenster, in denen er an mindestens 60 % der Tage (mindestens 3)
     um 3 dB oder mehr höher liegt, mindestens 60 Minuten lang und mit scharfen Kanten im mittleren Tagesprofil.
     Fenster, die dem Sonnenstand folgen, meldet SOLAR_WECHSELRICHTER bzw. DAEMMERUNGSSTOERER.
-  parameter: [tagesgang.schwelle_db, tagesgang.min_anteil_tage, tagesgang.min_dauer_min, tagesgang.zeitzone]
+  parameter: [tagesgang.threshold_db, tagesgang.min_fraction_days, tagesgang.min_duration_min, tagesgang.timezone]
   liefert: [Band, Uhrzeitfenster in Ortszeit, Anstieg in dB, Anteil der Tage]
 beispiele: []
 version: 3

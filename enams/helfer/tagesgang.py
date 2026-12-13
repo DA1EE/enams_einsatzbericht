@@ -23,8 +23,8 @@ from ..referenz import sonnenhoehe, sonnenzeiten_utc
 from ..zeitreihen import bandpegel, nanmedian, z
 from . import helfer
 
-STANDARD = {"schwelle_db": 3.0, "min_tage": 3, "min_r_sonne": 0.7, "min_r_einstrahlung": 0.4, "daemmerung_toleranz_min": 45,
-            "min_anteil_tage": 0.6, "min_steilheit": 0.4, "min_dauer_min": 60, "zeitzone": "Europe/Berlin"}
+STANDARD = {"threshold_db": 3.0, "min_days": 3, "min_r_sun": 0.7, "min_r_irradiance": 0.4, "twilight_tolerance_min": 45,
+            "min_fraction_days": 0.6, "min_steepness": 0.4, "min_duration_min": 60, "timezone": "Europe/Berlin"}
 
 
 def _tage(zeiten: list[dt.datetime], pegel: np.ndarray, raster_min: int) -> dict[dt.date, np.ndarray]:
@@ -44,7 +44,7 @@ def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
     abstand = float(nanmedian(r.pegel[tag]) - nanmedian(r.pegel[nacht]))
     x = np.clip(np.sin(np.radians(h)), 0, None)
     rs = float(np.corrcoef(r.pegel[gueltig], x[gueltig])[0, 1]) if np.std(r.pegel[gueltig]) > 0 else 0.0
-    if abstand < p["schwelle_db"] or rs < p["min_r_sonne"]:
+    if abstand < p["threshold_db"] or rs < p["min_r_sun"]:
         return None
     je_tag, sonnenschein = {}, {}
     for d in sorted({t.date() for t in r.zeiten}):
@@ -62,7 +62,7 @@ def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
         r_einstr = float(spearmanr([je_tag[d] for d in gemeinsam], [sonnenschein[d] for d in gemeinsam]).statistic)
     return {"tag_minus_nacht_db": round(abstand, 1), "r_sonne": round(rs, 2),
             "r_sonnenschein": None if r_einstr is None else round(r_einstr, 2), "tage": len(je_tag),
-            "tage_mit_anstieg": [d.isoformat() for d, v in je_tag.items() if v >= p["schwelle_db"] / 2]}
+            "tage_mit_anstieg": [d.isoformat() for d, v in je_tag.items() if v >= p["threshold_db"] / 2]}
 
 
 def daemmerung(r, h: np.ndarray, schritt: dt.timedelta, standort: dict, p: dict) -> dict | None:
@@ -71,9 +71,9 @@ def daemmerung(r, h: np.ndarray, schritt: dt.timedelta, standort: dict, p: dict)
     if tag.sum() < 6 or nacht.sum() < 6:
         return None
     hub = float(nanmedian(r.pegel[nacht]) - nanmedian(r.pegel[tag]))
-    if hub < p["schwelle_db"]:
+    if hub < p["threshold_db"]:
         return None
-    tol = dt.timedelta(minutes=p["daemmerung_toleranz_min"])
+    tol = dt.timedelta(minutes=p["twilight_tolerance_min"])
     tage, treffer, beginne = sorted({t.date() for t in r.zeiten}), [], []
     for d in tage:
         _, unter = sonnenzeiten_utc(d, standort["lat"], standort["lon"])
@@ -89,10 +89,10 @@ def daemmerung(r, h: np.ndarray, schritt: dt.timedelta, standort: dict, p: dict)
             continue
         anstieg = float(nanmedian(seg[j + 1:]) - nanmedian(seg[:j + 1]))
         beginn = r.zeiten[ix[j + 1]]
-        if anstieg >= p["schwelle_db"] / 2 and schritte[j] >= p["min_steilheit"] * anstieg and abs(beginn - unter) <= tol:
+        if anstieg >= p["threshold_db"] / 2 and schritte[j] >= p["min_steepness"] * anstieg and abs(beginn - unter) <= tol:
             treffer.append(d)
             beginne.append(int((beginn - unter).total_seconds() // 60))
-    if len(tage) == 0 or len(treffer) < max(p["min_tage"], math.ceil(p["min_anteil_tage"] * len(tage))):
+    if len(tage) == 0 or len(treffer) < max(p["min_days"], math.ceil(p["min_fraction_days"] * len(tage))):
         return None
     return {"nacht_minus_tag_db": round(hub, 1), "tage_mit_kante": len(treffer), "tage": len(tage),
             "beginn_nach_sonnenuntergang_min": int(np.median(beginne))}
@@ -113,15 +113,15 @@ def feste_zeiten(r, raster_min: int, tz: ZoneInfo, p: dict) -> list[dict]:
         for i in ix:
             s = (lokal[i].hour * 60 + lokal[i].minute) // raster_min
             rel[ti, s] = r.pegel[i] - med
-            hoch[ti, s] = rel[ti, s] >= p["schwelle_db"]
+            hoch[ti, s] = rel[ti, s] >= p["threshold_db"]
     tage_ok = ~np.all(np.isnan(rel), axis=1)
-    if tage_ok.sum() < p["min_tage"]:
+    if tage_ok.sum() < p["min_days"]:
         return []
     with np.errstate(all="ignore"), warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         anteil = np.nanmean(hoch[tage_ok], axis=0)
     profil = nanmedian(rel[tage_ok], 0)
-    an = np.nan_to_num(anteil) >= p["min_anteil_tage"]
+    an = np.nan_to_num(anteil) >= p["min_fraction_days"]
     out, s = [], 0
     while s < n_slots:
         if not an[s]:
@@ -131,10 +131,10 @@ def feste_zeiten(r, raster_min: int, tz: ZoneInfo, p: dict) -> list[dict]:
         while e + 1 < n_slots and an[e + 1]:
             e += 1
         dauer = (e - s + 1) * raster_min
-        kante = p["min_steilheit"] * p["schwelle_db"]
+        kante = p["min_steepness"] * p["threshold_db"]
         links = s > 0 and profil[s] - profil[s - 1] >= kante
         rechts = e + 1 < n_slots and profil[e] - profil[e + 1] >= kante
-        if dauer >= p["min_dauer_min"] and links and rechts:
+        if dauer >= p["min_duration_min"] and links and rechts:
             out.append({"von": dt.time(s * raster_min // 60, s * raster_min % 60),
                         "bis": dt.time(((e + 1) * raster_min // 60) % 24, (e + 1) * raster_min % 60),
                         "anstieg_db": round(float(nanmedian(profil[s:e + 1])), 1),
@@ -153,23 +153,23 @@ def _spans_lokal(r, fenster: dict, tz: ZoneInfo, schritt: dt.timedelta) -> list[
     return out
 
 
-@helfer("tagesgang", "0.1.0", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
+@helfer("tagesgang", "0.1.1", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
         ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("tagesgang", {}).items() if x in STANDARD}, **parameter}
     if not k.standort:
         return []
-    tz, schritt = ZoneInfo(p["zeitzone"]), dt.timedelta(minutes=k.raster_min)
+    tz, schritt = ZoneInfo(p["timezone"]), dt.timedelta(minutes=k.raster_min)
     lat, lon = k.standort["lat"], k.standort["lon"]
     out = []
     for r in bandpegel(k.spektren, k.cfg):
         tage = _tage(r.zeiten, r.pegel, k.raster_min)
-        if len(tage) < p["min_tage"]:
+        if len(tage) < p["min_days"]:
             continue
         h = np.array([sonnenhoehe(t, lat, lon) for t in r.zeiten])
         s = sonne(r, h, p, getattr(k, "wetter", None))
         if s:
-            belegt = s["r_sonnenschein"] is not None and s["r_sonnenschein"] >= p["min_r_einstrahlung"]
+            belegt = s["r_sonnenschein"] is not None and s["r_sonnenschein"] >= p["min_r_irradiance"]
             text = (f"{r.name}: Pegel tagsüber {z(s['tag_minus_nacht_db'])} dB über nachts und folgt dem Sonnenstand "
                     f"(r = {z(s['r_sonne'], 2)})")
             text += (f"; an sonnigen Tagen stärker (r = {z(s['r_sonnenschein'], 2)} mit der Sonnenscheindauer) – Hinweis auf Photovoltaik"
@@ -200,5 +200,5 @@ def pruefe(k, **parameter):
             out.append(mm.Merkmal("Wiederkehrend zu festen Uhrzeiten", "warnung", text, _spans_lokal(r, f, tz, schritt),
                                   kategorie="WIEDERKEHRENDER_STOERER",
                                   kennzahlen={**r.kennzahlen, **f, "von": f"{f['von']:%H:%M}", "bis": f"{f['bis']:%H:%M}",
-                                              "zeitzone": p["zeitzone"]}))
+                                              "zeitzone": p["timezone"]}))
     return out

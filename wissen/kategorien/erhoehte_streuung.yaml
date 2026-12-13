@@ -27,7 +27,7 @@ erkennung:
   verfahren: >-
     Je Band und Tag MAD der Differenzen aufeinanderfolgender Messungen durch √2; Merkmal je Tag (alle auffälligen
     Bänder), wenn der Wert mindestens 1 dB und das 2,5-Fache des Medians aller Tage (mindestens 3) beträgt.
-  parameter: [streuung.faktor, streuung.min_db, streuung.min_tage]
+  parameter: [streuung.factor, streuung.min_db, streuung.min_days]
   liefert: [Tag, Bänder mit Streuung und typischem Wert in dB]
 beispiele: []
 version: 2

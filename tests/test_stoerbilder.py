@@ -46,8 +46,8 @@ def test_schwelle_aus_konfiguration_und_keine_ketten():
     r = korrelation(aktivitaet(m, ZEITEN))
     assert r[0, 1] > 0.8 and r[1, 2] > 0.8 and r[0, 2] < 0.8
     assert [x.nummern for x in bilde(m, KATALOG, ZEITEN)] == [[1, 2], [3]]
-    assert [x.nummern for x in bilde(m, KATALOG, ZEITEN, {"stoerbilder": {"korrelation_min": 0.3}})] == [[1, 2, 3]]
-    assert [x.nummern for x in bilde(m, KATALOG, ZEITEN, {"stoerbilder": {"korrelation_min": 0.99}})] == [[1], [2], [3]]
+    assert [x.nummern for x in bilde(m, KATALOG, ZEITEN, {"interference_patterns": {"correlation_min": 0.3}})] == [[1, 2, 3]]
+    assert [x.nummern for x in bilde(m, KATALOG, ZEITEN, {"interference_patterns": {"correlation_min": 0.99}})] == [[1], [2], [3]]
 
 
 def test_ohne_aenderung_nicht_zuzuordnen():
@@ -115,7 +115,7 @@ def test_wiederkehrende_ereignisse_ein_stoerbild():
     assert begruendung(a, lambda k: KATALOG[k].titel) == ["gleichzeitig: Merkmale 2, 3 (r ≥ 1,00)",
                                                           "wiederkehrend: Breitband, 3 Merkmale an 3 Tagen"]
     assert begruendung(sb[1]) == ["unabhängig"]
-    aus = bilde(m, KATALOG, ZEITEN, {"stoerbilder": {"wiederkehr": False}})
+    aus = bilde(m, KATALOG, ZEITEN, {"interference_patterns": {"recurrence": False}})
     assert [x.nummern for x in aus][:4] == [[1], [2, 3], [4], [5]]
 
 

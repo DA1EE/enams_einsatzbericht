@@ -50,7 +50,7 @@ class Auftrag:
     formular: dict = field(default_factory=dict)
     bericht_id: uuid.UUID | None = None
     version: int = 1
-    rohdaten_zip: bool | None = None          # None = Konfiguration bericht.rohdaten_zip_manuell
+    rohdaten_zip: bool | None = None          # None = Konfiguration report.raw_data_zip_manual
     pdf: bool = True
     erzeugt_utc: dt.datetime | None = None
     wetter_datei: Path | None = None          # gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) statt neuem Abruf
@@ -59,7 +59,7 @@ class Auftrag:
     einsatz: dict | None = None               # Einsatz aus dem Gerätebuch (None = Einsatz zum ersten Messzeitpunkt)
     geraetedaten: dict | None = None          # aus der Gerätedatenbank (enams.geraetedaten); None = ohne Datenbank
     ki: bool = True                           # KI-Interpretation anfordern (False: Hinweis „Interpretation nicht verfügbar“)
-    ki_modell: str | None = None              # Name aus sprachmodell.modelle (None = sprachmodell.auswahl)
+    ki_modell: str | None = None              # Name aus language_model.models (None = language_model.default)
     bildformat: str = "webp"                  # webp: Diagramme verlustfrei als WebP, im PDF Wochen-Spektren als SVG; png: wie bis 0.13.0
 
 
@@ -208,12 +208,12 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict)
     from ..helfer.eingriffe import STANDARD as WIRKUNG
     from ..zeitreihen import bandname
     p = {**WIRKUNG, **cfg.get("eingriffe", {})}
-    zone = cfg.get("protokoll", {}).get("zeitzone_erfassung", "Europe/Berlin")
-    fenster = dt.timedelta(minutes=p["fenster_min"])
+    zone = cfg.get("intervention_log", {}).get("entry_timezone", "Europe/Berlin")
+    fenster = dt.timedelta(minutes=p["window_min"])
 
     def messbar(t):
-        return (sum(1 for x in vorhanden if t - fenster <= x < t) >= p["min_messungen"]
-                and sum(1 for x in vorhanden if t <= x < t + fenster) >= p["min_messungen"])
+        return (sum(1 for x in vorhanden if t - fenster <= x < t) >= p["min_measurements"]
+                and sum(1 for x in vorhanden if t <= x < t + fenster) >= p["min_measurements"])
 
     zeilen = []
     for e in eingriffe:
@@ -224,16 +224,16 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict)
         zeiten = [e.beginn_utc] + ([e.ende_utc] if e.ende_utc else [])
         zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
                        "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "wirkung": wirkung,
-                       "messbar": any(messbar(t) for t in zeiten), "schwelle_db": p["schwelle_db"],
-                       "fenster_min": p["fenster_min"]})
+                       "messbar": any(messbar(t) for t in zeiten), "schwelle_db": p["threshold_db"],
+                       "fenster_min": p["window_min"]})
     return zeilen
 
 
 def _stoerbilder_cfg(cfg: dict) -> dict:
-    c = cfg.get("stoerbilder") or {}
-    return {"korrelation_min": float(c.get("korrelation_min", sb_mod.KORRELATION_MIN)),
-            "wiederkehr": bool(c.get("wiederkehr", True)),
-            "frequenz_ueberdeckung_min": float(c.get("frequenz_ueberdeckung_min", sb_mod.FREQUENZ_UEBERDECKUNG_MIN))}
+    c = cfg.get("interference_patterns") or {}
+    return {"correlation_min": float(c.get("correlation_min", sb_mod.KORRELATION_MIN)),
+            "recurrence": bool(c.get("recurrence", True)),
+            "frequency_overlap_min": float(c.get("frequency_overlap_min", sb_mod.FREQUENZ_UEBERDECKUNG_MIN))}
 
 
 def _mhz(x: float) -> str:
@@ -315,7 +315,7 @@ class Analyse:
 
 def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Analyse:
     """Merkmale, Kennzahlen und Störbilder eines Zeitraums wie im Bericht; auch für die Abbildungsskripte (docs/skripte)."""
-    katalog = lade_katalog(WURZEL / cfg["wissen"]["katalog"])
+    katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
     k = kz_mod.kontext(d, cfg, standort, ist_default, wetter)
     merkmale = kz_mod.ermittle_merkmale(katalog, k)
     kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
@@ -334,12 +334,12 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> 
 
 def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     cfg = a.cfg
-    bc = cfg.get("bericht", {})
+    bc = cfg.get("report", {})
     erzeugt = (a.erzeugt_utc or dt.datetime.now(UTC)).astimezone(UTC)
     bericht_id = a.bericht_id or uuid7(int(erzeugt.timestamp() * 1000))
     historie = historie_dieser_version(a, erzeugt)
     tage = daten_mod.tage_im_zeitraum(a.von, a.bis)
-    baender = a.baender or bc.get("baender") or list(cfg["baender_khz"])
+    baender = a.baender or bc.get("bands") or list(cfg["bands_khz"])
 
     fortschritt(f"Lese Tagesdateien {tage[0]} bis {tage[-1]} …")
     d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll, a.einsatz)
@@ -349,11 +349,11 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     try:
         if a.wetter_datei:
             wetter = wetter_mod.lade_datei(a.wetter_datei, tage[0], tage[-1])
-        elif wetter_mod.parameter(cfg)["aktiv"]:
+        elif wetter_mod.parameter(cfg)["enabled"]:
             fortschritt(f"Rufe Wetterdaten ab ({standort['lat']:.1f}°, {standort['lon']:.1f}°) …")
             wetter = wetter_mod.abrufen(standort, tage[0], tage[-1], cfg, __version__)
         else:
-            wetter_fehler = "Wetterabruf in der Konfiguration abgeschaltet (wetter.aktiv)"
+            wetter_fehler = "Wetterabruf in der Konfiguration abgeschaltet (weather.enabled)"
     except (wetter_mod.WetterFehler, OSError) as e:
         wetter_fehler = str(e)
         fortschritt(f"Wetterdaten nicht verfügbar: {wetter_fehler}")
@@ -386,7 +386,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     a.ausgabe.mkdir(parents=True, exist_ok=True)
     dateien: dict[str, Path] = {}
 
-    mit_zip = bc.get("rohdaten_zip_manuell", True) if a.rohdaten_zip is None else a.rohdaten_zip
+    mit_zip = bc.get("raw_data_zip_manual", True) if a.rohdaten_zip is None else a.rohdaten_zip
     rohdaten = None
     if mit_zip:
         fortschritt("Packe Rohdaten …")
@@ -428,9 +428,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "raster_min": d.raster_min, "baender": baender,
         "kz": kz, "merkmale": merkmal_zeilen, "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen,
-        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["merkmale"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
-        "spektren_bandbreite": bc.get("spektren_bandbreite", "2.75 kHz"),
-        "uebersicht_block_khz": bc.get("uebersicht_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
+        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
+        "spektren_bandbreite": bc.get("spectra_bandwidth", "2.75 kHz"),
+        "uebersicht_block_khz": bc.get("overview_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
         "eingriffe": eingriff_zeilen, "protokollstand": d.protokollstand,
@@ -496,14 +496,14 @@ def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, sto
                        ist_default, stoerbilder_abschnitt, fortschritt) -> ki_mod.Interpretation:
     """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen und Merkmale); bei Ausfall ohne KI-Texte."""
     if not a.ki:
-        return ki_mod.Interpretation(False, "ohne KI-Interpretation erzeugt (--ohne-ki)",
-                                     protokoll={"verfuegbar": False, "grund": "ohne KI-Interpretation erzeugt (--ohne-ki)"})
+        return ki_mod.Interpretation(False, "ohne KI-Interpretation erzeugt (--no-ai)",
+                                     protokoll={"verfuegbar": False, "grund": "ohne KI-Interpretation erzeugt (--no-ai)"})
     cfg = a.cfg
     if not ki_mod.aktiv(cfg):
         return ki_mod.interpretiere({}, cfg, {})
     conn = None
     try:
-        conn = oeffne_lesend(WURZEL / cfg["wissen"]["datenbank"]) if cfg.get("wissen", {}).get("datenbank") else None
+        conn = oeffne_lesend(WURZEL / cfg["knowledge"]["database"]) if cfg.get("knowledge", {}).get("database") else None
         wissen = ki_eintraege(katalog, merkmale, conn, d.station)
     except Exception as e:                                   # Historie ist eine Ergänzung, kein Grund zum Abbruch
         fortschritt(f"Historie der Wissensdatenbank nicht lesbar: {e}")

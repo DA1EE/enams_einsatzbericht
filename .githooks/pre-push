@@ -16,7 +16,7 @@ while read -r lokal_ref lokal_sha remote_ref remote_sha; do
       || abbruch "neue Commits für $remote_ref nicht bestimmbar ($lokal_sha)."
   fi
   for c in $commits; do
-    python3 -I "$pruefung" --bereich "$c^!" || abbruch "Geheimnis-Prüfung schlägt an (Commit $c)."
+    python3 -I "$pruefung" --range "$c^!" || abbruch "Geheimnis-Prüfung schlägt an (Commit $c)."
   done
 done
 exit 0

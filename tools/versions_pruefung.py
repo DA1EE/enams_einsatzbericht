@@ -15,7 +15,7 @@ VORLAGE_VERSION), Störbild-Verfahren (enams/stoerbilder.py, VERSION) und jeder 
 (@helfer("name", "x.y.z") in enams/helfer/*.py).
 
   --staged          vorgemerkte Änderungen gegen HEAD (pre-commit-Hook)
-  --bereich A..B    jeden Commit des Bereichs gegen seinen Vorgänger (manuell oder CI)
+  --range A..B    jeden Commit des Bereichs gegen seinen Vorgänger (manuell oder CI)
 
 Bewusst ohne neue Version committen (z. B. nur Kommentare geändert): Umgebungsvariable
 ENAMS_VERSION_UNVERAENDERT=1 setzen; das hebt nur Regel 3 auf.
@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--staged", action="store_true")
-    g.add_argument("--bereich")
+    g.add_argument("--range", dest="bereich", metavar="RANGE")
     args = ap.parse_args(argv)
     ohne = os.environ.get(OHNE_ERHOEHUNG) == "1"
     try:

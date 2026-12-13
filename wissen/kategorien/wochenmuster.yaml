@@ -29,7 +29,7 @@ erkennung:
     der Median dieser Differenzen mindestens 3 dB beträgt und mindestens 70 % der Stunden dieselbe Richtung zeigen.
     Mindestens 3 Werktage und 2 Wochenenden mit Daten; jede Woche für sich muss mindestens die halbe Schwelle in
     dieselbe Richtung erreichen (ein einzelnes Wochenende ist nicht von einer Änderung im Lauf der Woche zu trennen).
-  parameter: [wochengang.schwelle_db, wochengang.stunden, wochengang.min_anteil, wochengang.min_wochenenden, wochengang.zeitzone]
+  parameter: [wochengang.threshold_db, wochengang.hours, wochengang.min_fraction, wochengang.min_weekends, wochengang.timezone]
   liefert: [Band, Differenz Werktag minus Wochenende in dB, Anzahl Werktage und Wochenendtage]
 beispiele: []
 version: 2

@@ -50,7 +50,7 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
     for tag, bs in pro_tag.items():
         for a, b in bs:
             fenster.setdefault((a.time(), b - a), []).append((a, b))
-    min_tage = cfg["merkmale"]["systematisch_min_tage"]
+    min_tage = cfg["findings"]["systematic_min_days"]
     systematisch = {k for k, v in fenster.items() if len(v) >= min_tage}
     out = []
     for (t0, dauer), spans in fenster.items():
@@ -68,20 +68,20 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
 
 def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]:
     """dcf: Spalten zeit (UTC), traeger, rauschen, l152, l915 (siehe dcf77.kennzahlen)."""
-    f, d = cfg["merkmale"], cfg["dcf77"]
+    f, d = cfg["findings"], cfg["dcf77"]
     r = dt.timedelta(minutes=raster_min)
-    zus = dt.timedelta(minutes=f["zusammenfassen_max_abstand_min"])
+    zus = dt.timedelta(minutes=f["merge_max_gap_min"])
     med_t, med_r = dcf.traeger.median(), dcf.rauschen.median()
-    fehler = dcf[(dcf.traeger < med_t - f["geraetefehler_abfall_db"]) & (dcf.rauschen < med_r - f["geraetefehler_abfall_db"])]
-    sender_aus = dcf[(dcf.traeger < med_t - f["sender_aus_toleranz_db"]) & ((dcf.rauschen - med_r).abs() < f["sender_aus_toleranz_db"])]
-    bandbreite = dcf[((dcf.l915 - dcf.l152) > d["bandbreiten_schwelle_db"]) & ~dcf.index.isin(fehler.index)]
+    fehler = dcf[(dcf.traeger < med_t - f["device_fault_drop_db"]) & (dcf.rauschen < med_r - f["device_fault_drop_db"])]
+    sender_aus = dcf[(dcf.traeger < med_t - f["transmitter_off_tolerance_db"]) & ((dcf.rauschen - med_r).abs() < f["transmitter_off_tolerance_db"])]
+    bandbreite = dcf[((dcf.l915 - dcf.l152) > d["bandwidth_threshold_db"]) & ~dcf.index.isin(fehler.index)]
     regeln = [
         (fehler, "Gerätefehler", "fehler", "DCF77-Träger und Rauschen gemeinsam eingebrochen → Antenne/Empfänger gestört, ungültig",
          "GERAETEFEHLER_PEGELEINBRUCH"),
         (sender_aus, "Referenzsender aus", "info", "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet",
          "REFERENZSENDER_AUS"),
         (bandbreite, "DCF77 Bandbreitenabweichung", "warnung",
-         f"DCF77 bei 9,15 kHz > {d['bandbreiten_schwelle_db']:.0f} dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster",
+         f"DCF77 bei 9,15 kHz > {d['bandwidth_threshold_db']:.0f} dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster",
          "DCF77_BANDBREITENABWEICHUNG"),
     ]
     out = []
@@ -118,7 +118,7 @@ def versatz_mstart(meta: list[dict]) -> list[Merkmal]:
 def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.date, cfg: dict) -> list[Merkmal]:
     """CSV (dBµV/m) gegen Datenbank (bereits + 106,99 dB) für dieselben Messzeitpunkte."""
     d = np.nanmax(np.abs(csv_werte - db_werte))
-    if d <= cfg["merkmale"]["kalibrier_toleranz_db"]:
+    if d <= cfg["findings"]["calibration_tolerance_db"]:
         return []
     start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
     return [Merkmal("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab",

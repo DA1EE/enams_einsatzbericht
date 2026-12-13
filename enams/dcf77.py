@@ -27,8 +27,8 @@ def kennzahlen(sp: Spektren) -> dict[str, np.ndarray]:
 def bewertung(k: dict[str, np.ndarray], cfg: dict) -> dict:
     """Anteil gültiger Messungen je Bandbreite im Bereich Erwartung ± Toleranz (Konfiguration je Standort)."""
     c = cfg["dcf77"]
-    lo, hi = c["erwartung_dbuvm"] - c["toleranz_db"], c["erwartung_dbuvm"] + c["toleranz_db"]
-    res = {"gueltig_von": lo, "gueltig_bis": hi, "standort": c["standort"]}
+    lo, hi = c["expected_dbuvm"] - c["tolerance_db"], c["expected_dbuvm"] + c["tolerance_db"]
+    res = {"gueltig_von": lo, "gueltig_bis": hi, "standort": c["location"]}
     for name in BANDBREITEN_BINS:
         v = k[name][~np.isnan(k[name])]
         res[name] = {"median": float(np.median(v)), "anteil_gueltig": float(np.mean((v >= lo) & (v <= hi))),

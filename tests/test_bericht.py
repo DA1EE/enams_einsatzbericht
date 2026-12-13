@@ -25,11 +25,11 @@ def test_kategorie_aus_median():
 
 def test_ohne_geheimnisse_leert_zugangsdaten():
     from enams.bericht.erzeugen import ohne_geheimnisse
-    cfg = {"datenbank": {"zugang": {"host": "h", "passwort": "geheim"}}, "sprachmodell": {"api_schluessel": "sk-1"}}  # Testwerte, geheimnis-pruefung: ignorieren
+    cfg = {"database": {"access": {"host": "h", "password": "geheim"}}, "language_model": {"api_key": "sk-1"}}  # Testwerte, geheimnis-pruefung: ignorieren
     out = ohne_geheimnisse(cfg)
-    assert out["datenbank"]["zugang"] == {"host": "h", "passwort": ""}
-    assert out["sprachmodell"]["api_schluessel"] == ""
-    assert cfg["datenbank"]["zugang"]["passwort"] == "geheim"          # Original unverändert
+    assert out["database"]["access"] == {"host": "h", "password": ""}
+    assert out["language_model"]["api_key"] == ""
+    assert cfg["database"]["access"]["password"] == "geheim"          # Original unverändert
 
 
 def test_bild_webp_verlustfrei_und_png():
@@ -217,13 +217,13 @@ def synthetischer_bericht(tmp_path_factory):
     _tages_zip(ordner, 999, tage[0], seed=1)
     _tages_zip(ordner, 999, tage[1], fehlend_ab=138, seed=2)                 # 23:00–24:00 fehlt
     cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
-    cfg["datenbank"]["zugang"]["passwort"] = "darf-nicht-ins-zip"
-    cfg["sprachmodell"]["aktiv"] = False                                     # nie ein Sprachmodell im Internet
+    cfg["database"]["access"]["password"] = "darf-nicht-ins-zip"
+    cfg["language_model"]["enabled"] = False                                     # nie ein Sprachmodell im Internet
     ausgabe = tmp_path_factory.mktemp("berichte")
     from test_wetter import brightsky_antwort                                # gespeicherte Antwort statt Internet
     wetter = ordner / "brightsky.json"
     wetter.write_bytes(brightsky_antwort(tage[0], 2, gewitter_stunde=15))
-    from enams.geraetedaten import zusammenfassen                            # wie mit --aus-datenbank
+    from enams.geraetedaten import zusammenfassen                            # wie mit --from-database
     zeilen = [{"messzeit_utc": dt.datetime(2026, 11, 23, h, tzinfo=UTC), "R_VERS": "2023-08-06", "P_VERS": "2025-01-08",
                "Temp_Outside": 17.0 + h / 10, "Humidity": 22.0, "Air_Pressure": 986.0, "V_Antenna": 13.70, "CPU_Temp": 43.0}
               for h in range(3)]
@@ -244,7 +244,7 @@ def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_
     tag = dt.date(2026, 11, 23)
     _tages_zip(tmp_path, 999, tag, seed=3)
     cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
-    cfg["sprachmodell"]["aktiv"] = False
+    cfg["language_model"]["enabled"] = False
     from test_wetter import brightsky_antwort
     wetter = tmp_path / "brightsky.json"
     wetter.write_bytes(brightsky_antwort(tag, 1))
@@ -294,7 +294,7 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
     assert html.count("data:image/webp;base64,") == 7                         # DCF77 + Wasserfall + Spektren + 2 Tage × 2 (Anhang C)
-    assert "data:image/png;base64," not in html                               # Standard: WebP verlustfrei (--bildformat)
+    assert "data:image/png;base64," not in html                               # Standard: WebP verlustfrei (--image-format)
     assert json.loads(synthetischer_bericht.dateien["protokoll"].read_text(encoding="utf-8"))["bildformat"] == "webp"
     assert 'id="tages-wasserfaelle"' in html and html.count('alt="Tages-Wasserfall ') == 2
     glossar = html.split('id="glossar"')[1]                                  # Anhang D am Ende, im Inhaltsverzeichnis verlinkt
@@ -318,7 +318,7 @@ def test_bericht_kennzahlen_und_merkmale(synthetischer_bericht):
     assert e.kennzahlen.baender[0].band == "80 m" and e.kennzahlen.baender[0].median_gesamt is not None
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
     assert [f["nr"] for f in protokoll["merkmale"]] == list(range(1, len(e.merkmale) + 1))
-    assert protokoll["konfiguration"]["datenbank"]["zugang"]["passwort"] == ""
+    assert protokoll["konfiguration"]["database"]["access"]["password"] == ""
     assert protokoll["geraetedaten"]["kalibrierung"]["datum"] == "2026-07-06T11:40:00" and protokoll["geraetedaten"]["messungen"] == 3
 
 
@@ -370,11 +370,11 @@ def test_bericht_mit_ergaenzung_der_letzten_stunde(tmp_path, cfg):
 
 def test_kommandozeile_fehlermeldungen(tmp_path):
     from enams.bericht.__main__ import main
-    assert main(["--tageszips", str(tmp_path / "fehlt"), "--von", "2026-11-23", "--bis", "2026-11-23"]) == 2
-    assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--version", "2"]) == 2
-    assert main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--nur-html"]) == 1
+    assert main(["--day-zips", str(tmp_path / "fehlt"), "--from", "2026-11-23", "--to", "2026-11-23"]) == 2
+    assert main(["--day-zips", str(tmp_path), "--from", "2026-11-23", "--to", "2026-11-23", "--version", "2"]) == 2
+    assert main(["--day-zips", str(tmp_path), "--from", "2026-11-23", "--to", "2026-11-23", "--html-only"]) == 1
     with pytest.raises(SystemExit):                                           # argparse: nur webp oder png
-        main(["--tageszips", str(tmp_path), "--von", "2026-11-23", "--bis", "2026-11-23", "--bildformat", "gif"])
+        main(["--day-zips", str(tmp_path), "--from", "2026-11-23", "--to", "2026-11-23", "--image-format", "gif"])
 
 
 # ---------- Änderungshistorie (wie git commit) ----------
@@ -413,11 +413,11 @@ def test_historie_ueber_drei_versionen(tmp_path, monkeypatch, cfg):
     monkeypatch.setattr(cli, "lade", lambda *a, **k: cfg)                    # Testkonfiguration, kein Wetterabruf
     for var in ("ENAMS_EDITOR", "VISUAL", "EDITOR"):
         monkeypatch.delenv(var, raising=False)
-    basis = ["--tageszips", str(ordner), "--ausgabe", str(ausgabe), "--nur-html", "--ohne-rohdaten",
-             "--wetter-datei", str(wetter), "--protokoll", str(tmp_path / "kein.sqlite")]
-    assert cli.main([*basis, "--von", "2026-11-23", "--bis", "2026-11-23", "--baender", "80 m"]) == 0
+    basis = ["--day-zips", str(ordner), "--output", str(ausgabe), "--html-only", "--no-raw-data",
+             "--weather-file", str(wetter), "--intervention-log", str(tmp_path / "kein.sqlite")]
+    assert cli.main([*basis, "--from", "2026-11-23", "--to", "2026-11-23", "--bands", "80 m"]) == 0
     bericht_id = json.loads(next(ausgabe.glob("*_Protokoll.json")).read_text(encoding="utf-8"))["bericht_id"]
-    neu = [*basis, "--bericht-id", bericht_id]                                # Zeitraum, Bänder und Version von v1
+    neu = [*basis, "--report-id", bericht_id]                                # Zeitraum, Bänder und Version von v1
 
     assert cli.main([*neu, "-m", "Kurz", "-m", "Absatz <zwei>"]) == 0
     monkeypatch.setenv("ENAMS_EDITOR", _editor(tmp_path, "Per Editor\n"))
@@ -442,7 +442,7 @@ def test_historie_ueber_drei_versionen(tmp_path, monkeypatch, cfg):
     leer = [a if a != str(ausgabe) else str(tmp_path / "leer") for a in neu]
     assert cli.main([*leer, "-m", "x"]) == 1
     v3 = next(x for x in protokolle if "_v3_" in x.name)                     # Vorgängerin aus einem anderen Ordner
-    assert cli.main([*leer, "--vorgaenger", str(v3), "-m", "Archiv"]) == 0
+    assert cli.main([*leer, "--predecessor", str(v3), "-m", "Archiv"]) == 0
     p4 = json.loads(next((tmp_path / "leer").glob("*_v4_Protokoll.json")).read_text(encoding="utf-8"))
     assert [e["version"] for e in p4["historie"]] == [1, 2, 3, 4]
 
@@ -488,7 +488,7 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         html = e.dateien["html"].read_text(encoding="utf-8")
         html = re.sub(r' data-erklaerung="[^"]*"', "", html)                    # nur sichtbarer Text, ohne Glossar-Hover
         assert "Bayreuth (49,9° N, 11,6° O)" in html and "Ersatzstandort" not in html
-        assert "Bericht ohne Gerätedatenbank erzeugt (Option --aus-datenbank)" in html    # Gerätedaten nicht abgerufen
+        assert "Bericht ohne Gerätedatenbank erzeugt (Option --from-database)" in html    # Gerätedaten nicht abgerufen
         teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]
         anhang_b = html.split('id="merkmalsverzeichnis"')[1]
         assert "Frequenzraster" not in teil51 and "Keine Messdaten" in teil51 and "Frequenzraster" in anhang_b

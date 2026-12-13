@@ -4,21 +4,21 @@ Abschnitt 7, formuliert von einem Sprachmodell (Claude in der Cloud oder ein lok
 - Eingabe: nur Kennzahlen, Merkmale, Störbilder, Eingriffe (ohne Personen und Notizen) und das Wissen aus dem Katalog
   mit Historie (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine Formularangaben.
 - Prüfung: Jede Zahl im Text muss in der Eingabe stehen (gerundet erlaubt), jeder Verweis auf ein vorhandenes Merkmal,
-  Störbild oder einen Abschnitt zeigen. Sonst wird der Text verworfen und neu erzeugt (sprachmodell.versuche).
+  Störbild oder einen Abschnitt zeigen. Sonst wird der Text verworfen und neu erzeugt (language_model.attempts).
 - Ausfall: fehlt der Zugang, ist das Modell nicht erreichbar oder besteht kein Versuch die Prüfung, entsteht der Bericht
   ohne KI-Texte mit dem Hinweis „Interpretation nicht verfügbar“; der Grund steht im Protokoll.
 
 Konfiguration (Abschnitt „sprachmodell“): benannte Modelle unter „modelle“, je Modell Anbieter, Modellname und eigene
-Einstellungen; „auswahl“ nennt das Standardmodell, `--modell NAME` wählt ein anderes. Zugang (Adresse, API-Schlüssel)
+Einstellungen; „auswahl“ nennt das Standardmodell, `--model NAME` wählt ein anderes. Zugang (Adresse, API-Schlüssel)
 einmal je Anbieter unter „zugang“; Werte eines Modells haben Vorrang. Die alte, flache Form (anbieter/modell direkt im
 Abschnitt) gilt weiter als einzelnes Modell „standard“.
 
 Anbieter:
-- anthropic: Claude über das offizielle Python-SDK; Zugang aus zugang.anthropic.api_schluessel (lokale Datei oder
+- anthropic: Claude über das offizielle Python-SDK; Zugang aus access.anthropic.api_key (lokale Datei oder
   ENAMS_LLM_API_KEY), sonst aus ANTHROPIC_API_KEY bzw. `ant auth login`.
 - openai: ChatGPT-Modelle über die Chat-Completions-Schnittstelle (nur Python-Standardbibliothek), Antwort im selben
-  JSON-Schema (response_format, strict); Zugang aus zugang.openai.api_schluessel (ENAMS_OPENAI_API_KEY), sonst OPENAI_API_KEY.
-- ollama: lokales Modell über die Ollama-Schnittstelle /api/chat (zugang.ollama.url), nur Python-Standardbibliothek;
+  JSON-Schema (response_format, strict); Zugang aus access.openai.api_key (ENAMS_OPENAI_API_KEY), sonst OPENAI_API_KEY.
+- ollama: lokales Modell über die Ollama-Schnittstelle /api/chat (access.ollama.url), nur Python-Standardbibliothek;
   Antwort im selben JSON-Schema (Parameter format), Kontextlänge passend zur Eingabe (num_ctx).
 """
 from __future__ import annotations
@@ -26,16 +26,16 @@ import datetime as dt, hashlib, http.client, json, math, os, re, time, urllib.er
 from dataclasses import dataclass, field
 
 KI_NICHT_VERFUEGBAR = "Interpretation nicht verfügbar"
-STANDARD = {"aktiv": True, "versuche": 3}
+STANDARD = {"enabled": True, "attempts": 3}
 STANDARD_AUSWAHL = "claude"
-# Voreinstellungen je Anbieter; überschrieben von sprachmodell.zugang.<anbieter> und dann vom gewählten Modell
+# Voreinstellungen je Anbieter; überschrieben von language_model.access.<anbieter> und dann vom gewählten Modell
 ANBIETER_STANDARD = {
-    "anthropic": {"modell": "claude-opus-5-5", "effort": "high", "fallbacks": "default", "timeout_s": 300, "max_tokens": 16000},
+    "anthropic": {"model": "claude-opus-5-5", "effort": "high", "fallbacks": "default", "timeout_s": 300, "max_tokens": 16000},
     "openai": {"url": "https://api.openai.com/v1", "effort": None, "timeout_s": 300, "max_tokens": 16000},
-    "ollama": {"url": "http://127.0.0.1:11434", "timeout_s": 3600, "max_tokens": 4096, "denken": None, "num_ctx": None},
+    "ollama": {"url": "http://127.0.0.1:11434", "timeout_s": 3600, "max_tokens": 4096, "think": None, "num_ctx": None},
 }
 ANBIETER = {"anthropic": "Anthropic, Cloud", "openai": "OpenAI, Cloud", "ollama": "lokal, Ollama"}
-_ALLGEMEIN = {"aktiv", "auswahl", "versuche", "zugang", "modelle"}   # Schlüssel des Abschnitts, die kein Modell beschreiben
+_ALLGEMEIN = {"enabled", "default", "attempts", "access", "models"}   # Schlüssel des Abschnitts, die kein Modell beschreiben
 ZEICHEN_JE_TOKEN = 2.5                                 # vorsichtige Schätzung für JSON mit deutschem Text (num_ctx)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 METHODE = ("Das ENAMS-Gerät misst die elektrische Feldstärke von ca. 66 kHz bis 31 MHz als Spektrum: RMS-Werte mit einer "
@@ -114,63 +114,63 @@ def _gesetzt(d: dict) -> dict:
 
 
 def aktiv(cfg: dict) -> bool:
-    """KI-Interpretation insgesamt eingeschaltet (sprachmodell.aktiv)?"""
-    return bool({**STANDARD, **_gesetzt(cfg.get("sprachmodell") or {})}["aktiv"])
+    """KI-Interpretation insgesamt eingeschaltet (language_model.enabled)?"""
+    return bool({**STANDARD, **_gesetzt(cfg.get("language_model") or {})}["enabled"])
 
 
 def modelle(cfg: dict) -> dict[str, dict]:
     """Die konfigurierten Modelle: Name -> Einstellungen (Einträge, die mit _ beginnen, sind Kommentare).
     Alte, flache Form: ein Modell „standard“ aus den Schlüsseln des Abschnitts."""
-    sm = cfg.get("sprachmodell") or {}
-    if isinstance(sm.get("modell"), str) or isinstance(sm.get("anbieter"), str):
+    sm = cfg.get("language_model") or {}
+    if isinstance(sm.get("model"), str) or isinstance(sm.get("provider"), str):
         return {"standard": {k: v for k, v in sm.items() if k not in _ALLGEMEIN}}
-    liste = {n: m for n, m in (sm.get("modelle") or {}).items() if not n.startswith("_") and isinstance(m, dict)}
-    return liste or {STANDARD_AUSWAHL: {"anbieter": "anthropic"}}       # nichts konfiguriert: Claude mit Voreinstellungen
+    liste = {n: m for n, m in (sm.get("models") or {}).items() if not n.startswith("_") and isinstance(m, dict)}
+    return liste or {STANDARD_AUSWAHL: {"provider": "anthropic"}}       # nichts konfiguriert: Claude mit Voreinstellungen
 
 
 def auswahl(cfg: dict, name: str | None = None) -> str:
-    """Name des zu verwendenden Modells: Aufrufparameter, sonst sprachmodell.auswahl, sonst der Standard."""
-    sm = cfg.get("sprachmodell") or {}
-    if isinstance(sm.get("modell"), str) or isinstance(sm.get("anbieter"), str):
+    """Name des zu verwendenden Modells: Aufrufparameter, sonst language_model.default, sonst der Standard."""
+    sm = cfg.get("language_model") or {}
+    if isinstance(sm.get("model"), str) or isinstance(sm.get("provider"), str):
         return name or "standard"
-    return name or sm.get("auswahl") or STANDARD_AUSWAHL
+    return name or sm.get("default") or STANDARD_AUSWAHL
 
 
 def modell_liste(cfg: dict) -> str:
-    """Konfigurierte Modelle als Text für die Kommandozeile; * = Standard (sprachmodell.auswahl)."""
-    sm, standard = cfg.get("sprachmodell") or {}, auswahl(cfg)
+    """Konfigurierte Modelle als Text für die Kommandozeile; * = Standard (language_model.default)."""
+    sm, standard = cfg.get("language_model") or {}, auswahl(cfg)
     zeilen, liste = [], modelle(cfg)
-    ausgeschlossen = (sm.get("modelle") or {}).get("_ausgeschlossen") or {}
+    ausgeschlossen = (sm.get("models") or {}).get("_excluded") or {}
     breite = max(map(len, [*liste, *ausgeschlossen]), default=0) + 2
     for name, m in sorted(liste.items()):
-        anbieter = m.get("anbieter") or "anthropic"
-        modell = m.get("modell") or ANBIETER_STANDARD.get(anbieter, {}).get("modell", "?")
-        aus = "" if m.get("aktiv", True) else "  (abgeschaltet)"
+        anbieter = m.get("provider") or "anthropic"
+        modell = m.get("model") or ANBIETER_STANDARD.get(anbieter, {}).get("model", "?")
+        aus = "" if m.get("enabled", True) else "  (abgeschaltet)"
         zeilen.append(f"{'*' if name == standard else ' '} {name:<{breite}}{anbieter:<11}{modell}{aus}")
     if ausgeschlossen:
-        zeilen.append("Nicht verwendbar (sprachmodell.modelle._ausgeschlossen):")
+        zeilen.append("Nicht verwendbar (language_model.models._excluded):")
         zeilen += [f"  {n:<{breite}}{grund}" for n, grund in ausgeschlossen.items()]
-    return "Sprachmodelle (* = Standard, Auswahl mit --modell NAME):\n" + "\n".join(zeilen)
+    return "Sprachmodelle (* = Standard, Auswahl mit --model NAME):\n" + "\n".join(zeilen)
 
 
 def parameter(cfg: dict, name: str | None = None) -> dict:
     """Alle Einstellungen des gewählten Modells in einer flachen Liste (Anbieter-Voreinstellung <- Zugang <- Modell).
     Unbekanntes Modell oder unbekannter Anbieter: KIFehler (endgültig)."""
-    sm = cfg.get("sprachmodell") or {}
-    allgemein = {**STANDARD, **_gesetzt({k: sm.get(k) for k in ("aktiv", "versuche")})}
+    sm = cfg.get("language_model") or {}
+    allgemein = {**STANDARD, **_gesetzt({k: sm.get(k) for k in ("enabled", "attempts")})}
     gewaehlt, liste = auswahl(cfg, name), modelle(cfg)
     if gewaehlt not in liste:
-        raise KIFehler(f"Sprachmodell „{gewaehlt}“ ist nicht konfiguriert (sprachmodell.modelle: "
+        raise KIFehler(f"Sprachmodell „{gewaehlt}“ ist nicht konfiguriert (language_model.models: "
                        f"{', '.join(sorted(liste)) or 'keine'})", True)
     modell = liste[gewaehlt]
-    anbieter = modell.get("anbieter") or "anthropic"
+    anbieter = modell.get("provider") or "anthropic"
     if anbieter not in ANBIETER_STANDARD:
         raise KIFehler(f"Anbieter „{anbieter}“ des Modells „{gewaehlt}“ wird nicht unterstützt (möglich: "
                        f"{', '.join(ANBIETER)})", True)
-    zugang = _gesetzt((sm.get("zugang") or {}).get(anbieter))
-    if anbieter == "anthropic" and sm.get("api_schluessel"):          # alte Form: Schlüssel direkt im Abschnitt
-        zugang.setdefault("api_schluessel", sm["api_schluessel"])
-    return {**allgemein, **ANBIETER_STANDARD[anbieter], **zugang, **_gesetzt(modell), "name": gewaehlt, "anbieter": anbieter}
+    zugang = _gesetzt((sm.get("access") or {}).get(anbieter))
+    if anbieter == "anthropic" and sm.get("api_key"):          # alte Form: Schlüssel direkt im Abschnitt
+        zugang.setdefault("api_key", sm["api_key"])
+    return {**allgemein, **ANBIETER_STANDARD[anbieter], **zugang, **_gesetzt(modell), "name": gewaehlt, "provider": anbieter}
 
 
 # ---------------------------------------------------------------- Eingabe
@@ -196,11 +196,11 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
     merkmale: Zeilen der Merkmalstabelle (erzeugen._merkmal_zeilen). Je Kategorie nur das Katalogwissen, die Historie und
     die Nummern der Merkmale; deren Text und Zeit stehen einmal in „merkmale“ (hält die Eingabe für lokale Modelle klein).
     ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können."""
-    ref = dcf_cfg.get("referenz_bandbreite")
+    ref = dcf_cfg.get("reference_bandwidth")
     dcf = None
     if kz.dcf:
-        dcf = {"referenz_bandbreite": ref, "erwartung_dbuvm": dcf_cfg.get("erwartung_dbuvm"),
-               "toleranz_db": dcf_cfg.get("toleranz_db"), "gueltig_von_dbuvm": kz.dcf.get("gueltig_von"),
+        dcf = {"referenz_bandbreite": ref, "erwartung_dbuvm": dcf_cfg.get("expected_dbuvm"),
+               "toleranz_db": dcf_cfg.get("tolerance_db"), "gueltig_von_dbuvm": kz.dcf.get("gueltig_von"),
                "gueltig_bis_dbuvm": kz.dcf.get("gueltig_bis"), "plausibel": kz.dcf_plausibel,
                "je_bandbreite": {bw: {"median_dbuvm": w.get("median"), "anteil_gueltig_prozent": _prozent(w.get("anteil_gueltig"))}
                                  for bw, w in kz.dcf.items() if isinstance(w, dict)}}
@@ -377,13 +377,13 @@ def verweise(e: dict, abschnitte_liste: dict) -> list[dict]:
 def anfrage(p: dict, system: str, nutzer: str) -> dict:
     """Eine Anfrage an das Sprachmodell; Rückgabe: Antwort (JSON) und Angaben fürs Protokoll. Fehler: KIFehler.
     Tests ersetzen diese Funktion, sie rufen nie das Internet ab."""
-    if p["anbieter"] == "anthropic":
+    if p["provider"] == "anthropic":
         return _anfrage_anthropic(p, system, nutzer)
-    if p["anbieter"] == "ollama":
+    if p["provider"] == "ollama":
         return _anfrage_ollama(p, system, nutzer)
-    if p["anbieter"] == "openai":
+    if p["provider"] == "openai":
         return _anfrage_openai(p, system, nutzer)
-    raise KIFehler(f"Anbieter „{p['anbieter']}“ wird nicht unterstützt (möglich: {', '.join(ANBIETER)})", True)
+    raise KIFehler(f"Anbieter „{p['provider']}“ wird nicht unterstützt (möglich: {', '.join(ANBIETER)})", True)
 
 
 def _json_antwort(text: str) -> dict:
@@ -404,11 +404,11 @@ def num_ctx(p: dict, system: str, nutzer: str) -> int:
 
 def _anfrage_ollama(p: dict, system: str, nutzer: str) -> dict:
     url = str(p["url"]).rstrip("/") + "/api/chat"
-    body = {"model": p["modell"], "stream": False, "format": SCHEMA,
+    body = {"model": p["model"], "stream": False, "format": SCHEMA,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": nutzer}],
             "options": {"num_ctx": num_ctx(p, system, nutzer), "num_predict": int(p["max_tokens"])}}
-    if p.get("denken") is not None:
-        body["think"] = p["denken"]
+    if p.get("think") is not None:
+        body["think"] = p["think"]
     anf = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     start = time.monotonic()
     try:
@@ -427,7 +427,7 @@ def _anfrage_ollama(p: dict, system: str, nutzer: str) -> dict:
         raise KIFehler(f"keine Antwort von Ollama innerhalb von {p['timeout_s']} s (timeout_s)", True) from None
     except (urllib.error.URLError, OSError) as e:
         raise KIFehler(f"Ollama unter {p['url']} nicht erreichbar: {getattr(e, 'reason', e)}", True) from None
-    info = {"modell": r.get("model", p["modell"]), "stop_reason": r.get("done_reason"),
+    info = {"modell": r.get("model", p["model"]), "stop_reason": r.get("done_reason"),
             "tokens_ein": r.get("prompt_eval_count"), "tokens_aus": r.get("eval_count"),
             "num_ctx": body["options"]["num_ctx"], "dauer_s": round(time.monotonic() - start, 1),
             **({"denken_zeichen": len(r["message"]["thinking"])} if (r.get("message") or {}).get("thinking") else {}),
@@ -446,20 +446,20 @@ def _anfrage_anthropic(p: dict, system: str, nutzer: str) -> dict:
     except ImportError:
         raise KIFehler("Python-Paket „anthropic“ nicht installiert (pip install -r requirements.txt)", True) from None
     try:
-        client = anthropic.Anthropic(api_key=p.get("api_schluessel") or None, timeout=float(p["timeout_s"]))
+        client = anthropic.Anthropic(api_key=p.get("api_key") or None, timeout=float(p["timeout_s"]))
         ausgabe = {"format": {"type": "json_schema", "schema": SCHEMA}, **({"effort": p["effort"]} if p.get("effort") else {})}
         extra = {"output_config": ausgabe}
         if p.get("fallbacks"):
             extra.update(betas=[FALLBACK_BETA], fallbacks=p["fallbacks"])
-        r = client.beta.messages.create(model=p["modell"], max_tokens=int(p["max_tokens"]), system=system,
+        r = client.beta.messages.create(model=p["model"], max_tokens=int(p["max_tokens"]), system=system,
                                         messages=[{"role": "user", "content": nutzer}], **extra)
     except anthropic.AuthenticationError:
-        raise KIFehler("Zugang abgelehnt – API-Schlüssel prüfen (sprachmodell.zugang.anthropic.api_schluessel oder "
+        raise KIFehler("Zugang abgelehnt – API-Schlüssel prüfen (language_model.access.anthropic.api_key oder "
                        "ENAMS_LLM_API_KEY)", True) from None
     except anthropic.PermissionDeniedError as e:
-        raise KIFehler(f"keine Berechtigung für das Modell {p['modell']}: {e.message}", True) from None
+        raise KIFehler(f"keine Berechtigung für das Modell {p['model']}: {e.message}", True) from None
     except anthropic.NotFoundError:
-        raise KIFehler(f"Modell {p['modell']} nicht gefunden", True) from None
+        raise KIFehler(f"Modell {p['model']} nicht gefunden", True) from None
     except anthropic.RateLimitError:
         raise KIFehler("Anfragelimit erreicht, auch nach Wiederholung") from None
     except anthropic.APIStatusError as e:
@@ -482,11 +482,11 @@ def _anfrage_anthropic(p: dict, system: str, nutzer: str) -> dict:
 
 def _anfrage_openai(p: dict, system: str, nutzer: str) -> dict:
     """ChatGPT über die Chat-Completions-Schnittstelle mit strukturierter Ausgabe (json_schema, strict)."""
-    schluessel = p.get("api_schluessel") or os.environ.get("OPENAI_API_KEY")
+    schluessel = p.get("api_key") or os.environ.get("OPENAI_API_KEY")
     if not schluessel:
-        raise KIFehler("kein API-Schlüssel für OpenAI (sprachmodell.zugang.openai.api_schluessel, ENAMS_OPENAI_API_KEY "
+        raise KIFehler("kein API-Schlüssel für OpenAI (language_model.access.openai.api_key, ENAMS_OPENAI_API_KEY "
                        "oder OPENAI_API_KEY)", True)
-    body = {"model": p["modell"], "max_completion_tokens": int(p["max_tokens"]),
+    body = {"model": p["model"], "max_completion_tokens": int(p["max_tokens"]),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": nutzer}],
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "enams_interpretation", "strict": True, "schema": SCHEMA}}}
@@ -517,7 +517,7 @@ def _anfrage_openai(p: dict, system: str, nutzer: str) -> dict:
     wahl = (r.get("choices") or [{}])[0]
     nachricht = wahl.get("message") or {}
     nutzung = r.get("usage") or {}
-    info = {"modell": r.get("model", p["modell"]), "request_id": request_id, "stop_reason": wahl.get("finish_reason"),
+    info = {"modell": r.get("model", p["model"]), "request_id": request_id, "stop_reason": wahl.get("finish_reason"),
             "tokens_ein": nutzung.get("prompt_tokens"), "tokens_aus": nutzung.get("completion_tokens"),
             "dauer_s": round(time.monotonic() - start, 1)}
     if nachricht.get("refusal"):
@@ -532,29 +532,29 @@ def _anfrage_openai(p: dict, system: str, nutzer: str) -> dict:
 def interpretiere(daten: dict, cfg: dict, abschnitte_liste: dict, fortschritt=lambda text: None,
                   modell: str | None = None) -> Interpretation:
     """Kernaussagen und Interpretation erzeugen und prüfen; höchstens versuche Anfragen. modell: Name aus
-    sprachmodell.modelle (Default: sprachmodell.auswahl)."""
+    language_model.models (Default: language_model.default)."""
     if not aktiv(cfg):
-        return Interpretation(False, "Sprachmodell in der Konfiguration abgeschaltet (sprachmodell.aktiv)",
+        return Interpretation(False, "Sprachmodell in der Konfiguration abgeschaltet (language_model.enabled)",
                               protokoll={"verfuegbar": False, "grund": "abgeschaltet"})
     try:
         p = parameter(cfg, modell)
     except KIFehler as e:
         return Interpretation(False, str(e), protokoll={"verfuegbar": False, "grund": str(e)})
-    if not p["aktiv"]:
-        grund = f"Sprachmodell „{p['name']}“ in der Konfiguration abgeschaltet (aktiv)"
+    if not p["enabled"]:
+        grund = f"Sprachmodell „{p['name']}“ in der Konfiguration abgeschaltet (enabled)"
         return Interpretation(False, grund, protokoll={"verfuegbar": False, "grund": grund})
     eingabe_json = json.dumps(daten, ensure_ascii=False, separators=(",", ":"), default=str)   # kompakt: weniger Tokens
     erlaubt = erlaubte_zahlen(json.loads(eingabe_json))
     merkmal_nrn = {m["nr"] for m in daten["merkmale"]}
     kennungen = {s["kennung"] for s in daten["stoerbilder"]}
-    einstellungen = {"anthropic": ("effort", "fallbacks"), "openai": ("url", "effort"), "ollama": ("url", "denken")}
-    protokoll = {"auswahl": p["name"], "anbieter": p["anbieter"], "modell_angefragt": p["modell"],
-                 **{k: p.get(k) for k in einstellungen[p["anbieter"]]},
+    einstellungen = {"anthropic": ("effort", "fallbacks"), "openai": ("url", "effort"), "ollama": ("url", "think")}
+    protokoll = {"auswahl": p["name"], "anbieter": p["provider"], "modell_angefragt": p["model"],
+                 **{k: p.get(k) for k in einstellungen[p["provider"]]},
                  "system_sha256": hashlib.sha256(SYSTEM.encode()).hexdigest(),
                  "eingabe_sha256": hashlib.sha256(eingabe_json.encode()).hexdigest(), "eingabe": daten, "versuche": []}
     hinweis, grund = "", ""
-    for nr in range(1, int(p["versuche"]) + 1):
-        fortschritt(f"KI-Interpretation mit {p['modell']}, Versuch {nr} …")
+    for nr in range(1, int(p["attempts"]) + 1):
+        fortschritt(f"KI-Interpretation mit {p['model']}, Versuch {nr} …")
         nutzer = f"Eingaben (JSON):\n{eingabe_json}"
         if hinweis:
             nutzer += f"\n\nDein voriger Entwurf wurde verworfen:\n{hinweis}\nSchreibe ihn neu und halte die Regeln ein."
@@ -570,7 +570,7 @@ def interpretiere(daten: dict, cfg: dict, abschnitte_liste: dict, fortschritt=la
         fehler = pruefe(antwort, erlaubt, merkmal_nrn, kennungen, set(abschnitte_liste))
         protokoll["versuche"].append({"versuch": nr, **r, "ausgabe": antwort, "verworfen": fehler})
         if not fehler:
-            protokoll.update(verfuegbar=True, modell=r["modell"], anbieter_text=ANBIETER[p["anbieter"]])
+            protokoll.update(verfuegbar=True, modell=r["modell"], anbieter_text=ANBIETER[p["provider"]])
             umsetzen = lambda liste: [{"text": e["text"].strip(), "verweise": verweise(e, abschnitte_liste)} for e in liste]  # noqa: E731
             return Interpretation(True, kernaussagen=umsetzen(antwort["kernaussagen"]),
                                   interpretation=umsetzen(antwort["interpretation"]), protokoll=protokoll)

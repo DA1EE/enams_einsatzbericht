@@ -22,7 +22,7 @@ erkennung:
   funktion: enams.erkenner.referenzsender_aus
   helfer: dcf77
   status: umgesetzt
-  parameter: [merkmale.sender_aus_toleranz_db]
+  parameter: [findings.transmitter_off_tolerance_db]
   liefert: [Zeitbereiche, Trägerpegel]
 beispiele:
   - station: 332

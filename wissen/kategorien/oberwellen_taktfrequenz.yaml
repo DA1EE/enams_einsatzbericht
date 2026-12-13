@@ -33,8 +33,8 @@ erkennung:
   funktion: enams.erkenner.oberwellen_taktfrequenz
   helfer: linien
   status: umgesetzt
-  parameter: [linien.schwelle_db, linien.min_messungen, linien.min_gleichlauf, linien.bekannte_khz,
-              linien.min_band_r, linien.ref_toleranz_db, linien.gleichlauf_db, linien.gleichlauf_schritte]
+  parameter: [linien.threshold_db, linien.min_measurements, linien.min_sync, linien.known_khz,
+              linien.min_band_r, linien.ref_tolerance_db, linien.sync_db, linien.sync_steps]
   liefert: [Grundfrequenz in kHz, Oberwellen mit Ordnung und Anhebung, Zeitbereiche, Bänder mit nachgewiesenem Kamm,
             Bänder mit gleichzeitig schaltendem Rauschboden]
 beispiele:

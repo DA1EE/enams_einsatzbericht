@@ -29,7 +29,7 @@ erkennung:
     Tagen, sonst gegen den Median des Zeitraums). Anteil der Blöcke über 3 · MAD (mindestens 1,5 dB) über 50 % für
     mindestens drei Messungen in Folge. Ereignisform aus der Steilheit des Breitbandpegels an Beginn und Ende, Neigung aus der
     Regression gegen log f, Gewitterstunden aus den Wetterdaten.
-  parameter: [breitband.faktor_mad, breitband.min_anteil, breitband.min_breite_mhz, breitband.ereignis_min_messungen]
+  parameter: [breitband.factor_mad, breitband.min_fraction, breitband.min_width_mhz, breitband.event_min_measurements]
   liefert: [Zeitbereich, Anteil und Breite, Anhebung in dB, Ereignisform, Neigung, Gewitterstunden]
 beispiele: []
 version: 2

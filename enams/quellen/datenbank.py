@@ -39,11 +39,11 @@ META_FELDER = ["R_VERS", "P_VERS", "DAT_TYP", "FFT_Window", "Noise_Bandwidth", "
 def verbinde(cfg: dict):
     """Schreibgeschützte Verbindung. Zugangsdaten stehen nie im Repository."""
     import pymysql  # erst hier, damit der CSV-Weg ohne Datenbanktreiber läuft
-    c = cfg["datenbank"]; z = c["zugang"]  # Zugangsdaten aus config.local.json oder Umgebungsvariablen
-    if not (z.get("host") and z.get("benutzer")):
+    c = cfg["database"]; z = c["access"]  # Zugangsdaten aus config.local.json oder Umgebungsvariablen
+    if not (z.get("host") and z.get("user")):
         raise RuntimeError("Datenbankzugang fehlt – in config.local.json eintragen")
-    conn = pymysql.connect(host=z["host"], port=int(z.get("port", 3306)), user=z["benutzer"],
-                           password=z.get("passwort", ""), database=c["datenbank"], autocommit=True)
+    conn = pymysql.connect(host=z["host"], port=int(z.get("port", 3306)), user=z["user"],
+                           password=z.get("password", ""), database=c["database"], autocommit=True)
     with conn.cursor() as cur:
         cur.execute("SET SESSION TRANSACTION READ ONLY")
         # Bewusst KEIN 'SET time_zone': M_Start wird nur als Schlüssel genutzt, die Messzeit kommt aus M_Times.
@@ -138,14 +138,14 @@ def zu_spektren(dekodiert: list[dict], art: str = "RMS") -> Spektren:
 def stationen(conn, cfg: dict) -> list[int]:
     """Stationen (DEV_ID) in der Tabelle der Messungen; auf einem Gerät genau eine."""
     with conn.cursor() as cur:
-        cur.execute(f"SELECT DISTINCT DEV_ID FROM {cfg['datenbank']['tabelle_messungen']}")
+        cur.execute(f"SELECT DISTINCT DEV_ID FROM {cfg['database']['table_measurements']}")
         return sorted(int(r[0]) for r in cur.fetchall())
 
 
 def lese_messungen(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc: dt.datetime) -> list[dict]:
     """Messungen eines Zeitraums. Weil M_Start versetzt sein kann, wird großzügig abgefragt
     und anschließend nach der echten Messzeit (M_Times) gefiltert."""
-    t = cfg["datenbank"]["tabelle_messungen"]
+    t = cfg["database"]["table_measurements"]
     puffer = dt.timedelta(hours=3)
     sql = f"SELECT {', '.join(SPALTEN_MESSUNG)} FROM {t} WHERE DEV_ID=%s AND M_Start >= %s AND M_Start < %s ORDER BY M_Start"
     with conn.cursor() as cur:
@@ -175,7 +175,7 @@ def dekodiere_kalibrierung(rec: dict) -> dict:
 def lese_kalibrierung(conn, cfg: dict, station: int) -> dict | None:
     """Neuester Kalibrierdatensatz einer Station; dient im Bericht der Nachweisführung
     (die Korrekturen sind in den Spektren bereits angewendet)."""
-    t = cfg["datenbank"]["tabelle_kalibrierung"]
+    t = cfg["database"]["table_calibration"]
     with conn.cursor() as cur:
         cur.execute(f"SELECT * FROM {t} WHERE DEV_ID=%s ORDER BY CAL_DATE DESC LIMIT 1", (station,))
         r = cur.fetchone()
@@ -186,7 +186,7 @@ def lese_kalibrierung(conn, cfg: dict, station: int) -> dict | None:
 
 def lese_kalibrierdatum(conn, cfg: dict, station: int) -> dict:
     """Nur CAL_DATE des neuesten Kalibrierdatensatzes: {"vorhanden": bool, "datum": datetime | None (unbekannt)}."""
-    t = cfg["datenbank"]["tabelle_kalibrierung"]
+    t = cfg["database"]["table_calibration"]
     with conn.cursor() as cur:
         cur.execute(f"SELECT CAL_DATE FROM {t} WHERE DEV_ID=%s ORDER BY CAL_DATE DESC LIMIT 1", (station,))
         r = cur.fetchone()
@@ -196,7 +196,7 @@ def lese_kalibrierdatum(conn, cfg: dict, station: int) -> dict:
 def lese_geraetedaten(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc: dt.datetime) -> list[dict]:
     """Software-Versionen und Umweltdaten eines Zeitraums ohne Spektren (wenige Bytes je Messung);
     Filter nach der echten Messzeit wie bei lese_messungen."""
-    t = cfg["datenbank"]["tabelle_messungen"]
+    t = cfg["database"]["table_measurements"]
     puffer = dt.timedelta(hours=3)
     sql = f"SELECT {', '.join(SPALTEN_GERAET)} FROM {t} WHERE DEV_ID=%s AND M_Start >= %s AND M_Start < %s ORDER BY M_Start"
     with conn.cursor() as cur:

@@ -1,6 +1,6 @@
 """Gerätedaten aus der Gerätedatenbank für den Bericht: Kalibrierdatum, Gerätesoftware und Umweltdaten (Architektur 4e).
 
-Die Tages-ZIPs enthalten nur Spektren. Mit Zugriff auf die Gerätedatenbank (Bericht mit --aus-datenbank) holt der
+Die Tages-ZIPs enthalten nur Spektren. Mit Zugriff auf die Gerätedatenbank (Bericht mit --from-database) holt der
 Bericht diese Angaben zusätzlich; ohne Zugriff nennt er den Grund. Die Umweltdaten sind nicht kalibriert.
 """
 from __future__ import annotations
@@ -15,9 +15,9 @@ UMWELT = {
     "V_Antenna": ("Antennenspannung", "V", 2),
     "CPU_Temp": ("CPU-Temperatur", "°C", 1),
 }
-OHNE_DATENBANK = "ohne_datenbank"   # Bericht ohne --aus-datenbank
+OHNE_DATENBANK = "ohne_datenbank"   # Bericht ohne --from-database
 NICHT_ERREICHBAR = "nicht_erreichbar"
-GRUND = {OHNE_DATENBANK: "nicht abgerufen – Bericht ohne Gerätedatenbank erzeugt (Option --aus-datenbank)",
+GRUND = {OHNE_DATENBANK: "nicht abgerufen – Bericht ohne Gerätedatenbank erzeugt (Option --from-database)",
          NICHT_ERREICHBAR: "nicht abgerufen – Gerätedatenbank beim Erzeugen nicht erreichbar"}
 
 

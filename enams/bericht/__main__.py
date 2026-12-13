@@ -1,29 +1,29 @@
 """Einsatzbericht von der Kommandozeile erzeugen.
 
-  python -m enams.bericht --tageszips <Ordner> --von 2026-11-23 --bis 2026-11-29
-  python -m enams.bericht --tageszips <Ordner> --von 2026-11-23 --bis 2026-11-29 --baender "80 m" "40 m" --ohne-rohdaten
-  python -m enams.bericht --tageszips <Ordner> --bericht-id 019aeb2c-... -m "Bänder 40 m und 20 m ergänzt"   (neue Version)
-  python -m enams.bericht --tageszips <Ordner> --einsatz Kassel          (ganzer Einsatz laut Gerätebuch)
-  python -m enams.bericht --tageszips <Ordner> --wochen                  (laufende Woche, Montag bis heute)
-  python -m enams.bericht --tageszips <Ordner> --wochen 2                (laufende und vorige Woche)
-  python -m enams.bericht --tageszips <Ordner> --wochen --modell qwen4   (KI-Interpretation mit einem anderen Modell)
-  python -m enams.bericht --modelle                                      (konfigurierte Sprachmodelle auflisten)
-  python -m enams.bericht --tageszips <Ordner> --wochen --bildformat png (alle Diagramme als PNG)
+  python -m enams.bericht --day-zips <Ordner> --from 2026-11-23 --to 2026-11-29
+  python -m enams.bericht --day-zips <Ordner> --from 2026-11-23 --to 2026-11-29 --bands "80 m" "40 m" --no-raw-data
+  python -m enams.bericht --day-zips <Ordner> --report-id 019aeb2c-... -m "Bänder 40 m und 20 m ergänzt"   (neue Version)
+  python -m enams.bericht --day-zips <Ordner> --deployment Kassel           (ganzer Einsatz laut Gerätebuch)
+  python -m enams.bericht --day-zips <Ordner> --weeks                       (laufende Woche, Montag bis heute)
+  python -m enams.bericht --day-zips <Ordner> --weeks 2                     (laufende und vorige Woche)
+  python -m enams.bericht --day-zips <Ordner> --weeks --model qwen4         (KI-Interpretation mit einem anderen Modell)
+  python -m enams.bericht --models                                          (konfigurierte Sprachmodelle auflisten)
+  python -m enams.bericht --day-zips <Ordner> --weeks --image-format png    (alle Diagramme als PNG)
 
-Zeitraum: --von/--bis oder --wochen; mit --einsatz ohne Zeitraum der ganze Einsatz (laufend: bis heute), mit Zeitraum
-dessen Tage im Einsatz. --einsatz nimmt Nummer, Standort (oder eindeutigen Teil davon) oder „letzter“; --einsaetze
+Zeitraum: --from/--to oder --weeks; mit --deployment ohne Zeitraum der ganze Einsatz (laufend: bis heute), mit Zeitraum
+dessen Tage im Einsatz. --deployment nimmt Nummer, Standort (oder eindeutigen Teil davon) oder „latest“; --deployments
 listet die Einsätze im Gerätebuch. Alle Tage in UTC.
 
-Neue Version eines Berichts (Änderungshistorie wie bei git commit): --bericht-id genügt. Die Vorgängerversion wird über
-ihr Protokoll im Ausgabeordner gefunden (oder --vorgaenger); Version, Zeitraum und Bänder werden von ihr übernommen,
+Neue Version eines Berichts (Änderungshistorie wie bei git commit): --report-id genügt. Die Vorgängerversion wird über
+ihr Protokoll im Ausgabeordner gefunden (oder --predecessor); Version, Zeitraum und Bänder werden von ihr übernommen,
 wenn sie nicht angegeben sind. Die Beschreibung der Änderung kommt aus -m (mehrfach = Absätze), -F oder dem Formular
 (aenderungsnotiz); fehlt sie, öffnet sich vor dem Erzeugen ein Texteditor (ENAMS_EDITOR, VISUAL, EDITOR, sonst nano).
 
-Ohne --tageszips gilt ENAMS_TESTDATEN. Mit --aus-datenbank holt der Bericht fehlende Tage vorher aus der
+Ohne --day-zips gilt ENAMS_TESTDATEN. Mit --from-database holt der Bericht fehlende Tage vorher aus der
 Gerätedatenbank (Zugangsdaten in config.local.json) und schreibt sie als Tages-ZIPs in diesen Ordner; außerdem liest
 er Kalibrierdatum, Gerätesoftware und Umweltdaten für den Bericht (nicht in den Tages-ZIPs enthalten).
-Ausgabe nach --ausgabe, Default berichte/ (oder ENAMS_BERICHTE).
-Das Gerätebuch wird als ENAMS_Geraetebuch.ods im Ordner der Tagesdateien gesucht, wenn --geraetebuch fehlt.
+Ausgabe nach --output, Default berichte/ (oder ENAMS_BERICHTE).
+Das Gerätebuch wird als ENAMS_Geraetebuch.ods im Ordner der Tagesdateien gesucht, wenn --equipment-log fehlt.
 Umfasst der Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht mit Standort und Angaben aus dem
 Gerätebuch; ein Tag mit Wechsel des Einsatzes gehört zu beiden Berichten („Bis“ ohne Uhrzeit zählt einschließlich).
 Tage ohne Einsatz werden nicht ausgewertet (Hinweis in der Ausgabe). Ohne Gerätebuch entsteht ein Bericht mit Ersatzstandort.
@@ -39,45 +39,45 @@ from . import historie as hist
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m enams.bericht", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tageszips", type=Path, default=os.environ.get("ENAMS_TESTDATEN"),
+    ap.add_argument("--day-zips", dest="tageszips", metavar="DIR", type=Path, default=os.environ.get("ENAMS_TESTDATEN"),
                     help="Ordner mit Tages-ZIPs <Station>_<Datum>.zip (Default: ENAMS_TESTDATEN)")
-    ap.add_argument("--von", type=dt.date.fromisoformat, help="erster Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
-    ap.add_argument("--bis", type=dt.date.fromisoformat, help="letzter Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
-    ap.add_argument("--wochen", type=int, nargs="?", const=1, metavar="N",
-                    help="statt --von/--bis: laufende Kalenderwoche (ohne N) bzw. die letzten N Wochen, Montag bis heute (UTC)")
-    ap.add_argument("--einsatz", metavar="EINSATZ",
-                    help="Bericht für einen Einsatz aus dem Gerätebuch: Nummer, Standort oder „letzter“; "
+    ap.add_argument("--from", dest="von", metavar="DATE", type=dt.date.fromisoformat, help="erster Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
+    ap.add_argument("--to", dest="bis", metavar="DATE", type=dt.date.fromisoformat, help="letzter Tag (UTC), JJJJ-MM-TT (neue Version: wie Vorgängerin)")
+    ap.add_argument("--weeks", dest="wochen", type=int, nargs="?", const=1, metavar="N",
+                    help="statt --from/--to: laufende Kalenderwoche (ohne N) bzw. die letzten N Wochen, Montag bis heute (UTC)")
+    ap.add_argument("--deployment", dest="einsatz", metavar="DEPLOYMENT",
+                    help="Bericht für einen Einsatz aus dem Gerätebuch: Nummer, Standort oder „latest“; "
                          "Zeitraum aus dem Gerätebuch, sofern nicht angegeben")
-    ap.add_argument("--einsaetze", action="store_true", help="Einsätze im Gerätebuch mit Nummer auflisten und beenden")
+    ap.add_argument("--deployments", dest="einsaetze", action="store_true", help="Einsätze im Gerätebuch mit Nummer auflisten und beenden")
     ap.add_argument("--station", type=int, help="nur nötig, wenn der Ordner Tagesdateien mehrerer Stationen enthält")
-    ap.add_argument("--aus-datenbank", action="store_true",
+    ap.add_argument("--from-database", dest="aus_datenbank", action="store_true",
                     help="vorher fehlende Tage aus der Gerätedatenbank in den Ordner der Tages-ZIPs holen (wie python -m enams.abruf) "
                          "und Kalibrierdatum, Gerätesoftware und Umweltdaten lesen")
-    ap.add_argument("--baender", nargs="+", metavar="BAND", help='Bänder, z. B. "80 m" "40 m" (Default: bericht.baender)')
-    ap.add_argument("--ausgabe", type=Path, default=standard_ausgabe(), help="Ausgabeordner (Default: %(default)s)")
-    ap.add_argument("--geraetebuch", type=Path, help="Gerätebuch (.ods)")
-    ap.add_argument("--protokoll", type=Path, help="Eingriffsprotokoll (SQLite), Default aus der Konfiguration")
-    ap.add_argument("--formular", type=Path, help="Formularangaben als YAML (Vorlage: vorlagen/bericht_formular.yaml)")
-    ap.add_argument("--bericht-id", type=uuid.UUID, help="bestehende Bericht-ID für eine neue Version")
-    ap.add_argument("--version", type=int, help="Versionsnummer (Default: 1, mit --bericht-id die nächste freie)")
-    ap.add_argument("-m", "--nachricht", action="append", metavar="TEXT",
+    ap.add_argument("--bands", dest="baender", nargs="+", metavar="BAND", help='Bänder, z. B. "80 m" "40 m" (Default: report.bands)')
+    ap.add_argument("--output", dest="ausgabe", metavar="DIR", type=Path, default=standard_ausgabe(), help="Ausgabeordner (Default: %(default)s)")
+    ap.add_argument("--equipment-log", dest="geraetebuch", metavar="FILE", type=Path, help="Gerätebuch (.ods)")
+    ap.add_argument("--intervention-log", dest="protokoll", metavar="FILE", type=Path, help="Eingriffsprotokoll (SQLite), Default aus der Konfiguration")
+    ap.add_argument("--form", dest="formular", metavar="FILE", type=Path, help="Formularangaben als YAML (Vorlage: vorlagen/bericht_formular.yaml)")
+    ap.add_argument("--report-id", dest="bericht_id", metavar="ID", type=uuid.UUID, help="bestehende Bericht-ID für eine neue Version")
+    ap.add_argument("--version", type=int, help="Versionsnummer (Default: 1, mit --report-id die nächste freie)")
+    ap.add_argument("-m", "--message", dest="nachricht", action="append", metavar="TEXT",
                     help="Beschreibung der Änderung für die Änderungshistorie; mehrfach = Absätze (wie git commit -m)")
-    ap.add_argument("-F", "--nachricht-datei", type=Path, metavar="DATEI", help="Beschreibung der Änderung aus einer Textdatei")
-    ap.add_argument("--vorgaenger", type=Path, metavar="PROTOKOLL",
+    ap.add_argument("-F", "--message-file", dest="nachricht_datei", type=Path, metavar="FILE", help="Beschreibung der Änderung aus einer Textdatei")
+    ap.add_argument("--predecessor", dest="vorgaenger", type=Path, metavar="LOG",
                     help="Protokoll (JSON) der Vorgängerversion, falls nicht im Ausgabeordner")
     z = ap.add_mutually_exclusive_group()
-    z.add_argument("--mit-rohdaten", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen")
-    z.add_argument("--ohne-rohdaten", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP")
-    ap.add_argument("--nur-html", action="store_true", help="kein PDF erzeugen")
-    ap.add_argument("--bildformat", choices=("webp", "png"), default="webp",
+    z.add_argument("--raw-data", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen")
+    z.add_argument("--no-raw-data", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP")
+    ap.add_argument("--html-only", dest="nur_html", action="store_true", help="kein PDF erzeugen")
+    ap.add_argument("--image-format", dest="bildformat", choices=("webp", "png"), default="webp",
                     help="Format der Diagramme im Bericht: webp (verlustfrei als WebP, im PDF die Wochen-Spektren als "
                          "Vektorgrafik SVG; kleiner) oder png (alle als PNG wie bis Version 0.13.0); Default: %(default)s")
-    ap.add_argument("--ohne-ki", action="store_true",
+    ap.add_argument("--no-ai", dest="ohne_ki", action="store_true",
                     help="keine KI-Interpretation anfordern (Bericht mit dem Hinweis „Interpretation nicht verfügbar“)")
-    ap.add_argument("--modell", metavar="NAME",
-                    help="Sprachmodell für die KI-Interpretation: Name aus sprachmodell.modelle (Default: sprachmodell.auswahl)")
-    ap.add_argument("--modelle", action="store_true", help="konfigurierte Sprachmodelle auflisten und beenden")
-    ap.add_argument("--wetter-datei", type=Path, help="gespeicherte Wetterdaten statt neuem Abruf: Rohdaten-ZIP eines früheren "
+    ap.add_argument("--model", dest="modell", metavar="NAME",
+                    help="Sprachmodell für die KI-Interpretation: Name aus language_model.models (Default: language_model.default)")
+    ap.add_argument("--models", dest="modelle", action="store_true", help="konfigurierte Sprachmodelle auflisten und beenden")
+    ap.add_argument("--weather-file", dest="wetter_datei", metavar="FILE", type=Path, help="gespeicherte Wetterdaten statt neuem Abruf: Rohdaten-ZIP eines früheren "
                                                        "Berichts oder dessen wetter/*.json (für eine neue Version mit gleichen Daten)")
     a = ap.parse_args(argv)
 
@@ -94,10 +94,10 @@ def main(argv=None) -> int:
             return 2
 
     if not a.tageszips or not (Path(a.tageszips).is_dir() or a.aus_datenbank):
-        print("Bitte --tageszips mit einem vorhandenen Ordner angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
+        print("Bitte --day-zips mit einem vorhandenen Ordner angeben (oder ENAMS_TESTDATEN setzen).", file=sys.stderr)
         return 2
     if a.wochen is not None and (a.von or a.bis):
-        print("--wochen und --von/--bis schließen sich aus.", file=sys.stderr)
+        print("--weeks und --from/--to schließen sich aus.", file=sys.stderr)
         return 2
     tageszips = Path(a.tageszips)
     geraetebuch = a.geraetebuch or standard_geraetebuch(tageszips)
@@ -111,13 +111,13 @@ def main(argv=None) -> int:
         from ..quellen.geraetebuch import einsatz_liste, einsatz_tage, waehle_einsatz
         if buch is None:
             print(f"Fehler: Kein Gerätebuch gefunden ({geraetebuch or tageszips / 'ENAMS_Geraetebuch.ods'}); "
-                  "bitte --geraetebuch angeben.", file=sys.stderr)
+                  "bitte --equipment-log angeben.", file=sys.stderr)
             return 1
         if a.einsaetze:
             print(f"Einsätze im Gerätebuch {geraetebuch} (Nummer, Zeitraum, Standort):\n{einsatz_liste(buch, heute)}")
             return 0
     if a.version is not None and (a.version < 1 or (a.version > 1 and a.bericht_id is None)):
-        print("Eine Version > 1 braucht die Bericht-ID der ersten Version (--bericht-id).", file=sys.stderr)
+        print("Eine Version > 1 braucht die Bericht-ID der ersten Version (--report-id).", file=sys.stderr)
         return 2
     formular = lade_formular(a.formular)
     try:
@@ -130,7 +130,7 @@ def main(argv=None) -> int:
         else:
             von, bis = a.von or _tag(vorgaenger, 0), a.bis or _tag(vorgaenger, 1)
         if not von or not bis:
-            print("Bitte --von und --bis, --wochen oder --einsatz angeben "
+            print("Bitte --from und --to, --weeks oder --deployment angeben "
                   "(bei einer neuen Version übernommen von der Vorgängerin).", file=sys.stderr)
             return 2
         if gewaehlt:
@@ -162,7 +162,7 @@ def main(argv=None) -> int:
         return 1
     if a.bericht_id and len(mit_einsatz) > 1:
         print("Fehler: Der Zeitraum umfasst mehrere Einsätze; eine neue Version gilt für genau einen Bericht. "
-              "Bitte --von/--bis auf einen Einsatz begrenzen.", file=sys.stderr)
+              "Bitte --from/--to auf einen Einsatz begrenzen.", file=sys.stderr)
         return 1
 
     station = a.station
@@ -175,7 +175,7 @@ def main(argv=None) -> int:
         except AbrufFehler as e:
             print(f"Fehler: {e}", file=sys.stderr)
             return 1
-    protokoll = a.protokoll or WURZEL / cfg["protokoll"]["datenbank"]
+    protokoll = a.protokoll or WURZEL / cfg["intervention_log"]["database"]
     baender = a.baender or (vorgaenger or {}).get("baender")
     if len(abschnitte) > 1:
         print(f"Zeitraum {von} bis {bis} nach dem Gerätebuch:")
@@ -253,14 +253,14 @@ def _vorgaenger(a) -> tuple[int, list[dict], dict | None]:
     """(Version dieser Erzeugung, Historie der Vorgängerin, Protokoll der Vorgängerin) – wie git: Version n baut auf n − 1."""
     if a.bericht_id is None:
         if a.vorgaenger:
-            raise hist.HistorieFehler("--vorgaenger nur zusammen mit --bericht-id")
+            raise hist.HistorieFehler("--predecessor nur zusammen mit --report-id")
         return 1, [], None
     vorhanden = hist.versionen(a.ausgabe, a.bericht_id)
     version = a.version or (max(vorhanden) + 1 if vorhanden else (None if not a.vorgaenger else
                                                                    hist.lade_vorgaenger(a.vorgaenger, a.bericht_id)["version"] + 1))
     if version is None:
         raise hist.HistorieFehler(f"Keine Version von Bericht {a.bericht_id} in {a.ausgabe} gefunden; "
-                                  "bitte --vorgaenger <Protokoll.json> oder --ausgabe angeben")
+                                  "bitte --predecessor <Protokoll.json> oder --output angeben")
     if version in vorhanden:
         raise hist.HistorieFehler(f"Version {version} von Bericht {a.bericht_id} gibt es bereits ({vorhanden[version][0].name}); "
                                   f"nächste freie Version: {max(vorhanden) + 1}")
@@ -272,7 +272,7 @@ def _vorgaenger(a) -> tuple[int, list[dict], dict | None]:
         vorgaenger = vorhanden[version - 1][1]
     else:
         raise hist.HistorieFehler(f"Version {version - 1} von Bericht {a.bericht_id} nicht in {a.ausgabe} gefunden; "
-                                  "bitte --vorgaenger <Protokoll.json> angeben")
+                                  "bitte --predecessor <Protokoll.json> angeben")
     if int(vorgaenger["version"]) != version - 1:
         raise hist.HistorieFehler(f"Vorgängerin ist Version {vorgaenger['version']}, erwartet {version - 1}")
     return version, hist.aus_protokoll(vorgaenger), vorgaenger

@@ -25,7 +25,7 @@ erkennung:
   funktion: enams.erkenner.eingriff_wirkung
   helfer: eingriffe
   status: umgesetzt
-  parameter: [eingriffe.fenster_min, eingriffe.schwelle_db, eingriffe.min_messungen]
+  parameter: [eingriffe.window_min, eingriffe.threshold_db, eingriffe.min_measurements]
   liefert: [Eingriff (Buchstabe), Schaltvorgang, Differenz in dB, Pegel vorher und nachher, Frequenzbereich]
 beispiele: []
 version: 2

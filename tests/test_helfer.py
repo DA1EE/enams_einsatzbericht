@@ -41,7 +41,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.3.1"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.3.2"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -113,7 +113,7 @@ def test_raster_breite_flache_linien():
     from enams.modell import Spektren
     from enams.erkenner import Kontext
     f, v = _breiter_kamm(15.97e3, 0)
-    assert analysiere_spektrum(f, v, {**STANDARD, "glatt_khz": 0})["unbekannt"] is None        # ohne Glättung: nichts
+    assert analysiere_spektrum(f, v, {**STANDARD, "smoothing_khz": 0})["unbekannt"] is None        # ohne Glättung: nichts
     t0 = dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC)
     spalten = [_breiter_kamm(15.97e3, s)[1] for s in range(4)]
     sp = Spektren(332, "RMS", f, [t0 + dt.timedelta(minutes=10 * i) for i in range(4)], np.column_stack(spalten), 305.173, "test")
@@ -145,7 +145,7 @@ def test_raster_mittelwelle_9khz():
     nacht = sp.werte_dbuvm[:, sp.zeiten_utc.index(dt.datetime(2026, 11, 30, 0, 0, tzinfo=UTC))]
     roh = raster_suche(*spitzen(sp.frequenzen_hz, nacht, STANDARD), STANDARD)         # ohne Vorwissen gesucht
     assert roh["abstand_khz"] == pytest.approx(9.0, abs=0.005) and abs(roh["versatz_khz"]) < 0.1 and roh["zaehne"] >= 60
-    bekannte = [{"name": "Rundfunk Mittelwelle", "abstand_khz": 9.0, "versatz_khz": 0.0, "von_khz": 522, "bis_khz": 1611}]
+    bekannte = [{"name": "Rundfunk Mittelwelle", "spacing_khz": 9.0, "offset_khz": 0.0, "from_khz": 522, "to_khz": 1611}]
     e = analysiere_spektrum(sp.frequenzen_hz, nacht, None, bekannte)
     assert e["bekannt"][0][0]["name"] == "Rundfunk Mittelwelle" and e["unbekannt"] is None
     mittag = sp.werte_dbuvm[:, sp.zeiten_utc.index(dt.datetime(2026, 11, 30, 12, 0, tzinfo=UTC))]
@@ -201,7 +201,7 @@ def test_aenderung_29_11_breitbandstoerer():
     from enams.helfer import aenderung
     from enams.erkenner import Kontext
     import json
-    baender = json.loads((WURZEL / "config.default.json").read_text())["baender_khz"]
+    baender = json.loads((WURZEL / "config.default.json").read_text())["bands_khz"]
     bereiche = [(baender[n][0] * 1e3, baender[n][1] * 1e3) for n in ("160 m", "80 m", "40 m", "30 m")]
     sp = lese_tageszip(TESTDATEN / "332_2026-11-29.zip", "RMS", bereiche)
     f = aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10,
@@ -279,7 +279,7 @@ def test_sprung_06_12_kein_dauerhafter_sprung():
     from enams.erkenner import Kontext
     tage = [dt.date(2026, 11, 30) + dt.timedelta(days=i) for i in range(8)]
     sp = [lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", [(1.81e6, 2.0e6)]) for tag in tage]
-    assert sprung.pruefe(Kontext(cfg={"sprung": {}, "baender_khz": {"160 m": [1810, 2000]}}, tage=tage, raster_min=10,
+    assert sprung.pruefe(Kontext(cfg={"sprung": {}, "bands_khz": {"160 m": [1810, 2000]}}, tage=tage, raster_min=10,
                                  spektren=[s.band(1.81e6, 2.0e6) for s in sp])) == []
 
 
@@ -387,8 +387,8 @@ def test_linien_16khz_quelle():
 
 @pytest.mark.testdaten
 def test_kommandozeile_json():
-    r = subprocess.run([sys.executable, "-m", "enams.helfer", "luecken", "--tageszips", str(TESTDATEN),
-                        "--von", "2026-11-23", "--bis", "2026-11-29", "--json"], cwd=WURZEL, capture_output=True, text=True, check=True)
+    r = subprocess.run([sys.executable, "-m", "enams.helfer", "luecken", "--day-zips", str(TESTDATEN),
+                        "--from", "2026-11-23", "--to", "2026-11-29", "--json"], cwd=WURZEL, capture_output=True, text=True, check=True)
     d = json.loads(r.stdout)
     assert d["helfer"] == "luecken" and d["version"] == "0.1.1" and len(d["eingaben"]) == 7
     assert [f["kategorie"] for f in d["merkmale"]] == ["SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN", "KEINE_MESSDATEN"]

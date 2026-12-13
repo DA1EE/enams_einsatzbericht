@@ -19,23 +19,23 @@ from .. import merkmale as mm
 from ..zeitreihen import nanmedian, uebersicht, z
 from . import helfer
 
-STANDARD = {"ab_khz": 1500.0, "kante_db": 5.0, "fenster_bloecke": 3, "min_steilheit": 0.5, "min_anteil_tage": 0.5,
-            "notch_db": 3.0, "plateau_min_mhz": 1.0, "notch_umgebung_khz": 300.0, "min_notches": 2}
+STANDARD = {"start_khz": 1500.0, "edge_db": 5.0, "window_blocks": 3, "min_steepness": 0.5, "min_fraction_days": 0.5,
+            "notch_db": 3.0, "plateau_min_mhz": 1.0, "notch_neighborhood_khz": 300.0, "min_notches": 2}
 
 
 def kanten_eines_tages(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, p: dict) -> list[tuple[int, float]]:
     """(Index des ersten Blocks nach der Kante, Höhe in dB) für ein Tagesspektrum."""
-    k = p["fenster_bloecke"]
+    k = p["window_blocks"]
     kand = []
     for i in range(k, f.size - k + 1):
         vor, nach = w[i - k:i], w[i:i + k]
         if gesperrt[i - k:i + k].any() or np.isnan(vor).any() or np.isnan(nach).any():
             continue
         d = float(np.median(nach) - np.median(vor))
-        if abs(d) < p["kante_db"]:
+        if abs(d) < p["edge_db"]:
             continue
         schritt = float(np.max(np.diff(w[i - 2:i + 2]) * np.sign(d)))
-        if schritt >= p["min_steilheit"] * abs(d):
+        if schritt >= p["min_steepness"] * abs(d):
             kand.append((i, d))
     out = []                                                    # je Kante nur der stärkste Index
     for i, d in kand:
@@ -57,12 +57,12 @@ def notch(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, lo: float, hi: flo
     return float(min(nanmedian(w[links]) - m, nanmedian(w[rechts]) - m))
 
 
-@helfer("kanten", "0.1.0", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
+@helfer("kanten", "0.1.1", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
         ("PLATEAU_KANTEN",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("kanten", {}).items() if x in STANDARD}, **parameter}
-    u = uebersicht(getattr(k, "uebersicht", []), p["ab_khz"], 1e9, k.cfg.get("rundfunk_khz"))
-    if u is None or u.alle_f_hz.size < 4 * p["fenster_bloecke"]:
+    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], 1e9, k.cfg.get("broadcast_khz"))
+    if u is None or u.alle_f_hz.size < 4 * p["window_blocks"]:
         return []
     f, gesperrt = u.alle_f_hz, u.rundfunk.copy()
     gesperrt[1:] |= u.rundfunk[:-1]                              # Rand eines Rundfunkbands
@@ -75,11 +75,11 @@ def pruefe(k, **parameter):
             spektren[d] = nanmedian(u.alle_werte[:, m], 1)
     if not spektren:
         return []
-    n_min = max(1, math.ceil(p["min_anteil_tage"] * len(spektren)))
+    n_min = max(1, math.ceil(p["min_fraction_days"] * len(spektren)))
 
     notches = []
-    for name, (lo, hi) in k.cfg.get("baender_khz", {}).items():
-        tiefen = [notch(f, w, gesperrt, lo * 1e3, hi * 1e3, p["notch_umgebung_khz"] * 1e3) for w in spektren.values()]
+    for name, (lo, hi) in k.cfg.get("bands_khz", {}).items():
+        tiefen = [notch(f, w, gesperrt, lo * 1e3, hi * 1e3, p["notch_neighborhood_khz"] * 1e3) for w in spektren.values()]
         tiefen = [t for t in tiefen if t is not None]
         if tiefen and sum(t >= p["notch_db"] for t in tiefen) >= n_min:
             notches.append({"band": name, "tiefe_db": round(float(np.median(tiefen)), 1), "von_mhz": lo / 1e3, "bis_mhz": hi / 1e3})
@@ -88,7 +88,7 @@ def pruefe(k, **parameter):
     block_hz = float(np.median(np.diff(f)))
     rand = [x * 1e6 for n in notches for x in (n["von_mhz"], n["bis_mhz"])]
     funde: list[tuple[int, float]] = [x for w in spektren.values() for x in kanten_eines_tages(f, w, gesperrt, p)
-                                      if not any(abs(f[x[0]] - r) <= (p["fenster_bloecke"] + 1) * block_hz for r in rand)]
+                                      if not any(abs(f[x[0]] - r) <= (p["window_blocks"] + 1) * block_hz for r in rand)]
     kanten = []
     for i, d in sorted(funde, key=lambda x: -abs(x[1])):
         if any(abs(i - e["i"]) <= 1 and np.sign(d) == np.sign(e["db"]) for e in kanten):

@@ -131,7 +131,7 @@ def einsatz_tage(einsatz: dict, heute: dt.date) -> tuple[dt.date, dt.date]:
 
 
 def einsatz_liste(geraetebuch: dict, heute: dt.date) -> str:
-    """Einsätze mit Nummer für die Auswahl per --einsatz, eine Zeile je Einsatz."""
+    """Einsätze mit Nummer für die Auswahl per --deployment, eine Zeile je Einsatz."""
     zeilen = []
     for i, e in enumerate(geraetebuch.get("einsaetze", []), 1):
         von = e["von"].date()
@@ -141,7 +141,7 @@ def einsatz_liste(geraetebuch: dict, heute: dt.date) -> str:
 
 
 def waehle_einsatz(geraetebuch: dict, auswahl: str, heute: dt.date) -> dict:
-    """Einsatz nach Nummer (1 = erster Eintrag im Gerätebuch), „letzter“ oder Standort (Groß-/Kleinschreibung egal,
+    """Einsatz nach Nummer (1 = erster Eintrag im Gerätebuch), „latest“ oder Standort (Groß-/Kleinschreibung egal,
     sonst genügt ein eindeutiger Teil des Namens). Nicht gefunden oder mehrdeutig: ValueError mit der Liste der Einsätze."""
     einsaetze = geraetebuch.get("einsaetze", [])
     text = auswahl.strip()
@@ -152,7 +152,7 @@ def waehle_einsatz(geraetebuch: dict, auswahl: str, heute: dt.date) -> dict:
         if not 1 <= int(text) <= len(einsaetze):
             raise ValueError(f"Einsatz Nummer {text} gibt es nicht (1 bis {len(einsaetze)}).{liste}")
         return einsaetze[int(text) - 1]
-    if text.casefold() == "letzter":
+    if text.casefold() == "latest":
         return max(einsaetze, key=lambda e: e["von"])
     name = text.casefold()
     treffer = [e for e in einsaetze if (e.get("standort") or "").casefold() == name] or \

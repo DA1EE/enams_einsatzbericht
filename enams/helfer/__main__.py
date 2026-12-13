@@ -1,9 +1,9 @@
 """Analyse-Helfer von der Kommandozeile aufrufen (ohne KI, nur Messdaten).
 
-  python -m enams.helfer liste
-  python -m enams.helfer luecken --tageszips testdaten --von 2026-11-23 --bis 2026-11-29
-  python -m enams.helfer raster  --tageszips testdaten --von 2026-11-30 --bis 2026-11-30 --bereich 0.45-1.75 --json
-  python -m enams.helfer tagesgang --tageszips testdaten --von 2026-11-23 --bis 2026-11-29 --wetter-datei <Rohdaten.zip>
+  python -m enams.helfer list
+  python -m enams.helfer luecken --day-zips testdaten --from 2026-11-23 --to 2026-11-29
+  python -m enams.helfer raster  --day-zips testdaten --from 2026-11-30 --to 2026-11-30 --range 0.45-1.75 --json
+  python -m enams.helfer tagesgang --day-zips testdaten --from 2026-11-23 --to 2026-11-29 --weather-file <Rohdaten.zip>
 
 Jedes Merkmal nennt den Helfer und dessen Version. Mit --json entsteht ein maschinenlesbares Protokoll
 inklusive der verwendeten Parameter und Eingabedateien (SHA-256), damit das Ergebnis nachvollziehbar bleibt.
@@ -64,7 +64,7 @@ def baue_kontext(helfer_name: str, ordner: Path, tage: list[dt.date], bereiche: 
             if helfer_name == "dauertraeger":
                 k.traeger.append(tageslinien(voll, cfg))
             else:
-                k.uebersicht.append(verdichten(voll, cfg.get("bericht", {}).get("uebersicht_block_khz", 30.0) * 1e3))
+                k.uebersicht.append(verdichten(voll, cfg.get("report", {}).get("overview_block_khz", 30.0) * 1e3))
     if wetter_datei:
         from ..quellen.wetter import lade_datei
         k.wetter = lade_datei(wetter_datei, tage[0], tage[-1])
@@ -75,27 +75,27 @@ def baue_kontext(helfer_name: str, ordner: Path, tage: list[dt.date], bereiche: 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m enams.helfer", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("helfer", help="Name des Helfers oder 'liste'")
-    ap.add_argument("--tageszips", type=Path, help="Ordner mit Tages-ZIPs (z. B. 332_2026-11-30.zip)")
-    ap.add_argument("--von"); ap.add_argument("--bis")
-    ap.add_argument("--bereich", action="append", default=[], help="Frequenzbereich in MHz, z. B. 0.45-1.75 (mehrfach möglich)")
+    ap.add_argument("helfer", help="Name des Helfers oder 'list'")
+    ap.add_argument("--day-zips", dest="tageszips", metavar="DIR", type=Path, help="Ordner mit Tages-ZIPs (z. B. 332_2026-11-30.zip)")
+    ap.add_argument("--from", dest="von", metavar="DATE"); ap.add_argument("--to", dest="bis", metavar="DATE")
+    ap.add_argument("--range", dest="bereich", metavar="RANGE", action="append", default=[], help="Frequenzbereich in MHz, z. B. 0.45-1.75 (mehrfach möglich)")
     ap.add_argument("--json", action="store_true", help="Protokoll als JSON ausgeben")
-    ap.add_argument("--wetter-datei", type=Path, help="gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) für tagesgang, wetterbezug, breitband")
+    ap.add_argument("--weather-file", dest="wetter_datei", metavar="FILE", type=Path, help="gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) für tagesgang, wetterbezug, breitband")
     a = ap.parse_args(argv)
     helfer = alle()
-    if a.helfer == "liste":
+    if a.helfer == "list":
         for h in helfer.values():
             print(f"{h.name:<13} {h.version:<8} {', '.join(h.kategorien)}\n{'':22}{h.beschreibung}")
         return 0
     if a.helfer not in helfer:
         print(f"Unbekannter Helfer '{a.helfer}'. Verfügbar: {', '.join(helfer)}", file=sys.stderr); return 2
     if not (a.tageszips and a.von and a.bis):
-        print("Bitte --tageszips, --von und --bis angeben.", file=sys.stderr); return 2
+        print("Bitte --day-zips, --from und --to angeben.", file=sys.stderr); return 2
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
     if a.bereich:
         bereiche = [tuple(float(x) for x in b.split("-")) for b in a.bereich]
     elif a.helfer in BAND_HELFER[1:]:                         # Default: Bänder des Berichts
-        bereiche = [tuple(x / 1e3 for x in cfg["baender_khz"][n]) for n in cfg.get("bericht", {}).get("baender", [])]
+        bereiche = [tuple(x / 1e3 for x in cfg["bands_khz"][n]) for n in cfg.get("report", {}).get("bands", [])]
     else:
         bereiche = [(0.45, 1.75)]
     k, zips = baue_kontext(a.helfer, a.tageszips, _tage(a.von, a.bis), bereiche, cfg, a.wetter_datei)
@@ -108,7 +108,7 @@ def main(argv=None) -> int:
             "zeitraum": [a.von, a.bis], "bereiche_mhz": bereiche if a.helfer in BAND_HELFER else None,
             "parameter": {s: cfg.get(s) for s in ("merkmale", "dcf77", "raster", "aenderung", "linien", "tagesgang", "wochengang",
                                                   "streuung", "sprung", "wetterbezug", "breitband", "kanten", "dauertraeger",
-                                                  "rundfunk_khz")},
+                                                  "broadcast_khz")},
             "eingaben": [{"datei": z.name, "sha256": sha256(str(z))} for z in zips.values()],
             "merkmale": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
                           "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],

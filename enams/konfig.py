@@ -16,20 +16,20 @@ LOKAL_PFAD = Path(os.environ.get("ENAMS_CONFIG_LOCAL", WURZEL / "config.local.js
 
 # Gerüst der lokalen Datei beim ersten Start; Werte trägt der Betreiber selbst ein.
 LOKAL_VORLAGE = {
-    "_hinweis": "Lokale Konfiguration. Nicht veröffentlichen (steht in .gitignore). "
-                "Werte hier überschreiben config.default.json.",
-    "datenbank": {"zugang": {"host": "", "port": 3306, "benutzer": "", "passwort": ""}},
-    "sprachmodell": {"zugang": {"anthropic": {"api_schluessel": ""}, "openai": {"api_schluessel": ""}}},
+    "_note": "Lokale Konfiguration. Nicht veröffentlichen (steht in .gitignore). "
+             "Werte hier überschreiben config.default.json.",
+    "database": {"access": {"host": "", "port": 3306, "user": "", "password": ""}},
+    "language_model": {"access": {"anthropic": {"api_key": ""}, "openai": {"api_key": ""}}},
 }
-# Schlüsselnamen, die in der Default-Datei leer bleiben müssen
+# Schlüsselnamen, die in der Default-Datei leer bleiben müssen (auch die alten deutschen)
 GEHEIM = {"passwort", "password", "api_schluessel", "api_key", "token", "secret"}
 # Umgebungsvariablen haben Vorrang (z. B. Docker-Secrets): Variable -> Pfad in der Konfiguration
 UMGEBUNG = {
-    "ENAMS_DB_HOST": ("datenbank", "zugang", "host"),
-    "ENAMS_DB_USER": ("datenbank", "zugang", "benutzer"),
-    "ENAMS_DB_PASSWORD": ("datenbank", "zugang", "passwort"),
-    "ENAMS_LLM_API_KEY": ("sprachmodell", "zugang", "anthropic", "api_schluessel"),
-    "ENAMS_OPENAI_API_KEY": ("sprachmodell", "zugang", "openai", "api_schluessel"),
+    "ENAMS_DB_HOST": ("database", "access", "host"),
+    "ENAMS_DB_USER": ("database", "access", "user"),
+    "ENAMS_DB_PASSWORD": ("database", "access", "password"),
+    "ENAMS_LLM_API_KEY": ("language_model", "access", "anthropic", "api_key"),
+    "ENAMS_OPENAI_API_KEY": ("language_model", "access", "openai", "api_key"),
 }
 
 
@@ -62,16 +62,86 @@ def lege_lokal_an(pfad: Path = LOKAL_PFAD) -> bool:
     return True
 
 
-# Umbenannte Abschnitte (Programmversion 0.2.0): alter Name -> neuer Name; lokale Dateien bleiben gültig.
-UMBENANNT = {"findings": "merkmale"}
+# Umbenannte Schlüssel: alter Name -> neuer Name; lokale Dateien mit alten Namen bleiben gültig.
+# Alle Schlüssel sind englisch; die Abschnitte der Analyse-Helfer heißen wie der Helfer (z. B. tagesgang).
+# Der Abschnitt findings hieß von 0.2.0 an merkmale und heißt jetzt wieder findings.
+UMBENANNT = {
+    # Abschnitte
+    "standort_default": "default_location", "datenbank": "database", "sprachmodell": "language_model",
+    "bericht": "report", "wetter": "weather", "wissen": "knowledge", "protokoll": "intervention_log",
+    "merkmale": "findings", "stoerbilder": "interference_patterns", "rundfunk_khz": "broadcast_khz",
+    "baender_khz": "bands_khz",
+    # Schlüssel
+    "_hinweis": "_note", "_ausgeschlossen": "_excluded", "ab_khz": "start_khz", "abstand_khz": "spacing_khz",
+    "aktiv": "enabled", "anbieter": "provider", "auswahl": "default", "baender": "bands",
+    "bandbreiten_schwelle_db": "bandwidth_threshold_db", "bekannte": "known", "bekannte_khz": "known_khz",
+    "belegt_db": "occupied_db", "benutzer": "user", "bis_khz": "to_khz", "boden_khz": "floor_khz",
+    "daemmerung_toleranz_min": "twilight_tolerance_min", "denken": "think",
+    "ereignis_min_messungen": "event_min_measurements", "erwartung_dbuvm": "expected_dbuvm", "faktor": "factor",
+    "faktor_mad": "factor_mad", "fenster": "window", "fenster_bloecke": "window_blocks", "fenster_min": "window_min",
+    "frequenz_ueberdeckung_min": "frequency_overlap_min", "geraetefehler_abfall_db": "device_fault_drop_db",
+    "glatt_khz": "smoothing_khz", "gleichlauf_db": "sync_db", "gleichlauf_schritte": "sync_steps",
+    "hochpass_h": "highpass_h", "impuls_max_messungen": "impulse_max_measurements",
+    "kalibrier_toleranz_db": "calibration_tolerance_db", "kamm_min_linien": "comb_min_lines", "kante_db": "edge_db",
+    "katalog": "catalog", "korrelation_min": "correlation_min", "land": "country", "max_abstand_km": "max_distance_km",
+    "max_anteil": "max_fraction", "max_breite_bins": "max_width_bins", "max_dauer_h": "max_duration_h",
+    "max_je_band": "max_per_band", "max_spruenge": "max_jumps", "max_tiefe": "max_depth",
+    "min_anteil": "min_fraction", "min_anteil_gueltig": "min_fraction_valid", "min_anteil_tage": "min_fraction_days",
+    "min_breite_mhz": "min_width_mhz", "min_dauer_min": "min_duration_min", "min_gleichlauf": "min_sync",
+    "min_hub_db": "min_swing_db", "min_kohaerenz": "min_coherence", "min_messungen": "min_measurements",
+    "min_paare": "min_pairs", "min_periode_r": "min_period_r", "min_r_einstrahlung": "min_r_irradiance",
+    "min_r_sonne": "min_r_sun", "min_regenstunden": "min_rain_hours", "min_rueckkehr_stunden": "min_return_hours",
+    "min_steilheit": "min_steepness", "min_stunden": "min_hours", "min_tage": "min_days",
+    "min_werktage": "min_workdays", "min_wochenenden": "min_weekends", "min_wochenendtage": "min_weekend_days",
+    "min_zaehne": "min_teeth", "modell": "model", "modelle": "models", "nachbarn": "neighbors",
+    "nachlauf_min": "trailing_min", "neigung_min_niveau_db": "slope_min_level_db",
+    "neigung_schwelle_db": "slope_threshold_db", "notch_umgebung_khz": "notch_neighborhood_khz",
+    "offen_boden_quantil": "open_floor_quantile", "ref_toleranz_db": "ref_tolerance_db",
+    "referenz_bandbreite": "reference_bandwidth", "regen_schwelle_db": "rain_threshold_db",
+    "rohdaten_zip_automatisch": "raw_data_zip_automatic", "rohdaten_zip_manuell": "raw_data_zip_manual",
+    "rueckkehr_anteil": "return_fraction", "rueckkehr_db": "return_db", "schwelle_breit_db": "threshold_wide_db",
+    "schwelle_db": "threshold_db", "sender_aus_toleranz_db": "transmitter_off_tolerance_db",
+    "spektren_bandbreite": "spectra_bandwidth", "spektren_zeitpunkte_utc": "spectra_times_utc",
+    "standort": "location", "stunden": "hours", "systematisch_min_tage": "systematic_min_days",
+    "tabelle_kalibrierung": "table_calibration", "tabelle_messungen": "table_measurements",
+    "toleranz_abstand": "tolerance_spacing", "toleranz_bins": "tolerance_bins", "toleranz_db": "tolerance_db",
+    "toleranz_schritte": "tolerance_steps", "uebersicht_block_khz": "overview_block_khz", "versatz_khz": "offset_khz",
+    "versuche": "attempts", "von_khz": "from_khz", "wiederkehr": "recurrence", "zeitzone": "timezone",
+    "zeitzone_erfassung": "entry_timezone", "zugang": "access",
+    "zusammenfassen_max_abstand_min": "merge_max_gap_min",
+    "api_schluessel": "api_key", "passwort": "password",   # nur Schlüsselnamen; geheimnis-pruefung: ignorieren
+    # nur in den Voreinstellungen der Helfer (STANDARD), in der Konfiguration überschreibbar
+    "max_ordnung": "max_order", "bekannte_toleranz_khz": "known_tolerance_khz", "periode_min_khz": "period_min_khz",
+    "periode_max_khz": "period_max_khz",
+}
+# Unter diesen Pfaden stehen frei gewählte Namen (Bänder, Modelle, Anbieter): sie bleiben, wie sie sind.
+FREIE_NAMEN = {"bands_khz", "ft8_khz", "language_model.models", "language_model.access", "language_model.models._excluded"}
+
+
+def _umbenennen(d: dict, alt: list[str], pfad: str = "", alter_pfad: str = "") -> dict:
+    """Schlüssel mit altem Namen rekursiv umbenennen (pfad: neuer Pfad von d); alte Pfade in alt sammeln."""
+    out: dict = {}
+    for k, v in d.items():
+        neu = k if pfad in FREIE_NAMEN and not k.startswith("_") else UMBENANNT.get(k, k)
+        bisher = f"{alter_pfad}.{k}" if alter_pfad else k
+        if neu != k:
+            alt.append(bisher)
+        unter = f"{pfad}.{neu}" if pfad else neu
+        if isinstance(v, dict):
+            v = _umbenennen(v, alt, unter, bisher)
+        elif isinstance(v, list):
+            v = [_umbenennen(x, alt, unter, bisher) if isinstance(x, dict) else x for x in v]
+        out[neu] = {**v, **out[neu]} if isinstance(out.get(neu), dict) and isinstance(v, dict) else v
+    return out
 
 
 def _alte_schluessel(lokal: dict) -> dict:
-    """Abschnitte mit altem Namen aus einer lokalen Konfiguration unter dem neuen Namen übernehmen."""
-    for alt, neu in UMBENANNT.items():
-        if alt in lokal:
-            lokal[neu] = {**lokal.pop(alt), **lokal.get(neu, {})}
-            print(f"Hinweis: Abschnitt „{alt}“ der lokalen Konfiguration heißt jetzt „{neu}“ – bitte umbenennen.")
+    """Schlüssel mit altem (deutschem) Namen aus einer lokalen Konfiguration unter dem neuen Namen übernehmen."""
+    alt: list[str] = []
+    lokal = _umbenennen(lokal, alt)
+    if alt:
+        print(f"Hinweis: Die lokale Konfiguration verwendet alte Schlüsselnamen ({', '.join(alt[:5])}"
+              f"{', …' if len(alt) > 5 else ''}); sie gelten weiter, heißen jetzt aber englisch – bitte umbenennen.")
     return lokal
 
 
@@ -104,4 +174,5 @@ def standort(einsatz: dict | None, cfg: dict) -> tuple[dict, bool]:
     if einsatz and einsatz.get("lat") is not None and einsatz.get("lon") is not None:
         return {"name": einsatz.get("standort") or "Einsatzort", "lat": round(float(einsatz["lat"]), n),
                 "lon": round(float(einsatz["lon"]), n), "land": einsatz.get("land") or "DE", "gerundet_grad": 10.0 ** -n}, False
-    return dict(cfg["standort_default"]), True
+    d = cfg["default_location"]                              # Konfiguration englisch, Standort intern wie im Gerätebuch
+    return {"name": d["name"], "lat": d["lat"], "lon": d["lon"], "land": d.get("country") or "DE"}, True

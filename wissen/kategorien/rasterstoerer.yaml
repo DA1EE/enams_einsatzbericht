@@ -28,7 +28,7 @@ erkennung:
   funktion: enams.erkenner.rasterstoerer
   helfer: raster
   status: umgesetzt
-  parameter: [raster.min_khz, raster.max_khz, raster.schwelle_db, raster.min_zaehne, raster.min_kohaerenz]
+  parameter: [raster.min_khz, raster.max_khz, raster.threshold_db, raster.min_teeth, raster.min_coherence]
   liefert: [Abstand in kHz, Versatz in kHz, Anzahl Linien, Frequenzbereich, Anhebung über Rauschboden, Kohärenz]
 beispiele: []
 version: 2

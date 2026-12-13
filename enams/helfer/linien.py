@@ -33,11 +33,11 @@ from .. import merkmale as mm
 from . import helfer
 from .aenderung import bereiche_zusammenfuehren
 
-STANDARD = {"boden_khz": 10.0, "schwelle_db": 10.0, "min_messungen": 3, "max_anteil": 0.8, "min_gleichlauf": 0.6,
-            "min_khz": 2.0, "max_khz": 100.0, "max_ordnung": 40, "min_band_r": 0.5,
-            "ref_toleranz_db": 1.5, "gleichlauf_db": 3.0, "gleichlauf_schritte": 1,
-            "bekannte_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
-            "bekannte_toleranz_khz": 0.8}
+STANDARD = {"floor_khz": 10.0, "threshold_db": 10.0, "min_measurements": 3, "max_fraction": 0.8, "min_sync": 0.6,
+            "min_khz": 2.0, "max_khz": 100.0, "max_order": 40, "min_band_r": 0.5,
+            "ref_tolerance_db": 1.5, "sync_db": 3.0, "sync_steps": 1,
+            "known_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
+            "known_tolerance_khz": 0.8}
 
 
 def _z(x: float, n: int = 1) -> str:
@@ -60,22 +60,22 @@ def _intervalle(an: np.ndarray, zeiten: list, schritt: dt.timedelta, min_n: int)
 
 def geschaltete_linien(f: np.ndarray, werte: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
     bw = float(np.median(np.diff(f)))
-    n = int(round(p["boden_khz"] * 1e3 / bw)) | 1
+    n = int(round(p["floor_khz"] * 1e3 / bw)) | 1
     erh = werte - median_filter(werte, size=(n, 1), mode="nearest")
-    ueber = erh > p["schwelle_db"]
+    ueber = erh > p["threshold_db"]
     ueber = ueber | np.roll(ueber, 1, axis=0) | np.roll(ueber, -1, axis=0)             # Linie darf um ±1 Bin wandern
     bekannt = np.zeros(f.size, bool)
-    for fb in p["bekannte_khz"]:
-        bekannt |= np.abs(f - fb * 1e3) <= p["bekannte_toleranz_khz"] * 1e3
+    for fb in p["known_khz"]:
+        bekannt |= np.abs(f - fb * 1e3) <= p["known_tolerance_khz"] * 1e3
     linien = []
     for i in range(1, f.size - 1):
         if bekannt[i] or not ueber[i].any():
             continue
         an = ueber[i] & (erh[i] >= erh[i - 1]) | ueber[i] & (erh[i] >= erh[i + 1])     # Bin ist (fast) lokales Maximum
-        an &= erh[i] > p["schwelle_db"] - 3
-        if an.mean() > p["max_anteil"] or an.sum() < p["min_messungen"]:
+        an &= erh[i] > p["threshold_db"] - 3
+        if an.mean() > p["max_fraction"] or an.sum() < p["min_measurements"]:
             continue
-        iv = _intervalle(an, zeiten, schritt, p["min_messungen"])
+        iv = _intervalle(an, zeiten, schritt, p["min_measurements"])
         if not iv:
             continue
         maske = np.zeros(len(zeiten), bool)
@@ -84,7 +84,7 @@ def geschaltete_linien(f: np.ndarray, werte: np.ndarray, zeiten: list, schritt: 
         linien.append({"i": i, "f": float(f[i]), "an": maske, "anhebung_db": float(np.median(erh[i, maske]))})
     zusammen = []                                                    # Nachbarbins derselben Linie: stärksten behalten
     for l in sorted(linien, key=lambda x: -x["anhebung_db"]):
-        if not any(abs(l["i"] - z["i"]) <= 3 and _gleichlauf(l["an"], z["an"]) >= p["min_gleichlauf"] for z in zusammen):
+        if not any(abs(l["i"] - z["i"]) <= 3 and _gleichlauf(l["an"], z["an"]) >= p["min_sync"] for z in zusammen):
             zusammen.append(l)
     return sorted(zusammen, key=lambda x: x["f"])
 
@@ -98,7 +98,7 @@ def gruppiere(linien: list[dict], p: dict) -> list[list[dict]]:
     gruppen: list[list[dict]] = []
     for l in sorted(linien, key=lambda x: -x["anhebung_db"]):
         for g in gruppen:
-            if _gleichlauf(l["an"], g[0]["an"]) >= p["min_gleichlauf"]:
+            if _gleichlauf(l["an"], g[0]["an"]) >= p["min_sync"]:
                 g.append(l); break
         else:
             gruppen.append([l])
@@ -111,7 +111,7 @@ def grundfrequenz(freqs: list[float], bw: float, p: dict) -> tuple[float, list[i
         return None
     best = None
     for fi in freqs:
-        for n in range(1, p["max_ordnung"] + 1):
+        for n in range(1, p["max_order"] + 1):
             f0 = fi / n
             if not p["min_khz"] * 1e3 <= f0 <= p["max_khz"] * 1e3:
                 continue
@@ -148,22 +148,22 @@ def band_nachweis(baender: list[dict], spans: list[tuple], f0: float, schritt: d
     Gleichlauf-Zeitbereiche (gleichlauf_zeitbereiche)."""
     from .aenderung import _mittel_db, kanten, STANDARD as KANTEN
     out = []
-    tol = p["gleichlauf_schritte"] * schritt
+    tol = p["sync_steps"] * schritt
     for b in baender:
         with np.errstate(all="ignore"):
             pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
-        ks = kanten(pegel, b["zeiten"], schritt, {**KANTEN, "schwelle_db": p["gleichlauf_db"]})
+        ks = kanten(pegel, b["zeiten"], schritt, {**KANTEN, "threshold_db": p["sync_db"]})
         kamm, gleich, kamm_zb, gleich_zb = None, None, [], []
         for a, e in spans:
             innen = [j for j, t in enumerate(b["zeiten"]) if a <= t < e]
             vor = [j for j, t in enumerate(b["zeiten"]) if a - 6 * schritt <= t < a and t.date() == a.date()]
             nach = [j for j, t in enumerate(b["zeiten"]) if e <= t < e + 6 * schritt and t.date() == (e - schritt).date()]
             bloecke = [x for x in (vor, nach) if x]
-            if len(innen) < p["min_messungen"] or not bloecke:
+            if len(innen) < p["min_measurements"] or not bloecke:
                 continue
             p_innen = float(np.nanmedian(pegel[innen]))
             basis = min(float(np.nanmedian(pegel[x])) for x in bloecke)
-            grenze = basis + max(p["ref_toleranz_db"], 0.5 * (p_innen - basis))
+            grenze = basis + max(p["ref_tolerance_db"], 0.5 * (p_innen - basis))
             sauber = [x for x in bloecke if float(np.nanmedian(pegel[x])) <= grenze]
             ref = [j for x in sauber for j in x]
             if len(ref) < 2:
@@ -178,7 +178,7 @@ def band_nachweis(baender: list[dict], spans: list[tuple], f0: float, schritt: d
             anhebung = p_innen - float(np.nanmedian(pegel[ref]))
             kante_an = vor in sauber and any(k["sprung"] > 0 and abs(b["zeiten"][k["i"]] - a) <= tol for k in ks)
             kante_aus = nach in sauber and any(k["sprung"] < 0 and abs(b["zeiten"][k["i"]] - e) <= tol for k in ks)
-            if (kante_an or kante_aus) and anhebung >= p["gleichlauf_db"]:
+            if (kante_an or kante_aus) and anhebung >= p["sync_db"]:
                 gleich_zb.append(zeit)
                 if gleich is None or anhebung > gleich["anhebung_db"]:
                     gleich = {"anhebung_db": round(anhebung, 1)}
@@ -208,7 +208,7 @@ def zusammenfuehren(gruppen: list[tuple[float, list[dict], list[int]]], toleranz
     return out
 
 
-@helfer("linien", "0.2.0", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
+@helfer("linien", "0.2.1", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
         ("OBERWELLEN_TAKTFREQUENZ",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("linien", {}).items() if x in STANDARD}, **parameter}
@@ -235,7 +235,7 @@ def pruefe(k, **parameter):
             if o:
                 an |= l["an"]
         an_zeiten = {zeiten[j] for j in np.where(an)[0]}
-        spans = [(zeiten[a], zeiten[e] + schritt) for a, e in _intervalle(an, zeiten, schritt, p["min_messungen"])]
+        spans = [(zeiten[a], zeiten[e] + schritt) for a, e in _intervalle(an, zeiten, schritt, p["min_measurements"])]
         if not spans:
             continue
         nachweis = band_nachweis(baender, spans, f0, schritt, p)

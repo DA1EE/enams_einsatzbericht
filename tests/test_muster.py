@@ -70,7 +70,7 @@ def test_tagesgang_folgt_der_sonne(cfg):
     k.wetter = _wetter(stunden)
     f = tagesgang.pruefe(k)
     assert f[0].schwere == "warnung" and f[0].kennzahlen["r_sonnenschein"] >= 0.4 and "Photovoltaik" in f[0].text
-    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.1.0"
+    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.1.1"
 
 
 def test_tagesgang_daemmerung_und_raumwelle(cfg):

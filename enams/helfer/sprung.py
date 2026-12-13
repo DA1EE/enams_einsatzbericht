@@ -37,8 +37,8 @@ from ..zeitreihen import bandpegel, basislinie, nanmedian, z
 from . import helfer
 from .aenderung import kanten, STANDARD as KANTEN
 
-STANDARD = {"schwelle_db": 3.0, "min_stunden": 24, "min_anteil_tage": 0.8, "max_spruenge": 3, "max_tiefe": 3,
-            "min_rueckkehr_stunden": 2}
+STANDARD = {"threshold_db": 3.0, "min_hours": 24, "min_fraction_days": 0.8, "max_jumps": 3, "max_depth": 3,
+            "min_return_hours": 2}
 
 
 def teilung(werte: np.ndarray, n_min: int) -> tuple[int, float] | None:
@@ -72,13 +72,13 @@ def pruefe_stufe(zeiten: list, pegel: np.ndarray, i: int, raster_min: int, p: di
     if np.isnan(rest).all():
         return None
     stufe = float(nanmedian(rest))
-    if abs(stufe) < p["schwelle_db"]:
+    if abs(stufe) < p["threshold_db"]:
         return None
     tage = sorted({t.date() for t in zeiten[i:]})
     je_tag = [nanmedian(rest[[k for k, t in enumerate(zeiten[i:]) if t.date() == d]]) for d in tage]
     je_tag = [x for x in je_tag if not np.isnan(x)]
     anteil = float(np.mean([x * np.sign(stufe) >= abs(stufe) / 2 for x in je_tag])) if je_tag else 0.0
-    if anteil < p["min_anteil_tage"]:
+    if anteil < p["min_fraction_days"]:
         return None
     return {"stufe_db": round(stufe, 1), "anteil_tage": round(anteil, 2), "tage_danach": len(je_tag)}
 
@@ -92,18 +92,18 @@ def feinlage(res: np.ndarray, zeiten: list, a: int, b: int, i: int, n_min: int, 
     Sonst bleibt i."""
     vor, nach = float(np.median(res[a:i])), float(np.median(res[i:b]))
     grob = nach - vor
-    w = KANTEN["fenster"]
+    w = KANTEN["window"]
     lo = 0 if a == 0 and i < 2 * n_min else max(a, i - w)
     hi = b if b == res.size and b - i < 2 * n_min else min(b, i + w)
     if lo == max(a, i - w) and hi == min(b, i + w):
         return i
-    ks = kanten(res[lo:hi], zeiten[lo:hi], dt.timedelta(minutes=raster_min), {**KANTEN, "schwelle_db": max(p["schwelle_db"], abs(grob) / 2)})
+    ks = kanten(res[lo:hi], zeiten[lo:hi], dt.timedelta(minutes=raster_min), {**KANTEN, "threshold_db": max(p["threshold_db"], abs(grob) / 2)})
     passend = []
     for k in ks:
         j = lo + k["i"]
         if np.sign(k["sprung"]) != np.sign(grob):
             continue
-        if abs(j - i) > KANTEN["fenster"]:
+        if abs(j - i) > KANTEN["window"]:
             zwischen = float(np.median(res[i:j] if j > i else res[j:i]))
             if abs(zwischen - (vor if j > i else nach)) > abs(grob) / 2:
                 continue
@@ -121,16 +121,16 @@ def rueckkehr(res: np.ndarray, zeiten: list, a: int, i: int, b: int, p: dict, n_
     j = i + k[0]
     vor, oben, danach = (float(np.median(x)) for x in (res[a:i], res[i:j], res[j:b]))
     stufe = oben - vor
-    if np.sign(k[1]) == np.sign(stufe) or abs(k[1]) < p["schwelle_db"] or abs(danach - vor) > abs(stufe) / 2:
+    if np.sign(k[1]) == np.sign(stufe) or abs(k[1]) < p["threshold_db"] or abs(danach - vor) > abs(stufe) / 2:
         return None
-    ks = kanten(res[i:b], zeiten[i:b], dt.timedelta(minutes=raster_min), {**KANTEN, "schwelle_db": max(p["schwelle_db"], abs(stufe) / 2)})
+    ks = kanten(res[i:b], zeiten[i:b], dt.timedelta(minutes=raster_min), {**KANTEN, "threshold_db": max(p["threshold_db"], abs(stufe) / 2)})
     passend = [(abs(x["sprung"]), i + x["i"]) for x in ks if np.sign(x["sprung"]) != np.sign(stufe)
                and abs(float(np.median(res[i + x["i"]:b])) - vor) <= abs(stufe) / 2]
     return max(passend)[1] if passend else j
 
 
 def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[dict]:
-    n_min = int(p["min_stunden"] * 60 / raster_min)
+    n_min = int(p["min_hours"] * 60 / raster_min)
     ok = ~np.isnan(pegel)
     zs, ps = [t for t, o in zip(zeiten, ok) if o], pegel[ok]
     if ps.size < 2 * n_min:
@@ -140,7 +140,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[di
     offen = [(0, ps.size, 0)]
     while offen:
         a, b, tiefe = offen.pop()
-        k = teilung(res[a:b], n_min) if tiefe < p["max_tiefe"] else None
+        k = teilung(res[a:b], n_min) if tiefe < p["max_depth"] else None
         if k is None:
             continue
         punkte.append(a + k[0])
@@ -148,7 +148,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[di
     punkte.sort()
     grenzen = [0, *punkte, ps.size]
     out = []
-    n_rueck = int(p["min_rueckkehr_stunden"] * 60 / raster_min)
+    n_rueck = int(p["min_return_hours"] * 60 / raster_min)
     for n, i in enumerate(punkte, start=1):
         a, b = grenzen[n - 1], grenzen[n + 1]
         i = feinlage(res, zs, a, b, i, n_min, raster_min, p)
@@ -158,7 +158,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[di
         s = pruefe_stufe(zs[a:e or b], ps[a:e or b], i - a, raster_min, p)
         if s:
             out.append({**s, "zeitpunkt": zs[i], "index": i, "rueckkehr": e})
-    out = sorted(sorted(out, key=lambda x: -abs(x["stufe_db"]))[:p["max_spruenge"]], key=lambda x: x["zeitpunkt"])
+    out = sorted(sorted(out, key=lambda x: -abs(x["stufe_db"]))[:p["max_jumps"]], key=lambda x: x["zeitpunkt"])
     for x, folgende in zip(out, [*out[1:], None]):            # gilt bis zur Rückkehr bzw. nächsten bestätigten Stufe
         ende = min(x["rueckkehr"] or ps.size, folgende["index"] if folgende else ps.size)
         x.update(bis=zs[ende - 1], bis_ende=ende == ps.size, zurueck=ende == x["rueckkehr"])
@@ -166,7 +166,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[di
     return out
 
 
-@helfer("sprung", "0.2.0", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung)", ("PEGELSPRUNG_DAUERHAFT",))
+@helfer("sprung", "0.2.1", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung)", ("PEGELSPRUNG_DAUERHAFT",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("sprung", {}).items() if x in STANDARD}, **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)

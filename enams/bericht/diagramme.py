@@ -197,7 +197,7 @@ def dcf77_kennzeichen(eintraege: list) -> list:
 
 def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
     c = cfg["dcf77"]
-    lo, hi = c["erwartung_dbuvm"] - c["toleranz_db"], c["erwartung_dbuvm"] + c["toleranz_db"]
+    lo, hi = c["expected_dbuvm"] - c["tolerance_db"], c["expected_dbuvm"] + c["tolerance_db"]
     von = dt.datetime.combine(daten.tage[0], dt.time(), UTC)
     bis = von + dt.timedelta(days=len(daten.tage))
     raster = dt.timedelta(minutes=daten.raster_min)
@@ -307,9 +307,9 @@ def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
                     vektor: bool = True) -> bytes:
     """Spektren je Tag zu festen Zeitpunkten. vektor: SVG mit ausgedünnten Linien (Standard), sonst PNG."""
     lo, hi = daten.baender[band]
-    bc = cfg.get("bericht", {})
-    bandbreite = bc.get("spektren_bandbreite", "2.75 kHz")
-    zeitpunkte = bc.get("spektren_zeitpunkte_utc", list(FARBEN_ZEITPUNKT))
+    bc = cfg.get("report", {})
+    bandbreite = bc.get("spectra_bandwidth", "2.75 kHz")
+    zeitpunkte = bc.get("spectra_times_utc", list(FARBEN_ZEITPUNKT))
     n_bins = BANDBREITEN_BINS[bandbreite]
     fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
     for ax, tag in zip(achsen, woche):

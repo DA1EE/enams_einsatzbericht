@@ -27,7 +27,7 @@ erkennung:
     über den Zeitraum gemittelt. Gruppen von höchstens 3 Bins mit Anteil ab 80 % sind Dauerträger. Ausgenommen sind
     Rundfunkbänder, FT8-Bereiche, bekannte Sender und Linien eines Kamms (Helfer raster). In Amateurfunkbändern ein
     Merkmal je Linie, sonst ein zusammenfassendes Merkmal.
-  parameter: [dauertraeger.schwelle_db, dauertraeger.min_anteil, dauertraeger.max_breite_bins, rundfunk_khz, ft8_khz]
+  parameter: [dauertraeger.threshold_db, dauertraeger.min_fraction, dauertraeger.max_width_bins, rundfunk_khz, ft8_khz]
   liefert: [Frequenz, Anteil der Messungen, Pegel über Rauschboden, Tage]
 beispiele:
   - station: 332
