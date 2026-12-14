@@ -35,7 +35,7 @@ class Berichtsdaten:
     vorhanden: set[dt.datetime]
     geraetebuch: dict | None = None
     einsatz: dict | None = None
-    umfeld: list[dict] = field(default_factory=list)  # Umfeld des Standorts im Berichtszeitraum (geraetebuch.umfeld)
+    umfeld: list[dict] = field(default_factory=list)  # Umfeld des Standorts laut Einsatz (geraetebuch.umfeld)
     eingriffe: list = field(default_factory=list)
     protokollstand: str | None = None
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
@@ -145,8 +145,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
         if daten.geraetebuch["station"].get("id") not in (None, station_nr):      # ohne Geräteangaben in der App: geduldet
             raise ValueError(f"Gerätebuch gehört zu Station {daten.geraetebuch['station']['id']}, Messdaten zu {station_nr}")
         daten.einsatz = einsatz or (einsatz_fuer(daten.geraetebuch, zeiten[0]) if zeiten else None)
-        anfang = dt.datetime.combine(tage[0], dt.time(), dt.timezone.utc)
-        daten.umfeld = umfeld(daten.geraetebuch, daten.einsatz, anfang, anfang + dt.timedelta(days=len(tage)))
+        daten.umfeld = umfeld(daten.einsatz)
     if protokoll_pfad and Path(protokoll_pfad).exists():
         from .. import protokoll
         conn = protokoll.oeffne(protokoll_pfad)

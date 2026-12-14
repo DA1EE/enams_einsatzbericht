@@ -61,7 +61,7 @@ def test_geraetebuch():
     t = dt.datetime(2026, 11, 30, 12, tzinfo=UTC)
     e = einsatz_fuer(gb, t)
     assert e["standort"] == "Bayreuth" and (e["lat"], e["lon"], e["land"]) == (49.9, 11.6, "DE")   # auf 0,1° gerundet
-    assert umfeld_wert(umfeld(gb, e, t, t + dt.timedelta(hours=1)), "classification") == "residential"
+    assert umfeld_wert(umfeld(e), "classification") == "residential"
 
 
 def _dcf_tabelle(fenster):

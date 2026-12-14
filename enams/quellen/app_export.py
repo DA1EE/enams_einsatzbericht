@@ -15,6 +15,7 @@ SCHEMATA = {"enams-logbook/1": "enams-logbook-1.schema.json",
             "enams-interventions/1": "enams-interventions-1.schema.json",
             "enams-full/1": "enams-full-1.schema.json"}
 MAX_SCHEMA_FEHLER = 5
+ALTE_FASSUNG = ("enams-logbook/1", "enams-full/1")   # bis App 0.2.1 mit Feldkatalog site_fields (G.12, einmalige Ausnahme)
 
 
 class ExportFehler(ValueError):
@@ -43,6 +44,10 @@ def lese(pfad: str | Path, formate: tuple[str, ...]) -> dict:
         raise ExportFehler(f"{name}: Format {format_ or '(ohne Kennung)'} wird nicht unterstützt, erwartet "
                            + " oder ".join(formate))
     fehler = sorted(_pruefer(format_).iter_errors(daten), key=lambda f: list(f.absolute_path))
+    if fehler and format_ in ALTE_FASSUNG and "site_fields" in daten:
+        raise ExportFehler(f"{name}: {format_} in der alten Fassung (App {daten.get('app_version')}, schema_version "
+                           f"{daten.get('schema_version')}, Umfeld mit Gültigkeitszeiträumen) wird nicht mehr unterstützt; "
+                           "bitte mit der App ab 0.3.0 neu exportieren")
     if fehler:
         zeilen = [f"  {'/'.join(str(x) for x in f.absolute_path) or '(Wurzel)'}: {f.message}" for f in fehler[:MAX_SCHEMA_FEHLER]]
         mehr = f"\n  … und {len(fehler) - MAX_SCHEMA_FEHLER} weitere" if len(fehler) > MAX_SCHEMA_FEHLER else ""

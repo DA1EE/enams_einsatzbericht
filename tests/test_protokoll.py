@@ -76,11 +76,11 @@ def _app_eintrag(uid, zeit, schaltung, kategorie, beschreibung, storniert=None, 
 
 def _gesamtexport(eintraege, enams_id=332):
     """Dieselben Eingriffe als enams-full/1: ohne Kategorienamen (Tabelle categories), mit cancel_reason und row_version."""
-    return {"format": "enams-full/1", "app_version": "0.2.1", "schema_version": 1, "created_utc": "2026-12-08T10:00:00Z",
+    return {"format": "enams-full/1", "app_version": "0.3.0", "schema_version": 2, "created_utc": "2026-12-08T10:00:00Z",
             "device": None if enams_id is None else {"uid": _u(90), "enams_id": enams_id, "device_name": "Musterstation",
                                                       "serial_number": "7", "updated_utc": "2026-11-16T08:00:00Z", "row_version": 1},
-            "site_fields": [], "categories": [{"uid": u, "name": n, "created_utc": "2026-11-16T08:00:00Z"} for n, u in KAT.items()],
-            "deployments": [], "site_values": [], "change_log": [],
+            "categories": [{"uid": u, "name": n, "created_utc": "2026-11-16T08:00:00Z"} for n, u in KAT.items()],
+            "deployments": [], "change_log": [],
             "interventions": [{**{k: v for k, v in e.items() if k not in ("category", "deployment_uid", "central_transfer_allowed")},
                                "cancel_reason": None, "row_version": 1} for e in eintraege]}
 

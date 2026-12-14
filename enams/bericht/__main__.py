@@ -111,8 +111,6 @@ def main(argv=None) -> int:
         return 1
     if buch is not None and not a.geraetebuch:
         print(f"Gerätebuch: {geraetebuch}", file=sys.stderr)
-    for hinweis in (buch or {}).get("hinweise", []):
-        print(f"Hinweis (Gerätebuch): {hinweis}", file=sys.stderr)
     if a.einsaetze or a.einsatz:
         from ..quellen.geraetebuch import einsatz_liste, einsatz_tage, waehle_einsatz
         if buch is None:

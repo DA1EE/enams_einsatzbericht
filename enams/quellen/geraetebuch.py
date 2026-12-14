@@ -5,14 +5,13 @@ ihr JSON-Schema geprüft (app_export). Ergebnis ist ein einheitliches Gerätebuc
 
   {"station": {"id", "name", "seriennummer"},            id = None: in der App keine Geräteangaben (wird geduldet)
    "quelle": {"datei", "format", "app_version", "erstellt_utc", "zeitraum"},
-   "felder": {field_key: {"label", "typ", "einheit", "optionen"}},    Katalog der Einsatzfelder (Umfeld)
-   "einsaetze": [{"uid", "station", "von", "bis", "standort", "lat", "lon", "land", "werte": [...]}, …],
-   "hinweise": [Text, …]}
+   "einsaetze": [{"uid", "station", "von", "bis", "standort", "lat", "lon", "land", "umfeld": {Schlüssel: Wert}}, …]}
 
 - Einsätze sind nach Beginn sortiert; „bis“ ist das Ende, ausschließlich (None = laufend). Ein Ende als reines Datum
   steht in der App als …T23:59:59Z und bleibt unverändert (G.3): Die letzte Sekunde des Tags gehört zu keinem Einsatz.
-- Werte der Einsatzfelder haben eine Gültigkeit {"feld", "wert", "von", "bis"} (bis ausschließlich, None = bis auf
-  Weiteres). Werte zu Feldern, die nicht im Katalog stehen, werden übersprungen (Hinweis).
+- Das Umfeld des Standorts sind die festen Angaben am Einsatz (UMFELD, G.6.2), gültig für den ganzen Einsatz; ändert es
+  sich, legt die App einen neuen Einsatz an. None = unbekannt. Angaben, die das Programm nicht kennt, werden ignoriert
+  (G.12). Die alte Fassung mit Feldkatalog und Werten mit Gültigkeit (App 0.2.1) erfüllt das Schema nicht mehr.
 - Koordinaten kommen auf 0,1° gerundet aus der App und werden zur Sicherheit noch einmal auf KOORDINATEN_NACHKOMMASTELLEN
   gerundet (0,1° ≈ 11 km bzw. 7 km): Für Sonnenstand und Wetter reicht das, der genaue Standort gelangt so weder in
   Bericht noch Protokoll."""
@@ -29,6 +28,15 @@ KOORDINATEN_NACHKOMMASTELLEN = 1
 TAGESENDE = dt.timedelta(seconds=1)       # Ende …T23:59:59Z: der Tag zählt bei der Aufteilung als ganz abgedeckt
 JA_NEIN = {"yes": "ja", "no": "nein"}
 UNBEKANNT = "unbekannt"
+UMFELD = {  # Angaben zum Umfeld am Einsatz (G.6.2), in der Reihenfolge des Berichts: Schlüssel → (Anzeigename, Wert → Text)
+    "classification": ("Einordnung", {"rural": "ländlich (rural)", "residential": "Wohngebiet (residential)",
+                                      "city": "Stadt (city)"}),            # Rauschkategorie nach ITU-R P.372
+    "solar_plant": ("Solaranlage", JA_NEIN),
+    "wallbox": ("Wallbox", JA_NEIN),
+    "heat_pump": ("Wärmepumpe", JA_NEIN),
+    "battery_storage": ("Batteriespeicher", JA_NEIN),
+    "powerline": ("Powerline-Adapter (dLAN)", JA_NEIN),
+}
 
 
 def koordinate(v, grenze: float, name: str) -> float | None:
@@ -51,66 +59,28 @@ def lese_geraetebuch(pfad: str | Path) -> dict:
     daten = ax.lese(pfad, FORMATE)
     station = ax.station(daten)
     geraet = daten.get("device") or {}
-    if daten["format"] == "enams-full/1":
-        felder_roh = sorted(daten["site_fields"], key=lambda f: f.get("sort_order", 0))
-        einsaetze_roh = _einsaetze_aus_gesamtexport(daten)
+    if daten["format"] == "enams-full/1":                 # Gesamtexport (G.10): stornierte Einsätze weglassen
+        einsaetze_roh = [e for e in daten["deployments"] if e["cancelled_utc"] is None]
         zeitraum = None
     else:
-        felder_roh = daten["site_fields"]
         einsaetze_roh = daten["deployments"]
         zeitraum = (ax.zeit(daten["period"]["from"]), ax.zeit(daten["period"]["to"]))
-    felder = {f["field_key"]: {"label": f["label"], "typ": f["value_type"], "einheit": f.get("unit"),
-                               "optionen": {o["value"]: o["label"] for o in f.get("options") or []}} for f in felder_roh}
-    hinweise: list[str] = []
     ax.doppelte_uids(einsaetze_roh, "Einsatz")
-    einsaetze = sorted((_einsatz(e, station, felder, hinweise) for e in einsaetze_roh), key=lambda e: e["von"])
+    einsaetze = sorted((_einsatz(e, station) for e in einsaetze_roh), key=lambda e: e["von"])
     _keine_ueberlappung(einsaetze)
     return {"station": {"id": station, "name": geraet.get("device_name"), "seriennummer": geraet.get("serial_number")},
             "quelle": {"datei": Path(pfad).name, "format": daten["format"], "app_version": daten["app_version"],
                        "erstellt_utc": ax.zeit(daten["created_utc"]), "zeitraum": zeitraum},
-            "felder": felder, "einsaetze": einsaetze, "hinweise": hinweise}
+            "einsaetze": einsaetze}
 
 
-def _einsaetze_aus_gesamtexport(daten: dict) -> list[dict]:
-    """Gesamtexport in die Form des Gerätebuch-Exports bringen (G.10): Stornierte weglassen, Werte dem Einsatz zuordnen,
-    valid_to_utc = Beginn des nächsten Werts desselben Felds, sonst Ende des Einsatzes."""
-    einsaetze = {e["uid"]: {**e, "values": []} for e in daten["deployments"] if e["cancelled_utc"] is None}
-    ax.doppelte_uids(daten["site_values"], "Wert")
-    je_feld: dict[tuple[str, str], list[dict]] = {}
-    for w in daten["site_values"]:
-        if w["cancelled_utc"] is None and w["deployment_uid"] in einsaetze:
-            je_feld.setdefault((w["deployment_uid"], w["field_key"]), []).append(w)
-    for (uid, feld), werte in je_feld.items():
-        werte.sort(key=lambda w: w["valid_from_utc"])
-        for w, naechster in zip(werte, werte[1:] + [None]):
-            einsaetze[uid]["values"].append({"uid": w["uid"], "field_key": feld, "value": w["field_value"],
-                                             "valid_from_utc": w["valid_from_utc"],
-                                             "valid_to_utc": naechster["valid_from_utc"] if naechster else einsaetze[uid]["end_utc"]})
-    return list(einsaetze.values())
-
-
-def _einsatz(e: dict, station: int | None, felder: dict, hinweise: list[str]) -> dict:
+def _einsatz(e: dict, station: int | None) -> dict:
     von, bis = ax.zeit(e["start_utc"]), ax.zeit(e["end_utc"])
     if bis is not None and bis <= von:
         raise ExportFehler(f"Einsatz {e['location_name']}: Ende {e['end_utc']} liegt nicht nach dem Beginn {e['start_utc']}")
-    ax.doppelte_uids(e["values"], "Wert")
-    werte = []
-    for w in e["values"]:
-        if w["field_key"] not in felder:
-            hinweise.append(f"Einsatz {e['location_name']}: Wert für unbekanntes Feld „{w['field_key']}“ übersprungen")
-            continue
-        w_von, w_bis = ax.zeit(w["valid_from_utc"]), ax.zeit(w["valid_to_utc"])
-        if w_bis is not None and w_bis <= w_von:
-            raise ExportFehler(f"Einsatz {e['location_name']}, Feld {w['field_key']}: gültig bis {w['valid_to_utc']} "
-                               f"liegt nicht nach gültig ab {w['valid_from_utc']}")
-        if w_von < von or (bis is not None and w_von >= bis):
-            raise ExportFehler(f"Einsatz {e['location_name']}, Feld {w['field_key']}: Wert ab {w['valid_from_utc']} "
-                               "liegt außerhalb des Einsatzes")
-        werte.append({"uid": w["uid"], "feld": w["field_key"], "wert": w["value"], "von": w_von, "bis": w_bis})
-    werte.sort(key=lambda w: (w["feld"], w["von"]))
     return {"uid": e["uid"], "station": station, "von": von, "bis": bis, "standort": e["location_name"],
             "lat": koordinate(e["latitude_deg"], 90, "Breitengrad"), "lon": koordinate(e["longitude_deg"], 180, "Längengrad"),
-            "land": e["country"], "werte": werte}
+            "land": e["country"], "umfeld": {k: e[k] for k in UMFELD}}
 
 
 def _keine_ueberlappung(einsaetze: list[dict]) -> None:
@@ -236,57 +206,28 @@ def waehle_einsatz(geraetebuch: dict, auswahl: str, heute: dt.date) -> dict:
     return treffer[0]
 
 
-# ---------- Umfeld des Standorts (Werte der Einsatzfelder) ----------
+# ---------- Umfeld des Standorts ----------
 
-def wert_text(feld: dict | None, wert: str | None) -> str:
-    """Anzeigetext eines Werts nach seinem Typ (G.6.2): ja/nein, Anzeigetext der Auswahl, Zahl mit Einheit, Freitext."""
+def wert_text(schluessel: str, wert: str | None) -> str:
+    """Anzeigetext einer Angabe zum Umfeld: ja/nein bzw. Einordnung; None = unbekannt."""
     if wert is None:
         return UNBEKANNT
-    typ = (feld or {}).get("typ")
-    if typ == "yes_no":
-        return JA_NEIN.get(wert, wert)
-    if typ == "choice":
-        return (feld.get("optionen") or {}).get(wert, wert)
-    if typ == "number":
-        return f"{wert.replace('.', ',')} {feld.get('einheit') or ''}".strip()
-    return wert
+    return UMFELD.get(schluessel, ("", {}))[1].get(wert, wert)
 
 
-def _zeitpunkt_text(t: dt.datetime) -> str:
-    return f"{t:%d.%m.%Y}" if t.time() == dt.time() else f"{t:%d.%m.%Y %H:%M} UTC"
-
-
-def umfeld(geraetebuch: dict | None, einsatz: dict | None, von: dt.datetime, bis: dt.datetime) -> list[dict]:
-    """Umfeld des Standorts im Zeitraum [von, bis), geschnitten mit dem Einsatz, je Feld in der Reihenfolge des Katalogs:
-    [{"schluessel", "label", "werte": [{"wert", "text", "von", "bis"}, …], "haupt", "text"}, …].
-    haupt = Wert, der den größten Teil des Zeitraums gilt (z. B. für den Vergleich der Einordnung); text = alle Werte,
-    bei einem Wechsel „nein, ab 01.12.2026 ja“. Felder ohne Wert im Zeitraum fehlen; Lücken gelten als unbekannt."""
-    if not geraetebuch or not einsatz:
+def umfeld(einsatz: dict | None) -> list[dict]:
+    """Umfeld des Standorts laut Einsatz (G.6.2), gültig für den ganzen Einsatz, in der Reihenfolge von UMFELD:
+    [{"schluessel", "label", "wert", "text"}, …]; wert None = unbekannt. Ohne Einsatz: []."""
+    if not einsatz:
         return []
-    von = max(von, einsatz["von"])
-    bis = min(bis, einsatz["bis"] or bis)
-    out = []
-    for schluessel, feld in geraetebuch.get("felder", {}).items():
-        werte = [w for w in einsatz.get("werte", []) if w["feld"] == schluessel
-                 and w["von"] < bis and (w["bis"] is None or w["bis"] > von)]
-        if not werte:
-            continue
-        werte.sort(key=lambda w: w["von"])
-        anteil = lambda w: min(bis, w["bis"] or bis) - max(von, w["von"])  # noqa: E731
-        haupt = max(reversed(werte), key=anteil)["wert"]
-        teile = []
-        for w in werte:
-            t = wert_text(feld, w["wert"])
-            teile.append(t if w["von"] <= von else f"ab {_zeitpunkt_text(w['von'])} {t}")
-        out.append({"schluessel": schluessel, "label": feld["label"], "haupt": haupt, "text": ", ".join(teile),
-                    "werte": [{"wert": w["wert"], "text": wert_text(feld, w["wert"]), "von": max(von, w["von"]),
-                               "bis": min(bis, w["bis"] or bis)} for w in werte]})
-    return out
+    werte = einsatz.get("umfeld") or {}
+    return [{"schluessel": k, "label": label, "wert": werte.get(k), "text": wert_text(k, werte.get(k))}
+            for k, (label, _) in UMFELD.items()]
 
 
 def umfeld_wert(zeilen: list[dict], schluessel: str) -> str | None:
-    """Hauptwert eines Felds aus umfeld(), z. B. classification → „residential“; None = fehlt oder unbekannt."""
-    return next((z["haupt"] for z in zeilen if z["schluessel"] == schluessel), None)
+    """Wert einer Angabe aus umfeld(), z. B. classification → „residential“; None = fehlt oder unbekannt."""
+    return next((z["wert"] for z in zeilen if z["schluessel"] == schluessel), None)
 
 
 def protokoll(geraetebuch: dict | None) -> dict | None:
@@ -297,4 +238,4 @@ def protokoll(geraetebuch: dict | None) -> dict | None:
     return {"datei": q["datei"], "format": q["format"], "app_version": q["app_version"],
             "erstellt_utc": q["erstellt_utc"].isoformat(),
             "zeitraum": [t.isoformat() for t in q["zeitraum"]] if q["zeitraum"] else None,
-            "station": geraetebuch["station"]["id"], "hinweise": geraetebuch["hinweise"]}
+            "station": geraetebuch["station"]["id"]}

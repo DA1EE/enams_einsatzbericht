@@ -472,8 +472,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "historie": historie, "bildformat": a.bildformat,
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "geraetebuch": gb_mod.protokoll(d.geraetebuch),
-        "umfeld": [{"feld": z["schluessel"], "werte": [{**w, "von": w["von"].isoformat(), "bis": w["bis"].isoformat()}
-                                                       for w in z["werte"]]} for z in d.umfeld],
+        "umfeld": {z["schluessel"]: z["wert"] for z in d.umfeld},
         "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
         "ki": ki.protokoll,

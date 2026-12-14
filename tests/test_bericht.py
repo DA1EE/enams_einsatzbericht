@@ -269,7 +269,7 @@ def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_
 
 
 def test_bericht_mit_geraetebuch(tmp_path):
-    """Export der App als Gerätebuch: Standort, Umfeld mit allen Feldern (auch mit Wechsel), Einordnung, Protokoll;
+    """Export der App als Gerätebuch: Standort, Umfeld mit allen sechs Angaben, Einordnung, Protokoll;
     ein Gerätebuch einer anderen Station bricht ab, eines ohne Station (keine Geräteangaben) wird geduldet."""
     from enams.bericht.erzeugen import Auftrag, erzeuge
     from enams.konfig import lade
@@ -291,13 +291,14 @@ def test_bericht_mit_geraetebuch(tmp_path):
     html = re.sub(r' data-erklaerung="[^"]*"', "", e.dateien["html"].read_text(encoding="utf-8"))
     assert "Musterstadt (50,0° N, 10,0° O)" in html and "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.merkmale}
     assert "Musterstation" in html and "16.11.2026 bis laufend, Musterstadt" in html
-    assert ("Einordnung: Wohngebiet (residential); Solaranlage: ja; Wallbox: nein, ab 01.12.2026 ja; Wärmepumpe: unbekannt; "
+    assert ("Einordnung: Wohngebiet (residential); Solaranlage: ja; Wallbox: nein; Wärmepumpe: unbekannt; "
             "Batteriespeicher: nein; Powerline-Adapter (dLAN): nein") in re.sub(r"<[^>]+>", "", html)   # ohne Glossar-Link
-    assert "Export der App 0.2.1, Stand 2026-12-08T10:00Z" in html
+    assert "Export der App 0.3.0, Stand 2026-12-08T10:00Z" in html
     assert e.kennzahlen.einordnung_geraetebuch == "residential"
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
     assert protokoll["geraetebuch"]["format"] == "enams-logbook/1" and protokoll["geraetebuch"]["station"] == 999
-    assert [w["wert"] for z in protokoll["umfeld"] if z["feld"] == "wallbox" for w in z["werte"]] == ["no", "yes"]
+    assert protokoll["umfeld"] == {"classification": "residential", "solar_plant": "yes", "wallbox": "no",
+                                   "heat_pump": None, "battery_storage": "no", "powerline": "no"}
     (tmp_path / "fremd.json").write_text(json.dumps(logbook()), encoding="utf-8")           # Station 100
     with pytest.raises(ValueError, match="Gerätebuch gehört zu Station 100, Messdaten zu 999"):
         erzeuge(auftrag(tmp_path / "fremd.json"))

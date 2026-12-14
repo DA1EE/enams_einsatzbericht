@@ -12,63 +12,37 @@ def _uid(n: int) -> str:
     return f"00000000-0000-4000-8000-{n:012d}"
 
 
-FELDER = [
-    {"field_key": "classification", "label": "Einordnung", "value_type": "choice", "unit": None,
-     "options": [{"value": "rural", "label": "ländlich (rural)"}, {"value": "residential", "label": "Wohngebiet (residential)"},
-                 {"value": "city", "label": "Stadt (city)"}]},
-    {"field_key": "solar_plant", "label": "Solaranlage", "value_type": "yes_no", "unit": None, "options": None},
-    {"field_key": "wallbox", "label": "Wallbox", "value_type": "yes_no", "unit": None, "options": None},
-    {"field_key": "heat_pump", "label": "Wärmepumpe", "value_type": "yes_no", "unit": None, "options": None},
-    {"field_key": "battery_storage", "label": "Batteriespeicher", "value_type": "yes_no", "unit": None, "options": None},
-    {"field_key": "powerline", "label": "Powerline-Adapter (dLAN)", "value_type": "yes_no", "unit": None, "options": None},
-]
-WERTE = [  # (Feld, Wert, gültig ab, gültig bis) im laufenden Einsatz ab 16.11.
-    ("classification", "residential", "2026-11-16T00:00:00Z", None),
-    ("solar_plant", "yes", "2026-11-16T00:00:00Z", None),
-    ("wallbox", "no", "2026-11-16T00:00:00Z", "2026-12-01T00:00:00Z"),
-    ("wallbox", "yes", "2026-12-01T00:00:00Z", None),
-    ("heat_pump", None, "2026-11-16T00:00:00Z", None),
-    ("battery_storage", "no", "2026-11-16T00:00:00Z", None),
-    ("powerline", "no", "2026-11-16T00:00:00Z", None),
-]
+UMFELD = {"classification": "residential", "solar_plant": "yes", "wallbox": "no", "heat_pump": None,
+          "battery_storage": "no", "powerline": "no"}                     # Musterstadt, ohne Wallbox
 
 
 def logbook(**kopf) -> dict:
     """Export enams-logbook/1 ohne Zeitraumangabe: früherer Einsatz bis 31.10. (reines Datum) und Musterstadt, laufend."""
-    werte = [{"uid": _uid(i), "field_key": f, "value": w, "valid_from_utc": a, "valid_to_utc": b}
-             for i, (f, w, a, b) in enumerate(WERTE, 1)]
-    return {"format": "enams-logbook/1", "station": 100, "app_version": "0.2.1", "schema_version": 1,
+    return {"format": "enams-logbook/1", "station": 100, "app_version": "0.3.0", "schema_version": 2,
             "created_utc": "2026-12-08T10:00:00Z", "deployment_uid": None,
             "period": {"from": "2026-10-01T00:00:00Z", "to": "2026-12-08T10:00:00Z"},
             "device": {"enams_id": 100, "device_name": "Musterstation", "serial_number": "007"},
-            "site_fields": FELDER,
             "deployments": [
                 {"uid": EINSATZ, "start_utc": "2026-11-16T00:00:00Z", "end_utc": None, "location_name": "Musterstadt",
-                 "latitude_deg": 50, "longitude_deg": 10, "country": "DE", "central_transfer_allowed": True, "values": werte},
+                 "latitude_deg": 50, "longitude_deg": 10, "country": "DE", "central_transfer_allowed": True, **UMFELD},
                 {"uid": FRUEHER, "start_utc": "2026-10-01T00:00:00Z", "end_utc": "2026-10-31T23:59:59Z",
                  "location_name": "Beispieldorf", "latitude_deg": 51.3, "longitude_deg": -0.1, "country": "GB",
-                 "central_transfer_allowed": False, "values": []}],
+                 "central_transfer_allowed": False, "classification": "rural", "solar_plant": None, "wallbox": None,
+                 "heat_pump": None, "battery_storage": None, "powerline": None}],
             **kopf}
 
 
 def gesamtexport() -> dict:
-    """Derselbe Stand als enams-full/1: Werte ohne valid_to_utc, dazu ein stornierter Wert und ein stornierter Einsatz."""
+    """Derselbe Stand als enams-full/1, dazu ein stornierter Einsatz."""
     lb = logbook()
-    werte = [{"uid": w["uid"], "deployment_uid": EINSATZ, "field_key": w["field_key"], "field_value": w["value"],
-              "valid_from_utc": w["valid_from_utc"], "remark": None, "recorded_utc": "2026-12-01T08:00:00Z", "cancelled_utc": None}
-             for w in lb["deployments"][0]["values"]]
-    werte.append({**werte[0], "uid": _uid(99), "field_value": "city", "valid_from_utc": "2026-11-20T00:00:00Z",
-                  "cancelled_utc": "2026-11-21T00:00:00Z"})
-    einsaetze = [{k: v for k, v in e.items() if k != "values"} | {"remark": None, "recorded_utc": "2026-11-16T08:00:00Z",
-                                                                  "cancelled_utc": None, "cancel_reason": None, "row_version": 1}
-                 for e in lb["deployments"]]
+    einsaetze = [e | {"remark": None, "recorded_utc": "2026-11-16T08:00:00Z", "cancelled_utc": None, "cancel_reason": None,
+                      "row_version": 1} for e in lb["deployments"]]
     einsaetze.append({**einsaetze[0], "uid": _uid(98), "location_name": "Irrtum", "start_utc": "2026-12-05T00:00:00Z",
-                      "cancelled_utc": "2026-12-05T09:00:00Z", "cancel_reason": "falsch angelegt"})
-    return {"format": "enams-full/1", "app_version": "0.2.1", "schema_version": 1, "created_utc": "2026-12-08T10:00:00Z",
+                      "wallbox": "yes", "cancelled_utc": "2026-12-05T09:00:00Z", "cancel_reason": "falsch angelegt"})
+    return {"format": "enams-full/1", "app_version": "0.3.0", "schema_version": 2, "created_utc": "2026-12-08T10:00:00Z",
             "device": {"uid": _uid(97), **lb["device"], "updated_utc": "2026-11-16T08:00:00Z", "row_version": 1},
-            "site_fields": [{**f, "required": True, "active": True, "sort_order": 10 * i} for i, f in enumerate(FELDER, 1)],
             "categories": [{"uid": _uid(96), "name": "Wallbox", "created_utc": "2026-12-01T08:00:00Z"}],
-            "deployments": einsaetze, "site_values": werte, "interventions": [], "change_log": []}
+            "deployments": einsaetze, "interventions": [], "change_log": []}
 
 
 def _schreibe(tmp_path, daten, name="enams-logbook_100.json"):
@@ -83,7 +57,7 @@ def _t(monat, tag, stunde=0):
 
 @pytest.mark.parametrize("erzeuge", [logbook, gesamtexport])
 def test_lesen(tmp_path, erzeuge):
-    """Beide Formate ergeben dasselbe Gerätebuch: Einsätze nach Beginn, Stornierte weg, Werte mit Gültigkeit."""
+    """Beide Formate ergeben dasselbe Gerätebuch: Einsätze nach Beginn, Stornierte weg, Umfeld am Einsatz."""
     from enams.quellen.geraetebuch import lese_geraetebuch, einsatz_fuer
     gb = lese_geraetebuch(_schreibe(tmp_path, erzeuge()))
     assert gb["station"] == {"id": 100, "name": "Musterstation", "seriennummer": "007"}
@@ -92,10 +66,8 @@ def test_lesen(tmp_path, erzeuge):
     e = einsatz_fuer(gb, _t(12, 2, 15))
     assert (e["uid"], e["lat"], e["lon"], e["land"]) == (EINSATZ, 50.0, 10.0, "DE")
     assert isinstance(e["lat"], float)                                     # 50 im JSON ist ein int
-    wallbox = [(w["wert"], w["von"], w["bis"]) for w in e["werte"] if w["feld"] == "wallbox"]
-    assert wallbox == [("no", _t(11, 16), _t(12, 1)), ("yes", _t(12, 1), None)]
-    assert "city" not in {w["wert"] for w in e["werte"]}                    # stornierter Wert
-    assert list(gb["felder"]) == [f["field_key"] for f in FELDER] and gb["hinweise"] == []
+    assert e["umfeld"] == UMFELD                                            # nicht vom stornierten Einsatz „Irrtum“
+    assert gb["einsaetze"][0]["umfeld"]["classification"] == "rural"
 
 
 def test_ende_als_reines_datum():
@@ -112,30 +84,46 @@ def test_ende_als_reines_datum():
 
 
 def test_umfeld(tmp_path):
-    """Alle Felder des Katalogs im Bericht, mit Wechsel im Berichtszeitraum; Hauptwert = längste Gültigkeit."""
-    from enams.quellen.geraetebuch import lese_geraetebuch, umfeld, umfeld_wert, wert_text
-    gb = lese_geraetebuch(_schreibe(tmp_path, logbook()))
-    e = gb["einsaetze"][1]
-    z = umfeld(gb, e, _t(11, 23), _t(12, 7))                                 # 23.11.–06.12.
+    """Alle sechs Angaben des Einsatzes im Bericht, unbekannt = null. Ändert sich das Umfeld, gibt es einen neuen
+    Einsatz am selben Standort (G.14: ab 01.12. mit Wallbox); jeder Einsatz hat sein eigenes Umfeld."""
+    from enams.quellen.geraetebuch import lese_geraetebuch, einsatz_fuer, umfeld, umfeld_wert, wert_text
+    d = logbook()
+    d["deployments"][0]["end_utc"] = "2026-12-01T00:00:00Z"
+    d["deployments"].append({**d["deployments"][0], "uid": _uid(1), "start_utc": "2026-12-01T00:00:00Z", "end_utc": None,
+                             "wallbox": "yes"})
+    gb = lese_geraetebuch(_schreibe(tmp_path, d))
+    z = umfeld(einsatz_fuer(gb, _t(11, 30, 23)))
     assert [(x["label"], x["text"]) for x in z] == [
-        ("Einordnung", "Wohngebiet (residential)"), ("Solaranlage", "ja"), ("Wallbox", "nein, ab 01.12.2026 ja"),
+        ("Einordnung", "Wohngebiet (residential)"), ("Solaranlage", "ja"), ("Wallbox", "nein"),
         ("Wärmepumpe", "unbekannt"), ("Batteriespeicher", "nein"), ("Powerline-Adapter (dLAN)", "nein")]
-    assert umfeld_wert(z, "classification") == "residential" and umfeld_wert(z, "wallbox") == "no"   # 8 Tage nein, 6 ja
-    assert umfeld_wert(umfeld(gb, e, _t(12, 2), _t(12, 3)), "wallbox") == "yes"
-    assert umfeld(gb, None, _t(12, 2), _t(12, 3)) == [] and umfeld_wert([], "classification") is None
-    assert wert_text({"typ": "number", "einheit": "kWp"}, "12.5") == "12,5 kWp" and wert_text(None, "frei") == "frei"
+    assert umfeld_wert(z, "classification") == "residential" and umfeld_wert(z, "heat_pump") is None
+    assert umfeld_wert(umfeld(einsatz_fuer(gb, _t(12, 1))), "wallbox") == "yes"
+    assert umfeld(None) == [] and umfeld_wert([], "classification") is None
+    assert wert_text("classification", "city") == "Stadt (city)" and wert_text("wallbox", None) == "unbekannt"
 
 
-def test_unbekanntes_feld_und_station_fehlt(tmp_path):
-    """Werte zu Feldern außerhalb des Katalogs: übersprungen mit Hinweis. Ohne Geräteangaben (station null): geduldet."""
-    from enams.quellen.geraetebuch import lese_geraetebuch
+def test_unbekannte_angabe_und_station_fehlt(tmp_path):
+    """Neue Angaben zum Umfeld und andere unbekannte Felder: ignoriert (G.12). Ohne Geräteangaben (station null): geduldet."""
+    from enams.quellen.geraetebuch import lese_geraetebuch, umfeld
     d = logbook(station=None, device=None)
-    d["deployments"][0]["values"].append({"uid": _uid(50), "field_key": "garden_pond", "value": "yes",
-                                          "valid_from_utc": "2026-11-16T00:00:00Z", "valid_to_utc": None})
-    d["deployments"][0]["extra_feld_einer_neuen_app"] = 1                   # unbekannte Felder: ignoriert (G.12)
+    d["deployments"][0]["garden_pond"] = "yes"
+    d["extra_feld_einer_neuen_app"] = 1
     gb = lese_geraetebuch(_schreibe(tmp_path, d))
     assert gb["station"] == {"id": None, "name": None, "seriennummer": None}
-    assert gb["hinweise"] == ["Einsatz Musterstadt: Wert für unbekanntes Feld „garden_pond“ übersprungen"]
+    assert "garden_pond" not in gb["einsaetze"][1]["umfeld"]
+    assert len(umfeld(gb["einsaetze"][1])) == 6
+
+
+def test_alte_fassung_abgewiesen(tmp_path):
+    """App 0.2.1: Feldkatalog site_fields und Werte mit Gültigkeit je Einsatz; erfüllt das Schema nicht (G.12, G.13 Nr. 3)."""
+    from enams.quellen.geraetebuch import lese_geraetebuch, ExportFehler
+    d = logbook(app_version="0.2.1", schema_version=1, site_fields=[])
+    for e in d["deployments"]:
+        for k in UMFELD:
+            del e[k]
+        e["values"] = []
+    with pytest.raises(ExportFehler, match=r"alten Fassung \(App 0\.2\.1, schema_version 1.*neu exportieren"):
+        lese_geraetebuch(_schreibe(tmp_path, d))
 
 
 def _kaputt(pfad):
@@ -153,8 +141,10 @@ def _kaputt(pfad):
     (lambda d: d.update(station=101), r"Station im Kopf \(101\) und in den Geräteangaben \(100\)"),
     (lambda d: d["deployments"][1].update(end_utc="2026-11-20T00:00:00Z"), "überlappen sich"),
     (lambda d: d["deployments"][1].update(uid=EINSATZ), "kommt mehrfach vor"),
-    (lambda d: d["deployments"][0]["values"][0].update(valid_from_utc="2026-11-01T00:00:00Z"), "außerhalb des Einsatzes"),
-    (lambda d: d["deployments"][0]["values"][2].update(valid_to_utc="2026-11-16T00:00:00Z"), "liegt nicht nach gültig ab"),
+    (lambda d: d["deployments"][0].update(wallbox="ja"), "deployments/0/wallbox"),
+    (lambda d: d["deployments"][0].update(classification="suburban"), "deployments/0/classification"),
+    (lambda d: d["deployments"][0].pop("powerline"), "'powerline' is a required property"),
+    (lambda d: d["deployments"][1].update(end_utc="2026-10-01T00:00:00Z"), "liegt nicht nach dem Beginn"),
 ])
 def test_fehler(tmp_path, aendern, meldung):
     from enams.quellen.geraetebuch import lese_geraetebuch, ExportFehler
