@@ -4,7 +4,7 @@ scipy            # Filter (raster, aenderung, linien), Rangkorrelation (tagesgan
 pandas
 pymysql
 pyyaml
-odfpy            # Gerätebuch (.ods) über pandas
+jsonschema       # Prüfung der Exporte aus der App (Gerätebuch, Eingriffe) gegen ihr JSON-Schema
 matplotlib       # Diagramme im Bericht
 jinja2           # Berichtsvorlage (HTML)
 weasyprint>=62   # PDF aus der HTML-Vorlage (benötigt Pango)

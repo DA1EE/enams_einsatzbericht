@@ -35,6 +35,7 @@ class Berichtsdaten:
     vorhanden: set[dt.datetime]
     geraetebuch: dict | None = None
     einsatz: dict | None = None
+    umfeld: list[dict] = field(default_factory=list)  # Umfeld des Standorts im Berichtszeitraum (geraetebuch.umfeld)
     eingriffe: list = field(default_factory=list)
     protokollstand: str | None = None
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
@@ -139,11 +140,13 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
                           dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger,
                           ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()})
     if geraetebuch_pfad and Path(geraetebuch_pfad).exists():
-        from ..quellen.geraetebuch import lese_geraetebuch, einsatz_fuer
+        from ..quellen.geraetebuch import lese_geraetebuch, einsatz_fuer, umfeld
         daten.geraetebuch = lese_geraetebuch(str(geraetebuch_pfad))
-        if daten.geraetebuch["station"].get("id") not in (None, station_nr):
+        if daten.geraetebuch["station"].get("id") not in (None, station_nr):      # ohne Geräteangaben in der App: geduldet
             raise ValueError(f"Gerätebuch gehört zu Station {daten.geraetebuch['station']['id']}, Messdaten zu {station_nr}")
         daten.einsatz = einsatz or (einsatz_fuer(daten.geraetebuch, zeiten[0]) if zeiten else None)
+        anfang = dt.datetime.combine(tage[0], dt.time(), dt.timezone.utc)
+        daten.umfeld = umfeld(daten.geraetebuch, daten.einsatz, anfang, anfang + dt.timedelta(days=len(tage)))
     if protokoll_pfad and Path(protokoll_pfad).exists():
         from .. import protokoll
         conn = protokoll.oeffne(protokoll_pfad)

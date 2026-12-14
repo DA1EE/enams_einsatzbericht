@@ -23,9 +23,10 @@ Ohne --day-zips gilt ENAMS_TESTDATEN. Mit --from-database holt der Bericht fehle
 Gerätedatenbank (Zugangsdaten in config.local.json) und schreibt sie als Tages-ZIPs in diesen Ordner; außerdem liest
 er Kalibrierdatum, Gerätesoftware und Umweltdaten für den Bericht (nicht in den Tages-ZIPs enthalten).
 Ausgabe nach --output, Default berichte/ (oder ENAMS_BERICHTE).
-Das Gerätebuch wird als ENAMS_Geraetebuch.ods im Ordner der Tagesdateien gesucht, wenn --equipment-log fehlt.
-Umfasst der Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht mit Standort und Angaben aus dem
-Gerätebuch; ein Tag mit Wechsel des Einsatzes gehört zu beiden Berichten („Bis“ ohne Uhrzeit zählt einschließlich).
+Gerätebuch ist der Export der App „Eingriffsprotokoll und Gerätebuch“ (enams-logbook/1 oder Gesamtexport
+enams-full/1, JSON). Fehlt --equipment-log, gilt der neueste enams-logbook_*.json bzw. enams-full_*.json im Ordner der
+Tagesdateien. Umfasst der Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht mit Standort und Umfeld
+aus dem Gerätebuch; ein Tag mit Wechsel des Einsatzes gehört zu beiden Berichten.
 Tage ohne Einsatz werden nicht ausgewertet (Hinweis in der Ausgabe). Ohne Gerätebuch entsteht ein Bericht mit Ersatzstandort.
 """
 from __future__ import annotations
@@ -55,7 +56,8 @@ def main(argv=None) -> int:
                          "und Kalibrierdatum, Gerätesoftware und Umweltdaten lesen")
     ap.add_argument("--bands", dest="baender", nargs="+", metavar="BAND", help='Bänder, z. B. "80 m" "40 m" (Default: report.bands)')
     ap.add_argument("--output", dest="ausgabe", metavar="DIR", type=Path, default=standard_ausgabe(), help="Ausgabeordner (Default: %(default)s)")
-    ap.add_argument("--equipment-log", dest="geraetebuch", metavar="FILE", type=Path, help="Gerätebuch (.ods)")
+    ap.add_argument("--equipment-log", dest="geraetebuch", metavar="FILE", type=Path, help="Gerätebuch: Export der App (enams-logbook/1 oder enams-full/1, .json); "
+                         "Default: der neueste im Ordner der Tagesdateien")
     ap.add_argument("--intervention-log", dest="protokoll", metavar="FILE", type=Path, help="Eingriffsprotokoll (SQLite), Default aus der Konfiguration")
     ap.add_argument("--form", dest="formular", metavar="FILE", type=Path, help="Formularangaben als YAML (Vorlage: vorlagen/bericht_formular.yaml)")
     ap.add_argument("--report-id", dest="bericht_id", metavar="ID", type=uuid.UUID, help="bestehende Bericht-ID für eine neue Version")
@@ -107,10 +109,14 @@ def main(argv=None) -> int:
     except (ValueError, OSError) as fehler:
         print(f"Fehler im Gerätebuch: {fehler}", file=sys.stderr)
         return 1
+    if buch is not None and not a.geraetebuch:
+        print(f"Gerätebuch: {geraetebuch}", file=sys.stderr)
+    for hinweis in (buch or {}).get("hinweise", []):
+        print(f"Hinweis (Gerätebuch): {hinweis}", file=sys.stderr)
     if a.einsaetze or a.einsatz:
         from ..quellen.geraetebuch import einsatz_liste, einsatz_tage, waehle_einsatz
         if buch is None:
-            print(f"Fehler: Kein Gerätebuch gefunden ({geraetebuch or tageszips / 'ENAMS_Geraetebuch.ods'}); "
+            print(f"Fehler: Kein Gerätebuch gefunden ({geraetebuch or f'kein enams-logbook_*.json oder enams-full_*.json in {tageszips}'}); "
                   "bitte --equipment-log angeben.", file=sys.stderr)
             return 1
         if a.einsaetze:
@@ -145,6 +151,7 @@ def main(argv=None) -> int:
         elif a.wochen is not None:
             print(f"Zeitraum {von:%d.%m.%Y} bis {bis:%d.%m.%Y} (KW {von.isocalendar().week}"
                   + (f"–{bis.isocalendar().week}" if a.wochen > 1 else "") + ")")
+        _zeitraum_des_exports(buch, von, bis)
         if vorgaenger and [von.isoformat(), bis.isoformat()] != vorgaenger.get("zeitraum"):
             print(f"Hinweis: Zeitraum {von} bis {bis} weicht von Version {version - 1} ab "
                   f"({' bis '.join(vorgaenger.get('zeitraum') or [])}).", file=sys.stderr)
@@ -231,6 +238,20 @@ def _lese_geraetebuch(geraetebuch: Path | None) -> dict | None:
         return None
     from ..quellen.geraetebuch import lese_geraetebuch
     return lese_geraetebuch(str(geraetebuch))
+
+
+def _zeitraum_des_exports(buch: dict | None, von: dt.date, bis: dt.date) -> None:
+    """Warnung, wenn der Export des Gerätebuchs auf einen Zeitraum beschränkt ist, der den Bericht nicht abdeckt
+    (G.13 Nr. 5): Einsätze und Werte außerhalb fehlen dann."""
+    zeitraum = ((buch or {}).get("quelle") or {}).get("zeitraum")
+    if not zeitraum:
+        return
+    anfang = dt.datetime.combine(von, dt.time(), dt.timezone.utc)
+    ende = dt.datetime.combine(bis, dt.time(23, 59, 59), dt.timezone.utc)
+    if zeitraum[0] > anfang or zeitraum[1] < ende:
+        print(f"Warnung: Das Gerätebuch ({buch['quelle']['datei']}) umfasst nur {zeitraum[0]:%d.%m.%Y %H:%M} bis "
+              f"{zeitraum[1]:%d.%m.%Y %H:%M} UTC, der Bericht {von:%d.%m.%Y} bis {bis:%d.%m.%Y}; Einsätze und Werte "
+              "außerhalb fehlen. Gerätebuch ohne Zeitraum exportieren.", file=sys.stderr)
 
 
 def _abschnitte(buch: dict | None, tage: list[dt.date]) -> list[dict]:

@@ -8,12 +8,15 @@ konfig/
 # DARC-Logo: Nutzungsrecht beim DARC, Datei stellt der Template Owner lokal bereit (bericht.logo)
 vorlagen/DARC_Logo.svg
 
-# Mess- und Testdaten (personen- und standortbezogen, groß)
+# Mess- und Testdaten (personen- und standortbezogen, groß), Exporte der App (Gerätebuch, Eingriffe)
 testdaten/
 daten/
 berichte/
 *.zip
 *.sql
+enams-full_*.json
+enams-logbook_*.json
+enams-interventions_*.json
 
 # Python
 __pycache__/

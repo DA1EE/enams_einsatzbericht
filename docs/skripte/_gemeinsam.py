@@ -3,7 +3,8 @@ und auswerten, genau wie der Bericht (enams.bericht.erzeugen.analysiere).
 
 Aufruf (make bilder):  python3 -I docs/skripte/<skript>.py <Zielordner>
 - Tages-ZIPs aus ENAMS_TESTDATEN (Makefile liest .env), sonst aus testdaten/ im Projektordner.
-- Gerätebuch ENAMS_Geraetebuch.ods im selben Ordner, falls vorhanden (Standort und Einsatz), sonst Ersatzstandort.
+- Gerätebuch (Export der App, enams-logbook_*.json oder enams-full_*.json) im selben Ordner, falls vorhanden
+  (Standort und Einsatz), sonst Ersatzstandort.
 - Nur config.default.json, keine lokale Konfiguration und keine Umgebungsvariablen: Die Bilder sehen auf jedem Rechner
   gleich aus.
 - Ohne Wetterdaten und ohne Eingriffsprotokoll: kein Internet nötig, keine privaten Daten in den Bildern.
@@ -46,8 +47,8 @@ def kw48(baender: list[str], eingriffe: list | None = None):
     (protokoll.Eingriff mit Buchstabe), z. B. ein Beispiel für die Dokumentation."""
     cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
     ordner = testdaten()
-    gb = ordner / "ENAMS_Geraetebuch.ods"
-    d = daten_mod.lade(ordner, KW48, cfg, baender, geraetebuch_pfad=gb if gb.exists() else None)
+    from enams.quellen.geraetebuch import finde_geraetebuch
+    d = daten_mod.lade(ordner, KW48, cfg, baender, geraetebuch_pfad=finde_geraetebuch(ordner))
     d.eingriffe = list(eingriffe or [])
     standort, ist_default = standort_bestimmen(d.einsatz, cfg)
     an: Analyse = analysiere(d, cfg, standort, ist_default)

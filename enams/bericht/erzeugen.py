@@ -20,7 +20,7 @@ from ..bericht_id import dateiname, sha256, uuid7
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
-from ..quellen import wetter as wetter_mod
+from ..quellen import geraetebuch as gb_mod, wetter as wetter_mod
 from ..wissen import ki_eintraege, ki_ohne_befund, lade_katalog, oeffne_lesend
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
@@ -32,7 +32,7 @@ KI_NICHT_VERFUEGBAR = ki_mod.KI_NICHT_VERFUEGBAR
 WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
 SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
                    "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich); Großbuchstaben A, B …, Hypothese gleicher Ursache")
-FORMULAR_FELDER = ("titel", "verantwortlich", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "speicherort",
+FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "speicherort",
                    "aenderungsnotiz")
 
 
@@ -283,6 +283,7 @@ def _umgebung() -> Environment:
     env.filters["koordinaten"] = koordinaten_text
     env.filters["prozent"] = lambda x, stellen=1: "–" if x is None else f"{x * 100:.{stellen}f} %".replace(".", ",")
     env.filters["datum"] = lambda t: t.strftime("%d.%m.%Y")
+    env.filters["einsatz_zeit"] = einsatz_zeit
     env.filters["utc"] = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
     env.filters["zeitbereiche"] = lambda spans: _span_text(spans, True) if spans else "–"      # immer mit Datum
     return env
@@ -422,7 +423,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "historie": [{**e, "erstellt": dt.datetime.fromisoformat(e["erstellt_utc"]) if e["erstellt_utc"] else None}
                      for e in historie],
         "station": {"id": d.station, "name": station_info.get("name"), "seriennummer": station_info.get("seriennummer")},
-        "einsatz": d.einsatz, "standort": standort, "standort_ist_default": ist_default,
+        "einsatz": d.einsatz, "umfeld": d.umfeld, "standort": standort, "standort_ist_default": ist_default,
         "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
                      "tage_mit_daten": len(d.zips)},
         "raster_min": d.raster_min, "baender": baender,
@@ -444,7 +445,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
         "dateien": {"pdf": name("Bericht", "pdf"), "html": name("Bericht", "html"), "protokoll": name("Protokoll", "json"),
                     "pruefsummen": name("Pruefsummen", "sha256")},
-        "geraetebuch_datei": a.geraetebuch.name if a.geraetebuch and a.geraetebuch.exists() else None,
+        "geraetebuch": d.geraetebuch and d.geraetebuch["quelle"],
     }
 
     fortschritt("Erzeuge HTML …")
@@ -470,6 +471,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()], "baender": baender,
         "historie": historie, "bildformat": a.bildformat,
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
+        "geraetebuch": gb_mod.protokoll(d.geraetebuch),
+        "umfeld": [{"feld": z["schluessel"], "werte": [{**w, "von": w["von"].isoformat(), "bis": w["bis"].isoformat()}
+                                                       for w in z["werte"]]} for z in d.umfeld],
         "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
         "ki": ki.protokoll,
@@ -516,7 +520,7 @@ def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, sto
         zeitraum={"lesbar": zeitraum_lesbar, "von": tage[0], "bis": tage[-1], "tage": len(tage), "tage_mit_daten": len(d.zips)},
         raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz, merkmale=merkmal_zeilen,
         stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
-        einsatz=d.einsatz, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
+        umfeld=d.umfeld, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
         ohne_befund=ki_ohne_befund(katalog, merkmale, set() if eingriff_zeilen else {"EINGRIFF_WIRKUNG"}),
         abschnitte_liste=liste)
     ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt, a.ki_modell)
@@ -539,9 +543,16 @@ def koordinaten_text(st: dict) -> str:
     return f"{g(st['lat'])}° {'N' if st['lat'] >= 0 else 'S'}, {g(st['lon'])}° {'O' if st['lon'] >= 0 else 'W'}"
 
 
+def einsatz_zeit(t: dt.datetime) -> str:
+    """Beginn oder Ende eines Einsatzes: nur das Datum, wenn die App ein reines Datum gespeichert hat (00:00:00 bzw.
+    23:59:59 UTC, G.3), sonst mit Uhrzeit."""
+    return f"{t:%d.%m.%Y}" if t.time() in (dt.time(), dt.time(23, 59, 59)) else f"{t:%d.%m.%Y %H:%M} UTC"
+
+
 def standard_geraetebuch(ordner: Path) -> Path | None:
-    pfad = ordner / "ENAMS_Geraetebuch.ods"
-    return pfad if pfad.exists() else None
+    """Export der App (enams-logbook_*.json oder enams-full_*.json) im Ordner der Tagesdateien, der neueste zuerst."""
+    from ..quellen.geraetebuch import finde_geraetebuch
+    return finde_geraetebuch(ordner)
 
 
 def standard_ausgabe() -> Path:

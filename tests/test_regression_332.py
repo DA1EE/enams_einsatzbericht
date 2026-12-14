@@ -52,12 +52,16 @@ def test_kalibrierdatensatz():
 
 
 def test_geraetebuch():
-    from enams.quellen.geraetebuch import lese_geraetebuch, einsatz_fuer
-    gb = lese_geraetebuch(str(TESTDATEN / "ENAMS_Geraetebuch.ods"))
+    from enams.quellen.geraetebuch import finde_geraetebuch, lese_geraetebuch, einsatz_fuer, umfeld, umfeld_wert
+    pfad = finde_geraetebuch(TESTDATEN)
+    if pfad is None:
+        pytest.skip("kein Export des Gerätebuchs (enams-logbook_*.json oder enams-full_*.json) in den Testdaten")
+    gb = lese_geraetebuch(pfad)
     assert gb["station"] == {"id": 332, "name": "Franken 2", "seriennummer": "35"}
-    e = einsatz_fuer(gb, dt.datetime(2026, 11, 30, 12, tzinfo=UTC))
-    assert e["standort"] == "Bayreuth" and e["einordnung"] == "residential" and e["verantwortlicher"] == "DA1EE"
-    assert e["bis"] is None and (e["lat"], e["lon"], e["land"]) == (49.9, 11.6, "DE")   # auf 0,1° gerundet
+    t = dt.datetime(2026, 11, 30, 12, tzinfo=UTC)
+    e = einsatz_fuer(gb, t)
+    assert e["standort"] == "Bayreuth" and (e["lat"], e["lon"], e["land"]) == (49.9, 11.6, "DE")   # auf 0,1° gerundet
+    assert umfeld_wert(umfeld(gb, e, t, t + dt.timedelta(hours=1)), "classification") == "residential"
 
 
 def _dcf_tabelle(fenster):

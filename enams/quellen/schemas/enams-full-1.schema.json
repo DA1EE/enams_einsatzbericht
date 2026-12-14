@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enams-full-1.schema.json",
+  "title": "ENAMS-Eingriffsprotokoll und Gerätebuch – Gesamtexport, Format enams-full/1",
+  "description": "Alle Daten der App, mit stornierten Datensätzen und Änderungsprotokoll; für Sicherung, Gerätetausch und Neuaufspielen. Feldnamen wie die Spalten in Anhang A. Zusätzliche Felder sind erlaubt.",
+  "type": "object",
+  "required": ["format", "app_version", "schema_version", "created_utc", "device", "site_fields", "categories",
+               "deployments", "site_values", "interventions", "change_log"],
+  "properties": {
+    "format": {"const": "enams-full/1"},
+    "app_version": {"type": "string", "minLength": 1},
+    "schema_version": {"type": "integer", "minimum": 1},
+    "created_utc": {"$ref": "#/$defs/utc"},
+    "device": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/device"}]},
+    "site_fields": {"type": "array", "items": {"$ref": "#/$defs/site_field"}},
+    "categories": {"type": "array", "items": {"$ref": "#/$defs/category"}},
+    "deployments": {"type": "array", "items": {"$ref": "#/$defs/deployment"}},
+    "site_values": {"type": "array", "items": {"$ref": "#/$defs/site_value"}},
+    "interventions": {"type": "array", "items": {"$ref": "#/$defs/intervention"}},
+    "change_log": {"type": "array", "items": {"$ref": "#/$defs/change"}}
+  },
+  "$defs": {
+    "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "utc_or_null": {"anyOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
+    "uid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "row_version": {"type": "integer", "minimum": 1},
+    "device": {
+      "type": "object",
+      "required": ["uid", "enams_id", "device_name", "serial_number", "updated_utc", "row_version"],
+      "properties": {
+        "uid": {"$ref": "#/$defs/uid"},
+        "enams_id": {"type": "integer", "minimum": 0},
+        "device_name": {"type": "string", "minLength": 1},
+        "serial_number": {"type": "string", "minLength": 1},
+        "updated_utc": {"$ref": "#/$defs/utc"},
+        "row_version": {"$ref": "#/$defs/row_version"}
+      }
+    },
+    "site_field": {
+      "type": "object",
+      "required": ["field_key", "label", "value_type", "unit", "options", "required", "active", "sort_order"],
+      "properties": {
+        "field_key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "label": {"type": "string", "minLength": 1},
+        "value_type": {"enum": ["yes_no", "number", "text", "choice"]},
+        "unit": {"type": ["string", "null"]},
+        "options": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {"value": {"type": "string"}, "label": {"type": "string"}}
+          }
+        },
+        "required": {"type": "boolean"},
+        "active": {"type": "boolean"},
+        "sort_order": {"type": "integer"}
+      }
+    },
+    "category": {
+      "type": "object",
+      "required": ["uid", "name", "created_utc"],
+      "properties": {
+        "uid": {"$ref": "#/$defs/uid"},
+        "name": {"type": "string", "minLength": 1},
+        "created_utc": {"$ref": "#/$defs/utc"}
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "required": ["uid", "start_utc", "end_utc", "location_name", "latitude_deg", "longitude_deg", "country",
+                   "central_transfer_allowed", "remark", "recorded_utc", "cancelled_utc", "cancel_reason", "row_version"],
+      "properties": {
+        "uid": {"$ref": "#/$defs/uid"},
+        "start_utc": {"$ref": "#/$defs/utc"},
+        "end_utc": {"$ref": "#/$defs/utc_or_null"},
+        "location_name": {"type": "string", "minLength": 1},
+        "latitude_deg": {"type": "number", "minimum": -90, "maximum": 90, "description": "auf 0,1° gerundet, höchstens eine Nachkommastelle, ganze Grad ohne (multipleOf ist bei Gleitkommazahlen unzuverlässig)"},
+        "longitude_deg": {"type": "number", "minimum": -180, "maximum": 180, "description": "auf 0,1° gerundet, höchstens eine Nachkommastelle, ganze Grad ohne (multipleOf ist bei Gleitkommazahlen unzuverlässig)"},
+        "country": {"type": "string", "pattern": "^[A-Z]{2}$"},
+        "central_transfer_allowed": {"type": "boolean"},
+        "remark": {"type": ["string", "null"]},
+        "recorded_utc": {"$ref": "#/$defs/utc"},
+        "cancelled_utc": {"$ref": "#/$defs/utc_or_null"},
+        "cancel_reason": {"type": ["string", "null"], "maxLength": 500},
+        "row_version": {"$ref": "#/$defs/row_version"}
+      }
+    },
+    "site_value": {
+      "type": "object",
+      "required": ["uid", "deployment_uid", "field_key", "field_value", "valid_from_utc", "remark", "recorded_utc", "cancelled_utc"],
+      "properties": {
+        "uid": {"$ref": "#/$defs/uid"},
+        "deployment_uid": {"$ref": "#/$defs/uid"},
+        "field_key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "field_value": {"type": ["string", "null"]},
+        "valid_from_utc": {"$ref": "#/$defs/utc"},
+        "remark": {"type": ["string", "null"]},
+        "recorded_utc": {"$ref": "#/$defs/utc"},
+        "cancelled_utc": {"$ref": "#/$defs/utc_or_null"}
+      }
+    },
+    "intervention": {
+      "type": "object",
+      "required": ["uid", "occurred_utc", "uncertainty_min", "switching", "description", "category_uid",
+                   "recorded_utc", "cancelled_utc", "cancel_reason", "row_version"],
+      "properties": {
+        "uid": {"$ref": "#/$defs/uid"},
+        "occurred_utc": {"$ref": "#/$defs/utc"},
+        "uncertainty_min": {"type": ["integer", "null"], "minimum": 1, "maximum": 1440},
+        "switching": {"enum": ["on", "off", "undefined"]},
+        "description": {"type": "string", "minLength": 1},
+        "category_uid": {"$ref": "#/$defs/uid"},
+        "recorded_utc": {"$ref": "#/$defs/utc"},
+        "cancelled_utc": {"$ref": "#/$defs/utc_or_null"},
+        "cancel_reason": {"type": ["string", "null"], "maxLength": 500},
+        "row_version": {"$ref": "#/$defs/row_version"}
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": ["uid", "change_set_uid", "table_name", "record_uid", "field_name", "old_value", "new_value", "changed_utc"],
+      "properties": {
+        "uid": {"$ref": "#/$defs/uid"},
+        "change_set_uid": {"$ref": "#/$defs/uid"},
+        "table_name": {"enum": ["intervention", "device", "deployment", "site_value"]},
+        "record_uid": {"$ref": "#/$defs/uid"},
+        "field_name": {"type": "string", "minLength": 1},
+        "old_value": {"type": ["string", "null"]},
+        "new_value": {"type": ["string", "null"]},
+        "changed_utc": {"$ref": "#/$defs/utc"}
+      }
+    }
+  }
+}

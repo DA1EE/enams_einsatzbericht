@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enams-interventions-1.schema.json",
+  "title": "ENAMS-Eingriffsprotokoll – Export, Format enams-interventions/1",
+  "description": "Export der Eingriffe für die Auswertung. Zusätzliche Felder sind erlaubt und von Empfängern zu ignorieren.",
+  "type": "object",
+  "required": ["format", "station", "app_version", "schema_version", "created_utc", "period", "interventions"],
+  "properties": {
+    "format": {"const": "enams-interventions/1"},
+    "station": {"type": ["integer", "null"], "minimum": 0, "description": "device.enams_id; null, solange keine Geräteangaben erfasst sind"},
+    "app_version": {"type": "string", "minLength": 1},
+    "schema_version": {"type": "integer", "minimum": 1},
+    "created_utc": {"$ref": "#/$defs/utc"},
+    "deployment_uid": {"type": ["string", "null"], "format": "uuid", "description": "gesetzt, wenn der Export auf einen Einsatz beschränkt ist; period ist dann dessen Zeitraum"},
+    "period": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": {"$ref": "#/$defs/utc"},
+        "to": {"$ref": "#/$defs/utc"}
+      }
+    },
+    "interventions": {"type": "array", "items": {"$ref": "#/$defs/intervention"}}
+  },
+  "$defs": {
+    "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "uid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "intervention": {
+      "type": "object",
+      "required": ["uid", "occurred_utc", "uncertainty_min", "switching", "description", "category", "category_uid",
+                   "recorded_utc", "cancelled_utc", "deployment_uid", "central_transfer_allowed"],
+      "properties": {
+        "uid": {"$ref": "#/$defs/uid"},
+        "occurred_utc": {"$ref": "#/$defs/utc"},
+        "uncertainty_min": {"type": ["integer", "null"], "minimum": 1, "maximum": 1440, "description": "null = zeitgenau"},
+        "switching": {"enum": ["on", "off", "undefined"]},
+        "description": {"type": "string", "minLength": 1},
+        "category": {"type": "string", "minLength": 1},
+        "category_uid": {"$ref": "#/$defs/uid"},
+        "recorded_utc": {"$ref": "#/$defs/utc"},
+        "cancelled_utc": {"anyOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
+        "deployment_uid": {"anyOf": [{"$ref": "#/$defs/uid"}, {"type": "null"}], "description": "abgeleitet; null = außerhalb eines Einsatzes"},
+        "central_transfer_allowed": {"type": "boolean", "description": "abgeleitet; false außerhalb eines Einsatzes"},
+        "changes": {"type": "array", "items": {"$ref": "#/$defs/change"}, "description": "nur mit include_history=1"}
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": ["change_set_uid", "field_name", "old_value", "new_value", "changed_utc"],
+      "properties": {
+        "change_set_uid": {"$ref": "#/$defs/uid"},
+        "field_name": {"type": "string", "minLength": 1},
+        "old_value": {"type": ["string", "null"]},
+        "new_value": {"type": ["string", "null"]},
+        "changed_utc": {"$ref": "#/$defs/utc"}
+      }
+    }
+  }
+}

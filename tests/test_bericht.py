@@ -229,7 +229,7 @@ def synthetischer_bericht(tmp_path_factory):
               for h in range(3)]
     geraet = zusammenfassen(zeilen, {"vorhanden": True, "datum": dt.datetime(2026, 7, 6, 11, 40)})
     a = Auftrag(tageszips=ordner, von=tage[0], bis=tage[1], ausgabe=ausgabe, cfg=cfg, baender=["80 m"],
-                formular={"titel": "Testbericht <Prüfung>", "verantwortlich": "DL0TST"}, rohdaten_zip=True, pdf=False,
+                formular={"titel": "Testbericht <Prüfung>", "durchfuehrung": "DL0TST"}, rohdaten_zip=True, pdf=False,
                 erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC), wetter_datei=wetter, geraetedaten=geraet)
     return erzeuge(a)
 
@@ -268,6 +268,44 @@ def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_
     assert teile(fuer_pdf[0]) == teile(html)                                  # sonst gleicher Bericht
 
 
+def test_bericht_mit_geraetebuch(tmp_path):
+    """Export der App als Gerätebuch: Standort, Umfeld mit allen Feldern (auch mit Wechsel), Einordnung, Protokoll;
+    ein Gerätebuch einer anderen Station bricht ab, eines ohne Station (keine Geräteangaben) wird geduldet."""
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    from enams.konfig import lade
+    from test_geraetebuch import logbook
+    from test_wetter import brightsky_antwort
+    tage = [dt.date(2026, 11, 30), dt.date(2026, 12, 1)]
+    for i, tag in enumerate(tage):
+        _tages_zip(tmp_path, 999, tag, seed=4 + i)
+    buch = logbook(station=999)
+    buch["device"]["enams_id"] = 999
+    (tmp_path / "enams-logbook_999.json").write_text(json.dumps(buch), encoding="utf-8")
+    wetter = tmp_path / "brightsky.json"
+    wetter.write_bytes(brightsky_antwort(tage[0], 2))
+    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg["language_model"]["enabled"] = False
+    auftrag = lambda gb: Auftrag(tageszips=tmp_path, von=tage[0], bis=tage[1], ausgabe=tmp_path / "aus", cfg=cfg,  # noqa: E731
+                                 baender=["80 m"], geraetebuch=gb, rohdaten_zip=False, pdf=False, wetter_datei=wetter)
+    e = erzeuge(auftrag(tmp_path / "enams-logbook_999.json"))
+    html = re.sub(r' data-erklaerung="[^"]*"', "", e.dateien["html"].read_text(encoding="utf-8"))
+    assert "Musterstadt (50,0° N, 10,0° O)" in html and "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.merkmale}
+    assert "Musterstation" in html and "16.11.2026 bis laufend, Musterstadt" in html
+    assert ("Einordnung: Wohngebiet (residential); Solaranlage: ja; Wallbox: nein, ab 01.12.2026 ja; Wärmepumpe: unbekannt; "
+            "Batteriespeicher: nein; Powerline-Adapter (dLAN): nein") in re.sub(r"<[^>]+>", "", html)   # ohne Glossar-Link
+    assert "Export der App 0.2.1, Stand 2026-12-08T10:00Z" in html
+    assert e.kennzahlen.einordnung_geraetebuch == "residential"
+    protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert protokoll["geraetebuch"]["format"] == "enams-logbook/1" and protokoll["geraetebuch"]["station"] == 999
+    assert [w["wert"] for z in protokoll["umfeld"] if z["feld"] == "wallbox" for w in z["werte"]] == ["no", "yes"]
+    (tmp_path / "fremd.json").write_text(json.dumps(logbook()), encoding="utf-8")           # Station 100
+    with pytest.raises(ValueError, match="Gerätebuch gehört zu Station 100, Messdaten zu 999"):
+        erzeuge(auftrag(tmp_path / "fremd.json"))
+    (tmp_path / "ohne.json").write_text(json.dumps(logbook(station=None, device=None)), encoding="utf-8")
+    e = erzeuge(auftrag(tmp_path / "ohne.json"))
+    assert "Musterstadt (50,0° N, 10,0° O)" in e.dateien["html"].read_text(encoding="utf-8")
+
+
 def test_bericht_dateien_und_namen(synthetischer_bericht):
     e = synthetischer_bericht
     assert set(e.dateien) == {"html", "protokoll", "rohdaten", "pruefsummen"}
@@ -285,6 +323,7 @@ def test_bericht_inhalt(synthetischer_bericht):
     for abschnitt in range(1, 9):
         assert f'id="abschnitt-{abschnitt}"' in html
     assert "Testbericht &lt;Prüfung&gt;" in html                              # Formularangaben werden maskiert
+    assert "Verantwortliche Person" not in html                                # keine verantwortliche Person im Bericht
     assert '<div class="kopfzeile">' in html and "@top-left { content: element(kopfzeile); }" in html   # Kopfzeile ab Seite 2
     if (WURZEL / "vorlagen" / "DARC_Logo.svg").exists():                      # Logo nicht im Repository (.gitignore)
         assert html.count('src="data:image/svg+xml;base64,') == 2              # Titelseite und Kopfzeile
@@ -467,10 +506,10 @@ def test_historie_pflicht_ab_version_2(tmp_path, cfg):
 def test_bericht_kw48_pdf(tmp_path, cfg):
     """Regression KW 48: Merkmale wie im Architekturdokument (7f), DCF77-Kennzahlen (7e), PDF entsteht."""
     pytest.importorskip("weasyprint")
-    from enams.bericht.erzeugen import Auftrag, erzeuge
-    gb = TESTDATEN / "ENAMS_Geraetebuch.ods"
+    from enams.bericht.erzeugen import Auftrag, erzeuge, standard_geraetebuch
+    gb = standard_geraetebuch(TESTDATEN)                                      # Export der App, falls vorhanden
     a = Auftrag(tageszips=TESTDATEN, von=KW48[0], bis=KW48[-1], ausgabe=tmp_path, cfg=cfg, baender=["80 m"],
-                geraetebuch=gb if gb.exists() else None, rohdaten_zip=False)
+                geraetebuch=gb, rohdaten_zip=False)
     e = erzeuge(a)
     assert e.dateien["pdf"].read_bytes()[:5] == b"%PDF-"
     kz = e.kennzahlen
@@ -483,7 +522,7 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
     assert ("SYSTEMATISCHE_LUECKE", "23.11. 23:00") in texte
     assert kz.ungueltig == [{"grund": "Gerätefehler", "merkmale": [f.nr for f in e.merkmale if f.schwere == "fehler"], "messungen": 3,
                              "zeitbereiche": [(dt.datetime(2026, 11, 27, 7, 10, tzinfo=UTC), dt.datetime(2026, 11, 27, 7, 40, tzinfo=UTC))]}]
-    if gb.exists():                                                           # Koordinaten laut Gerätebuch, gerundet
+    if gb is not None:                                                        # Koordinaten laut Gerätebuch, gerundet
         assert "STANDORT_UNBEKANNT" not in {f.kategorie for f in e.merkmale}
         html = e.dateien["html"].read_text(encoding="utf-8")
         html = re.sub(r' data-erklaerung="[^"]*"', "", html)                    # nur sichtbarer Text, ohne Glossar-Hover

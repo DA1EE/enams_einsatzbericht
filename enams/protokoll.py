@@ -7,8 +7,8 @@
 - In Diagrammen erscheinen Eingriffe mit Kleinbuchstaben (a, b, ... z, aa, ab ...), Merkmale mit Zahlen;
   Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k).
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
-- Import aus der Vorlage (CSV, Ortszeit) oder aus dem Export der Erfassungs-App (JSON, Format enams-eingriffe/2);
-  Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
+- Import aus der Vorlage (CSV, Ortszeit) oder aus dem Export der App „Eingriffsprotokoll und Gerätebuch“ (JSON,
+  Format enams-interventions/1 oder Gesamtexport enams-full/1, Schnittstellenspezifikation Anhang G); Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
 """
 from __future__ import annotations
 import argparse, csv, datetime as dt, io, json, sqlite3, sys
@@ -35,7 +35,7 @@ class Eingriff:
     quelle: str = "web"
     id: int | None = None
     erfasst_utc: dt.datetime | None = None
-    uid: str | None = None              # Kennung aus der Erfassungs-App (JSON-Import), verhindert Doppel
+    uid: str | None = None              # Kennung aus der App (JSON-Import), verhindert Doppel
     buchstabe: str = ""                 # wird je Bericht vergeben
 
 
@@ -204,58 +204,55 @@ def importiere_csv(conn: sqlite3.Connection, pfad: str | Path, station: int, zei
     return ids
 
 
-# ---------- Import aus der Erfassungs-App (JSON) ----------
+# ---------- Import aus der App „Eingriffsprotokoll und Gerätebuch“ (JSON) ----------
 
-JSON_FORMAT = "enams-eingriffe/2"
-JSON_SCHEMA = 1
-SCHALTUNG = {"ein": "eingeschaltet", "aus": "ausgeschaltet"}
+JSON_FORMATE = ("enams-interventions/1", "enams-full/1")
+SCHALTUNG = {"on": "eingeschaltet", "off": "ausgeschaltet", "undefined": "sonstiges"}
+ZAEHLER = ("neu", "geaendert", "storniert", "entfernt", "unveraendert", "uebersprungen")
 
 
-def _aus_app(eintrag: dict, station: int) -> Eingriff:
-    """Ein Eintrag der App ist ein einzelner Schaltvorgang: Zeitpunkt, ein/aus, Gerät (kategorie), Beschreibung."""
-    uid = str(eintrag.get("uid") or "").strip()
-    if not uid:
-        raise ValueError("Eintrag ohne uid")
-    schaltung = str(eintrag.get("schaltung", "")).strip().lower()
-    if schaltung not in SCHALTUNG:
-        raise ValueError(f"Eintrag {uid}: Schaltung '{eintrag.get('schaltung')}' unbekannt, erlaubt: ein, aus")
-    zeit = str(eintrag.get("zeitpunkt_utc") or "")
-    if not zeit.endswith("Z") and "+" not in zeit[10:]:
-        raise ValueError(f"Eintrag {uid}: Zeitpunkt '{zeit}' ohne Zeitzone (erwartet UTC mit Z)")
-    beschreibung = str(eintrag.get("beschreibung") or "").strip()
-    notiz = beschreibung
-    if eintrag.get("unsicherheit_min"):
-        notiz = f"{notiz} (Zeit unsicher ± {eintrag['unsicherheit_min']} min)".strip()
-    return Eingriff(station=station, beginn_utc=nach_utc(zeit), art=SCHALTUNG[schaltung],
-                    geraet=str(eintrag.get("kategorie") or "").strip() or beschreibung, person=str(eintrag.get("erfasst_von") or ""),
-                    notiz=notiz, quelle="import", uid=uid)
+def _aus_app(eintrag: dict, station: int, kategorien: dict[str, str]) -> Eingriff:
+    """Ein Eingriff der App ist ein einzelner Schaltvorgang: Zeitpunkt, Schaltung, Kategorie (→ Gerät), Beschreibung.
+    Die Zeitunsicherheit steht in der Notiz. Format und Werte hat das JSON-Schema bereits geprüft."""
+    from .quellen.app_export import zeit, ExportFehler
+    kategorie = eintrag.get("category") or kategorien.get(eintrag["category_uid"])
+    if not kategorie:
+        raise ExportFehler(f"Eingriff {eintrag['uid']}: Kategorie {eintrag['category_uid']} fehlt im Export")
+    notiz = eintrag["description"].strip()
+    if eintrag.get("uncertainty_min"):
+        notiz = f"{notiz} (Zeit unsicher ± {eintrag['uncertainty_min']} min)"
+    return Eingriff(station=station, beginn_utc=zeit(eintrag["occurred_utc"]), art=SCHALTUNG[eintrag["switching"]],
+                    geraet=kategorie.strip(), notiz=notiz, quelle="import", uid=eintrag["uid"])
 
 
 def importiere_json(conn: sqlite3.Connection, pfad: str | Path, station: int | None = None) -> dict:
-    """Export der Erfassungs-App einlesen. Je uid ein Eintrag: neu angelegt, bei geänderten Angaben geändert (alter Stand
-    in der Historie), bei storniert=true als gelöscht markiert. Erneuter Import derselben Datei ändert nichts.
-    Rückgabe: Zähler neu, geaendert, storniert, unveraendert, uebersprungen (storniert und nie importiert oder im
-    Protokoll bereits gelöscht)."""
-    daten = json.loads(Path(pfad).read_text(encoding="utf-8"))
-    if daten.get("format") != JSON_FORMAT:
-        raise ValueError(f"Format '{daten.get('format')}' nicht unterstützt, erwartet {JSON_FORMAT}")
-    if daten.get("schema_version") != JSON_SCHEMA:
-        raise ValueError(f"Schema-Version {daten.get('schema_version')} nicht unterstützt, erwartet {JSON_SCHEMA}")
-    st = daten.get("station")
-    if not isinstance(st, int):
-        raise ValueError("Station fehlt im Export")
-    if station is not None and st != station:
+    """Export der App einlesen: enams-interventions/1 (Eingriffe) oder enams-full/1 (Gesamtexport); beide werden gegen
+    ihr JSON-Schema geprüft. Je uid ein Eintrag: neu angelegt, bei geänderten Angaben geändert (alter Stand in der
+    Historie), bei Storno (cancelled_utc) als gelöscht markiert. Ein Export ist eine Momentaufnahme seines Zeitraums
+    (G.9): Früher importierte Eingriffe der Station in diesem Zeitraum, die im Export fehlen, wurden in der App gelöscht
+    und werden hier als gelöscht markiert (entfernt). Erneuter Import derselben Datei ändert nichts.
+    station: Kontrolle; Pflicht, wenn der Export keine Station enthält (in der App keine Geräteangaben).
+    Rückgabe: Zähler neu, geaendert, storniert, entfernt, unveraendert, uebersprungen (storniert und nie importiert
+    oder im Protokoll bereits gelöscht)."""
+    from .quellen import app_export as ax
+    daten = ax.lese(pfad, JSON_FORMATE)
+    st = ax.station(daten)
+    if st is None and station is None:
+        raise ValueError("Der Export enthält keine Station (in der App sind keine Geräteangaben erfasst); bitte --station angeben")
+    if station is not None and st not in (None, station):
         raise ValueError(f"Export gehört zu Station {st}, erwartet {station}")
-    eintraege = [(x, _aus_app(x, st)) for x in daten.get("eingriffe", [])]      # erst alles prüfen, dann schreiben
-    zaehler = dict.fromkeys(("neu", "geaendert", "storniert", "unveraendert", "uebersprungen"), 0)
+    st = st if st is not None else station
+    kategorien = {k["uid"]: k["name"] for k in daten.get("categories", [])}
+    ax.doppelte_uids(daten["interventions"], "Eingriff")
+    eintraege = [(x, _aus_app(x, st, kategorien)) for x in daten["interventions"]]     # erst alles prüfen, dann schreiben
+    zaehler = dict.fromkeys(ZAEHLER, 0)
     for roh, e in eintraege:
         alt = conn.execute("SELECT * FROM eingriffe WHERE uid = ?", (e.uid,)).fetchone()
-        person = e.person or "import"
         if alt is not None and alt["station"] != st:
             raise ValueError(f"Eintrag {e.uid} gehört im Protokoll zu Station {alt['station']}")
-        if roh.get("storniert"):
+        if roh["cancelled_utc"] is not None:
             if alt is not None and not alt["geloescht"]:
-                loesche(conn, alt["id"], person)
+                loesche(conn, alt["id"], "import")
                 zaehler["storniert"] += 1
             else:
                 zaehler["uebersprungen"] += 1
@@ -265,13 +262,23 @@ def importiere_json(conn: sqlite3.Connection, pfad: str | Path, station: int | N
         elif alt["geloescht"]:
             zaehler["uebersprungen"] += 1
         else:
-            neu = {"beginn_utc": _iso(e.beginn_utc), "art": e.art, "geraet": e.geraet, "person": e.person, "notiz": e.notiz}
+            neu = {"beginn_utc": _iso(e.beginn_utc), "art": e.art, "geraet": e.geraet, "notiz": e.notiz}
             diff = {k: v for k, v in neu.items() if alt[k] != v}
             if diff:
-                aendere(conn, alt["id"], person, **{k: (e.beginn_utc if k == "beginn_utc" else v) for k, v in diff.items()})
+                aendere(conn, alt["id"], "import", **{k: (e.beginn_utc if k == "beginn_utc" else v) for k, v in diff.items()})
                 zaehler["geaendert"] += 1
             else:
                 zaehler["unveraendert"] += 1
+    if daten["format"] == "enams-full/1":                # Gesamtexport: alle Eingriffe, auch stornierte
+        sql, zeitraum = "", ()
+    else:
+        sql, zeitraum = " AND beginn_utc >= ? AND beginn_utc <= ?", (daten["period"]["from"], daten["period"]["to"])
+    im_export = {e.uid for _, e in eintraege}
+    for z in conn.execute("SELECT id, uid FROM eingriffe WHERE station = ? AND geloescht = 0 AND uid IS NOT NULL"
+                          + sql, (st, *zeitraum)).fetchall():
+        if z["uid"] not in im_export:
+            loesche(conn, z["id"], "import")
+            zaehler["entfernt"] += 1
     return zaehler
 
 
@@ -282,9 +289,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m enams.protokoll", description="Eingriffsprotokoll: Import und Liste")
     ap.add_argument("--database", dest="datenbank", metavar="FILE", type=Path, help="SQLite-Datei, Default aus der Konfiguration (intervention_log.database)")
     sub = ap.add_subparsers(dest="befehl", required=True)
-    imp = sub.add_parser("import", help="Export der Erfassungs-App (.json) oder ausgefüllte Vorlage (.csv) einlesen")
+    imp = sub.add_parser("import", help="Export der App (enams-interventions/1 oder enams-full/1, .json) oder ausgefüllte Vorlage (.csv) einlesen")
     imp.add_argument("datei", type=Path, metavar="file")
-    imp.add_argument("--station", type=int, help="bei .json zur Kontrolle, bei .csv Pflicht")
+    imp.add_argument("--station", type=int, help="bei .json zur Kontrolle (Pflicht, wenn der Export keine Station enthält), bei .csv Pflicht")
     lst = sub.add_parser("list", help="Eingriffe eines Zeitraums mit Buchstaben wie im Bericht")
     lst.add_argument("--station", type=int, required=True)
     lst.add_argument("--from", dest="von", metavar="DATE", type=dt.date.fromisoformat, required=True, help="erster Tag (UTC), JJJJ-MM-TT")

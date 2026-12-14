@@ -70,7 +70,7 @@ bewusst auf die Anfrage.
 | `python -m enams.bericht --from-database --from … --to …` | wie oben, fehlende Tage vorher aus der Datenbank holen; Kalibrierdatum, Gerätesoftware und Umweltdaten aus der Datenbank in den Bericht |
 |  | Umfasst der Zeitraum mehrere Einsätze laut Gerätebuch, entsteht je Einsatz ein eigener Bericht; der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet |
 |  | Störer-Merkmale werden zu Störbildern A, B … zusammengefasst: gleichzeitig (Korrelation ≥ `interference_patterns.correlation_min`, Default 0,8) und wiederkehrend (gleiche Kategorie, Frequenzbereiche decken sich zu ≥ `interference_patterns.frequency_overlap_min`, Default 0,5); die Diagramme zeigen die Störbilder in der Farbe ihrer Kategorie, der Bericht sortiert sie nach Priorität (Dauer in h × Erhöhung des Rauschbodens in dB) |
-| `python -m enams.protokoll import eingriffe_export.json` | Eingriffe vor Ort aus der Erfassungs-App (JSON) oder der Vorlage (`.csv`, dann mit `--station`) ins Eingriffsprotokoll `daten/protokoll.sqlite`; erneuter Import erzeugt keine Doppel. `… list --station 332 --from … --to …` zeigt sie mit den Buchstaben wie im Bericht |
+| `python -m enams.protokoll import enams-interventions_332_….json` | Eingriffe vor Ort aus der App (`enams-interventions/1` oder Gesamtexport `enams-full/1`, geprüft gegen das JSON-Schema) oder der Vorlage (`.csv`, dann mit `--station`) ins Eingriffsprotokoll `daten/protokoll.sqlite`; erneuter Import erzeugt keine Doppel, in der App gelöschte Eingriffe des Exportzeitraums werden entfernt. `… list --station 332 --from … --to …` zeigt sie mit den Buchstaben wie im Bericht |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |
@@ -85,7 +85,7 @@ fehlende Tage holt `enams.abruf` bzw. `enams.bericht --from-database` aus der Da
 
 | Ordner im Container | Inhalt | Variable in `.env` |
 | --- | --- | --- |
-| `/tageszips` | Tages-ZIPs und `ENAMS_Geraetebuch.ods`; der Abgleich schreibt fehlende Tage hinein | `ENAMS_ORDNER_TAGESZIPS` |
+| `/tageszips` | Tages-ZIPs und Gerätebuch aus der App (`enams-logbook_*.json` oder `enams-full_*.json`, der neueste gilt); der Abgleich schreibt fehlende Tage hinein | `ENAMS_ORDNER_TAGESZIPS` |
 | `/app/daten` | Wissensdatenbank, Eingriffsprotokoll (SQLite) | `ENAMS_ORDNER_DATEN` (Default `./daten`) |
 | `/app/berichte` | erzeugte Berichte | `ENAMS_ORDNER_BERICHTE` (Default `./berichte`) |
 | `/konfig` | `config.local.json` mit Zugangsdaten, Logo, Formular-YAML | `ENAMS_ORDNER_KONFIG` (Default `./konfig`) |

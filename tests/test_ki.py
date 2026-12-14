@@ -108,7 +108,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
                 "modell": "claude-test", "request_id": "req_1", "stop_reason": "end_turn", "tokens_ein": 1, "tokens_aus": 1}
     monkeypatch.setattr(ki, "anfrage", anfrage)
     e = erzeuge(Auftrag(tageszips=tmp_path, von=tag, bis=tag, ausgabe=tmp_path / "berichte", cfg=cfg, baender=["80 m"],
-                        formular={"verantwortlich": "DL0TST"}, rohdaten_zip=False, pdf=False))
+                        formular={"durchfuehrung": "DL0TST"}, rohdaten_zip=False, pdf=False))
     html = e.dateien["html"].read_text(encoding="utf-8")
     zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="abschnitt-2"')[0]
     assert '<ul class="ki-liste" data-herkunft="ki">' in zusammenfassung and "Kernaussage zwei." in zusammenfassung

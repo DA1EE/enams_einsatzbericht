@@ -51,62 +51,135 @@ def test_import_vorlage(tmp_path):
     assert e[0].beginn_utc == dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC) and e[1].art == "eingeschaltet" and e[1].ende_utc is None
 
 
+KAT = {"Ecoflow Delta 3": "6e4f288d-bfbc-42a3-9d5c-58fa44c09577", "Hausstrom": "fc03123c-d013-4cfa-b098-78feb9c2cefb",
+       "Router": "ed7c0416-b83a-44aa-9085-e104252f484c", "Wallbox": "00000000-0000-4000-8000-000000000095"}
+EINSATZ = "66989ccb-1dc7-4646-9d2b-36a270805095"
+
+
+def _u(n):
+    return f"00000000-0000-4000-8000-{n:012d}"
+
+
 def _app_export(eintraege, station=332, **kopf):
-    return {"format": "enams-eingriffe/2", "station": station, "app_version": "0.12.0-prototyp", "schema_version": 1,
-            "erzeugt_utc": "2026-12-09T22:29:06Z", **kopf, "eingriffe": eintraege}
+    """Export enams-interventions/1 (Anhang G.5), Zeitraum 01.–07.12.2026."""
+    return {"format": "enams-interventions/1", "station": station, "app_version": "0.2.1", "schema_version": 1,
+            "created_utc": "2026-12-08T10:00:00Z", "deployment_uid": None,
+            "period": {"from": "2026-12-01T00:00:00Z", "to": "2026-12-07T23:59:59Z"}, **kopf, "interventions": eintraege}
 
 
-def _app_eintrag(uid, zeit, schaltung, kategorie, beschreibung, storniert=False, unsicherheit=None):
-    return {"uid": uid, "zeitpunkt_utc": zeit, "unsicherheit_min": unsicherheit, "schaltung": schaltung,
-            "beschreibung": beschreibung, "kategorie": kategorie, "erfasst_utc": "2026-12-08T19:45:00Z",
-            "erfasst_von": "DA1EE", "storniert": storniert}
+def _app_eintrag(uid, zeit, schaltung, kategorie, beschreibung, storniert=None, unsicherheit=None):
+    return {"uid": uid, "occurred_utc": zeit, "uncertainty_min": unsicherheit, "switching": schaltung,
+            "description": beschreibung, "category": kategorie, "category_uid": KAT[kategorie],
+            "recorded_utc": "2026-12-08T09:45:00Z", "cancelled_utc": storniert, "deployment_uid": EINSATZ,
+            "central_transfer_allowed": True}
+
+
+def _gesamtexport(eintraege, enams_id=332):
+    """Dieselben Eingriffe als enams-full/1: ohne Kategorienamen (Tabelle categories), mit cancel_reason und row_version."""
+    return {"format": "enams-full/1", "app_version": "0.2.1", "schema_version": 1, "created_utc": "2026-12-08T10:00:00Z",
+            "device": None if enams_id is None else {"uid": _u(90), "enams_id": enams_id, "device_name": "Musterstation",
+                                                      "serial_number": "7", "updated_utc": "2026-11-16T08:00:00Z", "row_version": 1},
+            "site_fields": [], "categories": [{"uid": u, "name": n, "created_utc": "2026-11-16T08:00:00Z"} for n, u in KAT.items()],
+            "deployments": [], "site_values": [], "change_log": [],
+            "interventions": [{**{k: v for k, v in e.items() if k not in ("category", "deployment_uid", "central_transfer_allowed")},
+                               "cancel_reason": None, "row_version": 1} for e in eintraege]}
+
+
+def _schreibe(tmp_path, daten, name="enams-interventions_332.json"):
+    import json
+    datei = tmp_path / name
+    datei.write_text(json.dumps(daten), encoding="utf-8")
+    return datei
 
 
 def test_import_app_json(tmp_path):
-    """Export der Erfassungs-App: Schaltvorgänge mit uid; erneuter Import ändert nichts, Änderung und Storno wirken."""
-    import json
+    """Export der App: Schaltvorgänge mit uid; erneuter Import ändert nichts, Änderung und Storno wirken."""
     from enams.protokoll import oeffne, importiere_json, fuer_zeitraum
-    datei = tmp_path / "eingriffe_export.json"
-    eintraege = [_app_eintrag("u1", "2026-12-06T15:07:00Z", "ein", "Ecoflow Delta 3", "angesteckt zur Stromversorgung des ENAMS"),
-                 _app_eintrag("u2", "2026-12-07T16:36:00Z", "aus", "Hausstrom", "Haus vom Stromnetz getrennt", unsicherheit=5),
-                 _app_eintrag("u3", "2026-12-07T17:00:00Z", "aus", "Router", "nie wirksam", storniert=True)]
-    datei.write_text(json.dumps(_app_export(eintraege)), encoding="utf-8")
+    eintraege = [_app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt zur Stromversorgung des ENAMS"),
+                 _app_eintrag(_u(2), "2026-12-07T16:36:00Z", "off", "Hausstrom", "Haus vom Stromnetz getrennt", unsicherheit=5),
+                 _app_eintrag(_u(3), "2026-12-07T17:00:00Z", "off", "Router", "nie wirksam", storniert="2026-12-07T18:00:00Z"),
+                 _app_eintrag(_u(4), "2026-12-07T18:00:00Z", "undefined", "Wallbox", "Wallbox piept")]
+    datei = _schreibe(tmp_path, _app_export(eintraege))
     conn = oeffne(tmp_path / "p.sqlite")
-    assert importiere_json(conn, datei, 332) == {"neu": 2, "geaendert": 0, "storniert": 0, "unveraendert": 0, "uebersprungen": 1}
+    assert importiere_json(conn, datei, 332) == {"neu": 3, "geaendert": 0, "storniert": 0, "entfernt": 0, "unveraendert": 0,
+                                                 "uebersprungen": 1}
     tag = lambda d: dt.datetime(2026, 12, d, tzinfo=UTC)                                          # noqa: E731
     e = fuer_zeitraum(conn, 332, tag(6), tag(8))
     assert [(x.buchstabe, x.beginn_utc, x.art, x.geraet, x.ende_utc, x.quelle) for x in e] == [
         ("a", dt.datetime(2026, 12, 6, 15, 7, tzinfo=UTC), "eingeschaltet", "Ecoflow Delta 3", None, "import"),
-        ("b", dt.datetime(2026, 12, 7, 16, 36, tzinfo=UTC), "ausgeschaltet", "Hausstrom", None, "import")]
-    assert e[1].notiz == "Haus vom Stromnetz getrennt (Zeit unsicher ± 5 min)" and e[1].person == "DA1EE" and e[0].uid == "u1"
-    assert importiere_json(conn, datei, 332)["unveraendert"] == 2                    # erneuter Import: keine Doppel
-    eintraege[0]["zeitpunkt_utc"] = "2026-12-06T15:05:00Z"                          # in der App korrigiert
-    eintraege[1]["storniert"] = True                                                 # in der App storniert
-    datei.write_text(json.dumps(_app_export(eintraege)), encoding="utf-8")
-    assert importiere_json(conn, datei) == {"neu": 0, "geaendert": 1, "storniert": 1, "unveraendert": 0, "uebersprungen": 1}
+        ("b", dt.datetime(2026, 12, 7, 16, 36, tzinfo=UTC), "ausgeschaltet", "Hausstrom", None, "import"),
+        ("c", dt.datetime(2026, 12, 7, 18, 0, tzinfo=UTC), "sonstiges", "Wallbox", None, "import")]
+    assert e[1].notiz == "Haus vom Stromnetz getrennt (Zeit unsicher ± 5 min)" and e[1].person == "" and e[0].uid == _u(1)
+    assert importiere_json(conn, datei, 332)["unveraendert"] == 3                    # erneuter Import: keine Doppel
+    eintraege[0]["occurred_utc"] = "2026-12-06T15:05:00Z"                           # in der App korrigiert
+    eintraege[1]["cancelled_utc"] = "2026-12-08T09:00:00Z"                          # in der App storniert
+    del eintraege[3]                                                                 # in der App gelöscht (Regel R13)
+    datei = _schreibe(tmp_path, _app_export(eintraege))
+    assert importiere_json(conn, datei) == {"neu": 0, "geaendert": 1, "storniert": 1, "entfernt": 1, "unveraendert": 0,
+                                            "uebersprungen": 1}
     e = fuer_zeitraum(conn, 332, tag(6), tag(8))
     assert [(x.geraet, x.beginn_utc.minute) for x in e] == [("Ecoflow Delta 3", 5)]
     hist = conn.execute("SELECT h.aktion FROM eingriffe_historie h JOIN eingriffe e ON e.id = h.eingriff_id "
-                        "WHERE e.uid = 'u2' ORDER BY h.id").fetchall()
+                        "WHERE e.uid = ? ORDER BY h.id", (_u(2),)).fetchall()
     assert [h[0] for h in hist] == ["angelegt", "geloescht"]
 
 
+def test_momentaufnahme_nur_im_zeitraum(tmp_path):
+    """Ein Export ersetzt die Eingriffe seines Zeitraums (G.9); frühere Eingriffe außerhalb bleiben."""
+    from enams.protokoll import oeffne, importiere_json, fuer_zeitraum
+    conn = oeffne(tmp_path / "p.sqlite")
+    nov = _app_eintrag(_u(1), "2026-11-20T10:00:00Z", "on", "Wallbox", "Laden")
+    importiere_json(conn, _schreibe(tmp_path, _app_export([nov], period={"from": "2026-11-01T00:00:00Z",
+                                                                          "to": "2026-11-30T23:59:59Z"})), 332)
+    dez = _app_eintrag(_u(2), "2026-12-02T10:00:00Z", "off", "Wallbox", "Laden beendet")
+    assert importiere_json(conn, _schreibe(tmp_path, _app_export([dez])), 332)["entfernt"] == 0
+    alle = fuer_zeitraum(conn, 332, dt.datetime(2026, 11, 1, tzinfo=UTC), dt.datetime(2026, 12, 8, tzinfo=UTC))
+    assert [x.uid for x in alle] == [_u(1), _u(2)]
+
+
+def test_import_gesamtexport(tmp_path):
+    """enams-full/1: Kategorie über categories, Station aus device; dieselben uids wie im Eingriffs-Export."""
+    from enams.protokoll import oeffne, importiere_json, fuer_zeitraum
+    eintraege = [_app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt"),
+                 _app_eintrag(_u(2), "2026-12-07T17:00:00Z", "off", "Router", "nie wirksam", storniert="2026-12-07T18:00:00Z")]
+    conn = oeffne(tmp_path / "p.sqlite")
+    z = importiere_json(conn, _schreibe(tmp_path, _gesamtexport(eintraege), "enams-full_332.json"))
+    assert (z["neu"], z["uebersprungen"]) == (1, 1)
+    assert importiere_json(conn, _schreibe(tmp_path, _app_export(eintraege)), 332)["unveraendert"] == 1
+    e, = fuer_zeitraum(conn, 332, dt.datetime(2026, 12, 6, tzinfo=UTC), dt.datetime(2026, 12, 8, tzinfo=UTC))
+    assert (e.geraet, e.art, e.notiz) == ("Ecoflow Delta 3", "eingeschaltet", "angesteckt")
+    assert importiere_json(conn, _schreibe(tmp_path, _gesamtexport([]), "enams-full_332.json"))["entfernt"] == 1   # alles gelöscht
+
+
+def test_station_fehlt_im_export(tmp_path):
+    """Ohne Geräteangaben in der App (station null): geduldet, wenn --station die Station nennt."""
+    from enams.protokoll import oeffne, importiere_json
+    conn = oeffne(tmp_path / "p.sqlite")
+    eintrag = _app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt")
+    datei = _schreibe(tmp_path, _app_export([eintrag], station=None))
+    with pytest.raises(ValueError, match="bitte --station angeben"):
+        importiere_json(conn, datei)
+    assert importiere_json(conn, datei, 332)["neu"] == 1
+    voll = _schreibe(tmp_path, _gesamtexport([eintrag], enams_id=None), "enams-full_x.json")
+    assert importiere_json(conn, voll, 332)["unveraendert"] == 1
+
+
 @pytest.mark.parametrize("kopf, eintrag, meldung", [
-    ({"format": "enams-eingriffe/1"}, None, "Format"),
-    ({"schema_version": 2}, None, "Schema-Version"),
+    ({"format": "enams-eingriffe/2"}, None, "Format enams-eingriffe/2 wird nicht unterstützt"),
+    ({"format": "enams-logbook/1"}, None, "Format enams-logbook/1 wird nicht unterstützt"),
     ({"station": 333}, None, "Station 333"),
-    ({}, {"schaltung": "umgesteckt"}, "Schaltung"),
-    ({}, {"zeitpunkt_utc": "2026-12-06T15:07:00"}, "ohne Zeitzone"),
-    ({}, {"uid": ""}, "ohne uid"),
+    ({}, {"switching": "umgesteckt"}, "interventions/1/switching"),
+    ({}, {"occurred_utc": "2026-12-06T15:07:00"}, "interventions/1/occurred_utc"),
+    ({}, {"uid": ""}, "interventions/1/uid"),
+    ({}, {"uncertainty_min": 0}, "interventions/1/uncertainty_min"),
+    ({}, {"uid": _u(1)}, "kommt mehrfach vor"),
 ])
 def test_import_app_json_fehler(tmp_path, kopf, eintrag, meldung):
-    """Falsches Format, falsche Station oder ein fehlerhafter Eintrag: nichts wird importiert."""
-    import json
+    """Falsches Format, falsche Station oder ein fehlerhafter Eintrag (JSON-Schema): nichts wird importiert."""
     from enams.protokoll import oeffne, importiere_json
-    gut = _app_eintrag("u1", "2026-12-06T15:07:00Z", "ein", "Ecoflow Delta 3", "angesteckt")
-    schlecht = {**_app_eintrag("u2", "2026-12-06T16:00:00Z", "aus", "Wallbox", "aus"), **(eintrag or {})}
-    datei = tmp_path / "x.json"
-    datei.write_text(json.dumps({**_app_export([gut, schlecht]), **kopf}), encoding="utf-8")
+    gut = _app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt")
+    schlecht = {**_app_eintrag(_u(2), "2026-12-06T16:00:00Z", "off", "Wallbox", "aus"), **(eintrag or {})}
+    datei = _schreibe(tmp_path, {**_app_export([gut, schlecht]), **kopf})
     conn = oeffne(tmp_path / "p.sqlite")
     with pytest.raises(ValueError, match=meldung):
         importiere_json(conn, datei, 332)
@@ -131,11 +204,8 @@ def test_alte_ablage_bekommt_uid_spalte(tmp_path):
 
 
 def test_kommandozeile_import_und_liste(tmp_path, capsys):
-    import json
     from enams.protokoll import main
-    datei = tmp_path / "eingriffe_export.json"
-    datei.write_text(json.dumps(_app_export([_app_eintrag("u1", "2026-12-06T15:07:00Z", "ein", "Ecoflow Delta 3", "angesteckt")])),
-                     encoding="utf-8")
+    datei = _schreibe(tmp_path, _app_export([_app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt")]))
     db = tmp_path / "p.sqlite"
     assert main(["--database", str(db), "import", str(datei)]) == 0
     assert "neu 1" in capsys.readouterr().out

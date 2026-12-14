@@ -1,7 +1,7 @@
 # ENAMS-Auswertung mit Docker Compose (Rechner im lokalen Netz oder Synology NAS, siehe README „Betrieb mit Docker“).
 # Ordner auf dem Host stehen in .env neben dieser Datei (Vorlage: vorlagen/docker.env):
 #   ENAMS_QUELLCODE         Ordner mit Dockerfile und Code (Build-Kontext)       Default .
-#   ENAMS_ORDNER_TAGESZIPS  Tages-ZIPs <Station>_<Datum>.zip und ENAMS_Geraetebuch.ods; der Abgleich mit der
+#   ENAMS_ORDNER_TAGESZIPS  Tages-ZIPs <Station>_<Datum>.zip und Gerätebuch (enams-logbook_*.json/enams-full_*.json); der Abgleich mit der
 #                           Gerätedatenbank (enams.abruf, enams.bericht --from-database) schreibt fehlende Tage hinein
 #   ENAMS_ORDNER_DATEN      Wissensdatenbank und Eingriffsprotokoll (SQLite)     Default ./daten
 #   ENAMS_ORDNER_BERICHTE   erzeugte Berichte (PDF, HTML, Protokoll, ZIP)        Default ./berichte

@@ -38,7 +38,6 @@
     <tr><th>Berichtszeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC ({{ zeitraum.tage }} Tage)</td></tr>
     <tr><th>Station</th><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td></tr>
     <tr><th>Einsatzort</th><td>{{ wert((einsatz or {}).get('standort')) }}{% if not standort_ist_default %} ({{ standort | koordinaten }}){% endif %}{% if standort_ist_default %} – <span class="vermerk">⚠ Standort unbekannt, Sonnenstand und Wetter für Ersatzstandort {{ standort.name }}</span>{% endif %}</td></tr>
-    <tr><th>Verantwortliche Person</th><td data-herkunft="formular">{{ wert(formular.verantwortlich or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
   </table>
   <div class="disclaimer" data-herkunft="system">
     <div class="kopf">Hinweis</div>
@@ -132,9 +131,10 @@
     <tr><th>ENAMS-ID</th><td>{{ station.id }}</td></tr>
     <tr><th>Gerätename</th><td>{{ wert(station.name) }}</td></tr>
     <tr><th>Seriennummer</th><td>{{ wert(station.seriennummer) }}</td></tr>
-    {% if einsatz %}<tr><th>Einsatz laut Gerätebuch</th><td>{{ einsatz.von | datum }} bis {{ einsatz.bis | datum if einsatz.bis else "laufend" }}, {{ wert(einsatz.standort) }}, Einordnung {{ wert(einsatz.einordnung) }}{% if einsatz.merkmale.solaranlage %}, Solaranlage: {{ einsatz.merkmale.solaranlage }}{% endif %}</td></tr>{% endif %}
+    {% if einsatz %}<tr><th>Einsatz laut Gerätebuch</th><td>{{ einsatz.von | einsatz_zeit }} bis {{ einsatz.bis | einsatz_zeit if einsatz.bis else "laufend" }}, {{ wert(einsatz.standort) }}</td></tr>{% endif %}
+    {% if umfeld %}<tr><th>Umfeld laut Gerätebuch</th><td>{% for z in umfeld %}{{ z.label }}: {{ z.text }}{% if not loop.last %}; {% endif %}{% endfor %}<br><span class="klein grau">im Berichtszeitraum; „im Umfeld“ heißt am Standort und in der Nachbarschaft, soweit bekannt</span></td></tr>{% endif %}
   </table>
-  <p class="klein grau">Quelle: {% if geraetebuch_datei %}Gerätebuch ({{ geraetebuch_datei }}){% else %}kein Gerätebuch angegeben{% endif %}; Fotos und Beschreibung des Aufbaus siehe Abschnitt 4.</p>
+  <p class="klein grau">Quelle: {% if geraetebuch %}Gerätebuch ({{ geraetebuch.datei }}, {{ "Gesamtexport" if geraetebuch.format == "enams-full/1" else "Export" }} der App {{ geraetebuch.app_version }}, Stand {{ geraetebuch.erstellt_utc | utc }}){% else %}kein Gerätebuch angegeben{% endif %}; Fotos und Beschreibung des Aufbaus siehe Abschnitt 4.</p>
 </section>
 
 {# ======================= 3. Methode und Messmittel ======================= #}
@@ -195,7 +195,7 @@
     <tr><th>Ort</th><td>{{ wert((einsatz or {}).get('standort')) }}</td></tr>
     <tr><th>Koordinaten (Sonnenstand, Wetter)</th><td>{{ standort | koordinaten }} ({% if standort_ist_default %}{{ standort.name }}, Ersatzstandort{% else %}laut Gerätebuch, bewusst auf {{ standort.gerundet_grad | zahl(1) }}° gerundet{% endif %})</td></tr>
     <tr><th>Zeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC</td></tr>
-    <tr><th>Durchführende Person</th><td data-herkunft="formular">{{ wert(formular.durchfuehrung or (einsatz or {}).get('verantwortlicher')) }}</td></tr>
+    <tr><th>Durchführende Person</th><td data-herkunft="formular">{{ wert(formular.durchfuehrung) }}</td></tr>
   </table>
   <h2>Umgebungsbedingungen</h2>
   {% if geraet.status == "ok" and geraet.umwelt %}

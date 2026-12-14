@@ -7,6 +7,7 @@ from ..dcf77 import bewertung as dcf_bewertung
 from ..erkenner import Kontext
 from ..merkmale import Merkmal
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc
+from ..quellen.geraetebuch import umfeld_wert
 from ..wissen import Kategorie, erkenne
 from .daten import Berichtsdaten
 
@@ -167,4 +168,4 @@ def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, K
         merkmale_je_schwere=schweren, dcf=dcf_res,
         dcf_plausibel=(dcf_res[ref]["anteil_gueltig"] >= min_anteil) if dcf_res else None,
         baender=baender, kategorie_gemessen=kategorie_aus_median(kat_median), kategorie_median=kat_median,
-        einordnung_geraetebuch=(daten.einsatz or {}).get("einordnung"), stoerer=stoerer, ungueltig=ungueltig)
+        einordnung_geraetebuch=umfeld_wert(daten.umfeld, "classification"), stoerer=stoerer, ungueltig=ungueltig)

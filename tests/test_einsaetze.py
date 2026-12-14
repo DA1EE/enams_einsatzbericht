@@ -30,15 +30,17 @@ def test_einsatz_abschnitte():
     assert [x["einsatz"] for x in einsatz_abschnitte({"einsaetze": []}, _tage(14, 15))] == [None]
 
 
-def test_bis_ohne_uhrzeit_zaehlt_einschliesslich():
+def test_ende_ist_ausschliesslich():
+    """Ende laut App ausschließlich (G.3): „bis 20.11. 00:00“ endet vor dem 20.11.; reines Datum steht als …T23:59:59Z."""
     from enams.quellen.geraetebuch import einsatz_abschnitte, einsatz_fuer
-    gb = {"einsaetze": [{"von": _t(16), "bis": _t(20), "standort": "A"}, {"von": _t(20), "bis": _t(22), "standort": "B"},
+    tagesende = dt.datetime(2026, 11, 22, 23, 59, 59, tzinfo=UTC)
+    gb = {"einsaetze": [{"von": _t(16), "bis": _t(20), "standort": "A"}, {"von": _t(20), "bis": tagesende, "standort": "B"},
                         {"von": _t(25), "bis": None, "standort": "C"}]}
     a = einsatz_abschnitte(gb, _tage(16, 26))
     assert [(x["einsatz"] and x["einsatz"]["standort"], x["tage"][0].day, x["tage"][-1].day, [t.day for t in x["teiltage"]])
-            for x in a] == [("A", 16, 20, [20]), ("B", 20, 22, [20]), (None, 23, 24, []), ("C", 25, 26, [])]
-    assert einsatz_fuer(gb, _t(20, 12))["standort"] == "A" and einsatz_fuer(gb, _t(22, 23))["standort"] == "B"
-    assert einsatz_fuer(gb, _t(23, 1)) is None
+            for x in a] == [("A", 16, 19, []), ("B", 20, 22, []), (None, 23, 24, []), ("C", 25, 26, [])]
+    assert einsatz_fuer(gb, _t(19, 23))["standort"] == "A" and einsatz_fuer(gb, _t(20))["standort"] == "B"
+    assert einsatz_fuer(gb, _t(22, 23))["standort"] == "B" and einsatz_fuer(gb, _t(23, 1)) is None
 
 
 HEUTE = _t(33).date()                                                     # Donnerstag, 03.12.2026
@@ -59,7 +61,9 @@ def test_einsatz_waehlen():
     bayreuth, kassel = GERAETEBUCH["einsaetze"]
     assert einsatz_tage(bayreuth, HEUTE) == (_t(16).date(), _t(30).date())            # Bis mit Uhrzeit: bis zu diesem Tag
     assert einsatz_tage(kassel, HEUTE) == (_t(30).date(), HEUTE)                      # laufend: bis heute
-    assert einsatz_tage({"von": _t(1), "bis": _t(20)}, HEUTE) == (_t(1).date(), _t(20).date())   # ohne Uhrzeit einschließlich
+    assert einsatz_tage({"von": _t(1), "bis": _t(20)}, HEUTE) == (_t(1).date(), _t(19).date())   # Ende 00:00 ausschließlich
+    tagesende = dt.datetime(2026, 11, 20, 23, 59, 59, tzinfo=UTC)                                 # reines Datum in der App
+    assert einsatz_tage({"von": _t(1), "bis": tagesende}, HEUTE) == (_t(1).date(), _t(20).date())
     assert einsatz_tage({"von": _t(1), "bis": _t(40)}, HEUTE)[1] == HEUTE              # geplantes Ende in der Zukunft
 
 
@@ -77,7 +81,7 @@ def aufruf(tmp_path, monkeypatch):
     """enams.bericht ohne echte Berichtserzeugung: liefert die Aufträge und die Ausgabe."""
     from enams.bericht import __main__ as cli
     from enams.quellen import geraetebuch as gb
-    (tmp_path / "ENAMS_Geraetebuch.ods").write_bytes(b"")
+    (tmp_path / "enams-logbook_332.json").write_text("{}")
     monkeypatch.setattr(gb, "lese_geraetebuch", lambda pfad: GERAETEBUCH)
     auftraege = []
 
@@ -124,7 +128,7 @@ def test_kein_einsatz_und_neue_version(aufruf, capsys, tmp_path):
 
 
 def test_ohne_geraetebuch_ein_bericht(aufruf, tmp_path):
-    (tmp_path / "ENAMS_Geraetebuch.ods").unlink()
+    (tmp_path / "enams-logbook_332.json").unlink()
     rc, auftraege = aufruf("--from", "2026-11-14", "--to", "2026-12-02")
     assert rc == 0 and len(auftraege) == 1 and auftraege[0].einsatz is None
 

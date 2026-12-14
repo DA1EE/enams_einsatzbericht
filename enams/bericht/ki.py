@@ -190,7 +190,7 @@ def _prozent(x):
 
 
 def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list[dict], stoerbilder: list[dict],
-            eingriffe: list[dict], standort_ist_default: bool, einsatz: dict | None, dcf_cfg: dict, kategorien_rural: dict,
+            eingriffe: list[dict], standort_ist_default: bool, umfeld: list[dict], dcf_cfg: dict, kategorien_rural: dict,
             wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None) -> dict:
     """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen.
     merkmale: Zeilen der Merkmalstabelle (erzeugen._merkmal_zeilen). Je Kategorie nur das Katalogwissen, die Historie und
@@ -204,13 +204,13 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                "gueltig_bis_dbuvm": kz.dcf.get("gueltig_bis"), "plausibel": kz.dcf_plausibel,
                "je_bandbreite": {bw: {"median_dbuvm": w.get("median"), "anteil_gueltig_prozent": _prozent(w.get("anteil_gueltig"))}
                                  for bw, w in kz.dcf.items() if isinstance(w, dict)}}
-    solar = ((einsatz or {}).get("merkmale") or {}).get("solaranlage")
+    umfeld_text = {z["label"]: z["text"] for z in umfeld if z["schluessel"] != "classification"}   # Einordnung: kennzahlen
     return {
         "methode": METHODE,
         "bericht": {"zeitraum": zeitraum["lesbar"], "erster_tag": zeitraum["von"].isoformat(), "letzter_tag": zeitraum["bis"].isoformat(),
                     "tage": zeitraum["tage"], "tage_mit_daten": zeitraum["tage_mit_daten"], "raster_min": raster_min,
                     "baender": baender, "standort_unbekannt_ersatzstandort": standort_ist_default,
-                    **({"solaranlage_laut_geraetebuch": solar} if solar else {})},
+                    **({"umfeld_laut_geraetebuch": umfeld_text} if umfeld_text else {})},
         "abschnitte": {nr: titel for nr, (titel, _) in abschnitte_liste.items()},
         "kennzahlen": {
             "datenabdeckung_prozent": _prozent(kz.abdeckung), "messungen": kz.messungen, "messungen_erwartet": kz.erwartet,
