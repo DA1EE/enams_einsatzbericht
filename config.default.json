@@ -51,6 +51,7 @@
   },
   "knowledge": {
     "catalog": "wissen/kategorien",
+    "frequency_list": "wissen/frequenzliste.yaml",
     "database": "daten/wissen.sqlite"
   },
   "intervention_log": {
@@ -195,7 +196,8 @@
     "max_width_bins": 3,
     "max_per_band": 5,
     "comb_min_lines": 3,
-    "tolerance_bins": 1.5
+    "tolerance_bins": 1.5,
+    "list_tolerance_khz": 0.5
   },
   "broadcast_khz": [[148, 284], [522, 1611], [2300, 2495], [3200, 3400], [3900, 4000], [4750, 5060], [5900, 6200],
                    [7200, 7450], [9400, 9900], [11600, 12100], [13570, 13870], [15100, 15800], [17480, 17900],

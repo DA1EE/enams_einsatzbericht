@@ -280,6 +280,63 @@ def test_dauertraeger_ohne_kamm_rundfunk_und_ft8(cfg):
     rest = [x for x in m if "linien" in x.kennzahlen]
     assert len(rest) == 1 and [round(x["frequenz_khz"]) for x in rest[0].kennzahlen["linien"]] == [8012]   # Kamm, Rundfunk, FT8 nicht
     assert len(einzeln[0].spans) == 3
+    assert "nicht in der Frequenzliste, Störer-Kandidat" in einzeln[0].text and einzeln[0].kennzahlen["frequenzliste"] == []
+    assert rest[0].kennzahlen["linien"][0]["frequenzliste"][0]["bezeichnung"] == "Fester Funkdienst"     # 7450–8100 kHz
+    assert "8011,6 kHz (+12,0 dB, Fester Funkdienst)" in rest[0].text
+    assert rest[0].kennzahlen["frequenzliste"] == {"geprueft": True, "zulaessig": 1, "auffaellig": 0, "ohne_eintrag": 0}
+    assert "nach Frequenzliste Nutzsignale" in rest[0].text
+
+
+def test_dauertraeger_frequenzliste_auffaellig_und_ohne_eintrag(cfg, tmp_path):
+    import copy
+    from enams.helfer import dauertraeger
+    from enams.modell import Spektren
+    liste = tmp_path / "frequenzliste.yaml"
+    liste.write_text("entries:\n"
+                     "  - {from_khz: 7500, to_khz: 8200, label: Fest, service: Fester Funkdienst, assessment: allowed}\n"
+                     "  - {from_khz: 7900, to_khz: 7950, label: Pirat, service: Piratensender, assessment: suspicious}\n"
+                     "  - {from_khz: 7120, to_khz: 7124, label: Bake, service: Bake, assessment: allowed}\n", encoding="utf-8")
+    c = copy.deepcopy(cfg)
+    c["knowledge"]["frequency_list"] = str(liste)
+    rng = np.random.default_rng(3)
+    f = 7.0e6 + BIN * np.arange(int(1.2e6 / BIN))
+    zt = [dt.datetime(2026, 11, 23, h, tzinfo=UTC) for h in range(24)]
+    w = rng.normal(0, 1, (f.size, len(zt)))
+    for fl in [7124.3e3, 7930e3, 8011.7e3, 7600.4e3, 7470e3]:
+        w[np.argmin(np.abs(f - fl))] += 12
+    k = _kontext(c, [zt[0]], traeger=[dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), c)])
+    k.raster_min = 60
+    m = dauertraeger.pruefe(k)
+    band = [x for x in m if "band" in x.kennzahlen]
+    assert len(band) == 1 and "laut Frequenzliste Bake (Bake), zulässig" in band[0].text   # 0,3 kHz über dem Bereich: Toleranz
+    rest = [x for x in m if "linien" in x.kennzahlen][0]
+    assert rest.kennzahlen["frequenzliste"] == {"geprueft": True, "zulaessig": 2, "auffaellig": 1, "ohne_eintrag": 1}
+    pirat = [x for x in rest.kennzahlen["linien"] if round(x["frequenz_khz"]) == 7930][0]
+    assert [e["bezeichnung"] for e in pirat["frequenzliste"]] == ["Pirat", "Fest"]                    # schmalster zuerst
+    assert "1 auffällig (7929,9 kHz), 1 ohne Eintrag (7470,0 kHz) – Nutzsignal oder Störer" in rest.text
+
+
+def test_frequenzliste_zuordnung():
+    from enams.frequenzliste import lade, zuordnen
+    from enams.konfig import WURZEL
+    liste = lade(WURZEL / "wissen" / "frequenzliste.yaml")
+    erwartet = {4279.4: "Seefunk", 6455.0: "Seefunk", 6215.8: "Seefunk Notfrequenz", 5498.6: "Flugfunk",
+                7889.6: "Fester Funkdienst", 8128.6: "Fester Funkdienst/Seefunk", 13560.3: "ISM 13,56 MHz",
+                27158.8: "ISM 27,12 MHz", 24998.8: "Zeitzeichen", 6933.2: "Piratensender"}
+    assert {f: zuordnen(f, liste, 0.5)[0].bezeichnung for f in erwartet} == erwartet
+    assert zuordnen(27158.8, liste)[1].bezeichnung == "CB-Funk"
+    assert zuordnen(6933.2, liste)[0].auffaellig and zuordnen(3807.3, liste) == []
+
+
+def test_frequenzliste_fehlerhafter_eintrag(tmp_path):
+    from enams.frequenzliste import lade
+    p = tmp_path / "f.yaml"
+    p.write_text("entries:\n  - {from_khz: 10, to_khz: 5, label: x, service: y, assessment: allowed}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="liegt über"):
+        lade(p)
+    p.write_text("entries:\n  - {from_khz: 1, to_khz: 5, label: x, service: y, assessment: gut}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="assessment"):
+        lade(p)
 
 
 def test_kammlinien_mit_luecken():

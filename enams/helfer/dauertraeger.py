@@ -8,18 +8,22 @@ Auswertung über den Zeitraum: Anteil je Bin = Mittel der Tagesanteile (fehlende
 benachbarter Bins mit Anteil ≥ min_anteil und höchstens max_breite_bins Breite (breitere Signale sind keine Träger).
 Ausgenommen: Rundfunkbänder, FT8-Bereiche, bekannte Sender (linien.known_khz) und Linien eines Kamms (mindestens
 drei Linien im gleichen Abstand von 2–200 kHz; die meldet der Helfer raster). In einem Amateurfunkband entsteht je Linie
-ein Merkmal (Störer-Kandidat, Gegenprobe mit Frequenzlisten), höchstens max_je_band; die übrigen Linien fasst ein
-Merkmal zusammen (Nutzsignal oder Störer).
+ein Merkmal, höchstens max_per_band; die übrigen Linien fasst ein Merkmal zusammen.
+
+Frequenzliste (0.2.0): Jede Linie wird gegen die zentrale Frequenzliste (knowledge.frequency_list,
+wissen/frequenzliste.yaml) geprüft, mit list_tolerance_khz Toleranz. Der Text nennt den passenden Eintrag (der schmalste,
+ein auffälliger vor einem zulässigen) und zählt im zusammenfassenden Merkmal zulässige, auffällige und Linien ohne Eintrag;
+die Kennzahl frequenzliste enthält alle passenden Einträge.
 """
 from __future__ import annotations
 import datetime as dt
 import numpy as np
-from .. import merkmale as mm
+from .. import frequenzliste as fl, merkmale as mm
 from ..zeitreihen import RUNDFUNK_KHZ, z
 from . import helfer
 
 STANDARD = {"threshold_db": 6.0, "block_bins": 64, "min_fraction": 0.8, "max_width_bins": 3, "max_per_band": 5,
-            "comb_min_lines": 3, "tolerance_bins": 1.5}
+            "comb_min_lines": 3, "tolerance_bins": 1.5, "list_tolerance_khz": 0.5}
 
 
 def tageslinien(sp, cfg: dict) -> dict | None:
@@ -76,8 +80,13 @@ def _in(f_khz: float, bereiche) -> bool:
     return any(a <= f_khz <= b for a, b in bereiche)
 
 
-@helfer("dauertraeger", "0.1.1", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender, Kämme)",
-        ("SCHMALBANDIGER_DAUERTRAEGER",))
+def _haupt(treffer: list[fl.Eintrag]) -> fl.Eintrag | None:
+    """Eintrag für den Text: ein auffälliger vor einem zulässigen, sonst der schmalste."""
+    return next((e for e in treffer if e.auffaellig), treffer[0] if treffer else None)
+
+
+@helfer("dauertraeger", "0.2.0", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender, Kämme), "
+        "geprüft gegen die Frequenzliste", ("SCHMALBANDIGER_DAUERTRAEGER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("dauertraeger", {}).items() if x in STANDARD}, **parameter}
     tage = [t for t in getattr(k, "traeger", []) if t]
@@ -114,13 +123,30 @@ def pruefe(k, **parameter):
               and not any(abs(x["f_hz"] / 1e3 - b) <= 1.0 for b in bekannt)]
     kamm = kammlinien(np.array([x["f_hz"] for x in linien]), p["tolerance_bins"] * bw, p["comb_min_lines"])
     linien = [x for i, x in enumerate(linien) if i not in kamm]
+    liste = fl.aus_konfig(k.cfg)
+    for x in linien:
+        x["liste"] = fl.zuordnen(x["f_hz"] / 1e3, liste, p["list_tolerance_khz"])
 
     def spans(x):
         return [(t["von"], t["bis"] + dt.timedelta(minutes=k.raster_min)) for t in sorted(x["tage"], key=lambda t: t["von"])]
 
     def kennzahl(x):
         return {"frequenz_khz": round(x["f_hz"] / 1e3, 2), "anteil": x["anteil"], "hub_db": x["hub_db"], "breite_bins": x["breite_bins"],
-                "von_mhz": round(x["f_hz"] / 1e6 - 0.002, 4), "bis_mhz": round(x["f_hz"] / 1e6 + 0.002, 4)}
+                "von_mhz": round(x["f_hz"] / 1e6 - 0.002, 4), "bis_mhz": round(x["f_hz"] / 1e6 + 0.002, 4),
+                "frequenzliste": [e.kennzahl() for e in x["liste"]]}
+
+    def einordnung(x) -> str:
+        """Ergebnis der Frequenzliste für eine Linie in einem Amateurfunkband."""
+        if not liste:
+            return "Störer-Kandidat, Frequenz gegen Listen prüfen"
+        e = _haupt(x["liste"])
+        if e is None:
+            return "nicht in der Frequenzliste, Störer-Kandidat"
+        return f"laut Frequenzliste {e.bezeichnung} ({e.dienst}), {fl.BEWERTUNGEN[e.bewertung]}" + (", Störer-Kandidat" if e.auffaellig else "")
+
+    def kurz(x) -> str:
+        e = _haupt(x["liste"])
+        return f"{z(x['f_hz'] / 1e3, 1)} kHz (+{z(x['hub_db'])} dB{', ' + e.bezeichnung if e else ''})"
 
     out, rest = [], []
     for name, (lo, hi) in k.cfg.get("bands_khz", {}).items():
@@ -128,21 +154,36 @@ def pruefe(k, **parameter):
         for x in im_band[:p["max_per_band"]]:
             out.append(mm.Merkmal("Schmalbandiger Dauerträger", "info",
                                   f"{name}: Dauerträger auf {z(x['f_hz'] / 1e3, 2)} kHz, {z(x['hub_db'])} dB über dem Rauschboden, "
-                                  f"in {round(x['anteil'] * 100)} % der Messungen – Störer-Kandidat, Frequenz gegen Listen prüfen",
+                                  f"in {round(x['anteil'] * 100)} % der Messungen – {einordnung(x)}",
                                   spans(x), kategorie="SCHMALBANDIGER_DAUERTRAEGER", kennzahlen={"band": name, **kennzahl(x)}))
         rest += im_band[p["max_per_band"]:]
         linien = [x for x in linien if not lo <= x["f_hz"] / 1e3 <= hi]
     rest += linien
     if rest:
         rest.sort(key=lambda x: -x["hub_db"])
-        liste = ", ".join(f"{z(x['f_hz'] / 1e3, 1)} kHz (+{z(x['hub_db'])} dB)" for x in rest[:10])
+        staerkste = ", ".join(kurz(x) for x in rest[:10])
         von = min(t["von"] for x in rest for t in x["tage"])
         bis = max(t["bis"] for x in rest for t in x["tage"]) + dt.timedelta(minutes=k.raster_min)
+        auff = [x for x in rest if any(e.auffaellig for e in x["liste"])]
+        ohne = [x for x in rest if not x["liste"]]
+        zul = len(rest) - len(auff) - len(ohne)
+        if not liste:
+            ergebnis = "Nutzsignal oder Störer, Gegenprobe mit Frequenzlisten"
+        else:
+            def frequenzen(xs):
+                return ", ".join(z(x["f_hz"] / 1e3, 1) for x in xs[:10]) + (" …" if len(xs) > 10 else "")
+            teile = ([f"{zul} zulässiger Nutzung zugeordnet"] if zul else []) \
+                + ([f"{len(auff)} auffällig ({frequenzen(auff)} kHz)"] if auff else []) \
+                + ([f"{len(ohne)} ohne Eintrag ({frequenzen(ohne)} kHz)"] if ohne else [])
+            ergebnis = "Frequenzliste: " + ", ".join(teile) \
+                + (" – Nutzsignal oder Störer" if auff or ohne else " – nach Frequenzliste Nutzsignale")
         out.append(mm.Merkmal("Schmalbandige Dauerträger", "info",
                               f"{len(rest)} Dauerträger außerhalb der Rundfunkbänder"
                               + (f" (davon {len(rest) - len(linien)} weitere in Amateurfunkbändern)" if len(rest) > len(linien) else "")
-                              + f", die stärksten: {liste}{' …' if len(rest) > 10 else ''} – Nutzsignal oder Störer, Gegenprobe mit Frequenzlisten",
+                              + f", die stärksten: {staerkste}{' …' if len(rest) > 10 else ''} – {ergebnis}",
                               [(von, bis)], kategorie="SCHMALBANDIGER_DAUERTRAEGER",
                               kennzahlen={"linien": [kennzahl(x) for x in rest], "anzahl": len(rest),
+                                          "frequenzliste": {"geprueft": bool(liste), "zulaessig": zul, "auffaellig": len(auff),
+                                                            "ohne_eintrag": len(ohne)},
                                           "bereiche": [{"von_mhz": kennzahl(x)["von_mhz"], "bis_mhz": kennzahl(x)["bis_mhz"]} for x in rest[:10]]}))
     return out

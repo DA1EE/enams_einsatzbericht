@@ -1,0 +1,136 @@
+# Zentrale Frequenzliste: zugewiesene Bereiche und bekannte Frequenzen.
+#
+# Der Helfer dauertraeger prüft jede gefundene Linie gegen diese Liste und nennt im Merkmal die passenden Einträge
+# (der schmalste zuerst). Bereiche dürfen sich überlappen: Ein schmaler Eintrag (Kanal, Teilbereich) präzisiert
+# einen breiten (Zuweisung laut FreqV).
+#
+# Felder je Eintrag (Schlüssel englisch, Texte deutsch, sie erscheinen im Bericht):
+#   from_khz, to_khz  Bereich in kHz, Grenzen eingeschlossen (Pflicht)
+#   label             kurze Bezeichnung für den Berichtstext (Pflicht)
+#   service           Funkdienst oder Nutzung (Pflicht)
+#   assessment        allowed = Nutzung zulässig, passt zum Dauerträger;
+#                     suspicious = auffällig, z. B. bekannt für Piratensender (Pflicht)
+#   note              Erläuterung, Einordnung
+#   source            Quelle der Zuweisung
+#   observed_khz      Dauerträger aus Berichten, die zu diesem Eintrag geführt haben (nur zur Pflege)
+#
+# Pflege: neue Frequenz aus einem Bericht recherchieren, Eintrag ergänzen, version erhöhen, changed setzen.
+
+version: 1
+changed: 2026-12-14
+
+entries:
+  # ---------- Seefunk ----------
+  - from_khz: 4063
+    to_khz: 4438
+    label: Seefunk
+    service: Mobiler Seefunkdienst
+    assessment: allowed
+    note: >-
+      Teilbereich bis 4351 kHz für Küstenfunkstellen, u. a. Breitband- und Morsetelegrafie, Fax, Daten und
+      Fernschreiben.
+    source: FreqV
+    observed_khz: [4279.4]
+
+  - from_khz: 6200
+    to_khz: 6525
+    label: Seefunk
+    service: Mobiler Seefunkdienst
+    assessment: allowed
+    note: Abschnitt bis 6501 kHz für Küstenfunkstellen, z. B. Fax ab 6332,5 kHz.
+    source: FreqV
+    observed_khz: [6455.0]
+
+  - from_khz: 6215
+    to_khz: 6218
+    label: Seefunk Notfrequenz
+    service: Mobiler Seefunkdienst, Kanal 606 (Träger 6215 kHz, Sprache im oberen Seitenband)
+    assessment: allowed
+    note: >-
+      Internationale Not-, Dringlichkeits- und Sicherheitsfrequenz. Zulässig, hier sollte aber nur Not- oder
+      Anrufverkehr stattfinden.
+    source: VO Funk, Anhang 15
+    observed_khz: [6215.8]
+
+  - from_khz: 8100
+    to_khz: 8195
+    label: Fester Funkdienst/Seefunk
+    service: Fester Funkdienst und mobiler Seefunkdienst
+    assessment: allowed
+    source: FreqV
+    observed_khz: [8128.6]
+
+  # ---------- Flugfunk ----------
+  - from_khz: 5480
+    to_khz: 5680
+    label: Flugfunk
+    service: Mobiler Flugfunkdienst (R)
+    assessment: allowed
+    note: >-
+      Kanäle im 3-kHz-Raster, z. B. 5499 kHz; eine Abweichung von etwa 0,4 kHz zum Kanal lässt sich mit einem
+      Messversatz erklären.
+    source: FreqV
+    observed_khz: [5498.6]
+
+  # ---------- Fester Funkdienst und Mobilfunkdienst ----------
+  - from_khz: 6765
+    to_khz: 7000
+    label: Fester Funkdienst
+    service: Fester Funkdienst und Mobilfunkdienst
+    assessment: allowed
+    source: FreqV
+    observed_khz: [6933.2]
+
+  - from_khz: 6925
+    to_khz: 6950
+    label: Piratensender
+    service: Fester Funkdienst und Mobilfunkdienst (zugewiesen); bekannter Bereich für Piratensender
+    assessment: suspicious
+    note: Offiziell Teil von 6765–7000 kHz, in der Praxis bekannt für Piratensender.
+    source: Erfahrungswert
+    observed_khz: [6933.2]
+
+  - from_khz: 7450
+    to_khz: 8100
+    label: Fester Funkdienst
+    service: Fester Funkdienst und mobiler Landfunkdienst
+    assessment: allowed
+    source: FreqV
+    observed_khz: [7889.6]
+
+  # ---------- ISM, CB-Funk ----------
+  - from_khz: 13553
+    to_khz: 13567
+    label: ISM 13,56 MHz
+    service: ISM (Industrie, Wissenschaft, Medizin), 13,56 MHz ± 7 kHz
+    assessment: allowed
+    note: Typisch RFID/NFC und Industrieanlagen. Zulässig, aber kein Kommunikationssignal.
+    source: FreqV
+    observed_khz: [13560.3]
+
+  - from_khz: 26957
+    to_khz: 27283
+    label: ISM 27,12 MHz
+    service: ISM (Industrie, Wissenschaft, Medizin), 27,12 MHz ± 163 kHz
+    assessment: allowed
+    note: Überschneidet sich mit dem CB-Funk.
+    source: FreqV
+    observed_khz: [27158.8]
+
+  - from_khz: 26560
+    to_khz: 27410
+    label: CB-Funk
+    service: CB-Funk, 80 Kanäle im 10-kHz-Raster (26565–27405 kHz)
+    assessment: allowed
+    note: z. B. Kanal 16 = 27155 kHz.
+    source: BNetzA, Allgemeinzuteilung CB-Funk
+    observed_khz: [27158.8]
+
+  # ---------- Normalfrequenz und Zeitzeichen ----------
+  - from_khz: 24990
+    to_khz: 25005
+    label: Zeitzeichen
+    service: Normalfrequenz- und Zeitzeichenfunkdienst
+    assessment: allowed
+    source: FreqV
+    observed_khz: [24998.8]

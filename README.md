@@ -12,6 +12,7 @@ Details: [Architekturdokument](docs/architektur.md)
 | --- | --- |
 | `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`), Berichtserzeugung (`bericht/`) |
 | `wissen/kategorien/` | Wissensdatenbank: Kategorien von Störern und Merkmalen (YAML) |
+| `wissen/frequenzliste.yaml` | Zentrale Frequenzliste: zugewiesene Bereiche und bekannte Frequenzen, gegen die Dauerträger geprüft werden |
 | `tests/` | pytest-Tests |
 | `vorlagen/` | Vorlagen, z. B. Eingriffsprotokoll |
 | `tools/` | Geheimnis- und Versions-Prüfung für Git-Hooks und CI |
