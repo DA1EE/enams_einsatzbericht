@@ -162,6 +162,14 @@ def _span_text(spans, tage_mehrere: bool, max_bereiche: int = 4) -> str:
     return ", ".join(teile)
 
 
+def _span_kurz(spans) -> str:
+    """Zeitbereich in einer Zeile (Executive Summary): ein Bereich wie in den Tabellen, mehrere als Beginn des ersten bis
+    Ende des letzten mit ihrer Anzahl, z. B. „12.12. 00:00–14.12. 23:00 (28×)“."""
+    if len(spans) <= 1:
+        return _span_text(spans, True) if spans else "–"
+    return f"{spans[0][0]:%d.%m. %H:%M}–{spans[-1][1]:%d.%m. %H:%M} ({len(spans)}×)"
+
+
 def _kategorie(katalog, schluessel: str) -> dict:
     """Kategorie für Tabellen: Titel und, bei Störern, ihre Farbe aus dem Wissenskatalog (7k)."""
     k = katalog.get(schluessel)
@@ -264,6 +272,9 @@ def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
                        "hauptkategorie": _kategorie(katalog, x.hauptkategorie)["titel"],
                        "zeit": _span_text(spans, True),              # immer mit Datum
                        "frequenz": ", ".join(f"{_mhz(a)}–{_mhz(b)}" for a, b in bereiche) if bereiche else "ohne Frequenzbezug",
+                       "zeit_kurz": _span_kurz(spans),                # Executive Summary: eine Zeile
+                       "frequenz_kurz": (f"{_mhz(bereiche[0][0])}–{_mhz(bereiche[-1][1])}"
+                                         + (f" ({len(bereiche)}×)" if len(bereiche) > 1 else "")) if bereiche else "–",
                        "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
                        "prioritaet_dbh": x.prioritaet_dbh})
@@ -286,7 +297,21 @@ def _umgebung() -> Environment:
     env.filters["einsatz_zeit"] = einsatz_zeit
     env.filters["utc"] = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
     env.filters["zeitbereiche"] = lambda spans: _span_text(spans, True) if spans else "–"      # immer mit Datum
+    env.filters["skala_farbe"] = diagramme.skala_farbe              # Farbe auf der Skala der Wasserfalldiagramme
+    env.filters["schriftfarbe"] = lambda farbe: sb_mod.schriftfarbe(farbe) if farbe else "inherit"
     return env
+
+
+SUMMARY_DICHTE_MAX = 2
+
+
+def summary_seiten(html: str) -> int:
+    """Seiten der Executive Summary im PDF: nur ihr Abschnitt mit Kopf und Stil der Vorlage, gesetzt von WeasyPrint."""
+    from weasyprint import HTML
+    kopf, rest = html.split("<body>", 1)
+    start = rest.index('<section class="kapitel summary')
+    teil = rest[start:rest.index("</section>", start) + len("</section>")]
+    return len(HTML(string=f"{kopf}<body>{teil}</body></html>", base_url=str(VORLAGE_ORDNER)).render().pages)
 
 
 def historie_dieser_version(a: Auftrag, erzeugt: dt.datetime) -> list[dict]:
@@ -417,6 +442,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     glossar = lade_glossar()
     kontext = {
         "kurztitel": kurztitel, "bericht_id": str(bericht_id), "version": a.version, "erzeugt": erzeugt,
+        "skala": {"von": diagramme.SKALA[0], "bis": diagramme.SKALA[1], "verlauf": diagramme.skala_verlauf()},
+        "summary_dichte": 0,                                    # 0 normal; 1, 2 kompakter, damit sie auf eine Seite passt
         "programm_version": __version__, "vorlage": {"name": VORLAGE_NAME, "version": VORLAGE_VERSION, "owner": VORLAGE_OWNER},
         "logo": _datei_uri(WURZEL / logo_pfad) if logo_pfad else None,
         "formular": {f: a.formular.get(f) for f in FORMULAR_FELDER},
@@ -461,6 +488,14 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         if spektren_pdf:                                         # gleicher Bericht, Wochen-Spektren als Vektorgrafik
             bilder_pdf = {**bilder, "baender": [{**b, "spektren": svg} for b, svg in zip(bilder["baender"], spektren_pdf)]}
             html_pdf = glossar_verlinken(vorlage.render(**{**kontext, "bilder": bilder_pdf}), glossar)
+        kontext_pdf = {**kontext, "bilder": bilder_pdf} if spektren_pdf else kontext
+        for dichte in range(1, SUMMARY_DICHTE_MAX + 1):          # Executive Summary höchstens eine Seite
+            if summary_seiten(html_pdf) <= 1:
+                break
+            html_pdf = glossar_verlinken(vorlage.render(**{**kontext_pdf, "summary_dichte": dichte}), glossar)
+        else:
+            if summary_seiten(html_pdf) > 1:
+                fortschritt("Hinweis: Die Executive Summary ist auch in der kompaktesten Darstellung länger als eine Seite.")
         dateien["pdf"] = a.ausgabe / kontext["dateien"]["pdf"]
         HTML(string=html_pdf, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
 

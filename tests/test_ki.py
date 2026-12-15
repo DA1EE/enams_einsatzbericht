@@ -110,7 +110,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
     e = erzeuge(Auftrag(tageszips=tmp_path, von=tag, bis=tag, ausgabe=tmp_path / "berichte", cfg=cfg, baender=["80 m"],
                         formular={"durchfuehrung": "DL0TST"}, rohdaten_zip=False, pdf=False))
     html = e.dateien["html"].read_text(encoding="utf-8")
-    zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="abschnitt-2"')[0]
+    zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
     assert '<ul class="ki-liste" data-herkunft="ki">' in zusammenfassung and "Kernaussage zwei." in zusammenfassung
     assert '(siehe <a href="#kennzahlen-baender">Abschnitt 6.1</a>)' in zusammenfassung
     assert '<a href="#merkmalsverzeichnis">Anhang B</a>' in zusammenfassung and 'href="#merkmal-' in zusammenfassung
@@ -128,6 +128,37 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
     gefunden = {m["kategorie"] for m in gesehen["merkmale"]}
     assert ohne and not set(ohne) & gefunden and "EINGRIFF_WIRKUNG" not in ohne and "NUTZSIGNAL_FT8" not in ohne
     assert ohne["SOLAR_WECHSELRICHTER"]["geprueft_durch"].startswith("tagesgang ") and ohne["SOLAR_WECHSELRICHTER"]["verfahren"]
+
+
+def test_executive_summary_hoechstens_eine_seite(tmp_path, monkeypatch):
+    """Lange Kernaussagen: Die Executive Summary wird im PDF kompakter gesetzt, bis sie auf eine Seite passt (Seite 2)."""
+    from enams.bericht import erzeugen, ki
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    from enams.konfig import lade
+    from test_bericht import _tages_zip
+    tag = dt.date(2026, 11, 23)
+    _tages_zip(tmp_path, 999, tag, seed=1)
+    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg["weather"]["enabled"] = False
+    satz = ("Eine sehr ausführliche Kernaussage mit vielen Nebensätzen, die das Sprachmodell trotz der Regel "
+            "„genau ein kurzer Satz“ geschrieben hat, damit die Seite voll wird, ") * 5
+    lang = {"text": satz + "Ende.", "merkmale": [], "stoerbilder": [], "abschnitte": ["6.1"]}
+    monkeypatch.setattr(ki, "anfrage", lambda p, s, n: {
+        "antwort": {"kernaussagen": [lang] * 5, "interpretation": [{**lang, "abschnitte": []}] * 2},
+        "modell": "claude-test", "request_id": "r", "stop_reason": "end_turn", "tokens_ein": 1, "tokens_aus": 1})
+    seiten = []
+    zaehlen = erzeugen.summary_seiten
+    monkeypatch.setattr(erzeugen, "summary_seiten", lambda html: seiten.append(zaehlen(html)) or seiten[-1])
+    hinweise = []
+    e = erzeuge(Auftrag(tageszips=tmp_path, von=tag, bis=tag, ausgabe=tmp_path / "berichte", cfg=cfg, baender=["80 m"],
+                        rohdaten_zip=False, pdf=True), fortschritt=hinweise.append)
+    assert seiten[0] > 1 and seiten[-1] == 1 and not any("Executive Summary" in h for h in hinweise)
+    html = e.dateien["html"].read_text(encoding="utf-8")                   # HTML ohne Seiten: normale Dichte
+    assert '<section class="kapitel summary" id="zusammenfassung">' in html
+    assert html.index('id="zusammenfassung"') < html.index('id="inhalt"') < html.index('id="abschnitt-2"')
+    summary = html.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
+    assert "<h1>Executive Summary</h1>" in summary and "DCF77" not in summary
+    assert '<table class="summary-median"' in summary and "<th>Nacht</th>" in summary and "Farbskala wie in den Wasserfalldiagrammen" in summary
 
 
 def test_bericht_ohne_ki_ruft_kein_modell(tmp_path, monkeypatch):

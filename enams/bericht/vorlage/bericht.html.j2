@@ -50,12 +50,65 @@
   <div class="fuss">Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ vorlage.owner }} · erstellt mit ENAMS-Auswertung {{ programm_version }}</div>
 </section>
 
+{# ======================= Executive Summary (Seite 2, höchstens eine Seite) ======================= #}
+{#- summary_dichte 1/2: kompaktere Schrift, falls sie im PDF sonst länger als eine Seite wäre (erzeugen.summary_seiten) -#}
+<section class="kapitel summary{% if summary_dichte %} dichte-{{ summary_dichte }}{% endif %}" id="zusammenfassung">
+  <h1>Executive Summary</h1>
+  {% if standort_ist_default %}
+  <div class="hinweis" data-herkunft="system"><div class="kopf">Standort unbekannt – Ersatzstandort {{ standort.name }}</div>
+    Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für {{ standort.name }}, nicht für den Messort.</div>
+  {% endif %}
+  <table class="schluessel" data-herkunft="messung">
+    <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | datum }}{% endif %}</td></tr>
+    <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen</td></tr>
+    <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | zahl(1, "dB") }} über Rural)</td></tr>
+    <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="#merkmalsverzeichnis">Anhang B</a>)</td></tr>
+    <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale in {{ kz.stoerbilder }} Störbildern (<a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>)</td></tr>
+  </table>
+  <h3>Störbilder</h3>
+  {% if stoerbilder %}
+  {% set mit_prio = stoerbilder | rejectattr("prioritaet_dbh", "none") | sort(attribute="prioritaet_dbh", reverse=true) | list %}
+  {% if mit_prio %}
+  <table class="summary-stoerbilder" data-herkunft="messung">
+    <colgroup><col class="sp-marke"><col class="sp-kategorie"><col class="sp-frequenz"><col class="sp-zeit"><col class="sp-prio"></colgroup>
+    <tr><th></th><th>Kategorie</th><th>Frequenz (MHz)</th><th>Zeitbereich (UTC)</th><th class="zahl">Priorität</th></tr>
+    {% for s in mit_prio[:5] %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ kategorie(s.hauptkategorie, s.farbe) }}{% if s.kategorien | length > 1 %} <span class="grau">+{{ s.kategorien | length - 1 }}</span>{% endif %}</td>
+      <td>{{ s.frequenz_kurz }}</td><td>{{ s.zeit_kurz }}</td><td class="zahl"><b>{{ s.prioritaet_dbh | zahl(0) }}</b> <span class="grau">({{ s.dauer_h | zahl(0, "h") }} × {{ s.erhoehung_db | zahl(1, "dB") }})</span></td></tr>{% endfor %}
+  </table>
+  <p class="klein grau">Die {{ [mit_prio | length, 5] | min }} von {{ kz.stoerbilder }} Störbildern mit der höchsten Priorität (Dauer in h × Erhöhung in dB);
+    (n×) = n getrennte Frequenz- bzw. Zeitbereiche; alle Störbilder in <a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>.</p>
+  {% else %}
+  <p data-herkunft="messung">{{ kz.stoerer }} Störer-Merkmale ergeben {{ kz.stoerbilder }} Störbilder; für keines ließ sich eine Priorität bestimmen
+    (<a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>).</p>
+  {% endif %}
+  {% else %}
+  <p data-herkunft="messung">Die automatischen Prüfungen haben im Berichtszeitraum keine Störer erkannt.</p>
+  {% endif %}
+  <h3>Median je Band in dB über Rural</h3>
+  <table class="summary-median" data-herkunft="messung">
+    <tr><th></th>{% for b in kz.baender %}<th class="zahl">{{ b.band }}</th>{% endfor %}</tr>
+    {% for zeile, feld in (("Tag", "median_tag"), ("Nacht", "median_nacht"), ("Gesamt", "median_gesamt")) %}
+    <tr><th>{{ zeile }}</th>{% for b in kz.baender %}{% set x = b[feld] %}{% set f = x | skala_farbe %}<td class="zahl"{% if f %} style="background: {{ f }}; color: {{ f | schriftfarbe }}"{% endif %}>{{ x | zahl }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  <div class="skala-legende klein grau"><span>{{ skala.von | zahl(0) }}</span><span class="verlauf" style="background: {{ skala.verlauf }}"></span><span>{{ skala.bis | zahl(0) }} dB über Rural</span>
+    <span class="erklaerung">Farbskala wie in den Wasserfalldiagrammen</span></div>
+  <h3>Kernaussagen</h3>
+  {% if ki.verfuegbar %}
+  <ul class="ki-liste" data-herkunft="ki">
+    {% for e in ki.kernaussagen %}<li>{{ e.text }}{{ ki_verweise(e) }}</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p data-herkunft="system">{{ ki_text }}</p>
+  {% endif %}
+</section>
+
 {# ======================= Inhaltsverzeichnis ======================= #}
-<nav class="inhalt kapitel">
+<nav class="inhalt kapitel" id="inhalt">
   <h1>Inhalt</h1>
   <ol>
     <li><a href="#abschnitt-1">1. Rahmen und Identifikation</a></li>
-    <li><a href="#zusammenfassung">Zusammenfassung</a></li>
+    <li><a href="#zusammenfassung">Executive Summary</a></li>
     <li><a href="#abschnitt-2">2. Messobjekt</a></li>
     <li><a href="#abschnitt-3">3. Methode und Messmittel</a></li>
     <li><a href="#abschnitt-4">4. Messbedingungen und Durchführung</a>
@@ -77,52 +130,6 @@
     <li><a href="#glossar">Anhang D: Glossar</a></li>
   </ol>
 </nav>
-
-{# ======================= Zusammenfassung ======================= #}
-<section class="kapitel" id="zusammenfassung">
-  <h1>Zusammenfassung</h1>
-  {% if standort_ist_default %}
-  <div class="hinweis" data-herkunft="system"><div class="kopf">Standort unbekannt – Ersatzstandort {{ standort.name }}</div>
-    Für diesen Einsatz liegen keine Standortdaten vor. Sonnenauf- und -untergang sowie Wetterdaten gelten für {{ standort.name }}, nicht für den Messort.</div>
-  {% endif %}
-  <table class="schluessel" data-herkunft="messung">
-    <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | datum }}{% endif %}</td></tr>
-    <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} ({{ kz.messungen }} von {{ kz.erwartet }} Messungen im {{ raster_min }}-Minuten-Raster; {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen mit Daten)</td></tr>
-    <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="#merkmalsverzeichnis">Anhang B</a>)</td></tr>
-    <tr><th>DCF77-Antennenprüfung</th><td>{% if kz.dcf %}Median {{ kz.dcf[ref_bw].median | zahl(1, "dB(µV/m)") }} bei {{ ref_bw | replace(".", ",") }}, {{ kz.dcf[ref_bw].anteil_gueltig | prozent }} gültig ({{ kz.dcf.gueltig_von | zahl(0) }}–{{ kz.dcf.gueltig_bis | zahl(0) }} dB(µV/m)) → {% if kz.dcf_plausibel %}<span class="bewertung-ok">plausibel</span>{% else %}<span class="bewertung-auffaellig">auffällig</span>{% endif %}{% else %}<span class="leer">keine DCF77-Daten</span>{% endif %}</td></tr>
-    <tr><th>Einordnung</th><td>laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}; gemessen: {{ kz.kategorie_gemessen or "–" }} (Median aller Bänder {{ kz.kategorie_median | zahl(1, "dB") }} über Rural)</td></tr>
-    <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale in {{ kz.stoerbilder }} Störbildern (<a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>)</td></tr>
-  </table>
-  <h3>Störbilder</h3>
-  {% if stoerbilder %}
-  {% set mit_prio = stoerbilder | rejectattr("prioritaet_dbh", "none") | sort(attribute="prioritaet_dbh", reverse=true) | list %}
-  <p data-herkunft="messung">{{ kz.stoerer }} Störer-Merkmale ergeben {{ kz.stoerbilder }} Störbilder{% if mit_prio %}; die
-    {{ [mit_prio | length, 5] | min }} mit der höchsten Priorität (Dauer in h × Erhöhung in dB, darunter klein):{% else %}; für keines ließ sich eine Priorität bestimmen.{% endif %}
-    Vollständige Liste in <a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>.</p>
-  {% if mit_prio %}
-  <table data-herkunft="messung">
-    <tr><th>Störbild</th><th>Kategorie</th><th>Frequenz (MHz)</th><th>Zeitbereich (UTC)</th><th class="zahl">Priorität</th></tr>
-    {% for s in mit_prio[:5] %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{% for k in s.kategorien %}{{ kategorie(k.titel, k.farbe) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
-      <td>{{ s.frequenz }}</td><td>{{ s.zeit }}</td><td class="zahl">{{ prioritaet(s) }}</td></tr>{% endfor %}
-  </table>
-  {% endif %}
-  {% else %}
-  <p data-herkunft="messung">Die automatischen Prüfungen haben im Berichtszeitraum keine Störer erkannt.</p>
-  {% endif %}
-  <h3>Median je Band in dB über Rural</h3>
-  <table data-herkunft="messung">
-    <tr><th>Band</th><th class="zahl">Tag</th><th class="zahl">Nacht</th><th class="zahl">gesamt</th></tr>
-    {% for b in kz.baender %}<tr><td>{{ b.band }}</td><td class="zahl">{{ b.median_tag | zahl }}</td><td class="zahl">{{ b.median_nacht | zahl }}</td><td class="zahl">{{ b.median_gesamt | zahl }}</td></tr>{% endfor %}
-  </table>
-  <h3>Kernaussagen</h3>
-  {% if ki.verfuegbar %}
-  <ul class="ki-liste" data-herkunft="ki">
-    {% for e in ki.kernaussagen %}<li>{{ e.text }}{{ ki_verweise(e) }}</li>{% endfor %}
-  </ul>
-  {% else %}
-  <p data-herkunft="system">{{ ki_text }}</p>
-  {% endif %}
-</section>
 
 {# ======================= 2. Messobjekt ======================= #}
 <section class="kapitel" id="abschnitt-2">
@@ -150,7 +157,7 @@
   <p data-herkunft="system">Texte in schwarzer Schrift beruhen auf Formularangaben, Messdaten oder festen Regeln des Auswerteprogramms.
     Interpretationen eines Sprachmodells erscheinen <span class="ki-beispiel">in blauer Schrift</span> mit Randbalken und dem Kürzel „KI“,
     damit die Trennung auch im Schwarzweißdruck erhalten bleibt.
-    {% if ki.verfuegbar %}In diesem Bericht stammen die Kernaussagen der Zusammenfassung und die Interpretation in Abschnitt 7 vom
+    {% if ki.verfuegbar %}In diesem Bericht stammen die Kernaussagen der Executive Summary und die Interpretation in Abschnitt 7 vom
     Sprachmodell {{ ki.modell }} ({{ ki.anbieter }}). Es erhielt nur Kennzahlen, Merkmale, Störbilder, Eingriffe ohne Personen und das Wissen aus dem
     Katalog, keine Rohdaten. Jede Zahl in diesen Texten wurde automatisch gegen die Eingaben geprüft, jeder Verweis gegen die
     vorhandenen Merkmale, Störbilder und Abschnitte; Texte, die die Prüfung nicht bestehen, werden verworfen.
@@ -173,7 +180,7 @@
     <tr><td>Vorlage {{ vorlage.name }}</td><td>{{ vorlage.version }}</td><td>Berichtslayout</td></tr>
     {% for h in helfer %}<tr><td>Analyse-Helfer {{ h.name }}</td><td>{{ h.version }}</td><td>{{ h.beschreibung }}</td></tr>{% endfor %}
     <tr><td>Störbild-Verfahren stoerbilder</td><td>{{ stoerbild_verfahren.version }}</td><td>{{ stoerbild_verfahren.beschreibung }}</td></tr>
-    {% if ki.verfuegbar %}<tr><td>Sprachmodell ({{ ki.anbieter }})</td><td>{{ ki.modell }}</td><td>Kernaussagen (Zusammenfassung) und Interpretation (Abschnitt 7); nicht Teil der deterministischen Auswertung</td></tr>{% endif %}
+    {% if ki.verfuegbar %}<tr><td>Sprachmodell ({{ ki.anbieter }})</td><td>{{ ki.modell }}</td><td>Kernaussagen (Executive Summary) und Interpretation (Abschnitt 7); nicht Teil der deterministischen Auswertung</td></tr>{% endif %}
     {% if geraet.status == "ok" and geraet.software %}{% for sw in geraet.software %}
     <tr><td>Gerätesoftware</td><td>R_VERS {{ sw.r_vers or "–" }}<br>P_VERS {{ sw.p_vers or "–" }}</td>
       <td>Messung auf dem ENAMS-Gerät, laut Gerätedatenbank{% if geraet.software | length > 1 %}; {{ [(sw.von, sw.bis)] | zeitbereiche }} ({{ sw.messungen }} Messungen){% endif %}</td></tr>
@@ -378,7 +385,7 @@
     des Störbilds über dem Ruhepegel liegt (Messungen ohne das Störbild kurz vor dem Einschalten und nach dem Ausschalten, sonst zur selben
     Uhrzeit an anderen Tagen); ein Absinken zählt als 0.{% if bsp %} Beispiel Störbild {{ bsp.kennung }}: {{ bsp.dauer_h | zahl(1, "h") }}
     × {{ bsp.erhoehung_db | zahl(1, "dB") }} = {{ bsp.prioritaet_dbh | zahl(0) }}.{% endif %} „–“: nicht bestimmbar (ohne Frequenzbereich
-    oder ohne Messungen in Ruhe). Die Tabelle ist nach Störbild sortiert, die wichtigsten nach Priorität stehen in der Zusammenfassung.</p>
+    oder ohne Messungen in Ruhe). Die Tabelle ist nach Störbild sortiert, die wichtigsten nach Priorität stehen in der Executive Summary.</p>
   <p class="klein grau" data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben:
     Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, und Merkmale derselben Kategorie im
     gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend){% endif %}; Verfahren in Abschnitt 5, Spalte Grundlage.

@@ -122,3 +122,33 @@ a.begriff { color: inherit; text-decoration: underline dotted #888; text-decorat
 .kat-farbe { font-size: 1.1em; }
 table.stoerbilder { table-layout: fixed; width: 100%; }
 table.stoerbilder td { overflow-wrap: break-word; hyphens: auto; }
+
+/* Executive Summary (Seite 2, höchstens eine Seite): kompakte Tabellen; dichte-1/-2 setzt erzeugen, wenn sie sonst
+   im PDF länger als eine Seite wäre */
+.summary table { margin-bottom: 2mm; }
+.summary h3 { margin-top: 3mm; }
+.summary table.schluessel th { width: 30%; }
+.summary table.schluessel th, .summary table.schluessel td { padding: 0.7mm 1.6mm; }
+table.summary-stoerbilder { table-layout: fixed; font-size: 8pt; margin-bottom: 0.8mm; }
+table.summary-stoerbilder th, table.summary-stoerbilder td { padding: 0.7mm 1.2mm; }   /* meist eine Zeile, nie gekürzt */
+table.summary-stoerbilder td:last-child { white-space: nowrap; }
+table.summary-stoerbilder col.sp-marke { width: 6%; }
+table.summary-stoerbilder col.sp-kategorie { width: 28%; }
+table.summary-stoerbilder col.sp-frequenz { width: 17%; }
+table.summary-stoerbilder col.sp-zeit { width: 32%; }
+table.summary-stoerbilder col.sp-prio { width: 17%; }
+table.summary-median { table-layout: fixed; font-size: 8pt; margin-bottom: 1mm; }
+table.summary-median th, table.summary-median td { padding: 0.8mm 0.8mm; border-bottom: 0.75pt solid #fff; }
+table.summary-median tr:first-child th { text-align: center; }
+table.summary-median td.zahl { text-align: center; }
+table.summary-median tr th:first-child { width: 11%; text-align: left; }
+.skala-legende { display: flex; align-items: center; gap: 1.5mm; margin-bottom: 1mm; }
+.skala-legende .verlauf { display: inline-block; width: 45mm; height: 2.4mm; }
+.skala-legende .erklaerung { margin-left: 3mm; }
+.summary.dichte-1 { font-size: 8.5pt; line-height: 1.32; }
+.summary.dichte-1 table { font-size: 7.5pt; }
+.summary.dichte-1 ul.ki-liste li { margin-bottom: 0.8mm; }
+.summary.dichte-2 { font-size: 7.8pt; line-height: 1.25; }
+.summary.dichte-2 table { font-size: 7pt; }
+.summary.dichte-2 h3 { margin-top: 2mm; }
+.summary.dichte-2 ul.ki-liste li { margin-bottom: 0.5mm; }

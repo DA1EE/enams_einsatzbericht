@@ -257,6 +257,8 @@ def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_
         def write_pdf(self, ziel):
             Path(ziel).write_bytes(b"%PDF-")
     monkeypatch.setattr(weasyprint, "HTML", HTMLAttrappe)
+    from enams.bericht import erzeugen
+    monkeypatch.setattr(erzeugen, "summary_seiten", lambda html: 1)          # Executive Summary passt (ohne Satz)
     e = erzeuge(Auftrag(tageszips=tmp_path, von=tag, bis=tag, ausgabe=tmp_path / "aus", cfg=cfg, baender=["80 m"],
                         rohdaten_zip=False, wetter_datei=wetter, bildformat=bildformat))
     html = e.dateien["html"].read_text(encoding="utf-8")
@@ -548,7 +550,7 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert len(schalter) == 1 and "BREITBAND_EREIGNIS" in {nr[n]["kategorie"] for n in schalter[0]["merkmale"]}
         assert 'id="stoerbilder"' in html and "<th>Störbild</th>" in anhang_b
         assert 'id="stoerer-merkmale"' in anhang_b and 'class="sb-marke" style="background: #' in anhang_b
-        zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="abschnitt-2"')[0]
+        zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
         assert "<h3>Störbilder</h3>" in zusammenfassung and zusammenfassung.count('class="sb-marke"') == 5
         teil52 = html.split('id="verworfen"')[1].split("</table>")[0]
         assert "27.11. 07:10–07:40" in teil52                                   # Zeitbereich mit Datum

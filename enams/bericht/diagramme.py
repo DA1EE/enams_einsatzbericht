@@ -39,6 +39,20 @@ DPI = 150
 SPALTEN = round(11 * DPI)                         # Pixelspalten der Diagrammbreite (11 Zoll) beim Ausdünnen der Linien
 
 
+def skala_farbe(x: float | None) -> str:
+    """Farbe eines Werts in dB über Rural auf der Farbskala der Wasserfalldiagramme (turbo, SKALA); "" ohne Wert."""
+    if x is None or not np.isfinite(x):
+        return ""
+    t = (min(max(float(x), SKALA[0]), SKALA[1]) - SKALA[0]) / (SKALA[1] - SKALA[0])
+    return matplotlib.colors.to_hex(matplotlib.colormaps["turbo"](t))
+
+
+def skala_verlauf(stufen: int = 10) -> str:
+    """CSS-Farbverlauf (links nach rechts) der Farbskala für die Legende."""
+    werte = np.linspace(SKALA[0], SKALA[1], stufen + 1)
+    return "linear-gradient(to right, " + ", ".join(skala_farbe(w) for w in werte) + ")"
+
+
 def _png(fig) -> bytes:
     puffer = io.BytesIO()
     fig.savefig(puffer, format="png", dpi=DPI, bbox_inches="tight")

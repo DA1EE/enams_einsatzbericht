@@ -1,4 +1,4 @@
-"""KI-Interpretation des Berichts (Architektur 7d, 7g, 7h): Kernaussagen für die Zusammenfassung und Interpretation für
+"""KI-Interpretation des Berichts (Architektur 7d, 7g, 7h): Kernaussagen für die Executive Summary und Interpretation für
 Abschnitt 7, formuliert von einem Sprachmodell (Claude in der Cloud oder ein lokales Modell über Ollama).
 
 - Eingabe: nur Kennzahlen, Merkmale, Störbilder, Eingriffe (ohne Personen und Notizen) und das Wissen aus dem Katalog
