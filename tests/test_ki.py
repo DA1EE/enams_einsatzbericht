@@ -300,3 +300,14 @@ def test_openai_anfrage_schema_und_fehler(monkeypatch):
     del cfg["language_model"]["access"]
     r = ki.interpretiere(_daten(), cfg, _abschnitte())
     assert not r.verfuegbar and "kein API-Schlüssel" in r.grund
+
+
+def test_rural_im_text_ohne_vorzeichen():
+    """Fließtext: negativer Abstand zu Rural als „unter Rural“; die Zahlenprüfung der KI akzeptiert den Betrag."""
+    from enams.bericht import ki
+    from enams.bericht.erzeugen import _umgebung
+    rural = _umgebung().filters["rural"]
+    assert rural(-0.36) == "0,4 dB unter Rural" and rural(11.85) == "11,8 dB über Rural" and rural(-0.36, 2) == "0,36 dB unter Rural"
+    assert rural(-0.04) == "0,0 dB über Rural" and rural(None) == "–"
+    assert ki.fremde_zahlen("Der Rauschboden liegt 0,36 dB unter Rural.", ki.erlaubte_zahlen({"kategorie_median": -0.36})) == []
+    assert "dB unter Rural" in ki.SYSTEM

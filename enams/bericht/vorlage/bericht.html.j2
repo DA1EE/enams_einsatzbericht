@@ -61,7 +61,7 @@
   <table class="schluessel" data-herkunft="messung">
     <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | datum }}{% endif %}</td></tr>
     <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen</td></tr>
-    <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | zahl(1, "dB") }} über Rural)</td></tr>
+    <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | rural }})</td></tr>
     <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="#merkmalsverzeichnis">Anhang B</a>)</td></tr>
     <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale in {{ kz.stoerbilder }} Störbildern (<a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>)</td></tr>
   </table>
@@ -427,7 +427,7 @@
       {{ kz.dcf[ref_bw].anteil_gueltig | prozent }} der Messungen im gültigen Bereich → Antennenaufbau {% if kz.dcf_plausibel %}plausibel{% else %}auffällig{% endif %}.</li>{% endif %}
   </ul>
   <h2>Vergleich mit Erwartungswerten</h2>
-  <p data-herkunft="messung">Einordnung laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}. Gemessen (Median aller Bänder): {{ kz.kategorie_median | zahl(1, "dB") }} über Rural
+  <p data-herkunft="messung">Einordnung laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}. Gemessen (Median aller Bänder): {{ kz.kategorie_median | rural }}
     → {{ kz.kategorie_gemessen or "–" }}{% if kz.einordnung_geraetebuch and kz.kategorie_gemessen %}{% if kz.einordnung_geraetebuch | lower == kz.kategorie_gemessen %} – stimmt mit dem Gerätebuch überein{% else %} – weicht vom Gerätebuch ab{% endif %}{% endif %}.</p>
   <h2>Einschränkungen und Auffälligkeiten</h2>
   <ul data-herkunft="messung">

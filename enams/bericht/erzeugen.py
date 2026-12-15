@@ -291,6 +291,13 @@ def _umgebung() -> Environment:
         s = f"{x:.{stellen}f}".replace(".", ",").replace("-", "−")
         return f"{s} {einheit}" if einheit else s
     env.filters["zahl"] = zahl
+
+    def rural(x, stellen=1):
+        """Abstand zu Rural für Fließtext: negative Werte als „… dB unter Rural“ (Tabellen behalten das Vorzeichen)."""
+        if x is None:
+            return "–"
+        return f"{zahl(abs(x), stellen)} dB {'unter' if round(x, stellen) < 0 else 'über'} Rural"
+    env.filters["rural"] = rural
     env.filters["koordinaten"] = koordinaten_text
     env.filters["prozent"] = lambda x, stellen=1: "–" if x is None else f"{x * 100:.{stellen}f} %".replace(".", ",")
     env.filters["datum"] = lambda t: t.strftime("%d.%m.%Y")

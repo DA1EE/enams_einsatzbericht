@@ -70,6 +70,8 @@ Störbildern. Berechne keine neuen Werte (keine Differenzen, Summen, Anteile, Um
 Ein Programm prüft jede Zahl; ein Text mit einer anderen Zahl wird verworfen.
 - Zahlen im deutschen Format: Komma als Dezimalzeichen, keine Tausendertrennzeichen. Zeiten in UTC wie in den Eingaben, \
 Datum als TT.MM.
+- Werte in dB über Rural: einen negativen Wert schreibst du ohne Vorzeichen als „… dB unter Rural“ (also „0,4 dB unter \
+Rural“, nicht „−0,4 dB über Rural“); positive Werte bleiben „… dB über Rural“.
 - Jeder Eintrag nennt in den Feldern merkmale, stoerbilder und abschnitte, worauf er sich stützt; jede Kernaussage hat \
 mindestens einen Verweis. Erlaubt sind nur Merkmalsnummern, Störbild-Kennungen und Abschnitte aus den Eingaben. Das \
 Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzlich in den Text.

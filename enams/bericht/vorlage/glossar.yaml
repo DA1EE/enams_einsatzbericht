@@ -34,9 +34,11 @@
     Peak-Werte in Bins von ca. 9,8 kHz.
 
 - begriff: dB über Rural
+  formen: [dB unter Rural]
   erklaerung: >-
     Abstand eines Messwerts zur Rauschkategorie Rural nach ITU-R P.372 bei gleicher Bandbreite. 0 dB entspricht dem
     natürlichen Rauschen eines ruhigen ländlichen Standorts; höhere Werte bedeuten mehr Rauschen oder Störungen.
+    Tabellen nennen negative Werte mit Vorzeichen, der Text als „dB unter Rural“.
 
 - begriff: dB(µV/m)
   erklaerung: >-
