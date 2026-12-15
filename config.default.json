@@ -35,7 +35,7 @@
   },
   "report": {
     "logo": "vorlagen/DARC_Logo.svg",
-    "raw_data_zip_manual": true,
+    "raw_data_zip_manual": false,
     "raw_data_zip_automatic": false,
     "bands": ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"],
     "spectra_bandwidth": "2.75 kHz",

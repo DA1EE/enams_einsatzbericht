@@ -453,9 +453,10 @@ def test_historie_ueber_drei_versionen(tmp_path, monkeypatch, cfg):
     monkeypatch.setattr(cli, "lade", lambda *a, **k: cfg)                    # Testkonfiguration, kein Wetterabruf
     for var in ("ENAMS_EDITOR", "VISUAL", "EDITOR"):
         monkeypatch.delenv(var, raising=False)
-    basis = ["--day-zips", str(ordner), "--output", str(ausgabe), "--html-only", "--no-raw-data",
+    basis = ["--day-zips", str(ordner), "--output", str(ausgabe), "--html-only",                   # Rohdaten-ZIP: Default aus
              "--weather-file", str(wetter), "--intervention-log", str(tmp_path / "kein.sqlite")]
     assert cli.main([*basis, "--from", "2026-11-23", "--to", "2026-11-23", "--bands", "80 m"]) == 0
+    assert not list(ausgabe.glob("*_Rohdaten.zip"))
     bericht_id = json.loads(next(ausgabe.glob("*_Protokoll.json")).read_text(encoding="utf-8"))["bericht_id"]
     neu = [*basis, "--report-id", bericht_id]                                # Zeitraum, Bänder und Version von v1
 

@@ -1,7 +1,7 @@
 """Einsatzbericht von der Kommandozeile erzeugen.
 
   python -m enams.bericht --day-zips <Ordner> --from 2026-11-23 --to 2026-11-29
-  python -m enams.bericht --day-zips <Ordner> --from 2026-11-23 --to 2026-11-29 --bands "80 m" "40 m" --no-raw-data
+  python -m enams.bericht --day-zips <Ordner> --from 2026-11-23 --to 2026-11-29 --bands "80 m" "40 m" --raw-data   (mit Rohdaten-ZIP)
   python -m enams.bericht --day-zips <Ordner> --report-id 019aeb2c-... -m "Bänder 40 m und 20 m ergänzt"   (neue Version)
   python -m enams.bericht --day-zips <Ordner> --deployment Kassel           (ganzer Einsatz laut Gerätebuch)
   python -m enams.bericht --day-zips <Ordner> --weeks                       (laufende Woche, Montag bis heute)
@@ -68,8 +68,8 @@ def main(argv=None) -> int:
     ap.add_argument("--predecessor", dest="vorgaenger", type=Path, metavar="LOG",
                     help="Protokoll (JSON) der Vorgängerversion, falls nicht im Ausgabeordner")
     z = ap.add_mutually_exclusive_group()
-    z.add_argument("--raw-data", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen")
-    z.add_argument("--no-raw-data", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP")
+    z.add_argument("--raw-data", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen (Default: report.raw_data_zip_manual, aus)")
+    z.add_argument("--no-raw-data", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP, auch wenn report.raw_data_zip_manual es vorsieht")
     ap.add_argument("--html-only", dest="nur_html", action="store_true", help="kein PDF erzeugen")
     ap.add_argument("--image-format", dest="bildformat", choices=("webp", "png"), default="webp",
                     help="Format der Diagramme im Bericht: webp (verlustfrei als WebP, im PDF die Wochen-Spektren als "

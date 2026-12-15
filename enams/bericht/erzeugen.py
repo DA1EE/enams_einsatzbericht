@@ -387,7 +387,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     a.ausgabe.mkdir(parents=True, exist_ok=True)
     dateien: dict[str, Path] = {}
 
-    mit_zip = bc.get("raw_data_zip_manual", True) if a.rohdaten_zip is None else a.rohdaten_zip
+    mit_zip = bc.get("raw_data_zip_manual", False) if a.rohdaten_zip is None else a.rohdaten_zip
     rohdaten = None
     if mit_zip:
         fortschritt("Packe Rohdaten …")
