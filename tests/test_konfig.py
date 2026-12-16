@@ -41,6 +41,38 @@ def test_umgebungsvariable_hat_vorrang(tmp_path, monkeypatch):
     assert cfg["database"]["access"]["password"] == "aus-secret"
 
 
+def test_umgebungsvariable_aus_datei(tmp_path, monkeypatch):
+    """Docker-Secret: <VARIABLE>_FILE nennt die Datei; der Schlüssel steht nicht in der Umgebung."""
+    from enams.konfig import lade
+    datei = tmp_path / "anthropic_api_key"
+    datei.write_text("sk-aus-datei\n", encoding="utf-8")  # geheimnis-pruefung: ignorieren
+    monkeypatch.setenv("ENAMS_LLM_API_KEY_FILE", str(datei))
+    monkeypatch.setenv("ENAMS_OPENAI_API_KEY_FILE", "/dev/null")             # Platzhalter: nicht eingerichtet
+    monkeypatch.delenv("ENAMS_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ENAMS_OPENAI_API_KEY", raising=False)
+    lokal = tmp_path / "l.json"
+    lokal.write_text(json.dumps({"language_model": {"access": {"openai": {"api_key": "aus-lokal"}}}}), encoding="utf-8")  # geheimnis-pruefung: ignorieren
+    cfg = lade(WURZEL / "config.default.json", lokal)
+    assert cfg["language_model"]["access"]["anthropic"]["api_key"] == "sk-aus-datei"
+    assert cfg["language_model"]["access"]["openai"]["api_key"] == "aus-lokal"      # leere Datei überschreibt nicht
+    monkeypatch.setenv("ENAMS_LLM_API_KEY", "direkt")                                # Variable selbst hat Vorrang
+    assert lade(WURZEL / "config.default.json", lokal)["language_model"]["access"]["anthropic"]["api_key"] == "direkt"
+    monkeypatch.delenv("ENAMS_LLM_API_KEY")
+    monkeypatch.setenv("ENAMS_LLM_API_KEY_FILE", str(tmp_path / "fehlt"))
+    with pytest.raises(ValueError, match="ENAMS_LLM_API_KEY_FILE"):
+        lade(WURZEL / "config.default.json", lokal)
+
+
+def test_modell_mit_eigener_url(tmp_path):
+    """Modelle im Netz: url je Modell hat Vorrang vor language_model.access.ollama.url."""
+    from enams.bericht import ki
+    cfg = {"language_model": {"access": {"ollama": {"url": "http://127.0.0.1:11435"}},
+                              "models": {"lokal": {"provider": "ollama", "model": "qwen4:latest"},
+                                         "nas": {"provider": "ollama", "model": "qwen3:8b", "url": "http://192.168.10.5:11434"}}}}
+    assert ki.parameter(cfg, "lokal")["url"] == "http://127.0.0.1:11435"
+    assert ki.parameter(cfg, "nas")["url"] == "http://192.168.10.5:11434"
+
+
 def test_gitignore_schuetzt_lokale_datei():
     zeilen = (WURZEL / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "config.local.json" in zeilen and "testdaten/" in zeilen

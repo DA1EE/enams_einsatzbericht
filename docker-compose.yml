@@ -1,27 +1,73 @@
 # ENAMS-Auswertung mit Docker Compose (Rechner im lokalen Netz oder Synology NAS, siehe README „Betrieb mit Docker“).
 # Ordner auf dem Host stehen in .env neben dieser Datei (Vorlage: vorlagen/docker.env):
 #   ENAMS_QUELLCODE         Ordner mit Dockerfile und Code (Build-Kontext)       Default .
-#   ENAMS_ORDNER_TAGESZIPS  Tages-ZIPs <Station>_<Datum>.zip und Gerätebuch (enams-logbook_*.json/enams-full_*.json); der Abgleich mit der
-#                           Gerätedatenbank (enams.abruf, enams.bericht --from-database) schreibt fehlende Tage hinein
+#   ENAMS_ORDNER_TAGESZIPS  Tages-ZIPs <Station>_<Datum>.zip; der Abgleich mit der Gerätedatenbank (enams.abruf,
+#                           enams.bericht --from-database) schreibt fehlende Tage hinein
+#   ENAMS_EQUIPMENT_LOG_DIR Exporte der App (enams-full_*.json, enams-logbook_*.json), nur lesend als /geraetebuch;
+#                           Default: der Ordner der Tages-ZIPs
 #   ENAMS_ORDNER_DATEN      Wissensdatenbank und Eingriffsprotokoll (SQLite)     Default ./daten
 #   ENAMS_ORDNER_BERICHTE   erzeugte Berichte (PDF, HTML, Protokoll, ZIP)        Default ./berichte
-#   ENAMS_ORDNER_KONFIG     config.local.json mit Zugangsdaten, ggf. Logo        Default ./konfig
+#   ENAMS_ORDNER_KONFIG     config.local.json (ohne Cloud-Schlüssel), ggf. Logo  Default ./konfig
 #   ENAMS_UID, ENAMS_GID    Benutzerkennung, unter der die Dateien entstehen     Default 1000
+# Weboberfläche (Dienst web):
+#   ENAMS_WEB_PORT              Port                                              Default 8765
+#   ENAMS_WEB_ALLOWED_NETWORKS  Netze, aus denen die Seite aufgerufen werden darf Default 192.168.10.0/24
+#   ENAMS_WEB_HOSTNAMES         weitere Namen der Seite, z. B. nas.fritz.box (IP-Adressen gelten immer)
+# Schlüssel für Cloud-Modelle bleiben außerhalb des Containers: je eine Datei auf dem Host, außerhalb des per
+# Synology Drive synchronisierten Projektordners. Docker reicht sie nur zur Laufzeit unter /run/secrets durch; im
+# Image, in der Konfiguration und in den Umgebungsvariablen des Containers stehen sie nicht.
+#   ENAMS_SECRET_ANTHROPIC_API_KEY  Datei mit dem Schlüssel für Claude            Default /dev/null (keiner)
+#   ENAMS_SECRET_OPENAI_API_KEY     Datei mit dem Schlüssel für ChatGPT           Default /dev/null (keiner)
+# Laptop: COMPOSE_FILE=docker-compose.yml:docker-compose.laptop.yml in .env (Host-Netz für das lokale Ollama).
 # Aufruf:
 #   docker compose build
+#   docker compose up -d web                                        # Weboberfläche, http://<Rechner>:8765/
 #   docker compose run --rm enams enams.bericht --from 2026-11-23 --to 2026-11-29
 #   docker compose run --rm enams enams.helfer list
 #   docker compose run --rm enams enams.abruf                       # letzte 7 Tage aus der Gerätedatenbank
 #   docker compose run --rm enams enams.bericht --from-database --from 2026-11-23 --to 2026-11-29
 name: enams
 
+x-gemeinsam: &gemeinsam
+  build: ${ENAMS_QUELLCODE:-.}
+  image: enams-auswertung:latest
+  user: "${ENAMS_UID:-1000}:${ENAMS_GID:-1000}"
+  volumes:
+    - ${ENAMS_ORDNER_TAGESZIPS:?ENAMS_ORDNER_TAGESZIPS in .env setzen (Ordner mit den Tages-ZIPs)}:/tageszips
+    - ${ENAMS_EQUIPMENT_LOG_DIR:-${ENAMS_ORDNER_TAGESZIPS}}:/geraetebuch:ro
+    - ${ENAMS_ORDNER_DATEN:-./daten}:/app/daten
+    - ${ENAMS_ORDNER_BERICHTE:-./berichte}:/app/berichte
+    - ${ENAMS_ORDNER_KONFIG:-./konfig}:/konfig
+  secrets:
+    - anthropic_api_key
+    - openai_api_key
+  environment:
+    ENAMS_LLM_API_KEY_FILE: /run/secrets/anthropic_api_key       # nur der Pfad; der Schlüssel steht in der Datei
+    ENAMS_OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+
 services:
   enams:
-    build: ${ENAMS_QUELLCODE:-.}
-    image: enams-auswertung:latest
-    user: "${ENAMS_UID:-1000}:${ENAMS_GID:-1000}"
-    volumes:
-      - ${ENAMS_ORDNER_TAGESZIPS:?ENAMS_ORDNER_TAGESZIPS in .env setzen (Ordner mit den Tages-ZIPs)}:/tageszips
-      - ${ENAMS_ORDNER_DATEN:-./daten}:/app/daten
-      - ${ENAMS_ORDNER_BERICHTE:-./berichte}:/app/berichte
-      - ${ENAMS_ORDNER_KONFIG:-./konfig}:/konfig
+    <<: *gemeinsam
+
+  web:
+    <<: *gemeinsam
+    init: true                       # Signale und beendete Berichtsprozesse sauber behandeln
+    restart: unless-stopped
+    command:
+      - enams.starter
+      - --host=0.0.0.0
+      - --port=${ENAMS_WEB_PORT:-8765}
+      - --allowed-networks=${ENAMS_WEB_ALLOWED_NETWORKS:-192.168.10.0/24}
+      - --hostname=${ENAMS_WEB_HOSTNAMES:-}
+      - --browse-root=/tageszips
+      - --browse-root=/geraetebuch
+      - --browse-root=/app/berichte
+      - --no-browser
+    ports:
+      - "${ENAMS_WEB_PORT:-8765}:${ENAMS_WEB_PORT:-8765}"
+
+secrets:
+  anthropic_api_key:
+    file: ${ENAMS_SECRET_ANTHROPIC_API_KEY:-/dev/null}
+  openai_api_key:
+    file: ${ENAMS_SECRET_OPENAI_API_KEY:-/dev/null}

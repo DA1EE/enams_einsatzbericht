@@ -10,7 +10,7 @@ Details: [Architekturdokument](docs/architektur.md)
 
 | Ordner / Datei | Inhalt |
 | --- | --- |
-| `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`), Berichtserzeugung (`bericht/`) |
+| `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`), Berichtserzeugung (`bericht/`), Weboberfläche zum Starten (`starter/`) |
 | `wissen/kategorien/` | Wissensdatenbank: Kategorien von Störern und Merkmalen (YAML) |
 | `wissen/frequenzliste.yaml` | Zentrale Frequenzliste: zugewiesene Bereiche und bekannte Frequenzen, gegen die Dauerträger geprüft werden |
 | `tests/` | pytest-Tests |
@@ -71,6 +71,7 @@ bewusst auf die Anfrage.
 | `python -m enams.bericht --from-database --from … --to …` | wie oben, fehlende Tage vorher aus der Datenbank holen; Kalibrierdatum, Gerätesoftware und Umweltdaten aus der Datenbank in den Bericht |
 |  | Umfasst der Zeitraum mehrere Einsätze laut Gerätebuch, entsteht je Einsatz ein eigener Bericht; der Tag eines Wechsels gehört zu beiden, Tage ohne Einsatz werden nicht ausgewertet |
 |  | Störer-Merkmale werden zu Störbildern A, B … zusammengefasst: gleichzeitig (Korrelation ≥ `interference_patterns.correlation_min`, Default 0,8) und wiederkehrend (gleiche Kategorie, Frequenzbereiche decken sich zu ≥ `interference_patterns.frequency_overlap_min`, Default 0,5); die Diagramme zeigen die Störbilder in der Farbe ihrer Kategorie, der Bericht sortiert sie nach Priorität (Dauer in h × Erhöhung des Rauschbodens in dB) |
+| `python -m enams.starter` | Weboberfläche auf `http://127.0.0.1:8765/`: Formular für die Optionen des Berichts (Einsatz aus dem Gerätebuch oder Zeitraum, Gerätebuch, KI-Auswertung und Modell, Datenbankabgleich, Rohdaten, neue Version eines bestehenden Berichts), Ordner und Dateien auch per Dateidialog; Start mit Live-Ausgabe und Links zu den erzeugten Dateien; `--port`, `--no-browser` |
 | `python -m enams.protokoll import enams-interventions_332_….json` | Eingriffe vor Ort aus der App (`enams-interventions/1` oder Gesamtexport `enams-full/1`, geprüft gegen das JSON-Schema) oder der Vorlage (`.csv`, dann mit `--station`) ins Eingriffsprotokoll `daten/protokoll.sqlite`; erneuter Import erzeugt keine Doppel, in der App gelöschte Eingriffe des Exportzeitraums werden entfernt. `… list --station 332 --from … --to …` zeigt sie mit den Buchstaben wie im Bericht |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
@@ -87,9 +88,60 @@ fehlende Tage holt `enams.abruf` bzw. `enams.bericht --from-database` aus der Da
 | Ordner im Container | Inhalt | Variable in `.env` |
 | --- | --- | --- |
 | `/tageszips` | Tages-ZIPs und Gerätebuch aus der App (`enams-logbook_*.json` oder `enams-full_*.json`, der neueste gilt); der Abgleich schreibt fehlende Tage hinein | `ENAMS_ORDNER_TAGESZIPS` |
+| `/geraetebuch` | Exporte der App, nur lesend (für die Weboberfläche und `--equipment-log /geraetebuch/…`) | `ENAMS_EQUIPMENT_LOG_DIR` (Default: Ordner der Tages-ZIPs) |
 | `/app/daten` | Wissensdatenbank, Eingriffsprotokoll (SQLite) | `ENAMS_ORDNER_DATEN` (Default `./daten`) |
 | `/app/berichte` | erzeugte Berichte | `ENAMS_ORDNER_BERICHTE` (Default `./berichte`) |
 | `/konfig` | `config.local.json` mit Zugangsdaten, Logo, Formular-YAML | `ENAMS_ORDNER_KONFIG` (Default `./konfig`) |
+
+**Weboberfläche im Container**
+
+`docker compose up -d web` startet den Starter (`enams.starter`) als dauerhaften Dienst. Er ist erreichbar unter
+`http://<Rechner>:8765/` (Port `ENAMS_WEB_PORT`) und läuft nach einem Neustart des Rechners wieder an; beenden mit
+`docker compose stop web`.
+
+- **Zugriff:** nur von diesem Rechner und aus `ENAMS_WEB_ALLOWED_NETWORKS` (Default `192.168.10.0/24`). Aufruf über
+  die IP-Adresse oder den Rechnernamen; weitere Namen in `ENAMS_WEB_HOSTNAMES`.
+- **Ordner:** Die Seite bietet nur die eingehängten Ordner `/tageszips`, `/geraetebuch` und `/app/berichte` an und
+  nimmt keine Pfade außerhalb davon an.
+- **Laufender Bericht:** Ein Neustart des Containers (auch `docker compose build` mit anschließendem `up`) bricht
+  ihn ab.
+- **Ruhezustand:** Der Container hält den Rechner nicht wach. Den Haken dafür gibt es nur im Starter ohne Container.
+
+**Sprachmodelle im Container**
+
+- **Laptop:** Mit `COMPOSE_FILE=docker-compose.yml:docker-compose.laptop.yml` in der `.env` nutzen die Container das
+  Netz des Rechners (Host-Netz). Sie erreichen das lokale Ollama dann unter derselben Adresse wie die Programme auf
+  dem Rechner (`127.0.0.1:11435`), ohne dass Ollama anders eingestellt werden muss. Die Weboberfläche liegt dort auf
+  Port 8766 (`ENAMS_WEB_PORT`), damit 8765 für den Starter ohne Container frei bleibt.
+- **Modelle im Netz:** Ein Modell auf einem anderen Rechner, z. B. im Modell-Container der NAS, bekommt in
+  `config.local.json` eine eigene `url`. Die gilt dann vor `language_model.access.ollama.url`:
+
+  ```json
+  {"language_model": {"models": {
+    "nas-qwen": {"provider": "ollama", "model": "qwen3:8b", "url": "http://192.168.10.5:11434", "timeout_s": 7200}}}}
+  ```
+
+**Schlüssel für Cloud-Modelle außerhalb des Containers**
+
+Die Schlüssel für Claude und ChatGPT gehören nicht in `konfig/config.local.json`, sondern je in eine eigene Datei.
+Die Datei liegt außerhalb des per Synology Drive synchronisierten Projektordners und enthält nur den Schlüssel:
+
+```sh
+mkdir -p ~/.config/enams && install -m 600 /dev/null ~/.config/enams/anthropic_api_key
+nano ~/.config/enams/anthropic_api_key                       # Schlüssel eintragen
+echo 'ENAMS_SECRET_ANTHROPIC_API_KEY=/home/BENUTZER/.config/enams/anthropic_api_key' >> .env
+```
+
+- **Durchreichen:** Docker reicht die Datei nur zur Laufzeit als Secret unter `/run/secrets/anthropic_api_key` durch.
+  Das Programm liest sie über `ENAMS_LLM_API_KEY_FILE`, die Variable enthält also nur den Pfad.
+- **Nicht gespeichert:** Im Image, in der Konfiguration, in den Umgebungsvariablen und in `docker inspect` steht der
+  Schlüssel nicht.
+- **Rechte:** Besitzer der Datei muss die Benutzerkennung des Containers sein (`ENAMS_UID`).
+- **Ohne Eintrag:** Fehlt `ENAMS_SECRET_…`, steht an seiner Stelle `/dev/null`, also kein Schlüssel.
+- **ChatGPT:** Für ChatGPT gilt dasselbe mit `ENAMS_SECRET_OPENAI_API_KEY`.
+
+`<VARIABLE>_FILE` funktioniert für alle Zugangsdaten aus Abschnitt 3a der Architektur (z. B. `ENAMS_DB_PASSWORD_FILE`),
+auch ohne Docker.
 
 **Datenbank des Empfängers**
 
@@ -114,6 +166,7 @@ docker compose build
 docker compose run --rm enams enams.helfer list
 docker compose run --rm enams enams.bericht --from 2026-11-23 --to 2026-11-29
 docker compose run --rm enams enams.bericht --from-database --from 2026-12-01 --to 2026-12-07
+docker compose up -d web                      # Weboberfläche, auf dem Laptop http://127.0.0.1:8766/
 ```
 
 Die Berichte landen in `berichte/` wie beim Aufruf ohne Container. Ohne `-m` öffnet eine neue Berichtsversion im

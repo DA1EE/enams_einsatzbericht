@@ -23,7 +23,9 @@ LOKAL_VORLAGE = {
 }
 # Schlüsselnamen, die in der Default-Datei leer bleiben müssen (auch die alten deutschen)
 GEHEIM = {"passwort", "password", "api_schluessel", "api_key", "token", "secret"}
-# Umgebungsvariablen haben Vorrang (z. B. Docker-Secrets): Variable -> Pfad in der Konfiguration
+# Umgebungsvariablen haben Vorrang: Variable -> Pfad in der Konfiguration. Zu jeder gibt es <VARIABLE>_FILE mit dem Pfad
+# einer Datei, die den Wert enthält (Docker-Secrets unter /run/secrets): Der Schlüssel bleibt dann in einer Datei auf
+# dem Host und steht weder im Image noch in der Konfiguration oder den Umgebungsvariablen des Containers.
 UMGEBUNG = {
     "ENAMS_DB_HOST": ("database", "access", "host"),
     "ENAMS_DB_USER": ("database", "access", "user"),
@@ -158,12 +160,24 @@ def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD
             cfg = _zusammenfuehren(cfg, _alte_schluessel(json.load(fh)))
     if umgebung:
         for var, pfad in UMGEBUNG.items():
-            if os.environ.get(var):
+            wert = os.environ.get(var) or _aus_datei(os.environ.get(f"{var}_FILE"), var)
+            if wert:
                 ziel = cfg
                 for k in pfad[:-1]:
                     ziel = ziel.setdefault(k, {})
-                ziel[pfad[-1]] = os.environ[var]
+                ziel[pfad[-1]] = wert
     return cfg
+
+
+def _aus_datei(pfad: str | None, var: str) -> str | None:
+    """Wert aus der Datei von <VARIABLE>_FILE (Zeilenende entfernt); leere Datei (z. B. /dev/null als Platzhalter
+    eines nicht eingerichteten Docker-Secrets) = nicht gesetzt. Fehlt die Datei: Fehler mit dem Namen der Variable."""
+    if not pfad:
+        return None
+    try:
+        return Path(pfad).read_text(encoding="utf-8").strip() or None
+    except OSError as fehler:
+        raise ValueError(f"{var}_FILE: Datei {pfad} nicht lesbar ({fehler.strerror})") from fehler
 
 
 def standort(einsatz: dict | None, cfg: dict) -> tuple[dict, bool]:

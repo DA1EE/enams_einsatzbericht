@@ -1,0 +1,12 @@
+# Ergänzung für den Laptop: Die Container nutzen das Netz des Rechners (Host-Netz). So erreichen sie das lokale
+# Ollama (Alpaca, lauscht nur auf 127.0.0.1:11435) unter derselben Adresse wie die Programme auf dem Rechner, und
+# Modelle im Netz wie gewohnt. Die Weboberfläche lauscht dann direkt auf dem Port des Rechners (ENAMS_WEB_PORT,
+# auf dem Laptop 8766, damit der Starter ohne Container auf 8765 frei bleibt).
+# Einschalten in der .env neben docker-compose.yml:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.laptop.yml
+services:
+  enams:
+    network_mode: host
+  web:
+    network_mode: host
+    ports: !reset []

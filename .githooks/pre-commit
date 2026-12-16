@@ -1,6 +1,12 @@
 #!/bin/sh
-# Verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien
+# Verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien (eigenes Skript und gitleaks, falls installiert)
 # und prüft, dass jede Versionsnummer je Commit höchstens einmal steigt.
 wurzel="$(git rev-parse --show-toplevel)"
 python3 -I "$wurzel/tools/geheimnis_pruefung.py" --staged || exit 1
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --verbose --no-banner \
+    || { echo "Commit abgebrochen: gitleaks meldet mögliche Geheimnisse." >&2; exit 1; }
+else
+  echo "Hinweis: gitleaks ist nicht installiert, nur tools/geheimnis_pruefung.py hat geprüft." >&2
+fi
 exec python3 -I "$wurzel/tools/versions_pruefung.py" --staged

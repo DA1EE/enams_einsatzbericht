@@ -9,7 +9,7 @@ gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
 
 @pytest.mark.parametrize("zeile", [
     '{"passwort": "Geheim123"}',  # geheimnis-pruefung: ignorieren
-    "api_key = 'abcd1234efgh'",  # geheimnis-pruefung: ignorieren
+    "api_key = 'abcd1234efgh'",  # geheimnis-pruefung: ignorieren  gitleaks:allow
     "-----BEGIN RSA PRIVATE KEY-----",  # geheimnis-pruefung: ignorieren
     "mysql -h host -u enams -pGeheim",  # geheimnis-pruefung: ignorieren
     "url = 'mysql://enams:Geheim@host/db'",  # geheimnis-pruefung: ignorieren

@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ENAMS – Bericht erzeugen</title>
+<style>
+:root {
+  --grund: #f4f5f7; --karte: #ffffff; --linie: #dde1e6; --text: #1d2329; --leise: #5f6b76;
+  --akzent: #1f6feb; --akzent-text: #ffffff; --akzent-hell: #e7f0fe;
+  --gut: #1a7f37; --gut-hell: #e6f4ea; --warn: #9a6700; --warn-hell: #fff4d6; --schlecht: #c62828; --schlecht-hell: #fde8e8;
+  --log-grund: #0f1419; --log-text: #d6dde4;
+  --radius: 10px; --mono: ui-monospace, "SFMono-Regular", "DejaVu Sans Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #111418; --karte: #1a1f25; --linie: #2d343c; --text: #e3e8ed; --leise: #97a3ae;
+    --akzent: #4c8df6; --akzent-hell: #1c2b42; --gut: #4ac26b; --gut-hell: #15301e; --warn: #d9a520; --warn-hell: #3a2f12;
+    --schlecht: #ff6b6b; --schlecht-hell: #3d1a1a; --log-grund: #0a0d10;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--grund); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: baseline; gap: .75rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--linie); background: var(--karte); }
+header h1 { font-size: 1.1rem; margin: 0; }
+header span { color: var(--leise); }
+main { display: grid; gap: 1.25rem; padding: 1.25rem 1.5rem 2rem; max-width: 1400px; margin: 0 auto; }
+@media (min-width: 1050px) { main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } aside { position: sticky; top: 1.25rem; } }
+.spalte { display: grid; gap: 1rem; }
+.karte { background: var(--karte); border: 1px solid var(--linie); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: .7rem; }
+h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 0; }
+h3 { font-size: .95rem; margin: .25rem 0 0; }
+label { display: grid; gap: .25rem; font-weight: 500; }
+label > span.klein, .hinweis { font-weight: 400; color: var(--leise); font-size: .87rem; margin: 0; }
+input[type=text], input[type=date], input[type=number], select, textarea {
+  font: inherit; color: inherit; background: var(--grund); border: 1px solid var(--linie); border-radius: 7px; padding: .45rem .6rem; width: 100%; min-width: 0;
+}
+textarea { resize: vertical; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 1px; }
+.check { display: flex; align-items: flex-start; gap: .55rem; font-weight: 400; }
+.check input { margin-top: .2rem; width: 1rem; height: 1rem; accent-color: var(--akzent); flex: none; }
+.feld { display: grid; gap: .25rem; }
+.feld > label { font-weight: 500; }
+.pfad { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: stretch; }
+.pfad button { white-space: nowrap; }
+.reihe { display: grid; grid-template-columns: 1fr 1fr auto; gap: .6rem; align-items: end; }
+.umschalter { display: flex; flex-wrap: wrap; background: var(--grund); border: 1px solid var(--linie); border-radius: 8px; padding: 3px; gap: 3px; }
+.umschalter label { display: block; flex: 1 1 auto; text-align: center; font-weight: 500; cursor: pointer; }
+.umschalter input { position: absolute; opacity: 0; pointer-events: none; }
+.umschalter span { display: block; padding: .38rem .7rem; border-radius: 6px; color: var(--leise); }
+.umschalter input:checked + span { background: var(--karte); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.umschalter input:focus-visible + span { outline: 2px solid var(--akzent); }
+button { font: inherit; cursor: pointer; border-radius: 7px; border: 1px solid var(--linie); background: var(--karte); color: var(--text); padding: .4rem .8rem; }
+button:hover { border-color: var(--leise); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.primaer { background: var(--akzent); border-color: var(--akzent); color: var(--akzent-text); font-weight: 600; padding: .65rem 1rem; font-size: 1rem; }
+button.gefahr { color: var(--schlecht); border-color: var(--schlecht); }
+details { border-top: 1px solid var(--linie); padding-top: .6rem; }
+details > div { display: grid; gap: .7rem; margin-top: .7rem; }
+summary { cursor: pointer; font-weight: 500; }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.chips label { display: block; cursor: pointer; }
+.chips input { position: absolute; opacity: 0; pointer-events: none; }
+.chips span { display: block; padding: .2rem .6rem; border: 1px solid var(--linie); border-radius: 999px; font-weight: 400; font-size: .87rem; color: var(--leise); }
+.chips input:checked + span { background: var(--akzent-hell); border-color: var(--akzent); color: var(--text); }
+.chips input:focus-visible + span { outline: 2px solid var(--akzent); }
+.knoepfe { display: flex; gap: .4rem; flex-wrap: wrap; }
+.knoepfe button { font-size: .85rem; padding: .2rem .6rem; }
+pre.befehl { margin: 0; font: .82rem/1.5 var(--mono); background: var(--grund); border: 1px solid var(--linie); border-radius: 7px; padding: .55rem .7rem; white-space: pre-wrap; word-break: break-all; }
+.fehler { color: var(--schlecht); margin: 0; font-size: .9rem; }
+.fehler:empty { display: none; }
+.kopf { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.kopf h2 { margin-right: auto; }
+.status { font-size: .8rem; font-weight: 600; padding: .15rem .6rem; border-radius: 999px; background: var(--grund); color: var(--leise); border: 1px solid var(--linie); }
+.status.laeuft { background: var(--akzent-hell); color: var(--akzent); border-color: transparent; }
+.status.fertig { background: var(--gut-hell); color: var(--gut); border-color: transparent; }
+.status.fehler, .status.abgebrochen { background: var(--schlecht-hell); color: var(--schlecht); border-color: transparent; }
+.dauer { font: .85rem var(--mono); color: var(--leise); }
+.log { margin: 0; background: var(--log-grund); color: var(--log-text); font: .8rem/1.5 var(--mono); border-radius: 8px; padding: .7rem .85rem;
+       height: min(62vh, 640px); overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.log .leer { color: #7d8893; }
+.log .z-fehler { color: #ff8a80; }
+.log .z-warn { color: #ffd166; }
+.log .z-gut { color: #7ee2a8; }
+.log .z-befehl { color: #8ab4f8; }
+.dateien { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.dateien a { color: var(--akzent); text-decoration: none; }
+.dateien a:hover { text-decoration: underline; }
+.dateien .art { display: inline-block; min-width: 6.5rem; font: .8rem var(--mono); color: var(--leise); }
+.info { display: grid; gap: .2rem; font-size: .87rem; color: var(--leise); background: var(--grund); border-radius: 7px; padding: .5rem .7rem; }
+.info a { color: var(--akzent); }
+dialog.auswahl { border: 1px solid var(--linie); border-radius: var(--radius); padding: 0; width: min(640px, 94vw);
+  background: var(--karte); color: var(--text); box-shadow: 0 12px 40px rgb(0 0 0 / .25); }
+dialog.auswahl::backdrop { background: rgb(0 0 0 / .35); }
+.auswahl-kopf, .auswahl-fuss { padding: .8rem 1rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.auswahl-kopf { border-bottom: 1px solid var(--linie); display: grid; gap: .2rem; }
+.auswahl-kopf strong { font-size: 1rem; }
+.auswahl-pfad { font: .82rem var(--mono); color: var(--leise); word-break: break-all; }
+.auswahl-fuss { border-top: 1px solid var(--linie); justify-content: flex-end; }
+.auswahl-fuss .hinweis { margin-right: auto; }
+.auswahl-liste { list-style: none; margin: 0; padding: .3rem; max-height: min(55vh, 460px); overflow: auto; }
+.auswahl-liste button { width: 100%; text-align: left; border: 0; border-radius: 6px; background: none; padding: .4rem .6rem;
+  display: flex; gap: .55rem; align-items: baseline; }
+.auswahl-liste button:hover, .auswahl-liste button:focus-visible { background: var(--akzent-hell); }
+.auswahl-liste .symbol { width: 1.1rem; flex: none; color: var(--leise); }
+.auswahl-liste .leer { color: var(--leise); padding: .5rem .6rem; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>ENAMS-Auswertung</h1><span>Bericht erzeugen</span></header>
+<main>
+<form id="formular" class="spalte" autocomplete="off" novalidate>
+
+  <section class="karte">
+    <h2>Bericht</h2>
+    <div class="umschalter" role="radiogroup" aria-label="Art des Berichts">
+      <label><input type="radio" name="art" value="neu" checked><span>Neuer Bericht</span></label>
+      <label><input type="radio" name="art" value="version"><span>Neue Version eines bestehenden</span></label>
+    </div>
+    <div id="version_felder" class="spalte" hidden>
+      <label>Bestehender Bericht
+        <select id="bericht_id"></select>
+      </label>
+      <div id="bericht_info" class="info" hidden></div>
+      <label>Was ändert sich in der neuen Version?
+        <textarea id="aenderung" rows="3" placeholder="z. B. Bänder 40 m und 20 m ergänzt"></textarea>
+        <span class="klein">Erscheint in der Änderungshistorie des Berichts. Leerzeile = neuer Absatz.</span>
+      </label>
+    </div>
+  </section>
+
+  <section class="karte">
+    <h2>Messdaten</h2>
+    <div class="feld">
+      <label for="tageszips">Ordner der Tages-ZIPs</label>
+      <div class="pfad">
+        <input type="text" id="tageszips" spellcheck="false">
+        <button type="button" class="durchsuchen" data-feld="tageszips" title="Ordner im Dateidialog wählen">Ordner wählen …</button>
+      </div>
+    </div>
+    <div class="feld">
+      <label for="geraetebuch_wahl">Gerätebuch</label>
+      <div class="pfad">
+        <select id="geraetebuch_wahl"></select>
+        <button type="button" class="durchsuchen" data-feld="geraetebuch" title="Gerätebuch im Dateidialog wählen">Datei wählen …</button>
+      </div>
+    </div>
+    <input type="text" id="geraetebuch_pfad" spellcheck="false" placeholder="/pfad/zu/enams-full_….json" aria-label="Pfad zum Gerätebuch" hidden>
+    <p id="geraetebuch_info" class="hinweis"></p>
+    <label class="check"><input type="checkbox" id="datenbank" checked>
+      <span>Fehlende Tage, Kalibrierdatum, Gerätesoftware und Umweltdaten aus der Gerätedatenbank holen</span></label>
+  </section>
+
+  <section class="karte">
+    <h2>Zeitraum</h2>
+    <div class="umschalter" role="radiogroup" aria-label="Zeitraum">
+      <label id="zeitraum_vorgaenger_wahl" hidden><input type="radio" name="zeitraum" value="vorgaenger"><span>Wie Vorgängerin</span></label>
+      <label><input type="radio" name="zeitraum" value="einsatz" checked><span>Einsatz</span></label>
+      <label><input type="radio" name="zeitraum" value="datum"><span>Von – bis</span></label>
+      <label><input type="radio" name="zeitraum" value="wochen"><span>Wochen</span></label>
+    </div>
+    <label id="einsatz_feld">Einsatz aus dem Gerätebuch
+      <select id="einsatz"></select>
+    </label>
+    <div id="datum_felder" class="reihe">
+      <label>Erster Tag (UTC)<input type="date" id="von"></label>
+      <label>Letzter Tag (UTC)<input type="date" id="bis"></label>
+      <button type="button" id="bis_gestern" title="Letzter Tag = gestern (UTC): nur abgeschlossene Tage">bis gestern</button>
+    </div>
+    <p id="zeitraum_info" class="hinweis"></p>
+    <label id="wochen_feld" hidden>Anzahl Wochen
+      <input type="number" id="wochen" min="1" max="53" value="1">
+      <span class="klein">1 = laufende Kalenderwoche, 2 = laufende und vorige … jeweils Montag bis heute (UTC)</span>
+    </label>
+  </section>
+
+  <section class="karte">
+    <h2>KI-Auswertung</h2>
+    <label class="check"><input type="checkbox" id="ki" checked>
+      <span>Kernaussagen und Interpretation von einem Sprachmodell schreiben lassen</span></label>
+    <label id="modell_feld">Sprachmodell
+      <select id="modell"></select>
+    </label>
+    <p id="ki_info" class="hinweis"></p>
+  </section>
+
+  <section class="karte">
+    <h2>Ausgabe</h2>
+    <label class="check"><input type="checkbox" id="rohdaten"><span>Rohdaten-ZIP ablegen</span></label>
+    <label class="check" id="schlafsperre_feld"><input type="checkbox" id="schlafsperre" checked>
+      <span>Ruhezustand des Rechners verhindern, solange der Bericht läuft</span></label>
+    <details id="erweitert">
+      <summary>Erweitert</summary>
+      <div>
+        <div class="spalte" style="gap:.4rem">
+          <span style="font-weight:500">Bänder</span>
+          <div id="baender" class="chips"></div>
+          <div class="knoepfe">
+            <button type="button" id="baender_standard">Standard</button>
+            <button type="button" id="baender_alle">Alle</button>
+          </div>
+          <p id="baender_info" class="hinweis"></p>
+        </div>
+        <label>Format der Diagramme
+          <select id="bildformat">
+            <option value="webp">WebP / SVG (kleiner, Standard)</option>
+            <option value="png">PNG (wie bis Version 0.13.0)</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="nur_html"><span>Nur HTML, kein PDF</span></label>
+        <div class="feld">
+          <label for="wetterdatei">Gespeicherte Wetterdaten</label>
+          <div class="pfad">
+            <input type="text" id="wetterdatei" spellcheck="false" placeholder="leer = neu abrufen; sonst Rohdaten-ZIP oder wetter/*.json">
+            <button type="button" class="durchsuchen" data-feld="wetterdatei" title="Datei im Dateidialog wählen">Datei wählen …</button>
+          </div>
+        </div>
+        <div class="feld">
+          <label for="ausgabe">Ausgabeordner</label>
+          <div class="pfad">
+            <input type="text" id="ausgabe" spellcheck="false">
+            <button type="button" class="durchsuchen" data-feld="ausgabe" title="Ordner im Dateidialog wählen">Ordner wählen …</button>
+          </div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="karte">
+    <div class="kopf"><h2>Befehl</h2><button type="button" id="kopieren">Kopieren</button></div>
+    <pre id="befehl" class="befehl">…</pre>
+    <p id="formfehler" class="fehler" role="alert"></p>
+    <button type="submit" id="start" class="primaer">Bericht erzeugen</button>
+  </section>
+</form>
+
+<aside class="spalte">
+  <section class="karte">
+    <div class="kopf">
+      <h2>Lauf</h2>
+      <span id="dauer" class="dauer"></span>
+      <span id="status" class="status">bereit</span>
+      <button type="button" id="abbrechen" class="gefahr" hidden>Abbrechen</button>
+    </div>
+    <pre id="log" class="log" aria-live="polite"><span class="leer">Noch kein Lauf. Formular ausfüllen und „Bericht erzeugen“ wählen.</span></pre>
+    <div id="ergebnis" hidden>
+      <h3>Erzeugte Dateien</h3>
+      <ul id="dateien" class="dateien"></ul>
+    </div>
+  </section>
+</aside>
+
+<dialog id="auswahl" class="auswahl" aria-labelledby="auswahl_titel">
+  <div class="auswahl-kopf">
+    <strong id="auswahl_titel"></strong>
+    <span id="auswahl_pfad" class="auswahl-pfad"></span>
+  </div>
+  <ul id="auswahl_liste" class="auswahl-liste"></ul>
+  <div class="auswahl-fuss">
+    <span id="auswahl_hinweis" class="hinweis"></span>
+    <button type="button" id="auswahl_leeren" hidden>Keine Datei</button>
+    <button type="button" id="auswahl_abbrechen">Abbrechen</button>
+    <button type="button" id="auswahl_ordner" class="primaer" style="font-size:.95rem;padding:.4rem .9rem">Diesen Ordner wählen</button>
+  </div>
+</dialog>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SPEICHER = "enams-starter";
+const STATUS_TEXT = { bereit: "bereit", laeuft: "läuft", fertig: "fertig", fehler: "Fehler", abgebrochen: "abgebrochen" };
+const ART_TEXT = { "Bericht.pdf": "PDF", "Bericht.html": "HTML", "Protokoll.json": "Protokoll", "Pruefsummen.sha256": "Prüfsummen" };
+let opt = null, gespeichert = {}, laufId = null, ab = 0, dauerBasis = null, dauerTimer = null, vorschauTimer = null;
+let berichteListe = [], baenderGeaendert = false, laufStatus = "bereit";
+
+// ---------- Hilfen ----------
+function deDatum(iso) { if (!iso) return ""; const [j, m, t] = iso.slice(0, 10).split("-"); return `${t}.${m}.${j}`; }
+function deZeit(iso) { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }); }
+function wert(name) { const r = document.querySelector(`input[name=${name}]:checked`); return r ? r.value : null; }
+function setzeRadio(name, v) { const r = document.querySelector(`input[name=${name}][value="${v}"]`); if (r) r.checked = true; }
+function option(select, value, text, extra = {}) { const o = document.createElement("option"); o.value = value; o.textContent = text; Object.assign(o, extra); select.append(o); return o; }
+function el(tag, attrs = {}, ...kinder) { const e = document.createElement(tag); Object.assign(e, attrs); e.append(...kinder); return e; }
+function gestern() { const d = new Date(); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
+async function holen(url, init) {
+  const r = await fetch(url, init);
+  const daten = await r.json().catch(() => ({ fehler: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(daten && daten.fehler || `HTTP ${r.status}`);
+  return daten;
+}
+function post(url, daten) { return holen(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) }); }
+function mmss(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(x).padStart(2, "0")}`; }
+
+// ---------- Formular ----------
+function geraetebuch() { return $("geraetebuch_wahl").value === "__andere__" ? $("geraetebuch_pfad").value.trim() : $("geraetebuch_wahl").value; }
+function gewaehlteBaender() { return [...document.querySelectorAll("#baender input:checked")].map(i => i.value); }
+
+function formular() {
+  return {
+    art: wert("art"), bericht_id: $("bericht_id").value, aenderung: $("aenderung").value,
+    tageszips: $("tageszips").value.trim(), geraetebuch: geraetebuch(), datenbank: $("datenbank").checked,
+    zeitraum: wert("zeitraum"), einsatz: $("einsatz").value, von: $("von").value, bis: $("bis").value, wochen: $("wochen").value,
+    ki: $("ki").checked, modell: $("modell").value, rohdaten: $("rohdaten").checked, schlafsperre: $("schlafsperre").checked,
+    baender: baenderGeaendert ? gewaehlteBaender() : null, bildformat: $("bildformat").value, nur_html: $("nur_html").checked,
+    wetterdatei: $("wetterdatei").value.trim(), ausgabe: $("ausgabe").value.trim(),
+  };
+}
+
+function speichern() {
+  const f = formular();
+  f.geraetebuch_wahl = $("geraetebuch_wahl").value; f.geraetebuch_pfad = $("geraetebuch_pfad").value;
+  delete f.aenderung;                                   // gilt nur für einen Lauf
+  localStorage.setItem(SPEICHER, JSON.stringify(f));
+}
+
+function sichtbarkeit() {
+  const version = wert("art") === "version";
+  $("version_felder").hidden = !version;
+  $("zeitraum_vorgaenger_wahl").hidden = !version;
+  if (!version && wert("zeitraum") === "vorgaenger") setzeRadio("zeitraum", "einsatz");
+  const z = wert("zeitraum");
+  $("einsatz_feld").hidden = z !== "einsatz";
+  $("datum_felder").hidden = !(z === "einsatz" || z === "datum");
+  $("wochen_feld").hidden = z !== "wochen";
+  $("zeitraum_info").textContent = {
+    einsatz: "Erster und letzter Tag optional: leer = ganzer Einsatz, ein laufender bis heute. „bis gestern“ lässt den angebrochenen heutigen Tag weg.",
+    datum: "Tage in UTC. Liegen sie in mehreren Einsätzen, entsteht je Einsatz ein eigener Bericht.",
+    vorgaenger: "Zeitraum und Bänder wie in der gewählten Version des Berichts.", wochen: "",
+  }[z] || "";
+  $("geraetebuch_pfad").hidden = $("geraetebuch_wahl").value !== "__andere__";
+  $("modell_feld").hidden = !$("ki").checked;
+  $("ki_info").textContent = $("ki").checked ? "" : "Der Bericht erscheint mit dem Hinweis „Interpretation nicht verfügbar“.";
+  $("baender_info").textContent = baenderGeaendert ? "Eigene Auswahl." :
+    (version ? "Wie in der Vorgängerin." : "Standard aus der Konfiguration (report.bands).");
+}
+
+function geaendert() {
+  sichtbarkeit();
+  speichern();
+  clearTimeout(vorschauTimer);
+  vorschauTimer = setTimeout(vorschau, 200);
+}
+
+async function vorschau() {
+  try {
+    const r = await post("/api/befehl", formular());
+    $("befehl").textContent = r.befehl;
+    $("formfehler").textContent = "";
+  } catch (e) {
+    $("befehl").textContent = "–";
+    $("formfehler").textContent = e.message;
+  }
+}
+
+// ---------- Auswahllisten ----------
+async function ladeGeraetebuecher() {
+  const s = $("geraetebuch_wahl"), vorher = s.value || gespeichert.geraetebuch_wahl;
+  s.replaceChildren();
+  let r = { dateien: [], standard: null };
+  try { r = await holen("/api/geraetebuecher?tageszips=" + encodeURIComponent($("tageszips").value.trim())); } catch (e) { /* leer */ }
+  for (const d of r.dateien) {
+    const ordner = d.ordner === $("tageszips").value.trim() ? "Tages-ZIP-Ordner" : d.ordner.split("/").slice(-2).join("/");
+    option(s, d.pfad, `${d.name}  ·  ${ordner}${d.erstellt ? "  ·  Export " + deZeit(d.erstellt) : ""}${d.pfad === r.standard ? "  (Standard)" : ""}`);
+  }
+  option(s, "__andere__", "Andere Datei …");
+  if ([...s.options].some(o => o.value === vorher)) s.value = vorher;
+  else s.value = r.dateien.length ? r.dateien[0].pfad : "__andere__";
+  if (gespeichert.geraetebuch_pfad && !$("geraetebuch_pfad").value) $("geraetebuch_pfad").value = gespeichert.geraetebuch_pfad;
+  $("geraetebuch_info").textContent = r.dateien.length ? (opt.dialog === "seite" ? "Gesucht im Ordner der Tages-ZIPs und in den freigegebenen Ordnern; neuester Export zuerst." :
+    "Gesucht im Ordner der Tages-ZIPs und den beiden Ordnern darüber; neuester Export zuerst.") :
+    "Kein Export der App gefunden (enams-full_*.json oder enams-logbook_*.json). Ohne Gerätebuch entsteht der Bericht mit Ersatzstandort.";
+  sichtbarkeit();
+  await ladeEinsaetze();
+}
+
+async function ladeEinsaetze() {
+  const s = $("einsatz"), vorher = s.value || gespeichert.einsatz;
+  s.replaceChildren();
+  const pfad = geraetebuch();
+  if (!pfad) { option(s, "", "– kein Gerätebuch –"); return geaendert(); }
+  try {
+    const r = await holen("/api/einsaetze?geraetebuch=" + encodeURIComponent(pfad));
+    for (const e of [...r.einsaetze].reverse())
+      option(s, String(e.nummer), `${e.nummer} · ${e.standort} · ${deDatum(e.von)} – ${e.bis ? deDatum(e.bis) : "laufend"}`);
+    if (!r.einsaetze.length) option(s, "", "– keine Einsätze im Gerätebuch –");
+    if ([...s.options].some(o => o.value === vorher)) s.value = vorher;
+    let info = `Station ${r.station ?? "?"}, ${r.einsaetze.length} Einsätze`;
+    if (r.zeitraum) info += `; Export beschränkt auf ${deDatum(r.zeitraum[0])} – ${deDatum(r.zeitraum[1])}`;
+    $("geraetebuch_info").textContent = info + ".";
+  } catch (e) {
+    option(s, "", "– nicht lesbar –");
+    $("geraetebuch_info").textContent = e.message;
+  }
+  geaendert();
+}
+
+async function ladeBerichte() {
+  const s = $("bericht_id"), vorher = s.value || gespeichert.bericht_id;
+  try { berichteListe = await holen("/api/berichte?ausgabe=" + encodeURIComponent($("ausgabe").value.trim())); } catch (e) { berichteListe = []; }
+  s.replaceChildren();
+  for (const b of berichteListe) {
+    const zeitraum = b.zeitraum ? (b.zeitraum[0] === b.zeitraum[1] ? deDatum(b.zeitraum[0]) : `${deDatum(b.zeitraum[0])} – ${deDatum(b.zeitraum[1])}`) : "?";
+    option(s, b.id, `${b.standort || "?"} · ${zeitraum} · v${b.version} · ${b.ki} · erzeugt ${deZeit(b.erzeugt)}`);
+  }
+  if (!berichteListe.length) option(s, "", "– keine Berichte im Ausgabeordner –");
+  if ([...s.options].some(o => o.value === vorher)) s.value = vorher;
+  zeigeBerichtInfo();
+}
+
+function zeigeBerichtInfo() {
+  const b = berichteListe.find(x => x.id === $("bericht_id").value), info = $("bericht_info");
+  info.replaceChildren();
+  info.hidden = !b;
+  if (!b) return;
+  info.append(el("div", { textContent: `ID ${b.id} · ${b.versionen} Version${b.versionen > 1 ? "en" : ""}, neue wird v${b.version + 1}` }));
+  if (b.baender) info.append(el("div", { textContent: "Bänder: " + b.baender.join(", ") }));
+  if (b.aenderung) info.append(el("div", { textContent: `Letzte Änderung: ${b.aenderung}` }));
+  const links = el("div", { textContent: "Öffnen: " });
+  for (const d of b.dateien.filter(d => /^Bericht\.(pdf|html)$/.test(d.art))) {
+    links.append(el("a", { href: d.url, target: "_blank", rel: "noopener", textContent: ART_TEXT[d.art] || d.art }), " ");
+  }
+  if (links.childNodes.length > 1) info.append(links);
+}
+
+function baueBaender(auswahl) {
+  const box = $("baender");
+  box.replaceChildren();
+  for (const b of opt.alle_baender) {
+    const i = el("input", { type: "checkbox", value: b, checked: auswahl.includes(b) });
+    i.addEventListener("change", () => { baenderGeaendert = true; geaendert(); });
+    box.append(el("label", {}, i, el("span", { textContent: b })));
+  }
+}
+
+// ---------- Dateidialog (öffnet der Server auf diesem Rechner) ----------
+async function dialog(knopf) {
+  const feld = knopf.dataset.feld, text = knopf.textContent;
+  const wertJetzt = feld === "geraetebuch" ? (geraetebuch() || $("tageszips").value) : ($(feld).value || (feld === "wetterdatei" ? $("ausgabe").value : ""));
+  if (opt.dialog === "seite") return auswahlOeffnen(feld, wertJetzt);
+  document.querySelectorAll("button.durchsuchen").forEach(b => { b.disabled = true; });
+  knopf.textContent = "Dialog offen …";
+  try {
+    const r = await post("/api/dialog", { feld, wert: wertJetzt });
+    if (r.pfad) uebernehmen(feld, r.pfad);
+  } catch (e) { $("formfehler").textContent = e.message; }
+  finally {
+    document.querySelectorAll("button.durchsuchen").forEach(b => { b.disabled = false; });
+    knopf.textContent = text;
+  }
+}
+
+// Auswahl in der Seite (Container): nur die freigegebenen Ordner (--browse-root)
+let auswahlFeld = null, auswahlStand = null;
+async function auswahlZeigen(pfad) {
+  let r;
+  try { r = await holen(`/api/ordner?feld=${auswahlFeld}&pfad=${encodeURIComponent(pfad)}`); }
+  catch (e) { if (pfad) return auswahlZeigen(""); $("auswahl_hinweis").textContent = e.message; return; }
+  auswahlStand = r;
+  $("auswahl_titel").textContent = r.titel;
+  $("auswahl_pfad").textContent = r.pfad || "Freigegebene Ordner";
+  $("auswahl_ordner").hidden = r.art !== "ordner" || !r.pfad;
+  $("auswahl_leeren").hidden = auswahlFeld !== "wetterdatei";
+  $("auswahl_hinweis").textContent = r.art === "datei" ? (r.filter ? `Zeigt: ${r.filter}` : "") : "";
+  const ul = $("auswahl_liste");
+  ul.replaceChildren();
+  const eintrag = (symbol, name, aktion) => {
+    const b = el("button", { type: "button" }, el("span", { className: "symbol", textContent: symbol }), el("span", { textContent: name }));
+    b.addEventListener("click", aktion);
+    ul.append(el("li", {}, b));
+  };
+  if (r.oben !== null) eintrag("↑", r.oben ? "Übergeordneter Ordner" : "Freigegebene Ordner", () => auswahlZeigen(r.oben));
+  for (const e of r.eintraege) {
+    if (e.ordner) eintrag("📁", e.name, () => auswahlZeigen(e.pfad));
+    else eintrag("📄", e.name, () => auswahlFertig(e.pfad));
+  }
+  if (!r.eintraege.length) ul.append(el("li", { className: "leer", textContent: r.art === "datei" ? "Keine passenden Dateien oder Ordner." : "Keine Unterordner." }));
+  const erster = ul.querySelector("button");
+  if (erster) erster.focus();
+}
+function auswahlOeffnen(feld, start) {
+  auswahlFeld = feld;
+  $("auswahl").showModal();
+  auswahlZeigen(start || "");
+}
+function auswahlFertig(pfad) {
+  $("auswahl").close();
+  if (pfad !== null) uebernehmen(auswahlFeld, pfad);
+}
+
+function uebernehmen(feld, pfad) {
+  if (feld === "geraetebuch") {
+    const s = $("geraetebuch_wahl");
+    if ([...s.options].some(o => o.value === pfad)) s.value = pfad;
+    else { s.value = "__andere__"; $("geraetebuch_pfad").value = pfad; }
+    sichtbarkeit();
+    ladeEinsaetze();
+    return;
+  }
+  $(feld).value = pfad;
+  if (feld === "tageszips") ladeGeraetebuecher();
+  else if (feld === "ausgabe") { ladeBerichte(); geaendert(); }
+  else geaendert();
+}
+
+// ---------- Lauf ----------
+function setzeStatus(s) {
+  laufStatus = s;
+  $("status").className = "status " + s;
+  $("status").textContent = STATUS_TEXT[s] || s;
+  $("abbrechen").hidden = s !== "laeuft";
+  $("start").disabled = s === "laeuft";
+  $("start").textContent = s === "laeuft" ? "Bericht wird erzeugt …" : "Bericht erzeugen";
+  document.title = (s === "laeuft" ? "⏳ " : s === "fertig" ? "✓ " : s === "fehler" ? "✗ " : "") + "ENAMS – Bericht erzeugen";
+}
+
+function zeilenKlasse(z) {
+  if (/^(Fehler|Traceback|\s+File ")/.test(z) || /Error\b/.test(z)) return "z-fehler";
+  if (/^(Hinweis|Warnung)/.test(z)) return "z-warn";
+  if (/^Bericht \S+ v\d+/.test(z)) return "z-gut";
+  if (z.startsWith("$ ")) return "z-befehl";
+  return "";
+}
+
+function logZeilen(zeilen) {
+  const log = $("log"), unten = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const frag = document.createDocumentFragment();
+  for (const z of zeilen) frag.append(el("span", { className: zeilenKlasse(z), textContent: z + "\n" }));
+  log.append(frag);
+  if (unten) log.scrollTop = log.scrollHeight;
+}
+
+function zeigeDateien(dateien) {
+  const ul = $("dateien");
+  ul.replaceChildren();
+  for (const d of dateien) {
+    const art = ART_TEXT[d.name.replace(/^.*_v\d+_/, "")] || d.art;
+    ul.append(el("li", {}, el("span", { className: "art", textContent: art }),
+      el("a", { href: d.url, target: "_blank", rel: "noopener", textContent: d.name })));
+  }
+  $("ergebnis").hidden = !dateien.length;
+}
+
+function starteDauer(sekunden) {
+  dauerBasis = Date.now() - sekunden * 1000;
+  clearInterval(dauerTimer);
+  dauerTimer = setInterval(() => { $("dauer").textContent = mmss((Date.now() - dauerBasis) / 1000); }, 1000);
+  $("dauer").textContent = mmss(sekunden);
+}
+
+async function verfolge(id, neu) {
+  laufId = id; ab = 0;
+  $("log").replaceChildren(); $("ergebnis").hidden = true;
+  while (laufId === id) {
+    let s;
+    try { s = await holen(`/api/lauf/${id}?ab=${ab}`); }
+    catch (e) { logZeilen([`Verbindung zum Starter verloren: ${e.message}`]); setzeStatus("fehler"); clearInterval(dauerTimer); return; }
+    if (ab === 0) { logZeilen([`$ ${s.befehl}`, ""]); if (s.status === "laeuft") starteDauer(s.dauer_s); }
+    logZeilen(s.zeilen); ab = s.ab;
+    setzeStatus(s.status);
+    if (s.status !== "laeuft") {
+      clearInterval(dauerTimer);
+      $("dauer").textContent = mmss(s.dauer_s);
+      logZeilen(["", s.status === "abgebrochen" ? "Abgebrochen." : `Beendet mit Code ${s.rc} nach ${mmss(s.dauer_s)}.`]);
+      zeigeDateien(s.dateien);
+      if (neu) ladeBerichte();
+      return;
+    }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+}
+
+async function starte(ev) {
+  ev.preventDefault();
+  if (laufStatus === "laeuft") return;
+  try {
+    const s = await post("/api/lauf", formular());
+    $("formfehler").textContent = "";
+    $("aenderung").value = "";
+    verfolge(s.id, true);
+  } catch (e) { $("formfehler").textContent = e.message; }
+}
+
+// ---------- Start ----------
+async function init() {
+  try { gespeichert = JSON.parse(localStorage.getItem(SPEICHER) || "{}"); } catch (e) { gespeichert = {}; }
+  opt = await holen("/api/optionen");
+  if (opt.dialog === "seite") {                      // Container: nur Pfade in den freigegebenen Ordnern übernehmen
+    const drin = p => !p || opt.wurzeln.some(w => p === w || p.startsWith(w + "/"));
+    for (const k of ["tageszips", "ausgabe", "wetterdatei", "geraetebuch_pfad"]) if (!drin(gespeichert[k])) delete gespeichert[k];
+    if (!drin(gespeichert.geraetebuch_wahl) && gespeichert.geraetebuch_wahl !== "__andere__") delete gespeichert.geraetebuch_wahl;
+    for (const b of document.querySelectorAll("button.durchsuchen")) b.title = "In den freigegebenen Ordnern wählen: " + opt.wurzeln.join(", ");
+  }
+  const g = gespeichert;
+  $("tageszips").value = g.tageszips || opt.tageszips;
+  $("ausgabe").value = g.ausgabe || opt.ausgabe;
+  setzeRadio("art", g.art || "neu");
+  setzeRadio("zeitraum", g.zeitraum || "einsatz");
+  for (const k of ["von", "bis", "wochen", "wetterdatei"]) if (g[k] != null) $(k).value = g[k];
+  for (const k of ["datenbank", "ki", "nur_html"]) if (typeof g[k] === "boolean") $(k).checked = g[k];
+  $("rohdaten").checked = typeof g.rohdaten === "boolean" ? g.rohdaten : opt.rohdaten;
+  $("schlafsperre").checked = opt.schlafsperre && (typeof g.schlafsperre === "boolean" ? g.schlafsperre : true);
+  $("schlafsperre_feld").hidden = !opt.schlafsperre;
+  if (g.bildformat) $("bildformat").value = g.bildformat;
+
+  for (const m of opt.modelle) {
+    option($("modell"), m.name, `${m.name} – ${m.anbieter}${m.modell ? " · " + m.modell : ""}${m.standard ? "  (Standard)" : ""}${m.aktiv ? "" : "  (abgeschaltet)"}`, { disabled: !m.aktiv });
+  }
+  const standard = opt.modelle.find(m => m.standard);
+  $("modell").value = (g.modell && opt.modelle.some(m => m.name === g.modell && m.aktiv)) ? g.modell : (standard ? standard.name : "");
+  if (!opt.ki_aktiv) $("ki_info").textContent = "Hinweis: language_model.enabled ist in der Konfiguration aus.";
+
+  baenderGeaendert = Array.isArray(g.baender);
+  baueBaender(baenderGeaendert ? g.baender : opt.baender);
+
+  $("formular").addEventListener("input", ev => { if (!["tageszips", "ausgabe", "geraetebuch_pfad"].includes(ev.target.id)) geaendert(); });
+  $("formular").addEventListener("change", ev => {
+    const id = ev.target.id;
+    if (id === "tageszips") ladeGeraetebuecher();
+    else if (id === "geraetebuch_wahl" || id === "geraetebuch_pfad") { sichtbarkeit(); ladeEinsaetze(); }
+    else if (id === "ausgabe") { ladeBerichte(); geaendert(); }
+    else if (id === "bericht_id") { zeigeBerichtInfo(); geaendert(); }
+    else if (ev.target.name === "art" && wert("art") === "version") { setzeRadio("zeitraum", "vorgaenger"); geaendert(); }
+    else geaendert();
+  });
+  document.querySelectorAll("button.durchsuchen").forEach(b => b.addEventListener("click", () => dialog(b)));
+  $("auswahl_abbrechen").addEventListener("click", () => auswahlFertig(null));
+  $("auswahl_leeren").addEventListener("click", () => auswahlFertig(""));
+  $("auswahl_ordner").addEventListener("click", () => auswahlFertig(auswahlStand.pfad));
+  $("bis_gestern").addEventListener("click", () => { $("bis").value = gestern(); geaendert(); });
+  $("baender_standard").addEventListener("click", () => { baenderGeaendert = false; baueBaender(opt.baender); geaendert(); });
+  $("baender_alle").addEventListener("click", () => { baenderGeaendert = true; baueBaender(opt.alle_baender); geaendert(); });
+  $("kopieren").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("befehl").textContent); $("kopieren").textContent = "Kopiert"; }
+    catch (e) { $("kopieren").textContent = "Nicht möglich"; }
+    setTimeout(() => { $("kopieren").textContent = "Kopieren"; }, 1500);
+  });
+  $("abbrechen").addEventListener("click", async () => {
+    if (laufId && confirm("Laufenden Bericht abbrechen?")) { try { await post(`/api/lauf/${laufId}/abbrechen`, {}); } catch (e) { /* Status kommt per Abfrage */ } }
+  });
+  $("formular").addEventListener("submit", starte);
+
+  sichtbarkeit();
+  await Promise.all([ladeGeraetebuecher(), ladeBerichte()]);
+  geaendert();
+  if (opt.lauf) verfolge(opt.lauf, false);
+}
+
+init().catch(e => { $("formfehler").textContent = "Starter nicht erreichbar: " + e.message; });
+</script>
+</body>
+</html>

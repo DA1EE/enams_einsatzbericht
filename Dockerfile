@@ -1,7 +1,9 @@
-# ENAMS-Auswertung im Container: Analyse-Helfer und Berichtserzeugung über die Kommandozeile.
+# ENAMS-Auswertung im Container: Analyse-Helfer und Berichtserzeugung über die Kommandozeile oder die Weboberfläche.
 # Bauen:   docker build -t enams-auswertung .        (oder: docker compose build)
 # Aufruf:  docker compose run --rm enams enams.bericht --from 2026-11-23 --to 2026-11-29
-# Zugangsdaten kommen nie ins Image: config.local.json liegt im Ordner /konfig (Volume), siehe README.
+#          docker compose up -d web                  (Weboberfläche enams.starter, Port 8765)
+# Zugangsdaten kommen nie ins Image: config.local.json liegt im Ordner /konfig (Volume), Schlüssel für Cloud-Modelle
+# als Docker-Secret unter /run/secrets (ENAMS_LLM_API_KEY_FILE), siehe README.
 FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -29,11 +31,14 @@ COPY config.default.json ./
 COPY wissen ./wissen
 COPY vorlagen ./vorlagen
 COPY enams ./enams
+# lesbar für jede Benutzerkennung, unabhängig von den Rechten auf dem Host (Synology Drive übernimmt z. B. 600)
+RUN chmod -R a+rX /app
 
 # Einhängepunkte; beschreibbar für jede Benutzerkennung (user: in compose.yaml), auch als benanntes Volume
-RUN mkdir -p /app/daten /app/berichte /konfig /tageszips \
+RUN mkdir -p /app/daten /app/berichte /konfig /tageszips /geraetebuch \
  && chmod 0777 /app/daten /app/berichte /konfig
 
+EXPOSE 8765
 USER 1000:1000
 ENTRYPOINT ["python", "-m"]
 CMD ["enams.bericht", "--help"]

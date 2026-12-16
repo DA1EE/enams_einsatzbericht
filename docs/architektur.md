@@ -114,7 +114,7 @@ Das Projekt soll auf GitHub veröffentlicht werden können, ohne Passwörter ode
 | config.default.json | alle Default-Werte (Standort-Default, DCF77, Schwellwerte, Bänder, FT8, Datenbank- und Tabellennamen); Felder für Zugangsdaten nur leer | ja |
 | config.local.json | wird beim ersten Programmstart automatisch angelegt und bleibt danach dauerhaft erhalten; enthält Zugangsdaten (Datenbank, Sprachmodell) und lokale Abweichungen von den Defaults | nein, steht in .gitignore |
 
-- Laden: Default-Datei, darüber die lokale Datei, darüber Umgebungsvariablen (ENAMS\_DB\_HOST, ENAMS\_DB\_USER, ENAMS\_DB\_PASSWORD, ENAMS\_LLM\_API\_KEY) für Docker-Secrets. Die lokale Datei muss nur die Werte enthalten, die vom Default abweichen.
+- Laden: Default-Datei, darüber die lokale Datei, darüber Umgebungsvariablen (ENAMS\_DB\_HOST, ENAMS\_DB\_USER, ENAMS\_DB\_PASSWORD, ENAMS\_LLM\_API\_KEY, ENAMS\_OPENAI\_API\_KEY). Zu jeder gibt es `<VARIABLE>_FILE` mit dem Pfad einer Datei, die den Wert enthält (Docker-Secrets unter `/run/secrets`). So bleibt z. B. der Schlüssel für Claude in einer Datei auf dem Host und steht weder im Image noch in der Konfiguration oder den Umgebungsvariablen des Containers. Die Variable selbst hat Vorrang vor `_FILE`, eine leere Datei gilt als nicht gesetzt. Die lokale Datei muss nur die Werte enthalten, die vom Default abweichen.
 - Erster Start: Fehlt die lokale Datei, legt das Programm ein Gerüst mit leeren Zugangsfeldern an, nur für den Besitzer les- und schreibbar (Rechte 0600), und meldet, dass die Zugangsdaten einzutragen sind.
 - Schutz: Das Programm verweigert den Start, wenn in der Default-Datei ein Passwort, API-Schlüssel oder Token eingetragen ist; ein Test prüft das zusätzlich bei jedem Lauf.
 - .gitignore: config.local.json, weitere \*.local.json, .env, secrets/, Mess- und Testdaten (testdaten/, daten/, berichte/, \*.zip, \*.sql) sowie Python-Zwischendateien.
@@ -123,7 +123,7 @@ Das Projekt soll auf GitHub veröffentlicht werden können, ohne Passwörter ode
 
 **Abbildung 2 – Deployment.** Zwei Container teilen sich ein Konfigurations- und ein Datenvolume; die Gerätedatenbank wird nur lesend angesprochen, die lokale Konfiguration liegt außerhalb des Images.
 
-Stand der Umsetzung (05.12.2026): Es gibt einen Container `enams` (`Dockerfile`, `docker-compose.yml`) für Helfer und Berichte über die Kommandozeile, getestet auf einem Linux-Rechner im Netz des Empfängers; vorgesehen ist zusätzlich eine Synology NAS (Container Manager, x86\_64 oder ARMv8). Eingehängt werden der Ordner der Tages-ZIPs (nur lesend), `daten/`, `berichte/` und ein Konfigurationsordner mit `config.local.json` (`ENAMS_CONFIG_LOCAL=/konfig/config.local.json`). Das Image enthält nur Code, Default-Konfiguration, Katalog und Vorlagen (Positivliste in `.dockerignore`). Die Gerätedatenbank im lokalen Netz erreicht der Container über das Standardnetz von Docker; der Abgleich (4a) schreibt die Tagesdateien in den Ordner der Tages-ZIPs, der deshalb beschreibbar eingehängt ist. Noch offen: Container `web`, Zeitplan für die Wochenberichte und ein spaltenorientierter Cache (Parquet) statt der Tages-ZIPs.
+Stand der Umsetzung (05.12.2026): Es gibt einen Container `enams` (`Dockerfile`, `docker-compose.yml`) für Helfer und Berichte über die Kommandozeile, getestet auf einem Linux-Rechner im Netz des Empfängers; vorgesehen ist zusätzlich eine Synology NAS (Container Manager, x86\_64 oder ARMv8). Eingehängt werden der Ordner der Tages-ZIPs (nur lesend), `daten/`, `berichte/` und ein Konfigurationsordner mit `config.local.json` (`ENAMS_CONFIG_LOCAL=/konfig/config.local.json`). Das Image enthält nur Code, Default-Konfiguration, Katalog und Vorlagen (Positivliste in `.dockerignore`). Die Gerätedatenbank im lokalen Netz erreicht der Container über das Standardnetz von Docker; der Abgleich (4a) schreibt die Tagesdateien in den Ordner der Tages-ZIPs, der deshalb beschreibbar eingehängt ist. Seit 16.12.2026 gibt es zusätzlich den Dienst `web` mit der Weboberfläche (7m). Noch offen: Zeitplan für die Wochenberichte und ein spaltenorientierter Cache (Parquet) statt der Tages-ZIPs.
 
 ```plantuml
 @startuml deployment
@@ -168,13 +168,13 @@ r --> cache
 
 ## 3b. Schutz vor veröffentlichten Zugangsdaten (Git-Hooks)
 
-Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schlüssel oder private Dateien ins Repository gelangen würden, und bricht dann ab. Geprüft werden nur neu hinzugefügte Zeilen und Dateien.
+Vor jedem Commit und jedem Push prüfen ein eigenes Skript und zusätzlich [gitleaks](https://github.com/gitleaks/gitleaks) (falls installiert), ob Passwörter, private Schlüssel oder private Dateien ins Repository gelangen würden, und brechen dann ab. Geprüft werden nur neu hinzugefügte Zeilen und Dateien. gitleaks bringt viele fertige Muster für Tokens weiterer Dienste mit; ohne gitleaks geben die Hooks nur einen Hinweis aus und prüfen mit dem eigenen Skript.
 
 | Stufe | Wann | Prüft |
 | --- | --- | --- |
 | pre-commit (`.githooks/pre-commit`) | bei jedem `git commit` | die vorgemerkten Änderungen |
 | pre-push (`.githooks/pre-push`) | bei jedem `git push` | jeden Commit, der noch nicht auf dem Server ist, einzeln – auch solche, die ohne Hook entstanden sind. Ist der Stand des Servers lokal unbekannt (nicht abgerufen oder anderes Hash-Verfahren, z. B. ein SHA-256-Repository auf GitHub), prüft er alles, was auf keinem bekannten Server-Zweig liegt; lassen sich die Commits gar nicht bestimmen, bricht der Push ab (seit 08.12.2026; vorher ging der Push dann ungeprüft durch) |
-| GitHub Actions (`.github/workflows/geheimnisse.yml`) | bei jedem Push und Pull Request | alle versionierten Dateien und die neuen Commits; greift auch, wenn lokal keine Hooks aktiv sind |
+| GitHub Actions (`.github/workflows/geheimnisse.yml`) | bei jedem Push und Pull Request | alle versionierten Dateien und die neuen Commits, mit eigenem Skript und gitleaks (per apt installiert, dieselbe Version wie unter Ubuntu 24.04 lokal); greift auch, wenn lokal keine Hooks aktiv sind |
 
 **Erkannt werden:**
 
@@ -185,7 +185,8 @@ Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schl�
 
 - Einmal nach dem Klonen: `make hooks` (setzt `git config core.hooksPath .githooks`). Git überträgt Hooks nicht automatisch, deshalb zusätzlich die Prüfung in GitHub Actions.
 - Gesamtprüfung jederzeit: `make geheimnisse`.
-- Fehlalarm: die Zeile mit dem Kommentar `geheimnis-pruefung: ignorieren` markieren. `--no-verify` überspringt die Hooks nur bewusst im Einzelfall; GitHub Actions prüft trotzdem.
+- gitleaks installieren (optional, empfohlen): `sudo apt install gitleaks`.
+- Fehlalarm: die Zeile mit dem Kommentar `geheimnis-pruefung: ignorieren` markieren, bei einem gitleaks-Treffer zusätzlich mit `gitleaks:allow`. `--no-verify` überspringt die Hooks nur bewusst im Einzelfall; GitHub Actions prüft trotzdem.
 - Ist ein Geheimnis doch veröffentlicht worden: Passwort bzw. Schlüssel sofort ändern, denn die Git-Historie behält alte Stände.
 - Das Skript `tools/geheimnis_pruefung.py` braucht nur Python und git; getestet mit 20 Fällen (Treffer, erlaubte Zeilen, Dateinamen) und in einem Test-Repository für Commit und Push.
 
@@ -199,32 +200,53 @@ Vor jedem Commit und jedem Push prüft ein Skript, ob Passwörter, private Schl�
 
 ```sh
 #!/bin/sh
-# .githooks/pre-commit: verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien
+# .githooks/pre-commit
+# Verhindert Commits mit Passwörtern, Schlüsseln oder privaten Dateien (eigenes Skript und gitleaks, falls installiert)
 # und prüft, dass jede Versionsnummer je Commit höchstens einmal steigt.
 wurzel="$(git rev-parse --show-toplevel)"
 python3 -I "$wurzel/tools/geheimnis_pruefung.py" --staged || exit 1
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --verbose --no-banner \
+    || { echo "Commit abgebrochen: gitleaks meldet mögliche Geheimnisse." >&2; exit 1; }
+else
+  echo "Hinweis: gitleaks ist nicht installiert, nur tools/geheimnis_pruefung.py hat geprüft." >&2
+fi
 exec python3 -I "$wurzel/tools/versions_pruefung.py" --staged
 ```
 
 ```sh
 #!/bin/sh
-# .githooks/pre-push: prüft alle neuen Commits einzeln; lassen sie sich nicht bestimmen, bricht der Push ab
+# .githooks/pre-push
+# Prüft vor dem Push alle neuen Commits einzeln (zweite Sicherung, falls ein Commit ohne Hook entstand),
+# zusätzlich mit gitleaks, falls installiert.
+# Lassen sich die neuen Commits nicht bestimmen, bricht der Push ab, statt ungeprüft durchzugehen.
 pruefung="$(git rev-parse --show-toplevel)/tools/geheimnis_pruefung.py"
 ist_null() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }     # 40 (SHA-1) oder 64 (SHA-256) Nullen
 abbruch() { echo "Push abgebrochen: $1" >&2; exit 1; }
+mit_gitleaks=1
+command -v gitleaks >/dev/null 2>&1 \
+  || { mit_gitleaks=0; echo "Hinweis: gitleaks ist nicht installiert, nur tools/geheimnis_pruefung.py prüft." >&2; }
 while read -r lokal_ref lokal_sha remote_ref remote_sha; do
   ist_null "$lokal_sha" && continue                                       # Zweig wird gelöscht
   if ! ist_null "$remote_sha" && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    bereich="$remote_sha..$lokal_sha"
     commits=$(git rev-list "$remote_sha..$lokal_sha") \
       || abbruch "neue Commits für $remote_ref nicht bestimmbar ($remote_sha..$lokal_sha)."
   else
-    # Neuer Zweig oder Stand des Servers lokal unbekannt (nicht abgerufen, anderes Hash-Verfahren)
+    # Neuer Zweig oder Stand des Servers lokal unbekannt (nicht abgerufen, anderes Hash-Verfahren):
+    # alles prüfen, was auf keinem bekannten Server-Zweig liegt.
+    bereich="$lokal_sha --not --remotes"
     commits=$(git rev-list "$lokal_sha" --not --remotes) \
       || abbruch "neue Commits für $remote_ref nicht bestimmbar ($lokal_sha)."
   fi
+  [ -n "$commits" ] || continue
   for c in $commits; do
     python3 -I "$pruefung" --range "$c^!" || abbruch "Geheimnis-Prüfung schlägt an (Commit $c)."
   done
+  if [ "$mit_gitleaks" = 1 ]; then
+    gitleaks detect --log-opts="$bereich" --redact --verbose --no-banner \
+      || abbruch "gitleaks meldet mögliche Geheimnisse in den Commits für $remote_ref."
+  fi
 done
 exit 0
 ```
@@ -1266,6 +1288,48 @@ Kann das Programm Schaden anrichten, an den Messdaten des Geräts oder durch fal
 - **Vertraulichkeit gegen Zeit und Textqualität:** Ein lokales Sprachmodell hält alle Daten im Netz, braucht ohne Grafikkarte aber 13 bis 41 Minuten und schreibt schwächere Texte als das Cloud-Modell (7d).
 - **Dateigröße gegen Bildqualität:** Die Diagramme werden nur verlustfrei verkleinert (WebP, SVG); verlustbehaftete Verfahren wurden verworfen, weil feine Linien im Wasserfall Messinformation sind (7g).
 - **Korrektheit gegen Verfügbarkeit der Interpretation:** Die strenge Zahlenprüfung verwirft manche brauchbaren Texte. Gewollt ist lieber keine Interpretation als eine mit erfundener Zahl (B2).
+
+## 7m. Weboberfläche zum Starten der Berichte
+
+`python -m enams.starter` startet einen kleinen Server (nur Standardbibliothek, `http.server`) auf
+`http://127.0.0.1:8765/` und öffnet die Seite im Browser; `--port` wählt einen anderen Port, `--no-browser` öffnet
+keinen Browser. Die Seite ist ein Formular für die Optionen von `python -m enams.bericht`. Sie erzeugt den Bericht
+nicht selbst, sondern startet die Kommandozeile im Hintergrund. So bleibt die Kommandozeile die einzige Stelle mit der
+Logik und das Ergebnis ist dasselbe wie im Terminal.
+
+- **Auswahllisten:**
+  - Gerätebücher: Exporte der App im Ordner der Tages-ZIPs und in den beiden Ordnern darüber, der neueste zuerst.
+  - Einsätze: aus dem gewählten Gerätebuch, mit der Nummer, die `--deployment` versteht.
+  - Bestehende Berichte für eine neue Version: aus den Protokollen im Ausgabeordner.
+  - Sprachmodelle: aus `language_model.models`.
+- **Formular:**
+  - Die Seite zeigt den fertigen Befehl zum Kopieren an.
+  - Die Eingaben bleiben im Browser gespeichert (`localStorage`), außer der Änderungsbeschreibung.
+  - Ordner der Tages-ZIPs, Gerätebuch, Wetterdaten und Ausgabeordner lassen sich per Dateidialog wählen.
+    Ein Datei-Feld im Browser verrät keinen Pfad. Deshalb öffnet der Server auf demselben Rechner den Dialog
+    des Systems (`zenity`, sonst `kdialog`, sonst Tk), höchstens einen zugleich, und gibt den gewählten Pfad zurück.
+  - Werte übergibt die Seite als `--option=wert`, damit ein Text mit führendem „-“ keine Option wird.
+- **Lauf:**
+  - Es läuft immer nur ein Bericht.
+  - Die Ausgabe erscheint live auf der Seite, am Ende mit Links zu den erzeugten Dateien.
+  - Abbrechen beendet die ganze Prozessgruppe.
+  - Auf Wunsch läuft der Bericht unter `systemd-inhibit --what=sleep:idle`. Der Rechner geht dann während des Laufs
+    nicht in den Ruhezustand, der einen Lauf sonst bis zum Aufwachen anhält.
+- **Schutz:**
+  - Ohne `--host` lauscht der Server nur auf 127.0.0.1.
+  - Im Netz (`--host 0.0.0.0`, im Container) beantwortet er nur Anfragen von diesem Rechner und aus
+    `--allowed-networks` (Container: `ENAMS_WEB_ALLOWED_NETWORKS`, Default `192.168.10.0/24`).
+  - Gegen DNS-Rebinding nimmt er als `Host` nur localhost, IP-Adressen (nur im Netzbetrieb), den Rechnernamen und
+    `--hostname` an.
+  - Gegen Aufrufe aus fremden Webseiten nimmt er POST nur als JSON und vom selben Ursprung (`Origin`) an.
+  - Dateien liefert er nur als Berichtsdateien (Name mit Bericht-ID und Version) aus den Ausgabeordnern.
+- **Container (Dienst `web` in `docker-compose.yml`):**
+  - Mit `--browse-root` nimmt der Server nur Pfade in den eingehängten Ordnern an (`/tageszips`, `/geraetebuch`,
+    `/app/berichte`).
+  - Statt des Dateidialogs bietet die Seite eine eigene Auswahl an, die nur diese Ordner zeigt.
+  - Auf dem Laptop nutzen die Container das Host-Netz (`docker-compose.laptop.yml`) und erreichen so das lokale
+    Ollama auf 127.0.0.1.
+  - Schlüssel für Cloud-Modelle kommen als Docker-Secret aus einer Datei auf dem Host (3a, `<VARIABLE>_FILE`).
 
 ## 8. Offene Punkte
 
