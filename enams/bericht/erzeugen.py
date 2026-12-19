@@ -3,6 +3,8 @@
 Ausgabe je Bericht (Dateinamen nach Architektur 7d):
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Bericht.pdf   (und .html)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Rohdaten.zip  (optional)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Wetter-<Dienst>.json (unveränderte Antwort des Wetterdienstes, wenn
+                                                                          Wetterdaten vorliegen; mit --weather-file wiederverwendbar)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Protokoll.json (Merkmale, Kennzahlen, Eingaben mit SHA-256)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Pruefsummen.sha256
 
@@ -394,6 +396,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     fortschritt("Prüfe Merkmale …")
     an = analysiere(d, cfg, standort, ist_default, wetter)
     katalog, merkmale, kz, stoerbilder, kennzeichen = an.katalog, an.merkmale, an.kz, an.stoerbilder, an.kennzeichen
+    kz.unvollstaendige_tage = kz_mod.unvollstaendige_tage(
+        d, erzeugt, float(bc.get("complete_day_min_coverage", kz_mod.VOLLSTAENDIG_MIN)))
 
     if a.bildformat not in BILDFORMATE:
         raise ValueError(f"Unbekanntes Bildformat {a.bildformat!r} (möglich: {', '.join(BILDFORMATE)})")
@@ -429,6 +433,10 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         rohdaten = {"datei": dateien["rohdaten"].name, "groesse_mb": dateien["rohdaten"].stat().st_size / 1e6,
                     "sha256": sha256(str(dateien["rohdaten"]))}
 
+    if wetter is not None:                                       # immer, auch ohne Rohdaten-ZIP: Bericht nachvollziehbar
+        dateien["wetter"] = a.ausgabe / name(f"Wetter-{wetter.dienst}", "json")
+        dateien["wetter"].write_bytes(wetter.roh)
+
     eingabedateien = [p for t in sorted(d.zips) for p in (d.zips[t], d.ergaenzungen.get(t)) if p]   # Ergänzung nach ihrem Tag
     eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6,
                  "ergaenzung": p in d.ergaenzungen.values()} for p in eingabedateien]
@@ -460,6 +468,10 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "einsatz": d.einsatz, "umfeld": d.umfeld, "standort": standort, "standort_ist_default": ist_default,
         "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
                      "tage_mit_daten": len(d.zips)},
+        "unvollstaendig": {"tage": {e["tag"]: e for e in kz.unvollstaendige_tage},
+                           "messungen": sum(e["messungen"] for e in kz.unvollstaendige_tage),
+                           "erwartet": sum(e["erwartet"] for e in kz.unvollstaendige_tage),
+                           "laufend": any(e["laufend"] for e in kz.unvollstaendige_tage)},
         "raster_min": d.raster_min, "baender": baender,
         "kz": kz, "merkmale": merkmal_zeilen, "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen,
@@ -478,7 +490,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                                 "tage": wetter_mod.tageswerte(wetter)},
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
         "dateien": {"pdf": name("Bericht", "pdf"), "html": name("Bericht", "html"), "protokoll": name("Protokoll", "json"),
-                    "pruefsummen": name("Pruefsummen", "sha256")},
+                    "pruefsummen": name("Pruefsummen", "sha256"),
+                    "wetter": dateien["wetter"].name if "wetter" in dateien else None},
         "geraetebuch": d.geraetebuch and d.geraetebuch["quelle"],
     }
 
@@ -515,7 +528,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "geraetebuch": gb_mod.protokoll(d.geraetebuch),
         "umfeld": {z["schluessel"]: z["wert"] for z in d.umfeld},
-        "wetter": wetter_mod.protokoll(wetter, wetter_fehler),
+        "wetter": {**wetter_mod.protokoll(wetter, wetter_fehler),
+                   **({"berichtsdatei": dateien["wetter"].name} if "wetter" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),

@@ -234,6 +234,64 @@ def synthetischer_bericht(tmp_path_factory):
     return erzeuge(a)
 
 
+
+def test_wetterdaten_als_eigene_datei_beim_bericht(synthetischer_bericht, tmp_path):
+    """Die unveränderte Antwort des Wetterdienstes liegt jedem Bericht bei: Prüfsumme wie im Protokoll, in der
+    Prüfsummendatei, im Bericht genannt und als --weather-file wiederverwendbar."""
+    import hashlib
+    from enams.quellen.wetter import lade_datei
+    e = synthetischer_bericht
+    datei = e.dateien["wetter"]
+    assert datei.name.endswith(f"_v{e.version}_Wetter-brightsky.json") and datei.name.startswith("2026-12-04_ENAMS-999_")
+    protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert protokoll["wetter"]["berichtsdatei"] == datei.name
+    assert hashlib.sha256(datei.read_bytes()).hexdigest() == protokoll["wetter"]["sha256"]
+    assert f"  {datei.name}\n" in e.dateien["pruefsummen"].read_text(encoding="utf-8")
+    text = re.sub(r"<[^>]+>", "", e.dateien["html"].read_text(encoding="utf-8"))           # ohne Glossar-Links
+    assert f"als eigene Datei bei ({datei.name}, außerdem im Rohdaten-ZIP;" in text
+    w = lade_datei(datei, dt.date(2026, 11, 23), dt.date(2026, 11, 24))
+    assert w.sha256 == protokoll["wetter"]["sha256"] and w.stunden
+
+
+def test_unvollstaendige_tage_in_executive_summary(synthetischer_bericht):
+    """Am 24.11. fehlen 23:00–24:00 UTC (138 von 144 Messungen): Hinweis in der Executive Summary, Vermerk in der
+    Datenabdeckung und in Anhang C, Eintrag im Protokoll; der 23.11. ist vollständig."""
+    e = synthetischer_bericht
+    tage = e.kennzahlen.unvollstaendige_tage
+    assert [(t["tag"], t["messungen"], t["erwartet"], t["laufend"]) for t in tage] == [(dt.date(2026, 11, 24), 138, 144, False)]
+    roh = e.dateien["html"].read_text(encoding="utf-8").replace("\u202f", " ")         # schmales Leerzeichen vor %
+    html = re.sub(r"<[^>]+>", "", roh)
+    summary = re.sub(r"<[^>]+>", "", roh.split("<h1>Executive Summary</h1>", 1)[1].split("<h3>Störbilder</h3>", 1)[0])
+    assert "1 Tag unvollständig" in summary and "Unvollständige Tage: 1 von 2" in summary
+    assert "An diesen Tagen liegen zusammen 138 von 144 Messungen im 10-min-Raster vor (95,8 %); die Werte je Tag stehen in Anhang C." in summary
+    assert "24.11. 95" not in summary                                         # keine Aufstellung je Tag
+    assert "lief bei der Erstellung noch" not in summary
+    assert "Tages-Wasserfall 24.11.2026. Unvollständig: 138 von 144 Messungen (95,8 %)." in html
+    assert "Tages-Wasserfall 23.11.2026. Unvollständig" not in html
+    protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert [t["tag"] for t in protokoll["kennzahlen"]["unvollstaendige_tage"]] == ["2026-11-24"]
+
+
+def test_unvollstaendige_tage_laufend_und_schwelle():
+    """Ein Tag, der bei der Erstellung noch lief, ist gekennzeichnet; report.complete_day_min_coverage < 1 lässt
+    kleine Lücken zu."""
+    from types import SimpleNamespace
+    from enams.bericht.kennzahlen import unvollstaendige_tage
+    tage = [dt.date(2026, 11, 14) + dt.timedelta(days=i) for i in range(5)]
+    start = lambda tag: dt.datetime.combine(tag, dt.time(), UTC)                 # noqa: E731
+    vorhanden = set()
+    for i, tag in enumerate(tage):
+        n = {0: 53, 1: 138, 2: 138, 3: 138, 4: 60}[i]                             # 37 %, 3 × 95 %, laufend
+        vorhanden |= {start(tag) + dt.timedelta(minutes=10 * k) for k in range(n)}
+    d = SimpleNamespace(tage=tage, vorhanden=vorhanden, raster_min=10)
+    erzeugt = start(tage[4]) + dt.timedelta(hours=10, minutes=5)
+    u = unvollstaendige_tage(d, erzeugt)
+    assert [t["laufend"] for t in u] == [False, False, False, False, True]
+    assert [t["messungen"] for t in u] == [53, 138, 138, 138, 60]
+    assert [t["tag"] for t in unvollstaendige_tage(d, erzeugt, min_abdeckung=0.9)] == [tage[0], tage[4]]
+    leer = SimpleNamespace(tage=[tage[0]], vorhanden=set(), raster_min=10)
+    assert [(t["messungen"], t["erste"]) for t in unvollstaendige_tage(leer)] == [(0, None)]
+
 @pytest.mark.parametrize("bildformat, svg_im_pdf", [("webp", True), ("png", False)])
 def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_im_pdf):
     """webp: HTML-Datei mit WebP, das PDF bekommt die Wochen-Spektren als SVG (Vektoren); png: beide wie bis 0.13.0."""
@@ -311,13 +369,13 @@ def test_bericht_mit_geraetebuch(tmp_path):
 
 def test_bericht_dateien_und_namen(synthetischer_bericht):
     e = synthetischer_bericht
-    assert set(e.dateien) == {"html", "protokoll", "rohdaten", "pruefsummen"}
+    assert set(e.dateien) == {"html", "protokoll", "rohdaten", "wetter", "pruefsummen"}
     for art, pfad in e.dateien.items():
         assert pfad.exists()
         assert pfad.name.startswith(f"2026-12-04_ENAMS-999_2026-11-23-bis-2026-11-24_{e.bericht_id}_v1_")
     assert str(e.bericht_id)[14] == "7"                                       # UUID Version 7
     namen = {z.split("  ")[1].strip() for z in e.dateien["pruefsummen"].read_text().splitlines()}
-    assert namen == {e.dateien[a].name for a in ("html", "protokoll", "rohdaten")}
+    assert namen == {e.dateien[a].name for a in ("html", "protokoll", "rohdaten", "wetter")}
 
 
 def test_bericht_inhalt(synthetischer_bericht):

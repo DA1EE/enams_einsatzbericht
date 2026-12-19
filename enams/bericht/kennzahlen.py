@@ -39,6 +39,7 @@ class Kennzahlen:
     stoerer: int
     ungueltig: list[dict] = field(default_factory=list)   # Grund, Merkmalsnummern, Anzahl Messungen
     stoerbilder: int = 0                              # Störbilder aus den Störer-Merkmalen (stoerbilder.py)
+    unvollstaendige_tage: list[dict] = field(default_factory=list)   # siehe unvollstaendige_tage(); im Bericht erzeugt
 
 
 def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Kontext:
@@ -148,6 +149,33 @@ def _vereinigen(spans: list[tuple[dt.datetime, dt.datetime]]) -> list[tuple[dt.d
         else:
             out.append([a, b])
     return [(a, b) for a, b in out]
+
+
+VOLLSTAENDIG_MIN = 1.0                              # Default für report.complete_day_min_coverage
+
+
+def unvollstaendige_tage(daten: Berichtsdaten, erzeugt_utc: dt.datetime | None = None,
+                         min_abdeckung: float = VOLLSTAENDIG_MIN) -> list[dict]:
+    """Tage des Zeitraums, an denen Messungen fehlen: Abdeckung (Messungen / Soll im Raster) unter min_abdeckung.
+
+    Je Tag: tag, messungen, erwartet, abdeckung, erste und letzte Messung (UTC, None ohne Daten) und laufend = der Tag
+    war bei der Erzeugung noch nicht vorbei (spätere Messungen können noch folgen, eine neue Berichtsversion kann
+    andere Ergebnisse liefern)."""
+    erwartet = 24 * 60 // daten.raster_min
+    je_tag: dict[dt.date, list[dt.datetime]] = {}
+    for t in daten.vorhanden:
+        je_tag.setdefault(t.astimezone(UTC).date(), []).append(t)
+    out = []
+    for tag in daten.tage:
+        zs = sorted(je_tag.get(tag, []))
+        abdeckung = min(1.0, len(zs) / erwartet)
+        if abdeckung >= min_abdeckung:
+            continue
+        ende = dt.datetime.combine(tag + dt.timedelta(days=1), dt.time(), UTC)
+        out.append({"tag": tag, "messungen": len(zs), "erwartet": erwartet, "abdeckung": abdeckung,
+                    "erste": zs[0] if zs else None, "letzte": zs[-1] if zs else None,
+                    "laufend": erzeugt_utc is not None and erzeugt_utc < ende})
+    return out
 
 
 def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, Kategorie], cfg: dict, standort: dict) -> Kennzahlen:

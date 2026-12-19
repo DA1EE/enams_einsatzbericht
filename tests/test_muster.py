@@ -191,6 +191,61 @@ def test_wetterbezug_feuchte_und_regen(cfg):
     assert wetterbezug.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel))) == []                # ohne Wetterdaten
 
 
+
+BAND_LO_HZ = [1.81e6, 3.5e6, 5.351e6, 7.0e6, 10.1e6, 14.0e6, 18.068e6, 21.0e6, 24.89e6, 28.0e6]   # 160 m … 10 m
+
+
+def _glatt(rng, n, breite):
+    """Zufallsreihe, über breite Werte geglättet: autokorreliert wie Wetter und Pegel."""
+    return np.convolve(rng.normal(0, 1, n + breite - 1), np.ones(breite) / breite, "valid")
+
+
+def _wetterfall(cfg, seed, tage, kopplung=0.0, stationen=()):
+    """Zehn Bänder und Wetter (Feuchte, Wind, Bewölkung) als unabhängige, glatte Zufallsreihen; kopplung > 0 lässt den
+    Pegel des 80-m-Bandes der Luftfeuchte folgen."""
+    from enams.quellen.wetter import Wetter
+    rng = np.random.default_rng(seed)
+    zeiten = _zeiten(dt.date(2026, 12, 12), tage)
+    stunden_t = sorted({t.replace(minute=0) for t in zeiten})
+    w = {g: 50 + 20 * _glatt(rng, len(stunden_t), 8) for g in ("feuchte", "wind", "bewoelkung")}
+    stunden = [{"zeit": t, "feuchte": float(w["feuchte"][i]), "wind": float(w["wind"][i]), "bewoelkung": float(w["bewoelkung"][i]),
+                "niederschlag": 0.0} for i, t in enumerate(stunden_t)]
+    spektren = []
+    for i, lo in enumerate(BAND_LO_HZ):
+        pegel = 3 * _glatt(rng, len(stunden_t), 6)
+        if kopplung and lo == 3.5e6:
+            pegel = pegel + kopplung * (w["feuchte"] - 50) / 20 * 3
+        spektren += _band(zeiten, 10 + np.repeat(pegel, 6), seed=seed * 100 + i, lo_hz=lo)
+    return _kontext(cfg, zeiten, spektren, wetter=Wetter("brightsky", "Test", stunden, stationen=list(stationen)))
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2, 3])
+def test_wetterbezug_kein_befund_bei_zufall(cfg, seed):
+    """Wie am 12./13.12.2026: zwei Tage, zehn Bänder, drei Wettergrößen – unabhängig, aber glatt. Nur nach |r| ≥ min_r
+    (bis 0.1.1) entstehen Scheinbefunde; mit effektiver Stichprobe und Benjamini-Hochberg keine."""
+    from enams.helfer import wetterbezug
+    k = _wetterfall(cfg, seed, 2)
+    assert wetterbezug.pruefe(k, max_q=1.0), "Gegenprobe: ohne q-Schwelle muss der Zufall hier Befunde liefern"
+    assert wetterbezug.pruefe(k) == []
+
+
+def test_wetterbezug_echter_zusammenhang_ueber_zwei_wochen(cfg):
+    from enams.helfer import wetterbezug
+    f = wetterbezug.pruefe(_wetterfall(cfg, 7, 14, kopplung=2.0))
+    assert [x.kennzahlen["von_mhz"] for x in f] == [pytest.approx(3.5, abs=0.01)]
+    b, = f[0].kennzahlen["befunde"]
+    assert b["groesse"] == "Luftfeuchte" and b["r"] >= 0.5 and b["q"] <= 0.05 and b["n_eff"] < b["stunden"]
+    assert f[0].kennzahlen["tests"] == 30 and "Vorsicht" not in f[0].text
+
+
+def test_wetterbezug_warnt_bei_gemischten_wetterstationen(cfg):
+    from enams.helfer import wetterbezug
+    stationen = [{"name": "Creußen-Bühl", "abstand_km": 6.2, "typ": "historical", "anteil": 0.75},
+                 {"name": "Heinersreuth-Vollhof", "abstand_km": 9.7, "typ": "current", "anteil": 0.25}]
+    f, = wetterbezug.pruefe(_wetterfall(cfg, 7, 14, kopplung=2.0, stationen=stationen))
+    assert "Vorsicht: Wetterdaten aus Creußen-Bühl (75 %), Heinersreuth-Vollhof (25 %) zusammengesetzt" in f.text
+    assert [s["name"] for s in f.kennzahlen["wetter_gemischt"]] == ["Creußen-Bühl", "Heinersreuth-Vollhof"]
+
 # ---------- Übersicht über den gesamten Messbereich ----------
 
 def _uebersicht(zeiten, extra=lambda f, t: 0.0, seed=0):

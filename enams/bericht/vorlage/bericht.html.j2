@@ -60,11 +60,18 @@
   {% endif %}
   <table class="schluessel" data-herkunft="messung">
     <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | datum }}{% endif %}</td></tr>
-    <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen</td></tr>
+    <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen{% if kz.unvollstaendige_tage %} · <span class="vermerk">{{ kz.unvollstaendige_tage | length }} {{ "Tag" if kz.unvollstaendige_tage | length == 1 else "Tage" }} unvollständig</span>{% endif %}</td></tr>
     <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | rural }})</td></tr>
     <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="#merkmalsverzeichnis">Anhang B</a>)</td></tr>
     <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale in {{ kz.stoerbilder }} Störbildern (<a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>)</td></tr>
   </table>
+  {% if kz.unvollstaendige_tage %}
+  <div class="hinweis" data-herkunft="system"><div class="kopf">Unvollständige Tage: {{ kz.unvollstaendige_tage | length }} von {{ zeitraum.tage }}</div>
+    An diesen Tagen liegen zusammen {{ unvollstaendig.messungen }} von {{ unvollstaendig.erwartet }} Messungen im {{ raster_min }}-min-Raster vor ({{ (unvollstaendig.messungen / unvollstaendig.erwartet) | prozent }}); die Werte je Tag stehen in <a href="#tages-wasserfaelle">Anhang C</a>.
+    Befunde, die sich auf diese Tage stützen, beruhen auf weniger Daten; Merkmale zu Pegelsprüngen und Ereignissen am Rand einer
+    Lücke können fehlen oder sich verschieben.{% if unvollstaendig.laufend %} Ein Tag lief bei der Erstellung noch: Mit den späteren
+    Messungen kann eine neue Version des Berichts andere Ergebnisse liefern.{% endif %}</div>
+  {% endif %}
   <h3>Störbilder</h3>
   {% if stoerbilder %}
   {% set mit_prio = stoerbilder | rejectattr("prioritaet_dbh", "none") | sort(attribute="prioritaet_dbh", reverse=true) | list %}
@@ -222,7 +229,7 @@
   <h3>Wetter am Einsatzort</h3>
   <p class="klein" data-herkunft="system">Quelle: {{ wetter.quelle }}{% if wetter.stationen %}, {% for s in wetter.stationen %}{{ s.name }}{% if s.abstand_km is not none %} ({{ s.abstand_km | zahl(1) }} km){% endif %}{% if wetter.stationen | length > 1 %} {{ (s.anteil * 100) | round | int }} %{% endif %}{{ ", " if not loop.last }}{% endfor %}{% endif %};
     {{ wetter.abruf }}. <b>Abschätzung, nicht am Messort gemessen.</b>{% for h in wetter.hinweise %} {{ h }}{% endfor %}
-    Die unveränderte Antwort des Wetterdienstes liegt im Rohdaten-ZIP ({{ wetter.datei }}, SHA-256 im Protokoll).</p>
+    Die unveränderte Antwort des Wetterdienstes liegt dem Bericht als eigene Datei bei ({{ dateien.wetter }}{% if rohdaten %}, außerdem im Rohdaten-ZIP{% endif %}; SHA-256 im Protokoll).</p>
   <table class="klein" data-herkunft="system">
     <tr><th>Tag</th><th class="zahl">Temperatur min/max</th><th class="zahl">Niederschlag</th><th class="zahl">Wind max</th>
       <th class="zahl">Böen max</th><th class="zahl">Gewitter</th><th class="zahl">Stunden</th></tr>
@@ -522,7 +529,8 @@
   {% for t in bilder.tage %}
   <figure>
     <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
-    <figcaption><b>Tages-Wasserfall {{ t.tag | datum }}.</b></figcaption>
+    {% set u = unvollstaendig.tage.get(t.tag) %}
+    <figcaption><b>Tages-Wasserfall {{ t.tag | datum }}.</b>{% if u %} <span class="vermerk">Unvollständig: {% if u.messungen %}{{ u.messungen }} von {{ u.erwartet }} Messungen ({{ u.abdeckung | prozent }}){% else %}keine Messungen{% endif %}{% if u.laufend %}, Tag lief bei Erstellung noch{% endif %}.</span>{% endif %}</figcaption>
   </figure>
   <figure class="tages-baender">
     <img src="{{ t.baender }}" alt="Bänder am {{ t.tag | datum }}">

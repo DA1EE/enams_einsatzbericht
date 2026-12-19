@@ -21,7 +21,7 @@ STANDARD_PORT = 8765
 ZEITRAEUME = ("einsatz", "datum", "wochen", "vorgaenger")
 _PROTOKOLL = re.compile(r"_(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_v(?P<v>\d+)_Protokoll\.json$")
 _BERICHTSDATEI = re.compile(r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_v\d+_"
-                            r"(Bericht\.(pdf|html)|Protokoll\.json|Pruefsummen\.sha256|Rohdaten\.zip)$")
+                            r"(Bericht\.(pdf|html)|Protokoll\.json|Pruefsummen\.sha256|Rohdaten\.zip|Wetter-[a-z-]+\.json)$")
 _DATEI_ZEILE = re.compile(r"^  (?P<art>\w+)\s+(?P<pfad>/.+)$")       # „  pdf          /…/Bericht.pdf“ am Ende eines Laufs
 
 
