@@ -10,7 +10,7 @@ Details: [Architekturdokument](docs/architektur.md)
 
 | Ordner / Datei | Inhalt |
 | --- | --- |
-| `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`), Berichtserzeugung (`bericht/`), Weboberfläche zum Starten (`starter/`) |
+| `enams/` | Analysekern, Datenquellen (`quellen/`), Prüfprogramme (`helfer/`), Berichtserzeugung (`bericht/`), Prüfansicht der Helfer-Ergebnisse (`pruefansicht/`), Weboberfläche zum Starten (`starter/`) |
 | `wissen/kategorien/` | Wissensdatenbank: Kategorien von Störern und Merkmalen (YAML) |
 | `wissen/frequenzliste.yaml` | Zentrale Frequenzliste: zugewiesene Bereiche und bekannte Frequenzen, gegen die Dauerträger geprüft werden |
 | `tests/` | pytest-Tests |
@@ -73,6 +73,8 @@ bewusst auf die Anfrage.
 |  | Störer-Merkmale werden zu Störbildern A, B … zusammengefasst: gleichzeitig (Korrelation ≥ `interference_patterns.correlation_min`, Default 0,8) und wiederkehrend (gleiche Kategorie, Frequenzbereiche decken sich zu ≥ `interference_patterns.frequency_overlap_min`, Default 0,5); die Diagramme zeigen die Störbilder in der Farbe ihrer Kategorie, der Bericht sortiert sie nach Priorität (Dauer in h × Erhöhung des Rauschbodens in dB) |
 | `python -m enams.starter` | Weboberfläche auf `http://127.0.0.1:8765/`: Formular für die Optionen des Berichts (Einsatz aus dem Gerätebuch oder Zeitraum, Gerätebuch, KI-Auswertung und Modell, Datenbankabgleich, Rohdaten, neue Version eines bestehenden Berichts), Ordner und Dateien auch per Dateidialog; Start mit Live-Ausgabe und Links zu den erzeugten Dateien; `--port`, `--no-browser` |
 | `python -m enams.protokoll import enams-interventions_332_….json` | Eingriffe vor Ort aus der App (`enams-interventions/1` oder Gesamtexport `enams-full/1`, geprüft gegen das JSON-Schema) oder der Vorlage (`.csv`, dann mit `--station`) ins Eingriffsprotokoll `daten/protokoll.sqlite`; erneuter Import erzeugt keine Doppel, in der App gelöschte Eingriffe des Exportzeitraums werden entfernt. `… list --station 332 --from … --to …` zeigt sie mit den Buchstaben wie im Bericht |
+| `python -m enams.pruefansicht show --protocol <…_Protokoll.json> --pattern B` | Prüfansicht: Messdaten in voller Auflösung dort, wo die Helfer Störer erkannt haben (Wasserfall in dB über Rural, Pegelverlauf, Spektrenvergleich) als HTML nach `berichte/pruefansicht/`. Auswahl mit `--finding`, `--pattern`, `--helper`, `--category`, `--unrated`, `--sample N` (`--seed`); Daten aus `ENAMS_TESTDATEN` oder `--day-zips`, die SHA-256 der Tages-ZIPs werden gegen das Protokoll geprüft. `list` zeigt die Auswahl mit bisherigem Urteil. Parameter unter `review` in der Konfiguration |
+| `python -m enams.pruefansicht rate --protocol <…> --finding 17 --rating rejected --note "…"` | Urteil zu Merkmalen festhalten (`confirmed`, `rejected` = Fehlalarm, `open`); echt, aber schlecht abgegrenzt zusätzlich `--issue time-too-short` (auch davor/danach zu sehen), `time-too-long`, `freq-too-narrow`, `freq-too-wide`, `wrong-category`: als Vorkommen mit Bewertung in der Wissensdatenbank `daten/wissen.sqlite`; spätere Prüfansichten und Berichte (Historie) sehen es |
 | `make test` | Tests ausführen (liest `.env`; Tests mit Testdaten werden ohne `ENAMS_TESTDATEN` übersprungen) |
 | `make geheimnisse` | Alle versionierten Dateien auf Zugangsdaten prüfen |
 | `make docs` | Architektur als HTML und PDF nach `build/` (benötigt Pandoc, PlantUML, WeasyPrint oder `Dockerfile.docs`) |

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Prüfansicht {{ kopf.titel }}</title>
+<style>
+  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 13px; color: #111; margin: 0 auto; max-width: 1180px; padding: 16px 24px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  table { border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; }
+  .kopf th { color: #555; font-weight: normal; white-space: nowrap; }
+  .liste { width: 100%; margin-top: 8px; }
+  .liste th { border-bottom: 1px solid #bbb; }
+  .liste td { border-bottom: 1px solid #f0f0f0; }
+  .warnung { background: #fffbe6; border-left: 4px solid #c9b458; padding: 8px 12px; margin: 12px 0; }
+  .fehler { background: #fffbe6; border-left: 4px solid #c62828; padding: 8px 12px; margin: 12px 0; }
+  .merkmal { border-top: 2px solid #bbb; margin-top: 28px; padding-top: 12px; }
+  .marke { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 3px; font-size: 12px; text-align: center; }
+  .schwere { color: #555; font-weight: normal; font-size: 13px; }
+  .urteil-bestaetigt { color: #111; font-weight: bold; }
+  .urteil-bestaetigt::before { content: "✔ "; }
+  .urteil-verworfen { color: #c62828; font-weight: bold; }
+  .urteil-verworfen::before { content: "✘ "; }
+  .urteil-offen, .urteil-gemischt { color: #555; font-weight: bold; }
+  .urteil-offen::before, .urteil-gemischt::before { content: "? "; }
+  .abweichung { color: #555; font-style: italic; }
+  .text { margin: 6px 0; }
+  .klein { color: #555; font-size: 12px; }
+  code, pre { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; }
+  pre { background: #f6f6f6; padding: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .befehl { background: #f6f6f6; padding: 6px 8px; display: block; overflow-x: auto; white-space: nowrap; }
+  img { width: 100%; display: block; margin: 6px 0; }
+  details { margin: 6px 0; }
+  a { color: #1550a8; }
+</style>
+</head>
+<body>
+<h1>Prüfansicht – {{ kopf.titel }}</h1>
+<p class="klein">Messdaten dort, wo die Analyse-Helfer Merkmale erkannt haben. Grundlage: Protokoll des Berichts; Messwerte in voller Auflösung aus den Tages-ZIPs.</p>
+<table class="kopf">
+  <tr><th>Protokoll</th><td>{{ kopf.protokoll }}</td></tr>
+  <tr><th>Bericht</th><td>{{ kopf.bericht_id }}, Version {{ kopf.version }}, erzeugt mit {{ kopf.programm_bericht }}</td></tr>
+  <tr><th>Station, Zeitraum</th><td>{{ kopf.station }}, {{ kopf.zeitraum }}</td></tr>
+  <tr><th>Auswahl</th><td>{{ kopf.auswahl }}</td></tr>
+  <tr><th>Parameter</th><td>{{ kopf.parameter }}</td></tr>
+  <tr><th>Wissensdatenbank</th><td>{{ kopf.wissen }}</td></tr>
+  <tr><th>Erzeugt</th><td>{{ kopf.erzeugt }} mit {{ kopf.programm }}</td></tr>
+</table>
+
+{% if datenstand.abweichend %}
+<div class="fehler"><b>Messdaten weichen vom Bericht ab.</b> Die Ansicht zeigt die Dateien, wie sie jetzt im Ordner liegen:
+  <ul>{% for e in datenstand.abweichend %}<li>{{ e.datei }}: {{ e.status }}</li>{% endfor %}</ul></div>
+{% elif datenstand.geprueft %}
+<p class="klein">Datenstand: {{ datenstand.geprueft }} Tagesdatei(en) mit derselben SHA-256 wie im Protokoll.</p>
+{% endif %}
+{% if hinweise %}<div class="warnung">{% for h in hinweise %}{{ h }}<br>{% endfor %}</div>{% endif %}
+
+<table class="liste">
+  <tr><th>Nr.</th><th>Störbild</th><th>Kategorie</th><th>Helfer</th><th>Zeitbereiche</th><th>Frequenz</th><th>Urteil bisher</th></tr>
+  {% for m in merkmale %}
+  <tr>
+    <td><a href="#m{{ m.nr }}">{{ m.nr }}</a></td>
+    <td>{% if m.stoerbild %}<span class="marke" style="background: {{ m.farbe }}; color: {{ m.schriftfarbe }}">{{ m.stoerbild }}</span>{% endif %}</td>
+    <td>{{ m.titel }}</td>
+    <td>{{ m.helfer }}</td>
+    <td>{{ m.anzahl_zeitbereiche }}</td>
+    <td>{{ m.frequenz }}</td>
+    <td>{% if m.urteil %}<span class="urteil-{{ m.urteil.bewertung }}">{{ m.urteil.text }}</span>{% if m.urteil.abweichungen %}<br><span class="abweichung">{{ m.urteil.abweichungen }}</span>{% endif %}{% else %}–{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+{% for m in merkmale %}
+<section class="merkmal" id="m{{ m.nr }}">
+  <h2>Merkmal {{ m.nr }}
+    {% if m.stoerbild %}<span class="marke" style="background: {{ m.farbe }}; color: {{ m.schriftfarbe }}">Störbild {{ m.stoerbild }}</span>{% endif %}
+    – {{ m.titel }} <span class="schwere">({{ m.schwere }}, {{ m.kategorie }})</span></h2>
+  <p class="text">{{ m.text }}</p>
+  <table class="kopf">
+    <tr><th>erkannt durch</th><td>{{ m.helfer }}</td></tr>
+    <tr><th>Zeitbereiche (UTC)</th><td>{{ m.zeitbereiche }}</td></tr>
+    <tr><th>Frequenz</th><td>{{ m.frequenz }}</td></tr>
+    <tr><th>Urteil bisher</th><td>{% if m.urteil %}<span class="urteil-{{ m.urteil.bewertung }}">{{ m.urteil.text }}</span>{% if m.urteil.abweichungen %}, <span class="abweichung">{{ m.urteil.abweichungen }}</span>{% endif %}{% if m.urteil.bewertet_utc %} am {{ m.urteil.bewertet_utc }}{% endif %}{% if m.urteil.helfer %}, Merkmal damals von {{ m.urteil.helfer }}{% endif %}{% if m.urteil.notiz %} – „{{ m.urteil.notiz }}“{% endif %}{% else %}noch keins{% endif %}</td></tr>
+    {% if m.aehnlich %}<tr><th>ähnliche Vorkommen</th><td>{% for a in m.aehnlich %}{{ a.start_utc }} bis {{ a.ende_utc }}: <span class="urteil-{{ a.bewertung }}">{{ a.text_bewertung }}</span>{% if a.text_abweichungen %}, <span class="abweichung">{{ a.text_abweichungen }}</span>{% endif %} ({{ a.helfer }} {{ a.helfer_version }}){% if a.notiz %} – „{{ a.notiz }}“{% endif %}<br>{% endfor %}</td></tr>{% endif %}
+  </table>
+  {% for h in m.hinweise %}<div class="warnung">{{ h }}</div>{% endfor %}
+  {% if m.zeitleiste %}<img src="{{ m.zeitleiste }}" alt="Zeitbereiche von Merkmal {{ m.nr }} im Berichtszeitraum">{% endif %}
+  {% for b in m.bilder %}
+  <p class="klein"><b>Ausschnitt {{ b.nr }}</b>: {{ b.titel }}</p>
+  <img src="{{ b.uri }}" alt="Ausschnitt {{ b.nr }} zu Merkmal {{ m.nr }}">
+  {% endfor %}
+  <details><summary>Kennzahlen</summary><pre>{{ m.kennzahlen }}</pre></details>
+  <p class="klein">Urteil festhalten (bestätigt: <code>confirmed</code>, Fehlalarm: <code>rejected</code>, unklar: <code>open</code>;
+    echt, aber schlecht abgegrenzt: zusätzlich <code>--issue</code>, z. B. <code>time-too-short</code>, wenn der Störer auch davor oder danach zu sehen ist):</p>
+  <code class="befehl">{{ m.befehl }}</code>
+</section>
+{% endfor %}
+</body>
+</html>

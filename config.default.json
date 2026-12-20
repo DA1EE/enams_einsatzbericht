@@ -216,6 +216,18 @@
     "recurrence": true,
     "frequency_overlap_min": 0.5
   },
+  "review": {
+    "time_margin_h": 2.0,
+    "min_window_h": 6.0,
+    "max_window_h": 30.0,
+    "edge_window_h": 6.0,
+    "max_windows": 3,
+    "freq_margin": 0.5,
+    "min_freq_margin_khz": 20.0,
+    "max_freq_groups": 3,
+    "max_bins": 600,
+    "cached_days": 4
+  },
   "bands_khz": {
     "2200 m": [135.7, 137.8],
     "630 m": [472.0, 479.0],

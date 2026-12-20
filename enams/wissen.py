@@ -18,6 +18,8 @@ ARTEN = {"datenqualitaet", "geraet", "referenz", "konfiguration", "stoerer", "nu
 SCHWEREN = {"info", "warnung", "fehler"}
 STATUS = {"umgesetzt", "geplant"}
 BEWERTUNGEN = {"offen", "bestaetigt", "verworfen"}
+# Mängel der Abgrenzung bei einem echten oder unklaren Vorkommen (Prüfansicht, Architektur 7n)
+ABWEICHUNGEN = {"zeit_zu_kurz", "zeit_zu_lang", "frequenz_zu_schmal", "frequenz_zu_breit", "falsche_kategorie"}
 PFLICHT = ["schluessel", "titel", "art", "schwere_default", "beschreibung", "erkennung", "version"]
 
 
@@ -138,6 +140,8 @@ CREATE TABLE IF NOT EXISTS vorkommen (
   bewertung   TEXT NOT NULL DEFAULT 'offen',
   notiz       TEXT,
   erfasst_utc TEXT NOT NULL,
+  bewertet_utc TEXT,
+  abweichungen TEXT,
   UNIQUE (kategorie, station, start_utc, ende_utc)
 );
 CREATE INDEX IF NOT EXISTS vorkommen_kat ON vorkommen (kategorie, station);
@@ -150,7 +154,7 @@ def oeffne(pfad: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     vorhanden = {r[1] for r in conn.execute("PRAGMA table_info(vorkommen)")}
-    for spalte in ("helfer", "helfer_version", "kennzahlen"):             # ältere Datenbanken nachrüsten
+    for spalte in ("helfer", "helfer_version", "kennzahlen", "bewertet_utc", "abweichungen"):   # ältere nachrüsten
         if spalte not in vorhanden:
             conn.execute(f"ALTER TABLE vorkommen ADD COLUMN {spalte} TEXT")
     return conn
@@ -176,11 +180,21 @@ def speichere(conn: sqlite3.Connection, station: int, bericht_id: str | None, me
     return neu
 
 
-def bewerte(conn: sqlite3.Connection, vorkommen_id: int, bewertung: str, notiz: str = "") -> None:
-    """Rückmeldung aus dem Review: bestätigt oder verworfen (Fehlalarm). Fließt in die Historie ein."""
+def bewerte(conn: sqlite3.Connection, vorkommen_id: int, bewertung: str, notiz: str = "",
+            abweichungen: tuple[str, ...] = ()) -> None:
+    """Rückmeldung aus dem Review: bestätigt oder verworfen (Fehlalarm). Fließt in die Historie ein.
+    abweichungen: Mängel der Abgrenzung (ABWEICHUNGEN), z. B. Zeitbereich zu kurz; nicht bei verworfen.
+    Ein neues Urteil ersetzt das alte samt Abweichungen."""
     if bewertung not in BEWERTUNGEN:
         raise ValueError(f"Bewertung muss eine von {sorted(BEWERTUNGEN)} sein")
-    conn.execute("UPDATE vorkommen SET bewertung = ?, notiz = ? WHERE id = ?", (bewertung, notiz, vorkommen_id))
+    unbekannt = set(abweichungen) - ABWEICHUNGEN
+    if unbekannt:
+        raise ValueError(f"Unbekannte Abweichung(en) {sorted(unbekannt)}; erlaubt: {sorted(ABWEICHUNGEN)}")
+    if abweichungen and bewertung == "verworfen":
+        raise ValueError("Ein verworfenes Vorkommen (Fehlalarm) hat keine Abgrenzung, die abweichen könnte")
+    conn.execute("UPDATE vorkommen SET bewertung = ?, notiz = ?, bewertet_utc = ?, abweichungen = ? WHERE id = ?",
+                 (bewertung, notiz, _iso(dt.datetime.now(dt.timezone.utc)),
+                  ",".join(sorted(set(abweichungen))) or None, vorkommen_id))
     conn.commit()
 
 

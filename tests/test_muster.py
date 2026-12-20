@@ -128,6 +128,22 @@ def test_streuung_einzelner_tag(cfg):
     pegel[tag4] += 8                                                                   # ein Schaltvorgang zählt nicht
     f = streuung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
     assert len(f) == 1 and f[0].spans[0][0].date() == dt.date(2026, 11, 25) and f[0].kategorie == "ERHOEHTE_STREUUNG"
+    assert f[0].spans == [(dt.datetime(2026, 11, 25, tzinfo=UTC), dt.datetime(2026, 11, 26, tzinfo=UTC))]   # voller Tag
+    assert "Messungen" not in f[0].text
+
+
+def test_streuung_zeitbereich_nur_mit_messungen(cfg):
+    """Beginnen die Messungen erst am Nachmittag, reicht der Zeitbereich von der ersten bis zur letzten Messung (ab 0.2.0)."""
+    from enams.helfer import streuung
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 5) if t >= dt.datetime(2026, 11, 23, 14, 10, tzinfo=UTC)]
+    rng = np.random.default_rng(3)
+    pegel = np.array([10.0] * len(zeiten))
+    tag1 = np.array([t.date() == dt.date(2026, 11, 23) for t in zeiten])
+    pegel[tag1] += rng.normal(0, 3, tag1.sum())                                       # Lastquelle am ersten, kurzen Tag
+    f = streuung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert len(f) == 1
+    assert f[0].spans == [(dt.datetime(2026, 11, 23, 14, 10, tzinfo=UTC), dt.datetime(2026, 11, 24, tzinfo=UTC))]
+    assert "(Messungen 14:10–24:00 UTC)" in f[0].text
 
 
 # ---------- sprung (M11, F10) ----------
