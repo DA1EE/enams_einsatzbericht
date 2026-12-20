@@ -34,7 +34,8 @@ erkennung:
               raster.weight_cap, raster.fundamental_min_share, raster.max_divisor, raster.max_chance_probability, raster.window_khz,
               raster.window_step_khz]
   liefert: [Abstand in kHz, Versatz in kHz, Anzahl Linien, Frequenzbereich, Anhebung über Rauschboden, Kohärenz,
-            Besetzung des Rasters, Teiler des Abstands je Messung, betroffene Amateurfunkbänder]
+            Besetzung des Rasters, Teiler des Abstands je Messung, betroffene Amateurfunkbänder,
+            beobachtete Linien in den betroffenen Bändern]
 beispiele: []
-version: 3
+version: 4
 geaendert: 2026-12-20

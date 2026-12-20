@@ -8,7 +8,10 @@ mit vektor=True als SVG (Linien als Vektoren, ab Programmversion 0.14.0).
 - Tages-Wasserfall je Band: die Bänder des Berichts übereinander über einer gemeinsamen Zeitachse (Anhang C)
 - Zeitverlauf der Störbild-Kategorien je Band über den Berichtszeitraum (7k)
 Merkmale erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich), Störer-Merkmale
-zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchstaben unten (7f, 7j).
+zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchstaben unten (7f, 7j). In den
+Wasserfällen je Band (Wochenvergleich, Bänder je Tag) stehen rechts als zweite Frequenzachse die Störbilder mit
+Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren Linien (Kamm, Oberwellen, Dauerträger, Kanten),
+Klammern über Frequenzbereichen ohne einzelne Linien, je Störbild eine Spalte mit seinem Großbuchstaben.
 Die Diagrammfunktionen erhalten dazu die Kennzeichen aus stoerbilder.fuer_diagramme().
 """
 from __future__ import annotations
@@ -202,6 +205,82 @@ def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, n
                 bbox=dict(boxstyle="square,pad=0.2", fc="white", ec="#8d6e00"), zorder=5)
 
 
+# ---------- Störbilder rechts an der Frequenzachse ----------
+
+RECHTS_SPALTE = 0.034                             # Breite einer Störbild-Spalte rechts der Achse (Anteil der Achsenbreite)
+
+
+def frequenzlinien(f: Merkmal) -> list[float] | None:
+    """Einzelne Linien eines Merkmals in Hz: beobachtete Kammlinien (raster ab 0.5.0, linien_mhz), Oberwellen der
+    LF-Linien (linien mit f_khz), Dauerträger (frequenz_khz) oder Kanten (kanten mit mhz). None = keine einzelnen
+    Linien bekannt (dann zählt der Frequenzbereich)."""
+    kz = f.kennzahlen
+    if kz.get("linien_mhz"):
+        return [x * 1e6 for x in kz["linien_mhz"]]
+    if isinstance(kz.get("linien"), list) and kz["linien"] and all(isinstance(x, dict) and "f_khz" in x for x in kz["linien"]):
+        return [x["f_khz"] * 1e3 for x in kz["linien"]]
+    if kz.get("frequenz_khz") is not None:
+        return [kz["frequenz_khz"] * 1e3]
+    if isinstance(kz.get("kanten"), list) and kz["kanten"] and all(isinstance(x, dict) and "mhz" in x for x in kz["kanten"]):
+        return [x["mhz"] * 1e6 for x in kz["kanten"]]
+    return None
+
+
+def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetime, bis: dt.datetime) -> list[dict]:
+    """Störbilder mit Frequenzbezug im Ausschnitt [lo_hz, hi_hz], von denen ein Merkmal in [von, bis) aktiv ist:
+    je Störbild Kennung, Farbe, Schwere, Linien in Hz (nur der aktiven Merkmale) und Bereiche in Hz (Merkmale ohne
+    einzelne Linien sowie die Bänder, in denen die linien-Prüfung den Kamm der Oberwellen nachweist)."""
+    out = []
+    for e in eintraege:
+        if not isinstance(e, Stoerbild):
+            continue
+        linien, bereiche, fehler = [], [], False
+        for f in e.merkmale:
+            fb = frequenzbereiche(f)
+            if fb is None or not betrifft(f, lo_hz, hi_hz) or not any(a < bis and b > von for a, b in f.spans):
+                continue
+            fehler |= f.schwere == "fehler"
+            fl = frequenzlinien(f)
+            if fl is None:
+                quelle = fb
+            else:
+                linien += [x for x in fl if lo_hz <= x <= hi_hz]
+                quelle = [(n["von_mhz"] * 1e6, n["bis_mhz"] * 1e6) for n in f.kennzahlen.get("baender_nachgewiesen") or []
+                          if isinstance(n, dict) and "von_mhz" in n and "bis_mhz" in n]
+            bereiche += [(max(a, lo_hz), min(b, hi_hz)) for a, b in quelle if a <= hi_hz and b >= lo_hz]
+        if linien or bereiche:
+            out.append({"kennung": e.kennung, "farbe": e.farbe, "schwere": "fehler" if fehler else "warnung",
+                        "linien": sorted(set(linien)), "bereiche": [tuple(b) for b in zusammenfassen(bereiche, 0.0)]})
+    return out
+
+
+def rechts_spalten(je_achse: list[list[dict]]) -> dict[str, int]:
+    """Feste Spalte je Störbild für alle Teildiagramme einer Abbildung, in der Reihenfolge der Kennung (A, B, … AA)."""
+    kennungen = {m["kennung"] for marken in je_achse for m in marken}
+    return {k: i for i, k in enumerate(sorted(kennungen, key=lambda k: (len(k), k)))}
+
+
+def _marker_rechts(ax, marken: list[dict], spalte: dict[str, int]):
+    """Zweite Frequenzachse rechts: je Störbild eine Spalte (fest je Abbildung) mit kurzen Strichen an seinen Linien
+    bzw. einer Klammer über seinen Bereichen, in der Farbe des Störbilds, daneben sein Großbuchstabe (bei fehler mit
+    rotem Rand)."""
+    trans = mtrans.blended_transform_factory(ax.transAxes, ax.transData)
+    kontur = [patheffects.withStroke(linewidth=1.8, foreground="#ffffff", alpha=0.8)]
+    for m in marken:
+        x0 = 1.008 + spalte[m["kennung"]] * RECHTS_SPALTE
+        farbe = m["farbe"] or FARBE_MARKER
+        for y in m["linien"]:
+            ax.plot([x0, x0 + 0.011], [y / 1e6] * 2, transform=trans, color=farbe, lw=0.9, clip_on=False,
+                    solid_capstyle="butt", path_effects=kontur)
+        for a, b in m["bereiche"]:
+            ax.plot([x0 + 0.011, x0 + 0.004, x0 + 0.004, x0 + 0.011], [a / 1e6, a / 1e6, b / 1e6, b / 1e6], transform=trans,
+                    color=farbe, lw=1.0, clip_on=False, path_effects=kontur)
+        werte = m["linien"] + [x for b in m["bereiche"] for x in b]
+        ax.text(x0 + 0.021, (min(werte) + max(werte)) / 2e6, m["kennung"], transform=trans, ha="center", va="center",
+                fontsize=6, fontweight="bold", color=schriftfarbe(farbe), clip_on=False, zorder=6,
+                bbox=dict(boxstyle="round,pad=0.25", fc=farbe, ec=FARBE_FEHLER if m["schwere"] == "fehler" else "none", lw=1.2))
+
+
 # ---------- DCF77 ----------
 
 def dcf77_kennzeichen(eintraege: list) -> list:
@@ -264,7 +343,7 @@ def _stunden(tag: dt.date):
 def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list, standort: dict) -> bytes:
     lo, hi = daten.baender[band]
     fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
-    bild = None
+    bild, rechts = None, []
     for ax, tag in zip(achsen, woche):
         ax.set_facecolor("#eeeeee")
         ax.set_ylabel(f"{WOCHENTAGE[tag.weekday()]} {tag:%d.%m.}", fontsize=8)
@@ -292,6 +371,7 @@ def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
         start = dt.datetime.combine(tag, dt.time(), UTC)
         _marker_merkmale(ax, merkmale, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
         _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
+        rechts.append(frequenz_marken(merkmale, lo, hi, start, start + dt.timedelta(days=1)))
         ax.set_xlim(0, 24)
         ax.set_ylim(lo / 1e6, hi / 1e6)
         ax.set_xticks(range(0, 25, 1))
@@ -301,7 +381,12 @@ def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
     achsen[-1].set_xlabel("Uhrzeit (UTC)")
     fig.supylabel("Frequenz in MHz", fontsize=9)
     fig.suptitle(f"Wochenvergleich {band}, {wochen_titel(woche)}, Station {daten.station} – Pegel in dB über Rural", fontsize=10)
-    fig.tight_layout(rect=(0, 0, 0.93, 0.98))
+    spalte = rechts_spalten(rechts)
+    for a, marken in zip(achsen, rechts):
+        _marker_rechts(a, marken, spalte)
+        for kind in a.lines + a.texts:                            # Platz für die Störbild-Spalten rechts selbst bemessen
+            kind.set_in_layout(False)
+    fig.tight_layout(rect=(0, 0, 0.93 - len(spalte) * RECHTS_SPALTE * 0.86, 0.98))
     if bild is not None:
         cax = fig.add_axes((0.94, 0.15, 0.012, 0.7))
         fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)
@@ -423,10 +508,11 @@ def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict) -> byte
     return _png(fig)
 
 
-def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
+def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict, merkmale: list = ()) -> bytes:
     """Wasserfall eines Tages je Band in voller Auflösung: je Band ein Teildiagramm mit eigener Frequenzachse,
     übereinander (höchstes Band oben) über der gemeinsamen Zeitachse 00–24 UTC; feste Skala in dB über Rural,
-    gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe."""
+    gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe; rechts die an diesem Tag aktiven Störbilder
+    mit Frequenzbezug (merkmale: Kennzeichen aus stoerbilder.fuer_diagramme)."""
     baender = sorted(daten.baender.items(), key=lambda b: -b[1][0])
     fig, achsen = plt.subplots(len(baender), 1, figsize=(11, max(4.0, 1.25 * len(baender) + 1.2)), sharex=True,
                                squeeze=False)
@@ -434,7 +520,7 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
     sp_tag = daten.rms.get(tag) if tag in daten.tage else None
     start = dt.datetime.combine(tag, dt.time(), UTC)
     auf, unter = sonnenzeiten_utc(tag, standort["lat"], standort["lon"])
-    bild = None
+    bild, rechts = None, []
     for ax, (band, (lo, hi)) in zip(achsen, baender):
         ax.set_facecolor("#eeeeee")
         ax.set_ylabel(band, fontsize=8, rotation=0, ha="right", va="center")
@@ -453,6 +539,7 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
                 if t is not None:
                     ax.axvline(_stunden(tag)(t), color="white", lw=0.8, ls="--")
         _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
+        rechts.append(frequenz_marken(merkmale, lo, hi, start, start + dt.timedelta(days=1)))
         ax.set_ylim(lo / 1e6, hi / 1e6)
         ax.yaxis.set_major_locator(plt.MaxNLocator(3))
         ax.tick_params(labelsize=6)
@@ -472,7 +559,10 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
     fig.supylabel("Frequenz in MHz", fontsize=8)
     fig.suptitle(f"Bänder am {WOCHENTAGE[tag.weekday()]} {tag:%d.%m.%Y}, Station {daten.station} – "
                  f"Pegel in dB über Rural", fontsize=9)
-    fig.subplots_adjust(left=0.1, right=0.92, top=0.95, bottom=0.07, hspace=0.12)
+    spalte = rechts_spalten(rechts)
+    for a, marken in zip(achsen, rechts):
+        _marker_rechts(a, marken, spalte)
+    fig.subplots_adjust(left=0.1, right=0.92 - len(spalte) * RECHTS_SPALTE * 0.82, top=0.95, bottom=0.07, hspace=0.12)
     if bild is not None:
         cax = fig.add_axes((0.94, 0.15, 0.012, 0.7))
         fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)

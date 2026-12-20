@@ -422,7 +422,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
             if a.pdf and a.bildformat == "webp":
                 spektren_pdf.append(_bild_(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg, vektor=True)))
     bilder["tage"] = [{"tag": t, "bild": _bild_(diagramme.tages_wasserfall(d, t, standort)),
-                       "baender": _bild_(diagramme.tages_baender(d, t, standort))} for t in tage]
+                       "baender": _bild_(diagramme.tages_baender(d, t, standort, kennzeichen))} for t in tage]
     bilder["stoerbild_verlauf"] = (_bild_(diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort))
                                    if stoerbilder else None)
 

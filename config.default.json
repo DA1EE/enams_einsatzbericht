@@ -59,6 +59,10 @@
     "database": "daten/protokoll.sqlite",
     "entry_timezone": "Europe/Berlin"
   },
+  "cache": {
+    "enabled": true,
+    "directory": "daten/cache"
+  },
   "eingriffe": {
     "window_min": 30,
     "threshold_db": 3.0,

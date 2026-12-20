@@ -374,6 +374,8 @@
     <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural (feste Skala −5 bis 40 dB);
       grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).
       Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), Kleinbuchstaben = Eingriffe (4.2).
+      Rechts als zweite Frequenzachse je Tag die an diesem Tag aktiven Störbilder mit Frequenzbezug, je Störbild eine Spalte:
+      Striche an ihren Linien (z. B. jede Linie eines Kammspektrums), Klammern über Frequenzbereichen ohne einzelne Linien.
       Die Wochen-Spektren dieses Bands stehen in <a href="{{ anhang_href }}#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
   </figure>
   {% endfor %}

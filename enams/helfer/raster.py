@@ -50,6 +50,15 @@ Verfahren je Messzeitpunkt und Suchfenster:
    min_measurements Messungen eine Linie hat (Kennzahl baender, Frequenzbereiche = Schnitt mit diesen Bändern).
    Ohne ein solches Band: Schweregrad info, Kennzahl relevant = False, Zusatz „außerhalb der Amateurfunkbänder,
    nicht relevant“; solche Merkmale gehen in kein Störbild ein.
+Zwischenspeicher (ab 0.5.0): Die Treffer je Tagesdatei (Schritte 1–4a über den ganzen Messbereich, der teuerste Teil)
+landen in daten/cache/raster (enams.zwischenspeicher, Konfiguration cache). Schlüssel: Inhalt der Tagesdatei,
+Quelltext dieses Helfers und der Einleseroutine, Parameter und bekannte Raster; nur fehlende Tage werden gerechnet.
+
+7. Linien (ab 0.5.0): Kennzahl linien_mhz mit den beobachteten Linien des Kamms, für die Diagramme (Marker je
+   Linie). Die Linien aller Treffer werden gehäuft (Lücke über LINIEN_HAEUFUNG_HZ trennt); eine Häufung zählt,
+   wenn sie in mindestens min_measurements Messungen vorkommt, ihr Wert ist der Median. Bei einem Kamm in
+   Amateurfunkbändern nur die Linien in diesen Bändern. Aus Abstand und Versatz berechnete Linien wären bei hohen
+   Frequenzen ungenau (z. B. ±0,1 kHz Abstand × Ordnung 230 bei 14 MHz = ±23 kHz).
 
 Geprüft: Mittelwelle 0,45–1,75 MHz, Station 332, 30.11.2026 nachts → 9,000 kHz, Versatz 0 (europäisches
 Kanalraster), mittags kein Raster (Dämpfung der Raumwelle). Breite Linien: 160 m, 29.11.2026 10:50–12:40 UTC
@@ -310,37 +319,69 @@ def treffer_aus_tageszip(pfad: str, p: dict, bekannte: list[dict]) -> list[tuple
     return tagestreffer(lese_tageszip(pfad, "RMS"), p, bekannte)
 
 
+def _speicher_inhalt(treffer: list[tuple[str, dt.datetime, dict]]) -> list:
+    return [[s, t.isoformat(), kz] for s, t, kz in treffer]
+
+
+def _aus_speicher(inhalt: list) -> list[tuple[str, dt.datetime, dict]]:
+    return [(s, dt.datetime.fromisoformat(t), kz) for s, t, kz in inhalt]
+
+
+def _treffer_je_zip(zips: list[str], p: dict, bekannte: list[dict]) -> list[list[tuple[str, dt.datetime, dict]]]:
+    """Treffer je Tagesdatei, parallel je Tag (ein Prozess je Tagesdatei, höchstens workers bzw. Prozessorkerne)."""
+    import os
+    from concurrent.futures import ProcessPoolExecutor
+    n = min(len(zips), int(p.get("workers") or 0) or os.cpu_count() or 1)
+    if n <= 1:
+        return [treffer_aus_tageszip(z, p, bekannte) for z in zips]
+    # je Prozess ein BLAS-Thread (polyfit): sonst startet jeder Prozess so viele Threads wie Kerne
+    threads = {x: "1" for x in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")}
+    vorher = {x: os.environ.get(x) for x in threads}
+    os.environ.update(threads)
+    try:
+        with ProcessPoolExecutor(max_workers=n) as pool:
+            return list(pool.map(treffer_aus_tageszip, zips, [p] * len(zips), [bekannte] * len(zips)))
+    finally:
+        for x, wert in vorher.items():
+            if wert is None:
+                os.environ.pop(x, None)
+            else:
+                os.environ[x] = wert
+
+
 def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.datetime, dict]]:
-    """Treffer aus den Tagesdateien des Kontexts (ganzer Messbereich, parallel je Tag) oder, ohne Tagesdateien, aus
-    seinen Spektren. Das Ergebnis bleibt am Kontext, weil pruefe für zwei Kategorien aufgerufen wird."""
+    """Treffer aus den Tagesdateien des Kontexts (ganzer Messbereich, parallel je Tag, mit Zwischenspeicher je
+    Tagesdatei) oder, ohne Tagesdateien, aus seinen Spektren. Das Ergebnis bleibt am Kontext, weil pruefe für zwei
+    Kategorien aufgerufen wird."""
     schluessel = (tuple(sorted(p.items(), key=str)), str(bekannte))
     gemerkt = getattr(k, "raster_treffer", None)
     if gemerkt and gemerkt[0] == schluessel:
         return gemerkt[1]
     zips = [str(z) for _, z in sorted((getattr(k, "tageszips", None) or {}).items())]
     if zips:
-        import os
-        from concurrent.futures import ProcessPoolExecutor
-        n = min(len(zips), int(p.get("workers") or 0) or os.cpu_count() or 1)
-        if n > 1:
-            # je Prozess ein BLAS-Thread (polyfit): sonst startet jeder Prozess so viele Threads wie Kerne
-            threads = {x: "1" for x in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")}
-            vorher = {x: os.environ.get(x) for x in threads}
-            os.environ.update(threads)
-            try:
-                with ProcessPoolExecutor(max_workers=n) as pool:
-                    teile = list(pool.map(treffer_aus_tageszip, zips, [p] * len(zips), [bekannte] * len(zips)))
-            finally:
-                for x, wert in vorher.items():
-                    if wert is None:
-                        os.environ.pop(x, None)
-                    else:
-                        os.environ[x] = wert
-        else:
-            teile = [treffer_aus_tageszip(z, p, bekannte) for z in zips]
-        treffer = [x for teil in teile for x in teil]
-    else:
-        treffer = [x for sp in k.spektren for x in tagestreffer(sp, p, bekannte)]
+        from pathlib import Path
+        from .. import zwischenspeicher as zs
+        from ..quellen import csv_dateien
+        ort = zs.ordner(getattr(k, "cfg", None), "raster")
+        teile: dict[str, list] = {}
+        dateien: dict[str, Path] = {}
+        if ort is not None:
+            code = zs.quelltext_hash(__file__, csv_dateien.__file__)
+            parameter = {"p": {x: y for x, y in p.items() if x != "workers"}, "bekannte": bekannte}
+            for z in zips:
+                dateien[z] = zs.pfad(ort, z, zs.schluessel(z, code, parameter))
+                inhalt = zs.lade(dateien[z])
+                if inhalt is not None:
+                    teile[z] = _aus_speicher(inhalt)
+        fehlend = [z for z in zips if z not in teile]
+        for z, neu in zip(fehlend, _treffer_je_zip(fehlend, p, bekannte) if fehlend else []):
+            teile[z] = neu
+            if z in dateien:
+                zs.speichere(dateien[z], _speicher_inhalt(neu))
+        treffer = [x for z in zips for x in teile[z]]
+        k.raster_treffer = (schluessel, treffer)
+        return treffer
+    treffer = [x for sp in k.spektren for x in tagestreffer(sp, p, bekannte)]
     k.raster_treffer = (schluessel, treffer)
     return treffer
 
@@ -473,6 +514,25 @@ def _je_messung(g: list[tuple[dt.datetime, dict, Fraction]]) -> list[tuple[dt.da
     return out
 
 
+LINIEN_HAEUFUNG_HZ = 1000.0             # Linien verschiedener Messungen gehören zusammen, solange die Lücke kleiner ist
+
+
+def beobachtete_linien(g: list[tuple[dt.datetime, dict, Fraction]], min_messungen: int,
+                       bereiche_hz: list[tuple[float, float]] | None = None) -> list[float]:
+    """Linien des Kamms in MHz, die in mindestens min_messungen Messungen beobachtet wurden (Median je Häufung);
+    bereiche_hz: nur Linien in diesen Bereichen (z. B. den betroffenen Amateurfunkbändern)."""
+    werte = sorted((f, i) for i, (_, e, _) in enumerate(g) for f in e.get("_linien_hz") or []
+                   if bereiche_hz is None or any(a <= f <= b for a, b in bereiche_hz))
+    out, haufen = [], []
+    for f, i in werte + [(np.inf, -1)]:
+        if haufen and f - haufen[-1][0] > LINIEN_HAEUFUNG_HZ:
+            if len({j for _, j in haufen}) >= min_messungen:
+                out.append(round(float(np.median([x for x, _ in haufen])) / 1e6, 5))
+            haufen = []
+        haufen.append((f, i))
+    return out
+
+
 def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict, min_messungen: int) -> dict[str, int]:
     """Amateurfunkbänder, in denen der Kamm in mindestens min_messungen Messungen eine Linie hat: Band -> Messungen."""
     zahl: dict[str, int] = {}
@@ -484,7 +544,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.4.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.5.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
@@ -539,6 +599,11 @@ def pruefe(k, **parameter):
                     kz["bereiche"] = [{"band": b, "von_mhz": max(baender[b][0] / 1e3, kz["von_mhz"]),
                                        "bis_mhz": min(baender[b][1] / 1e3, kz["bis_mhz"])}
                                       for b in sorted(kz["baender"], key=lambda b: baender[b][0])]
+            if kz.get("relevant") is not False:
+                # Version 0.5.0: beobachtete Linien für die Marker in den Diagrammen (in den betroffenen Bändern)
+                kz["linien_mhz"] = beobachtete_linien(
+                    g, p["min_measurements"],
+                    [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in kz["bereiche"]] if kz.get("bereiche") else None)
         bereich = f"{_z(kz['von_mhz'], 3)}–{_z(kz['bis_mhz'], 3)} MHz"
         abstand = _z(kz["abstand_khz"], 3) + " kHz"
         if kz["abstand_max_khz"] - kz["abstand_min_khz"] >= 0.001:
