@@ -10,6 +10,7 @@ vorlagen/DARC_Logo.svg
 
 # Mess- und Testdaten (personen- und standortbezogen, groß), Exporte der App (Gerätebuch, Eingriffe)
 testdaten/
+tests/testdaten/
 daten/
 berichte/
 *.zip
@@ -17,6 +18,9 @@ berichte/
 enams-full_*.json
 enams-logbook_*.json
 enams-interventions_*.json
+
+# Lokale Analysen der Helfer-Ausgaben (aus Berichtsprotokollen abgeleitet)
+analyse/
 
 # Python
 __pycache__/

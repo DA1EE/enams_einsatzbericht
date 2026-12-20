@@ -8,7 +8,9 @@ beschreibung: >-
   Der Abstand entspricht meist der Taktfrequenz einer Störquelle; jede Linie ist eine Oberwelle dieses Takts.
   Der Abstand ist je nach Quelle verschieden und wird aus den Daten bestimmt. Das Raster ist ein starkes
   Indiz für ein einzelnes Gerät: Wer Abstand, Versatz und Zeitraum kennt, kann die Quelle gezielt suchen.
-  Bekannte Raster wie der Mittelwellen-Rundfunk (9 kHz) werden als Nutzsignal abgegrenzt.
+  Bekannte Raster wie der Rundfunk auf Lang-, Mittel- und Kurzwelle (9 bzw. 5 kHz) werden als Nutzsignal abgegrenzt.
+  Gesucht wird über den ganzen Messbereich; ein Raster ganz außerhalb der Amateurfunkbänder wird als nicht
+  relevant gemeldet (Schweregrad info, kein Störbild).
 merkmale:
   - mindestens 8 Linien, die mit hoher Phasenkohärenz auf einem Raster f = f0 + n·d liegen
   - Abstand d typisch 2–200 kHz, Versatz f0 nicht auf einem bekannten Kanalraster
@@ -28,8 +30,11 @@ erkennung:
   funktion: enams.erkenner.rasterstoerer
   helfer: raster
   status: umgesetzt
-  parameter: [raster.min_khz, raster.max_khz, raster.threshold_db, raster.min_teeth, raster.min_coherence]
-  liefert: [Abstand in kHz, Versatz in kHz, Anzahl Linien, Frequenzbereich, Anhebung über Rauschboden, Kohärenz]
+  parameter: [raster.min_khz, raster.max_khz, raster.threshold_db, raster.min_teeth, raster.min_coherence,
+              raster.weight_cap, raster.fundamental_min_share, raster.max_divisor, raster.max_chance_probability, raster.window_khz,
+              raster.window_step_khz]
+  liefert: [Abstand in kHz, Versatz in kHz, Anzahl Linien, Frequenzbereich, Anhebung über Rauschboden, Kohärenz,
+            Besetzung des Rasters, Teiler des Abstands je Messung, betroffene Amateurfunkbänder]
 beispiele: []
-version: 2
-geaendert: 2026-12-05
+version: 3
+geaendert: 2026-12-20

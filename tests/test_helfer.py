@@ -41,7 +41,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.3.2"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.4.0"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -97,11 +97,13 @@ def test_raster_einzeltreffer_an_verschiedenen_tagen_sind_zufall():
 
 
 def _breiter_kamm(abstand_hz, seed, hoehe_db=4.0, breite_hz=3.5e3):
-    """160-m-Band mit breiten, flachen Linien (Gaußform, 3,5 kHz breit, 4 dB hoch) und zackigem Rauschen."""
+    """Bereich ab 1,81 MHz (305 kHz) mit breiten, flachen Linien (Gaußform, 3,5 kHz breit, 4 dB hoch) und zackigem
+    Rauschen. Ab Version 0.4.0 zählen belegte Rasterplätze statt Spitzen; mit nur 190 kHz (12 Linien) blieben bei
+    manchem Rauschmuster weniger als min_teeth Plätze über der Schwelle."""
     rng = np.random.default_rng(seed)
-    f = 1.81e6 + 305.173 * np.arange(622)
+    f = 1.81e6 + 305.173 * np.arange(1000)
     v = rng.normal(0, 1.2, len(f))
-    for fl in np.arange(1.8125e6, 2.0e6, abstand_hz):
+    for fl in np.arange(1.8125e6, f[-1], abstand_hz):
         v += hoehe_db * np.exp(-0.5 * ((f - fl) / (breite_hz / 2.355)) ** 2)
     return f, v
 
@@ -125,7 +127,9 @@ def test_raster_breite_flache_linien():
 
 @pytest.mark.testdaten
 def test_raster_160m_breiter_kamm():
-    """Echte Daten: 160 m, 29.11.2026 – Kamm mit ca. 15,97 kHz Abstand und breiten Linien von 11:00 bis 12:50 UTC."""
+    """Echte Daten: 160 m, 29.11.2026 – Kamm mit ca. 15,97 kHz Abstand und breiten Linien von 10:50 bis 12:50 UTC.
+    Bis Version 0.3.2 begann der Zeitbereich um 11:00: Um 10:50 wurde nur ein Viertel des Abstands (3,995 kHz)
+    erkannt, ab 0.4.0 hebt das Grundraster ihn auf den vollen Abstand."""
     from enams.quellen.csv_dateien import lese_tageszip
     from enams.helfer import raster
     from enams.erkenner import Kontext
@@ -133,7 +137,7 @@ def test_raster_160m_breiter_kamm():
     f = [x for x in raster.pruefe(Kontext(cfg={"raster": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[sp]))
          if abs(x.kennzahlen["abstand_khz"] - 15.97) < 0.2]
     assert len(f) == 1 and f[0].kennzahlen["linienform"] == "breit"
-    assert f[0].spans == [(dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 50, tzinfo=UTC))]
+    assert f[0].spans == [(dt.datetime(2026, 11, 29, 10, 50, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 50, tzinfo=UTC))]
 
 
 @pytest.mark.testdaten
@@ -393,3 +397,64 @@ def test_kommandozeile_json():
     assert d["helfer"] == "luecken" and d["version"] == "0.1.1" and len(d["eingaben"]) == 7
     assert [f["kategorie"] for f in d["merkmale"]] == ["SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN", "KEINE_MESSDATEN"]
     assert all(f["helfer_version"] == "0.1.1" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])
+
+
+def _kamm_breitbandig(von_hz, bis_hz, abstand_hz, linien_von_hz, linien_bis_hz, seed):
+    """Spektrum von_hz–bis_hz mit Linien (+15 dB) im Abstand abstand_hz zwischen linien_von_hz und linien_bis_hz."""
+    rng = np.random.default_rng(seed)
+    f = von_hz + 305.173 * np.arange(int((bis_hz - von_hz) / 305.173))
+    v = rng.normal(0, 1.5, len(f))
+    for fl in np.arange(linien_von_hz, linien_bis_hz, abstand_hz):
+        v[np.argmin(np.abs(f - fl))] += 15
+    return f, v
+
+
+def _kontext_breitbandig(spalten, cfg):
+    from enams.modell import Spektren
+    from enams.erkenner import Kontext
+    t0 = dt.datetime(2026, 12, 13, 21, 0, tzinfo=UTC)
+    sp = Spektren(332, "RMS", spalten[0][0], [t0 + dt.timedelta(minutes=10 * i) for i in range(len(spalten))],
+                  np.column_stack([v for _, v in spalten]), 305.173, "test")
+    return Kontext(cfg=cfg, tage=[t0.date()], raster_min=10, spektren=[sp])
+
+
+def test_raster_suchfenster():
+    """Ab 0.4.0: Bereiche breiter als window_khz werden in versetzte Fenster geteilt, ein Band bleibt ein Fenster."""
+    from enams.helfer.raster import fenster, STANDARD
+    f = np.arange(0.0, 10e6, 305.173)
+    fw = fenster(f, STANDARD)
+    assert fw[0] == (0.0, 2e6) and fw[1] == (1e6, 3e6) and fw[-1][1] > f[-1] and len(fw) == 9
+    band = np.arange(28e6, 29.7e6, 305.173)
+    assert fenster(band, STANDARD) == [(band[0], band[-1] + 1.0)]
+
+
+def test_raster_kamm_ueber_schmales_band():
+    """Ab 0.4.0: Ein Kamm mit 61 kHz über 12,6–15,4 MHz hat im 20-m-Band nur 6 Plätze (zu wenig), im Suchfenster
+    um das Band genug; das Merkmal nennt 20 m als betroffenes Band, Frequenzbereich = Schnitt mit dem Band."""
+    from enams.helfer import raster
+    baender = {"20 m": [14000.0, 14350.0], "15 m": [21000.0, 21450.0]}
+    spalten = [_kamm_breitbandig(12.5e6, 15.5e6, 61.035e3, 12.6e6, 15.4e6, s) for s in range(3)]
+    f = raster.pruefe(_kontext_breitbandig(spalten, {"raster": {}, "bands_khz": baender}))
+    assert len(f) == 1 and f[0].schwere == "warnung" and f[0].kennzahlen["relevant"] is True
+    assert f[0].kennzahlen["abstand_khz"] == pytest.approx(61.035, abs=0.05)
+    assert f[0].kennzahlen["baender"] == {"20 m": 3}
+    assert f[0].kennzahlen["bereiche"] == [{"band": "20 m", "von_mhz": 14.0, "bis_mhz": 14.35}]
+    assert "Amateurfunkbänder 20 m" in f[0].text
+    nur_band = [(x[(x >= 14.0e6) & (x <= 14.35e6)], v[(x >= 14.0e6) & (x <= 14.35e6)]) for x, v in spalten]
+    assert raster.pruefe(_kontext_breitbandig(nur_band, {"raster": {}, "bands_khz": baender})) == []
+
+
+def test_raster_ausserhalb_amateurfunk_nicht_relevant():
+    """Ab 0.4.0: Ein Kamm ganz außerhalb der Amateurfunkbänder wird als nicht relevant gemeldet (info, kein Störbild)."""
+    from types import SimpleNamespace
+    from enams.helfer import raster
+    from enams.stoerbilder import ist_stoerer
+    spalten = [_kamm_breitbandig(15.5e6, 17.5e6, 20e3, 15.6e6, 17.4e6, s) for s in range(3)]
+    f = raster.pruefe(_kontext_breitbandig(spalten, {"raster": {}, "bands_khz": {"20 m": [14000.0, 14350.0]}}))
+    assert len(f) == 1 and f[0].schwere == "info" and f[0].kennzahlen["relevant"] is False
+    assert f[0].kennzahlen["baender"] == {} and "bereiche" not in f[0].kennzahlen
+    assert "außerhalb der Amateurfunkbänder, nicht relevant" in f[0].text
+    katalog = {"RASTERSTOERER": SimpleNamespace(art="stoerer")}
+    assert not ist_stoerer(f[0], katalog)
+    f[0].kennzahlen["relevant"] = True
+    assert ist_stoerer(f[0], katalog)

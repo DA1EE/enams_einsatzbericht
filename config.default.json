@@ -83,6 +83,13 @@
     "min_measurements": 2,
     "smoothing_khz": 2.7,
     "threshold_wide_db": 3.0,
+    "weight_cap": 10.0,
+    "fundamental_min_share": 0.75,
+    "max_divisor": 10,
+    "max_chance_probability": 0.0001,
+    "window_khz": 2000.0,
+    "window_step_khz": 1000.0,
+    "workers": 0,
     "known": [
       {
         "name": "Rundfunk Mittelwelle",
@@ -97,6 +104,104 @@
         "offset_khz": 0.0,
         "from_khz": 148,
         "to_khz": 284
+      },
+      {
+        "name": "Rundfunk Kurzwelle 120 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 2300,
+        "to_khz": 2495
+      },
+      {
+        "name": "Rundfunk Kurzwelle 90 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 3200,
+        "to_khz": 3400
+      },
+      {
+        "name": "Rundfunk Kurzwelle 75 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 3900,
+        "to_khz": 4000
+      },
+      {
+        "name": "Rundfunk Kurzwelle 60 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 4750,
+        "to_khz": 5060
+      },
+      {
+        "name": "Rundfunk Kurzwelle 49 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 5900,
+        "to_khz": 6200
+      },
+      {
+        "name": "Rundfunk Kurzwelle 41 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 7200,
+        "to_khz": 7450
+      },
+      {
+        "name": "Rundfunk Kurzwelle 31 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 9400,
+        "to_khz": 9900
+      },
+      {
+        "name": "Rundfunk Kurzwelle 25 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 11600,
+        "to_khz": 12100
+      },
+      {
+        "name": "Rundfunk Kurzwelle 22 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 13570,
+        "to_khz": 13870
+      },
+      {
+        "name": "Rundfunk Kurzwelle 19 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 15100,
+        "to_khz": 15800
+      },
+      {
+        "name": "Rundfunk Kurzwelle 16 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 17480,
+        "to_khz": 17900
+      },
+      {
+        "name": "Rundfunk Kurzwelle 15 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 18900,
+        "to_khz": 19020
+      },
+      {
+        "name": "Rundfunk Kurzwelle 13 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 21450,
+        "to_khz": 21850
+      },
+      {
+        "name": "Rundfunk Kurzwelle 11 m",
+        "spacing_khz": 5.0,
+        "offset_khz": 0.0,
+        "from_khz": 25670,
+        "to_khz": 26100
       }
     ]
   },

@@ -9,6 +9,7 @@ from ..merkmale import Merkmal
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc
 from ..quellen.geraetebuch import umfeld_wert
 from ..wissen import Kategorie, erkenne
+from ..stoerbilder import ist_stoerer
 from .daten import Berichtsdaten
 
 UTC = dt.timezone.utc
@@ -48,6 +49,7 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, 
     k.standort, k.standort_ist_default = standort, ist_default
     k.spektren = [sp for lo, hi in daten.baender.values() for sp in daten.ausschnitt(lo, hi) if sp.frequenzen_hz.size]
     k.eingriffe = daten.eingriffe
+    k.tageszips = dict(daten.zips)
     from .daten import LF_BEREICH_HZ
     k.lf = [sp for sp in daten.ausschnitt(*LF_BEREICH_HZ) if sp.frequenzen_hz.size]
     k.uebersicht = [daten.uebersicht[t] for t in sorted(daten.uebersicht)]
@@ -57,8 +59,8 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, 
 
 
 def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal]:
-    """Alle umgesetzten Kategorien des Katalogs prüfen. Frequenzbezogene Helfer (Raster, Eingriffe) untersuchen
-    nur die ausgewählten Bänder des Berichts."""
+    """Alle umgesetzten Kategorien des Katalogs prüfen. Der Helfer eingriffe untersucht nur die ausgewählten Bänder
+    des Berichts, der Helfer raster ab 0.4.0 den ganzen Messbereich der Tagesdateien."""
     return erkenne(katalog, k)
 
 
@@ -190,7 +192,7 @@ def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, K
     gesamt = [b.median_gesamt for b in baender if b.median_gesamt is not None]
     kat_median = float(np.median(gesamt)) if gesamt else None
     schweren = {s: sum(f.schwere == s for f in merkmale) for s in ("fehler", "warnung", "info")}
-    stoerer = sum(1 for f in merkmale if f.kategorie in katalog and katalog[f.kategorie].art == "stoerer")
+    stoerer = sum(1 for f in merkmale if ist_stoerer(f, katalog))
     return Kennzahlen(
         abdeckung=len(daten.vorhanden) / erwartet if erwartet else 0.0, messungen=len(daten.vorhanden), erwartet=erwartet,
         merkmale_je_schwere=schweren, dcf=dcf_res,

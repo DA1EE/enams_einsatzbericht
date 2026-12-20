@@ -61,6 +61,14 @@ def ansicht(f: Merkmal, p: dict) -> tuple[list[Frequenzfenster], int]:
         if f.kategorie == "RASTERSTOERER" and kz.get("abstand_khz"):
             w.marken_hz = _kamm(w.lo_hz, w.hi_hz, kz["abstand_khz"] * 1e3, kz.get("versatz_khz", 0.0) * 1e3)
             w.marken_text = f"Kamm: Abstand {_z(kz['abstand_khz'], 3)} kHz, Versatz {_z(kz.get('versatz_khz', 0.0))} kHz"
+            # ab raster 0.4.0: Güte der Erkennung, damit Grenzfälle und als Teiler erkannte Messungen auffallen
+            if kz.get("besetzung_median") is not None:
+                w.marken_text += f", Besetzung {kz['besetzung_median'] * 100:.0f} %"
+            if kz.get("kohaerenz_median") is not None:
+                w.marken_text += f", Kohärenz {_z(kz['kohaerenz_median'], 2)}"
+            teiler = {k: n for k, n in (kz.get("teiler") or {}).items() if k != "1"}
+            if teiler:
+                w.marken_text += ", als Teiler/Vielfaches erkannt: " + ", ".join(f"{n}× {k}" for k, n in teiler.items())
         elif f.kategorie == "SCHMALBANDIGER_DAUERTRAEGER" and kz.get("frequenz_khz"):
             w.marken_hz = [kz["frequenz_khz"] * 1e3]
             w.marken_text = f"Träger {_z(kz['frequenz_khz'])} kHz"
