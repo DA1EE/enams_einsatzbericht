@@ -1,4 +1,4 @@
-"""Glossar des Berichts (Anhang D, Architektur 7g): laden und Begriffe im Berichtstext verlinken.
+"""Glossar des Berichts (Anhang E, Architektur 7g): laden und Begriffe im Berichtstext verlinken.
 
 Die Begriffe stehen in vorlage/glossar.yaml (Teil der Vorlage). verlinken() setzt im fertigen HTML um das erste
 Vorkommen eines Begriffs je Abschnitt (<section>) eine Sprungmarke zur Erklärung im Glossar. Die Erklärung steht

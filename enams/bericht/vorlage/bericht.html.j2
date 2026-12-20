@@ -134,7 +134,9 @@
     <li><a href="#merkmalsverzeichnis">Anhang B: Verzeichnis aller Merkmale</a>
       <ol><li><a href="#stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</a></li></ol></li>
     <li><a href="#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
-    <li><a href="#glossar">Anhang D: Glossar</a></li>
+    <li><a href="#wochen-spektren">Anhang D: Wochen-Spektren</a>{% if bilder.baender %}
+      <ol>{% for b in bilder.baender %}<li><a href="#spektren-{{ loop.index }}">D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</a></li>{% endfor %}</ol>{% endif %}</li>
+    <li><a href="#glossar">Anhang E: Glossar</a></li>
   </ol>
 </nav>
 
@@ -195,7 +197,7 @@
     <tr><td>Gerätesoftware</td><td colspan="2"><span class="leer">{{ geraet.grund if geraet.status != "ok" else "keine Messungen in der Gerätedatenbank" }}</span></td></tr>
     {% endif %}
   </table>
-  <p class="klein grau">Relevante Einstellungen der Auswertung stehen in Anhang A, die verwendeten Begriffe sind in <a href="#glossar">Anhang D</a> erklärt.</p>
+  <p class="klein grau">Relevante Einstellungen der Auswertung stehen in Anhang A, die verwendeten Begriffe sind in <a href="#glossar">Anhang E</a> erklärt.</p>
 </section>
 
 {# ======================= 4. Messbedingungen und Durchführung ======================= #}
@@ -372,14 +374,8 @@
     <img src="{{ b.wasserfall }}" alt="Wochenvergleich {{ b.band }}">
     <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural (feste Skala −5 bis 40 dB);
       grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).
-      Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), Kleinbuchstaben = Eingriffe (4.2).</figcaption>
-  </figure>
-  <figure style="break-before: page">
-    <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
-    <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC in {{ spektren_bandbreite | replace(".", ",") }} Bandbreite,
-      Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal). Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder
-      (6.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe
-      des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.</figcaption>
+      Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), Kleinbuchstaben = Eingriffe (4.2).
+      Die Wochen-Spektren dieses Bands stehen in <a href="#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
   </figure>
   {% endfor %}
 
@@ -539,9 +535,31 @@
   {% endfor %}
 </section>
 
-{# ======================= Anhang D: Glossar ======================= #}
+{# ======================= Anhang D: Wochen-Spektren ======================= #}
+<section class="kapitel" id="wochen-spektren">
+  <h1>Anhang D: Wochen-Spektren</h1>
+  {% if bilder.baender %}
+  <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
+    {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
+    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
+    Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
+    Der Wochenvergleich desselben Bands steht in Abschnitt 6.</p>
+  {% for b in bilder.baender %}
+  <h2 id="spektren-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>
+  <figure>
+    <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
+    <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC;
+      Wochenvergleich in <a href="#band-{{ loop.index }}">Abschnitt 6.{{ loop.index + 1 }}</a>.</figcaption>
+  </figure>
+  {% endfor %}
+  {% else %}
+  <p data-herkunft="system">Keine Bänder ausgewählt.</p>
+  {% endif %}
+</section>
+
+{# ======================= Anhang E: Glossar ======================= #}
 <section class="kapitel" id="glossar">
-  <h1>Anhang D: Glossar</h1>
+  <h1>Anhang E: Glossar</h1>
   <dl class="glossar" data-herkunft="system">
     {% for e in glossar %}<dt id="{{ e.anker }}">{{ e.begriff }}</dt><dd>{{ e.erklaerung }}</dd>
     {% endfor %}

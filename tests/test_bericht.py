@@ -397,7 +397,7 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert "data:image/png;base64," not in html                               # Standard: WebP verlustfrei (--image-format)
     assert json.loads(synthetischer_bericht.dateien["protokoll"].read_text(encoding="utf-8"))["bildformat"] == "webp"
     assert 'id="tages-wasserfaelle"' in html and html.count('alt="Tages-Wasserfall ') == 2
-    glossar = html.split('id="glossar"')[1]                                  # Anhang D am Ende, im Inhaltsverzeichnis verlinkt
+    glossar = html.split('id="glossar"')[1]                                  # Anhang E am Ende, im Inhaltsverzeichnis verlinkt
     assert 'href="#glossar"' in html and '<dt id="begriff-db-ueber-rural">dB über Rural</dt>' in glossar
     assert 'class="begriff" href="#begriff-merkmal"' in html and 'class="begriff"' not in glossar
     assert "Kleinbuchstaben (a, b, c …)" in html                                  # Kennzeichnung der Eingriffe (4.2)

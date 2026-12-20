@@ -99,7 +99,7 @@ ul.ki-liste li { margin-bottom: 1.5mm; }
 .historie td.aenderung { white-space: pre-line; }
 .historie tr.aktuell td { background: #f6f6f6; }
 
-/* Anhang D: Glossar */
+/* Anhang E: Glossar */
 .glossar { margin: 0; font-size: 9pt; }
 .glossar dt { font-weight: bold; margin-top: 0.5em; break-after: avoid; }
 .glossar dd { margin: 0.1em 0 0 1.5em; break-inside: avoid; }

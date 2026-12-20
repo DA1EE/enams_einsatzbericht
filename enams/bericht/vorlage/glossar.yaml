@@ -1,4 +1,4 @@
-# Glossar der Berichtsvorlage „Einsatzbericht ENAMS“ (Anhang D, Architektur 7d).
+# Glossar der Berichtsvorlage „Einsatzbericht ENAMS“ (Anhang E, Architektur 7d).
 # Teil der Vorlage: Änderungen erhöhen die Template-Version (VORLAGE_VERSION).
 # Nur Begriffe, die der Bericht verwendet; die Reihenfolge im Bericht ist alphabetisch (sortiert das Programm).
 # Erklärungen ohne Messwerte des Einsatzes, damit sie für jeden Bericht gelten.
@@ -210,3 +210,4 @@
   erklaerung: >-
     Diagramm eines Bands mit den Spektren der Woche zu festen Uhrzeiten (00, 06, 12 und 18 UTC). Nummern über den
     Kurven verweisen auf Merkmale, die zu einem der gezeigten Zeitpunkte im jeweiligen Frequenzbereich aktiv sind.
+    Die Wochen-Spektren aller Bänder stehen in Anhang D.
