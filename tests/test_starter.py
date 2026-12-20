@@ -200,6 +200,17 @@ def test_server_schutz(server, tmp_path):
     assert anfrage(server, "GET", "/datei?pfad=" + quote(str(geheim)))[0] == 404              # … aber nur Berichtsdateien
 
 
+def test_server_liefert_anhang(server, tmp_path):
+    bericht = _protokoll(tmp_path, ID, 1, "2026-12-14T23:05:00+00:00", "Ersterstellung")
+    for endung in ("pdf", "html"):
+        bericht.with_name(bericht.name.replace("_Bericht.pdf", f"_Anhang.{endung}")).write_bytes(b"Anhang")
+    status, liste = anfrage(server, "GET", "/api/berichte?ausgabe=" + quote(str(tmp_path)))
+    urls = {d["art"]: d["url"] for d in liste[0]["dateien"]}
+    assert status == 200 and {"Anhang.pdf", "Anhang.html"} <= urls.keys()
+    for art in ("Anhang.pdf", "Anhang.html"):
+        assert anfrage(server, "GET", urls[art]) == (200, b"Anhang")
+
+
 # ---------- Dateidialog ----------
 
 def test_dialog_start(tmp_path):
