@@ -477,7 +477,6 @@
     auch im Protokoll.</p>
   <h2>Archivierung</h2>
   <table class="schluessel">
-    <tr><th>Speicherort</th><td data-herkunft="formular">{{ wert(formular.speicherort) }}</td></tr>
     <tr><th>Bericht (PDF)</th><td class="mono">{{ dateien.pdf }}</td></tr>
     <tr><th>Bericht (HTML)</th><td class="mono">{{ dateien.html }}</td></tr>
     {% if dateien.anhang_pdf %}<tr><th>Anhang A–E (PDF)</th><td class="mono"><a href="{{ dateien.anhang_pdf }}">{{ dateien.anhang_pdf }}</a><br>SHA-256 {{ anhang_sha256.pdf }}</td></tr>{% endif %}

@@ -42,8 +42,7 @@ KI_NICHT_VERFUEGBAR = ki_mod.KI_NICHT_VERFUEGBAR
 WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
 SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
                    "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich); Großbuchstaben A, B …, Hypothese gleicher Ursache")
-FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "speicherort",
-                   "aenderungsnotiz")
+FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "aenderungsnotiz")
 
 
 @dataclass

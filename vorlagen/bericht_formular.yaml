@@ -7,5 +7,4 @@ messaufbau: ""            # Antenne, Erdung, Aufstellort
 ablauf: ""
 durchfuehrung: ""         # durchführende Person; leer = nicht angegeben
 abweichungen: ""          # Abweichungen vom geplanten Vorgehen
-speicherort: ""           # Archiv von Bericht und Rohdaten
 aenderungsnotiz: ""       # Beschreibung der Änderung für die Änderungshistorie; Vorrang haben -m/-F, fehlt alles: Editor
