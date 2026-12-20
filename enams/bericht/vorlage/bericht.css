@@ -55,9 +55,9 @@ figcaption b { color: #111; }
 @media screen { .kopfzeile { display: none; } }
 
 /* Titelseite */
-.titelseite .logo { height: 22mm; margin-bottom: 8mm; }
-.titelseite .berichtstitel { font-size: 22pt; font-weight: bold; margin: 4mm 0 1mm; line-height: 1.15; border: none; string-set: none; }
-.titelseite .untertitel { font-size: 12pt; color: #333; margin-bottom: 8mm; }
+.titelseite .logo, .anhang-titel .logo { height: 22mm; margin-bottom: 8mm; }
+.titelseite .berichtstitel, .anhang-titel .berichtstitel { font-size: 22pt; font-weight: bold; margin: 4mm 0 1mm; line-height: 1.15; border: none; string-set: none; }
+.titelseite .untertitel, .anhang-titel .untertitel { font-size: 12pt; color: #333; margin-bottom: 8mm; }
 @media screen { .titelseite .fuss { font-size: 7.5pt; color: #555; margin-top: 10mm; } }
 @media print { .titelseite .fuss { display: none; } }   /* im PDF als Fußzeile der ersten Seite (@page :first) */
 /* Hinweis zur Reproduzierbarkeit: im PDF am unteren Rand der ersten Seite, über der Fußzeile; bewusst nicht blau (Blau = KI-Text) */
@@ -71,6 +71,8 @@ nav.inhalt ol ol { padding-left: 6mm; }
 nav.inhalt li { margin: 1mm 0; }
 nav.inhalt a { color: #111; text-decoration: none; }
 @media print { nav.inhalt a::after { content: leader(".") target-counter(attr(href), page); } }
+@media print { nav.inhalt a.extern::after { content: none; } }   /* Ziel im Anhang-Dokument: keine Seitenzahl */
+nav.inhalt .anhang-verweis { margin: 3mm 0 1mm; }
 
 /* Herkunft der Textblöcke: formular, messung, system schwarz; ki blau mit Randbalken und Kürzel */
 [data-herkunft="ki"] { color: var(--blau-ki); border-left: 2.5pt solid var(--blau-ki); padding-left: 3mm; position: relative; }
@@ -99,7 +101,7 @@ ul.ki-liste li { margin-bottom: 1.5mm; }
 .historie td.aenderung { white-space: pre-line; }
 .historie tr.aktuell td { background: #f6f6f6; }
 
-/* Anhang E: Glossar */
+/* Anhang E: Glossar (Anhang-Dokument) */
 .glossar { margin: 0; font-size: 9pt; }
 .glossar dt { font-weight: bold; margin-top: 0.5em; break-after: avoid; }
 .glossar dd { margin: 0.1em 0 0 1.5em; break-inside: avoid; }

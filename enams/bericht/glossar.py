@@ -1,7 +1,8 @@
 """Glossar des Berichts (Anhang E, Architektur 7g): laden und Begriffe im Berichtstext verlinken.
 
 Die Begriffe stehen in vorlage/glossar.yaml (Teil der Vorlage). verlinken() setzt im fertigen HTML um das erste
-Vorkommen eines Begriffs je Abschnitt (<section>) eine Sprungmarke zur Erklärung im Glossar. Die Erklärung steht
+Vorkommen eines Begriffs je Abschnitt (<section>) eine Sprungmarke zur Erklärung im Glossar; im Bericht zeigt sie in
+das Anhang-Dokument (ziel = dessen Datei), dort auf das eigene Glossar. Die Erklärung steht
 zusätzlich im Attribut data-erklaerung; die HTML-Fassung zeigt sie beim Darüberfahren mit der Maus an (CSS, nur
 Bildschirm), im PDF bleibt die Sprungmarke.
 
@@ -47,8 +48,9 @@ def lade(pfad: Path = PFAD) -> list[dict]:
 
 
 class _Verlinker(HTMLParser):
-    def __init__(self, glossar: list[dict]):
+    def __init__(self, glossar: list[dict], ziel: str = ""):
         super().__init__(convert_charrefs=False)
+        self.ziel = html_mod.escape(ziel, quote=True)
         self.form_zu = {html_mod.escape(f, quote=False): e for e in glossar for f in e["formen"]}
         formen = sorted(self.form_zu, key=len, reverse=True)                   # längste Form zuerst
         self.muster = re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, formen)) + r")(?![\w-])") if formen else None
@@ -97,7 +99,7 @@ class _Verlinker(HTMLParser):
             return m.group(0)
         self.verlinkt.add(e["anker"])
         erklaerung = html_mod.escape(e["erklaerung"], quote=True)
-        return f'<a class="begriff" href="#{e["anker"]}" data-erklaerung="{erklaerung}">{m.group(1)}</a>'
+        return f'<a class="begriff" href="{self.ziel}#{e["anker"]}" data-erklaerung="{erklaerung}">{m.group(1)}</a>'
 
     def handle_entityref(self, name): self.out.append(f"&{name};")
     def handle_charref(self, name): self.out.append(f"&#{name};")
@@ -107,9 +109,10 @@ class _Verlinker(HTMLParser):
     def unknown_decl(self, data): self.out.append(f"<![{data}]>")
 
 
-def verlinken(html: str, glossar: list[dict]) -> str:
-    """Erstes Vorkommen jedes Glossarbegriffs je Abschnitt als Sprungmarke mit Erklärung (data-erklaerung)."""
-    v = _Verlinker(glossar)
+def verlinken(html: str, glossar: list[dict], ziel: str = "") -> str:
+    """Erstes Vorkommen jedes Glossarbegriffs je Abschnitt als Sprungmarke mit Erklärung (data-erklaerung).
+    ziel: Datei mit dem Glossar (Bericht: das Anhang-Dokument); leer = Glossar im selben Dokument."""
+    v = _Verlinker(glossar, ziel)
     v.feed(html)
     v.close()
     return "".join(v.out)

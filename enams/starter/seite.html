@@ -271,7 +271,8 @@ dialog.auswahl::backdrop { background: rgb(0 0 0 / .35); }
 const $ = id => document.getElementById(id);
 const SPEICHER = "enams-starter";
 const STATUS_TEXT = { bereit: "bereit", laeuft: "läuft", fertig: "fertig", fehler: "Fehler", abgebrochen: "abgebrochen" };
-const ART_TEXT = { "Bericht.pdf": "PDF", "Bericht.html": "HTML", "Protokoll.json": "Protokoll", "Pruefsummen.sha256": "Prüfsummen" };
+const ART_TEXT = { "Bericht.pdf": "PDF", "Bericht.html": "HTML", "Anhang.pdf": "Anhang (PDF)", "Anhang.html": "Anhang (HTML)",
+  "Protokoll.json": "Protokoll", "Pruefsummen.sha256": "Prüfsummen" };
 let opt = null, gespeichert = {}, laufId = null, ab = 0, dauerBasis = null, dauerTimer = null, vorschauTimer = null;
 let berichteListe = [], baenderGeaendert = false, laufStatus = "bereit";
 

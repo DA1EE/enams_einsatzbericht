@@ -1,11 +1,9 @@
 {#- Vorlage „Einsatzbericht ENAMS“ (Architektur 7d/7g). Jeder Textblock trägt data-herkunft:
-    formular | messung | system (schwarz) oder ki (blau, Randbalken, Kürzel „KI“). -#}
-{% macro wert(x) %}{% if x %}{{ x }}{% else %}<span class="leer">nicht angegeben</span>{% endif %}{% endmacro %}
-{% macro sb_marke(kennung, farbe, schrift) %}<span class="sb-marke" style="background: {{ farbe }}; color: {{ schrift }}">{{ kennung }}</span>{% endmacro %}
-{% macro kategorie(titel, farbe) %}{% if farbe %}<span class="kat-farbe" style="color: {{ farbe }}">■</span> {% endif %}{{ titel }}{% endmacro %}
-{% macro prioritaet(s) %}<b>{{ s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}<br>{{ s.erhoehung_db | zahl(1, "dB") }}</span>{% endmacro %}
-{% macro ki_verweise(e) %}{% if e.verweise %} <span class="ki-verweis">(siehe {% for v in e.verweise %}<a href="{{ v.href }}">{{ v.text }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}{% endmacro %}
-{% macro css_text(x) %}{{ x | replace('\\', '') | replace('"', "'") }}{% endmacro %}
+    formular | messung | system (schwarz) oder ki (blau, Randbalken, Kürzel „KI“).
+    Die Anhänge A–E stehen in einem eigenen Dokument (anhang.html.j2); Verweise dorthin beginnen mit anhang_href. -#}
+{% from "makros.html.j2" import wert, sb_marke, kategorie, prioritaet, css_text %}
+{#- Verweise der KI-Texte; Sprungmarken aus anhang_anker liegen im Anhang-Dokument (anhang_href = dessen Datei im selben Format) -#}
+{% macro ki_verweise(e) %}{% if e.verweise %} <span class="ki-verweis">(siehe {% for v in e.verweise %}<a href="{% if v.href.startswith(anhang_anker) %}{{ anhang_href }}{% endif %}{{ v.href }}">{{ v.text }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}{% endmacro %}
 {% set ref_bw = dcf_cfg.reference_bandwidth %}
 <!DOCTYPE html>
 <html lang="de">
@@ -62,12 +60,12 @@
     <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | datum }}{% endif %}</td></tr>
     <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen{% if kz.unvollstaendige_tage %} · <span class="vermerk">{{ kz.unvollstaendige_tage | length }} {{ "Tag" if kz.unvollstaendige_tage | length == 1 else "Tage" }} unvollständig</span>{% endif %}</td></tr>
     <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | rural }})</td></tr>
-    <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="#merkmalsverzeichnis">Anhang B</a>)</td></tr>
+    <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>)</td></tr>
     <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale in {{ kz.stoerbilder }} Störbildern (<a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>)</td></tr>
   </table>
   {% if kz.unvollstaendige_tage %}
   <div class="hinweis" data-herkunft="system"><div class="kopf">Unvollständige Tage: {{ kz.unvollstaendige_tage | length }} von {{ zeitraum.tage }}</div>
-    An diesen Tagen liegen zusammen {{ unvollstaendig.messungen }} von {{ unvollstaendig.erwartet }} Messungen im {{ raster_min }}-min-Raster vor ({{ (unvollstaendig.messungen / unvollstaendig.erwartet) | prozent }}); die Werte je Tag stehen in <a href="#tages-wasserfaelle">Anhang C</a>.
+    An diesen Tagen liegen zusammen {{ unvollstaendig.messungen }} von {{ unvollstaendig.erwartet }} Messungen im {{ raster_min }}-min-Raster vor ({{ (unvollstaendig.messungen / unvollstaendig.erwartet) | prozent }}); die Werte je Tag stehen in <a href="{{ anhang_href }}#tages-wasserfaelle">Anhang C</a>.
     Befunde, die sich auf diese Tage stützen, beruhen auf weniger Daten; Merkmale zu Pegelsprüngen und Ereignissen am Rand einer
     Lücke können fehlen oder sich verschieben.{% if unvollstaendig.laufend %} Ein Tag lief bei der Erstellung noch: Mit den späteren
     Messungen kann eine neue Version des Berichts andere Ergebnisse liefern.{% endif %}</div>
@@ -130,13 +128,14 @@
       </ol></li>
     <li><a href="#abschnitt-7">7. Bewertung</a></li>
     <li><a href="#abschnitt-8">8. Qualitätssicherung und Archivierung</a></li>
-    <li><a href="#anhang">Anhang A: Parameter der Auswertung</a></li>
-    <li><a href="#merkmalsverzeichnis">Anhang B: Verzeichnis aller Merkmale</a>
-      <ol><li><a href="#stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</a></li></ol></li>
-    <li><a href="#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
-    <li><a href="#wochen-spektren">Anhang D: Wochen-Spektren</a>{% if bilder.baender %}
-      <ol>{% for b in bilder.baender %}<li><a href="#spektren-{{ loop.index }}">D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</a></li>{% endfor %}</ol>{% endif %}</li>
-    <li><a href="#glossar">Anhang E: Glossar</a></li>
+  </ol>
+  <p class="anhang-verweis">Anhänge A–E im eigenen Dokument <a class="extern mono" href="{{ anhang_href }}">{{ anhang_href }}</a>:</p>
+  <ol class="anhang-liste">
+    <li><a class="extern" href="{{ anhang_href }}#anhang">Anhang A: Parameter der Auswertung</a></li>
+    <li><a class="extern" href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B: Verzeichnis aller Merkmale</a></li>
+    <li><a class="extern" href="{{ anhang_href }}#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
+    <li><a class="extern" href="{{ anhang_href }}#wochen-spektren">Anhang D: Wochen-Spektren</a></li>
+    <li><a class="extern" href="{{ anhang_href }}#glossar">Anhang E: Glossar</a></li>
   </ol>
 </nav>
 
@@ -197,7 +196,7 @@
     <tr><td>Gerätesoftware</td><td colspan="2"><span class="leer">{{ geraet.grund if geraet.status != "ok" else "keine Messungen in der Gerätedatenbank" }}</span></td></tr>
     {% endif %}
   </table>
-  <p class="klein grau">Relevante Einstellungen der Auswertung stehen in Anhang A, die verwendeten Begriffe sind in <a href="#glossar">Anhang E</a> erklärt.</p>
+  <p class="klein grau">Relevante Einstellungen der Auswertung stehen in Anhang A, die verwendeten Begriffe sind in <a href="{{ anhang_href }}#glossar">Anhang E</a> erklärt (Anhang-Dokument).</p>
 </section>
 
 {# ======================= 4. Messbedingungen und Durchführung ======================= #}
@@ -333,7 +332,7 @@
   <h2 id="merkmale">5.1 Merkmale der Plausibilitätsprüfung</h2>
   {% set pruefung = merkmale | rejectattr("art", "equalto", "stoerer") | list %}
   <p class="klein grau" data-herkunft="system">Hier stehen die Merkmale zu Datenqualität, Gerät, Referenz und Konfiguration.
-    Störer stehen, zu Störbildern zusammengefasst, in <a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>, alle Merkmale in <a href="#merkmalsverzeichnis">Anhang B</a>.</p>
+    Störer stehen, zu Störbildern zusammengefasst, in <a href="#stoerbilder">Abschnitt 6.{{ bilder.baender | length + 2 }}</a>, alle Merkmale in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>.</p>
   {% if pruefung %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
@@ -375,7 +374,7 @@
     <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural (feste Skala −5 bis 40 dB);
       grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).
       Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), Kleinbuchstaben = Eingriffe (4.2).
-      Die Wochen-Spektren dieses Bands stehen in <a href="#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
+      Die Wochen-Spektren dieses Bands stehen in <a href="{{ anhang_href }}#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
   </figure>
   {% endfor %}
 
@@ -393,7 +392,7 @@
     Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, und Merkmale derselben Kategorie im
     gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend){% endif %}; Verfahren in Abschnitt 5, Spalte Grundlage.
     Ein Störbild ist eine Hypothese, keine bestätigte Störquelle. Die Farbe steht für die Kategorie und kennzeichnet das Störbild
-    auch in den Diagrammen. Die einzelnen Störer-Merkmale stehen in <a href="#stoerer-merkmale">Anhang B.1</a>.</p>
+    auch in den Diagrammen. Die einzelnen Störer-Merkmale stehen in <a href="{{ anhang_href }}#stoerer-merkmale">Anhang B.1</a>.</p>
   <table class="klein stoerbilder" data-herkunft="messung">
     <colgroup><col style="width: 8%"><col style="width: 40%"><col style="width: 16%"><col style="width: 14%"><col style="width: 11%">
       <col style="width: 11%"></colgroup>
@@ -465,105 +464,13 @@
     <tr><th>Speicherort</th><td data-herkunft="formular">{{ wert(formular.speicherort) }}</td></tr>
     <tr><th>Bericht (PDF)</th><td class="mono">{{ dateien.pdf }}</td></tr>
     <tr><th>Bericht (HTML)</th><td class="mono">{{ dateien.html }}</td></tr>
+    {% if dateien.anhang_pdf %}<tr><th>Anhang A–E (PDF)</th><td class="mono"><a href="{{ dateien.anhang_pdf }}">{{ dateien.anhang_pdf }}</a><br>SHA-256 {{ anhang_sha256.pdf }}</td></tr>{% endif %}
+    <tr><th>Anhang A–E (HTML)</th><td class="mono"><a href="{{ dateien.anhang_html }}">{{ dateien.anhang_html }}</a><br>SHA-256 {{ anhang_sha256.html }}</td></tr>
     <tr><th>Protokoll</th><td class="mono">{{ dateien.protokoll }}</td></tr>
     {% if rohdaten %}<tr><th>Rohdaten</th><td class="mono">{{ rohdaten.datei }}<br>SHA-256 {{ rohdaten.sha256 }}</td></tr>{% endif %}
   </table>
   <p class="klein" data-herkunft="system">Die Prüfsummen aller Dateien des Berichtspakets, auch dieses Berichts, stehen in <span class="mono">{{ dateien.pruefsummen }}</span>.
     Das Protokoll enthält Merkmale, Kennzahlen, Parameter und die Prüfsummen der Eingabedateien in maschinenlesbarer Form.</p>
-</section>
-
-{# ======================= Anhang ======================= #}
-<section class="kapitel" id="anhang">
-  <h1>Anhang A: Parameter der Auswertung</h1>
-  <table class="klein">
-    <tr><th>Parameter</th><th>Wert</th></tr>
-    <tr><td class="mono">dcf77</td><td>Standort {{ dcf_cfg.location }}, Erwartung {{ dcf_cfg.expected_dbuvm | zahl(1) }} dB(µV/m), Toleranz ± {{ dcf_cfg.tolerance_db | zahl(1) }} dB,
-      Referenzbandbreite {{ ref_bw | replace(".", ",") }}, Bandbreitenschwelle {{ dcf_cfg.bandwidth_threshold_db | zahl(1) }} dB</td></tr>
-    {% for k, v in merkmale_cfg.items() %}<tr><td class="mono">findings.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
-    {% for k, v in stoerbilder_cfg.items() %}<tr><td class="mono">interference_patterns.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
-    <tr><td class="mono">bänder</td><td>{{ baender | join(", ") }}</td></tr>
-    <tr><td class="mono">messraster</td><td>{{ raster_min }} min (aus den Daten bestimmt)</td></tr>
-  </table>
-</section>
-
-{# ======================= Anhang B: Merkmale ======================= #}
-<section class="kapitel" id="merkmalsverzeichnis">
-  <h1>Anhang B: Verzeichnis aller Merkmale</h1>
-  <p class="klein grau" data-herkunft="system">Alle Merkmale, chronologisch nach erstem Auftreten nummeriert. Dieselben Nummern stehen in allen Diagrammen;
-    Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Spalte Störbild).</p>
-  {% if merkmale %}
-  <table data-herkunft="messung">
-    <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Störbild</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
-    {% for f in merkmale %}<tr id="merkmal-{{ f.nr }}"><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
-      <td>{% if f.stoerbild %}{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}{% endif %}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
-  </table>
-  {% else %}
-  <p data-herkunft="system">Die automatischen Prüfungen haben keine Merkmale ergeben.</p>
-  {% endif %}
-
-  <h2 id="stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</h2>
-  {% set stoerer = merkmale | selectattr("art", "equalto", "stoerer") | sort(attribute="stoerbild_rang") | list %}
-  {% if stoerer %}
-  <table data-herkunft="messung">
-    <tr><th>Störbild</th><th class="zahl">Merkmal</th><th>Kategorie</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th></tr>
-    {% for f in stoerer %}<tr><td>{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}</td><td class="zahl">{{ f.nr }}</td>
-      <td>{{ kategorie(f.kategorie_titel, f.kategorie_farbe) }}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td></tr>{% endfor %}
-  </table>
-  {% else %}
-  <p data-herkunft="messung">Keine Störer-Merkmale.</p>
-  {% endif %}
-</section>
-
-{# ======================= Anhang C: Tages-Wasserfälle ======================= #}
-<section class="kapitel" id="tages-wasserfaelle">
-  <h1>Anhang C: Tages-Wasserfälle</h1>
-  <p class="klein grau" data-herkunft="system">Je Tag der gesamte Messbereich 66 kHz bis 31 MHz in dB über Rural (feste Skala −5 bis 40 dB).
-    Je {{ uebersicht_block_khz | zahl(0) }} kHz ist der Median der Bins dargestellt, also der Rauschboden; einzelne schmale Träger fallen dabei heraus.
-    Grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
-    rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
-    Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (4.2).</p>
-  {% for t in bilder.tage %}
-  <figure>
-    <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
-    {% set u = unvollstaendig.tage.get(t.tag) %}
-    <figcaption><b>Tages-Wasserfall {{ t.tag | datum }}.</b>{% if u %} <span class="vermerk">Unvollständig: {% if u.messungen %}{{ u.messungen }} von {{ u.erwartet }} Messungen ({{ u.abdeckung | prozent }}){% else %}keine Messungen{% endif %}{% if u.laufend %}, Tag lief bei Erstellung noch{% endif %}.</span>{% endif %}</figcaption>
-  </figure>
-  <figure class="tages-baender">
-    <img src="{{ t.baender }}" alt="Bänder am {{ t.tag | datum }}">
-    <figcaption><b>Bänder am {{ t.tag | datum }}.</b> Zeit in UTC.</figcaption>
-  </figure>
-  {% endfor %}
-</section>
-
-{# ======================= Anhang D: Wochen-Spektren ======================= #}
-<section class="kapitel" id="wochen-spektren">
-  <h1>Anhang D: Wochen-Spektren</h1>
-  {% if bilder.baender %}
-  <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
-    {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
-    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
-    Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
-    Der Wochenvergleich desselben Bands steht in Abschnitt 6.</p>
-  {% for b in bilder.baender %}
-  <h2 id="spektren-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>
-  <figure>
-    <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
-    <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC;
-      Wochenvergleich in <a href="#band-{{ loop.index }}">Abschnitt 6.{{ loop.index + 1 }}</a>.</figcaption>
-  </figure>
-  {% endfor %}
-  {% else %}
-  <p data-herkunft="system">Keine Bänder ausgewählt.</p>
-  {% endif %}
-</section>
-
-{# ======================= Anhang E: Glossar ======================= #}
-<section class="kapitel" id="glossar">
-  <h1>Anhang E: Glossar</h1>
-  <dl class="glossar" data-herkunft="system">
-    {% for e in glossar %}<dt id="{{ e.anker }}">{{ e.begriff }}</dt><dd>{{ e.erklaerung }}</dd>
-    {% endfor %}
-  </dl>
 </section>
 
 </body>

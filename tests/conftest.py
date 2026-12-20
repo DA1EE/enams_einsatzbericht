@@ -4,7 +4,8 @@ import pytest
 
 WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL))
-TESTDATEN_ORDNER = Path(os.environ.get("ENAMS_TESTDATEN", WURZEL / "testdaten"))
+# Testdaten: ENAMS_TESTDATEN (z. B. aus .env über make test), sonst der lokale, nicht versionierte Ordner tests/testdaten
+TESTDATEN_ORDNER = Path(os.environ.get("ENAMS_TESTDATEN", WURZEL / "tests" / "testdaten"))
 
 
 def _ohne_ergaenzungen(ordner: Path) -> Path:

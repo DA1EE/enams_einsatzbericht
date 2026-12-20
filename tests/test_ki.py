@@ -113,8 +113,10 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
     zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
     assert '<ul class="ki-liste" data-herkunft="ki">' in zusammenfassung and "Kernaussage zwei." in zusammenfassung
     assert '(siehe <a href="#kennzahlen-baender">Abschnitt 6.1</a>)' in zusammenfassung
-    assert '<a href="#merkmalsverzeichnis">Anhang B</a>' in zusammenfassung and 'href="#merkmal-' in zusammenfassung
-    assert '<tr id="merkmal-1">' in html
+    anhang_name = e.dateien["anhang_html"].name                             # Merkmale und Anhänge im Anhang-Dokument
+    assert f'<a href="{anhang_name}#merkmalsverzeichnis">Anhang B</a>' in zusammenfassung
+    assert f'href="{anhang_name}#merkmal-' in zusammenfassung
+    assert '<tr id="merkmal-1">' in e.dateien["anhang_html"].read_text(encoding="utf-8")
     bewertung = html.split('id="abschnitt-7"')[1].split('id="abschnitt-8"')[0]
     assert '<p data-herkunft="ki">Erster Absatz der Interpretation.' in bewertung and "Interpretation nicht verfügbar" not in html
     assert "<td>Sprachmodell (Anthropic, Cloud)</td><td>claude-test</td>" in html and "In dieser Version des Berichts sind keine" not in html

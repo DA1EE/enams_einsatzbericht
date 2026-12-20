@@ -266,8 +266,9 @@ def test_unvollstaendige_tage_in_executive_summary(synthetischer_bericht):
     assert "An diesen Tagen liegen zusammen 138 von 144 Messungen im 10-min-Raster vor (95,8 %); die Werte je Tag stehen in Anhang C." in summary
     assert "24.11. 95" not in summary                                         # keine Aufstellung je Tag
     assert "lief bei der Erstellung noch" not in summary
-    assert "Tages-Wasserfall 24.11.2026. Unvollständig: 138 von 144 Messungen (95,8 %)." in html
-    assert "Tages-Wasserfall 23.11.2026. Unvollständig" not in html
+    anhang = re.sub(r"<[^>]+>", "", e.dateien["anhang_html"].read_text(encoding="utf-8").replace("\u202f", " "))   # Anhang C
+    assert "Tages-Wasserfall 24.11.2026. Unvollständig: 138 von 144 Messungen (95,8 %)." in anhang
+    assert "Tages-Wasserfall 23.11.2026. Unvollständig" not in anhang
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
     assert [t["tag"] for t in protokoll["kennzahlen"]["unvollstaendige_tage"]] == ["2026-11-24"]
 
@@ -294,7 +295,8 @@ def test_unvollstaendige_tage_laufend_und_schwelle():
 
 @pytest.mark.parametrize("bildformat, svg_im_pdf", [("webp", True), ("png", False)])
 def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_im_pdf):
-    """webp: HTML-Datei mit WebP, das PDF bekommt die Wochen-Spektren als SVG (Vektoren); png: beide wie bis 0.13.0."""
+    """webp: HTML-Datei mit WebP, das PDF bekommt die Wochen-Spektren als SVG (Vektoren); png: beide wie bis 0.13.0.
+    Die Wochen-Spektren stehen im Anhang-Dokument; es wird vor dem Bericht gesetzt."""
     weasyprint = pytest.importorskip("weasyprint")
     from pathlib import Path
     from enams.bericht.erzeugen import Auftrag, erzeuge
@@ -319,13 +321,15 @@ def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_
     monkeypatch.setattr(erzeugen, "summary_seiten", lambda html: 1)          # Executive Summary passt (ohne Satz)
     e = erzeuge(Auftrag(tageszips=tmp_path, von=tag, bis=tag, ausgabe=tmp_path / "aus", cfg=cfg, baender=["80 m"],
                         rohdaten_zip=False, wetter_datei=wetter, bildformat=bildformat))
-    html = e.dateien["html"].read_text(encoding="utf-8")
+    html = e.dateien["anhang_html"].read_text(encoding="utf-8")
     spektren = lambda text: text.split('alt="Wochen-Spektren ')[0].rsplit("<img", 1)[1]   # noqa: E731
     assert spektren(html).startswith(f' src="data:image/{bildformat};base64,')
-    assert len(fuer_pdf) == 1
+    assert len(fuer_pdf) == 2 and "Anhang zum Einsatzbericht" in fuer_pdf[0] and 'alt="Wochen-Spektren ' not in fuer_pdf[1]
     assert spektren(fuer_pdf[0]).startswith(' src="data:image/svg+xml;base64,' if svg_im_pdf else ' src="data:image/png;base64,')
     teile = lambda text: text.split('alt="Wochen-Spektren ')[1]              # noqa: E731
-    assert teile(fuer_pdf[0]) == teile(html)                                  # sonst gleicher Bericht
+    pdf_namen = lambda text: text.replace(e.dateien["pdf"].name, e.dateien["html"].name)   # noqa: E731
+    assert pdf_namen(teile(fuer_pdf[0])) == teile(html)                       # sonst gleicher Anhang (Links aufs PDF)
+    assert f'href="{e.dateien["anhang_pdf"].name}#merkmalsverzeichnis"' in fuer_pdf[1]   # PDF verweist auf PDF
 
 
 def test_bericht_mit_geraetebuch(tmp_path):
@@ -369,18 +373,20 @@ def test_bericht_mit_geraetebuch(tmp_path):
 
 def test_bericht_dateien_und_namen(synthetischer_bericht):
     e = synthetischer_bericht
-    assert set(e.dateien) == {"html", "protokoll", "rohdaten", "wetter", "pruefsummen"}
+    assert set(e.dateien) == {"html", "anhang_html", "protokoll", "rohdaten", "wetter", "pruefsummen"}   # ohne PDF
     for art, pfad in e.dateien.items():
         assert pfad.exists()
         assert pfad.name.startswith(f"2026-12-04_ENAMS-999_2026-11-23-bis-2026-11-24_{e.bericht_id}_v1_")
     assert str(e.bericht_id)[14] == "7"                                       # UUID Version 7
     namen = {z.split("  ")[1].strip() for z in e.dateien["pruefsummen"].read_text().splitlines()}
-    assert namen == {e.dateien[a].name for a in ("html", "protokoll", "rohdaten", "wetter")}
+    assert namen == {e.dateien[a].name for a in ("html", "anhang_html", "protokoll", "rohdaten", "wetter")}
 
 
 def test_bericht_inhalt(synthetischer_bericht):
     html = synthetischer_bericht.dateien["html"].read_text(encoding="utf-8")
-    assert html.count('alt="Tages-Wasserfall ') == html.count('alt="Bänder am ') == 2      # je Tag beide Diagramme
+    anhang = synthetischer_bericht.dateien["anhang_html"].read_text(encoding="utf-8")   # Anhänge A–E, eigenes Dokument
+    assert anhang.count('alt="Tages-Wasserfall ') == anhang.count('alt="Bänder am ') == 2  # je Tag beide Diagramme
+    assert 'id="tages-wasserfaelle"' not in html and 'id="glossar"' not in html and 'alt="Wochen-Spektren ' not in html
     for abschnitt in range(1, 9):
         assert f'id="abschnitt-{abschnitt}"' in html
     assert "Testbericht &lt;Prüfung&gt;" in html                              # Formularangaben werden maskiert
@@ -393,17 +399,26 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert "<b>1 h</b>" in html                                               # Gewitterstunde
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
-    assert html.count("data:image/webp;base64,") == 7                         # DCF77 + Wasserfall + Spektren + 2 Tage × 2 (Anhang C)
-    assert "data:image/png;base64," not in html                               # Standard: WebP verlustfrei (--image-format)
+    assert html.count("data:image/webp;base64,") == 2                         # DCF77 + Wochenvergleich
+    assert anhang.count("data:image/webp;base64,") == 5                       # Wochen-Spektren (D) + 2 Tage × 2 (C)
+    assert "data:image/png;base64," not in html + anhang                      # Standard: WebP verlustfrei (--image-format)
     assert json.loads(synthetischer_bericht.dateien["protokoll"].read_text(encoding="utf-8"))["bildformat"] == "webp"
-    assert 'id="tages-wasserfaelle"' in html and html.count('alt="Tages-Wasserfall ') == 2
-    glossar = html.split('id="glossar"')[1]                                  # Anhang E am Ende, im Inhaltsverzeichnis verlinkt
-    assert 'href="#glossar"' in html and '<dt id="begriff-db-ueber-rural">dB über Rural</dt>' in glossar
-    assert 'class="begriff" href="#begriff-merkmal"' in html and 'class="begriff"' not in glossar
+    assert 'id="tages-wasserfaelle"' in anhang
+    bericht_name, anhang_name = (synthetischer_bericht.dateien[a].name for a in ("html", "anhang_html"))
+    glossar = anhang.split('id="glossar"')[1]                                # Anhang E am Ende, im Inhaltsverzeichnis verlinkt
+    assert 'href="#glossar"' in anhang and '<dt id="begriff-db-ueber-rural">dB über Rural</dt>' in glossar
+    assert f'href="{anhang_name}#glossar"' in html                             # Bericht verweist relativ auf das Anhang-Dokument
+    assert f'class="begriff" href="{anhang_name}#begriff-merkmal"' in html and 'class="begriff" href="#begriff-merkmal"' in anhang
+    assert 'class="begriff"' not in glossar
+    assert f'href="{anhang_name}#merkmalsverzeichnis"' in html and f'href="{anhang_name}#spektren-1"' in html
+    assert f'href="{bericht_name}#band-1"' in anhang and f'<a href="{bericht_name}">{bericht_name}</a>' in anhang
+    archiv = html.split("<h2>Archivierung</h2>")[1]                          # Abschnitt 8: Anhang mit Prüfsumme
+    sha = next(z.split()[0] for z in synthetischer_bericht.dateien["pruefsummen"].read_text().splitlines() if anhang_name in z)
+    assert f'<a href="{anhang_name}">{anhang_name}</a><br>SHA-256 {sha}' in archiv and "Anhang A–E (PDF)" not in archiv
     assert "Kleinbuchstaben (a, b, c …)" in html                                  # Kennzeichnung der Eingriffe (4.2)
     assert '<td class="aenderung" data-herkunft="formular">Ersterstellung</td>' in html  # Änderungshistorie (8)
     teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
-    anhang_b = html.split('id="merkmalsverzeichnis"')[1]
+    anhang_b = anhang.split('id="merkmalsverzeichnis"')[1]
     assert "Standort unbekannt" in teil51 and "Standort unbekannt" in anhang_b
     assert "kalibriert am 06.07.2026" in html and "R_VERS 2023-08-06<br>P_VERS 2025-01-08" in html   # Gerätedatenbank
     assert "Antennenspannung" in html and "13,70\u202fV" in html and "17,1\u202f°C" in html and "CSV-Modus" not in html
@@ -591,7 +606,8 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert "Bayreuth (49,9° N, 11,6° O)" in html and "Ersatzstandort" not in html
         assert "Bericht ohne Gerätedatenbank erzeugt (Option --from-database)" in html    # Gerätedaten nicht abgerufen
         teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]
-        anhang_b = html.split('id="merkmalsverzeichnis"')[1]
+        anhang = e.dateien["anhang_html"].read_text(encoding="utf-8")          # Anhänge A–E, eigenes Dokument
+        anhang_b = anhang.split('id="merkmalsverzeichnis"')[1].split('id="tages-wasserfaelle"')[0]
         assert "Frequenzraster" not in teil51 and "Keine Messdaten" in teil51 and "Frequenzraster" in anhang_b
         assert anhang_b.count('<td class="zahl"><b>') == len(e.merkmale)
         protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))

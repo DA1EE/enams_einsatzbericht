@@ -1,0 +1,148 @@
+{#- Anhang-Dokument zur Vorlage „Einsatzbericht ENAMS“ (Architektur 7d/7g): die Anhänge A–E als eigenes Dokument.
+    Abschnittsnummern (z. B. 4.2, 6.3) beziehen sich auf den Bericht; Verweise dorthin beginnen mit bericht_href
+    (Datei des Berichts im selben Format). Jeder Textblock trägt data-herkunft wie im Bericht. -#}
+{% from "makros.html.j2" import sb_marke, kategorie, css_text %}
+{% set ref_bw = dcf_cfg.reference_bandwidth %}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>{{ kurztitel }} – Anhang zum Einsatzbericht</title>
+<meta name="author" content="ENAMS-Auswertung">
+<meta name="description" content="Anhang A–E zu Bericht-ID {{ bericht_id }}, Version {{ version }}">
+<meta name="generator" content="ENAMS-Auswertung {{ programm_version }}">
+<style>
+{% include "bericht.css" %}
+@page { @top-left { content: element(kopfzeile); } }
+@page :first { @bottom-left { content: "Anhang zu Bericht-ID {{ bericht_id }}, Version {{ version }} · Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · erstellt mit ENAMS-Auswertung {{ programm_version }}"; font: 6.5pt "DejaVu Sans", sans-serif; color: #555; width: 82%; } }
+</style>
+</head>
+<body>
+<div class="kopfzeile">{% if logo %}<img src="{{ logo }}" alt="">{% endif %}{{ kurztitel }} · {{ bericht_id }} · Anhang</div>{# Kopfzeile ab Seite 2 (nur PDF) #}
+
+{# ======================= Titel und Inhalt des Anhang-Dokuments ======================= #}
+<section class="anhang-titel" id="anhang-titel">
+  {% if logo %}<img class="logo" src="{{ logo }}" alt="DARC-Logo">{% endif %}
+  <div class="berichtstitel">Anhang zum Einsatzbericht</div>
+  <div class="untertitel">{{ kurztitel }}</div>
+  <table class="schluessel">
+    <tr><th>Bericht-ID</th><td class="mono">{{ bericht_id }}</td></tr>
+    <tr><th>Version</th><td>{{ version }}</td></tr>
+    <tr><th>Erstellt</th><td>{{ erzeugt | utc }}</td></tr>
+    <tr><th>Berichtszeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC ({{ zeitraum.tage }} Tage)</td></tr>
+    <tr><th>Station</th><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td></tr>
+    <tr><th>Bericht</th><td class="mono"><a href="{{ bericht_href }}">{{ bericht_href }}</a></td></tr>
+  </table>
+  <p class="klein grau" data-herkunft="system">Dieses Dokument enthält die Anhänge A–E zu genau dieser Version des Einsatzberichts.
+    Abschnittsnummern wie 4.2 oder 6.{{ bilder.baender | length + 2 }} beziehen sich auf den Bericht. Die Prüfsummen beider Dokumente stehen in
+    <span class="mono">{{ dateien.pruefsummen }}</span>.</p>
+  <nav class="inhalt" id="inhalt">
+    <h2>Inhalt</h2>
+    <ol>
+      <li><a href="#anhang">Anhang A: Parameter der Auswertung</a></li>
+      <li><a href="#merkmalsverzeichnis">Anhang B: Verzeichnis aller Merkmale</a>
+        <ol><li><a href="#stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</a></li></ol></li>
+      <li><a href="#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
+      <li><a href="#wochen-spektren">Anhang D: Wochen-Spektren</a>{% if bilder.baender %}
+        <ol>{% for b in bilder.baender %}<li><a href="#spektren-{{ loop.index }}">D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</a></li>{% endfor %}</ol>{% endif %}</li>
+      <li><a href="#glossar">Anhang E: Glossar</a></li>
+    </ol>
+  </nav>
+</section>
+
+{# ======================= Anhang ======================= #}
+<section class="kapitel" id="anhang">
+  <h1>Anhang A: Parameter der Auswertung</h1>
+  <table class="klein">
+    <tr><th>Parameter</th><th>Wert</th></tr>
+    <tr><td class="mono">dcf77</td><td>Standort {{ dcf_cfg.location }}, Erwartung {{ dcf_cfg.expected_dbuvm | zahl(1) }} dB(µV/m), Toleranz ± {{ dcf_cfg.tolerance_db | zahl(1) }} dB,
+      Referenzbandbreite {{ ref_bw | replace(".", ",") }}, Bandbreitenschwelle {{ dcf_cfg.bandwidth_threshold_db | zahl(1) }} dB</td></tr>
+    {% for k, v in merkmale_cfg.items() %}<tr><td class="mono">findings.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+    {% for k, v in stoerbilder_cfg.items() %}<tr><td class="mono">interference_patterns.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+    <tr><td class="mono">bänder</td><td>{{ baender | join(", ") }}</td></tr>
+    <tr><td class="mono">messraster</td><td>{{ raster_min }} min (aus den Daten bestimmt)</td></tr>
+  </table>
+</section>
+
+{# ======================= Anhang B: Merkmale ======================= #}
+<section class="kapitel" id="merkmalsverzeichnis">
+  <h1>Anhang B: Verzeichnis aller Merkmale</h1>
+  <p class="klein grau" data-herkunft="system">Alle Merkmale, chronologisch nach erstem Auftreten nummeriert. Dieselben Nummern stehen in allen Diagrammen;
+    Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Spalte Störbild).</p>
+  {% if merkmale %}
+  <table data-herkunft="messung">
+    <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Störbild</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
+    {% for f in merkmale %}<tr id="merkmal-{{ f.nr }}"><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
+      <td>{% if f.stoerbild %}{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}{% endif %}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
+  </table>
+  {% else %}
+  <p data-herkunft="system">Die automatischen Prüfungen haben keine Merkmale ergeben.</p>
+  {% endif %}
+
+  <h2 id="stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</h2>
+  {% set stoerer = merkmale | selectattr("art", "equalto", "stoerer") | sort(attribute="stoerbild_rang") | list %}
+  {% if stoerer %}
+  <table data-herkunft="messung">
+    <tr><th>Störbild</th><th class="zahl">Merkmal</th><th>Kategorie</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th></tr>
+    {% for f in stoerer %}<tr><td>{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}</td><td class="zahl">{{ f.nr }}</td>
+      <td>{{ kategorie(f.kategorie_titel, f.kategorie_farbe) }}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td></tr>{% endfor %}
+  </table>
+  {% else %}
+  <p data-herkunft="messung">Keine Störer-Merkmale.</p>
+  {% endif %}
+</section>
+
+{# ======================= Anhang C: Tages-Wasserfälle ======================= #}
+<section class="kapitel" id="tages-wasserfaelle">
+  <h1>Anhang C: Tages-Wasserfälle</h1>
+  <p class="klein grau" data-herkunft="system">Je Tag der gesamte Messbereich 66 kHz bis 31 MHz in dB über Rural (feste Skala −5 bis 40 dB).
+    Je {{ uebersicht_block_khz | zahl(0) }} kHz ist der Median der Bins dargestellt, also der Rauschboden; einzelne schmale Träger fallen dabei heraus.
+    Grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
+    rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
+    Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (4.2).</p>
+  {% for t in bilder.tage %}
+  <figure>
+    <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
+    {% set u = unvollstaendig.tage.get(t.tag) %}
+    <figcaption><b>Tages-Wasserfall {{ t.tag | datum }}.</b>{% if u %} <span class="vermerk">Unvollständig: {% if u.messungen %}{{ u.messungen }} von {{ u.erwartet }} Messungen ({{ u.abdeckung | prozent }}){% else %}keine Messungen{% endif %}{% if u.laufend %}, Tag lief bei Erstellung noch{% endif %}.</span>{% endif %}</figcaption>
+  </figure>
+  <figure class="tages-baender">
+    <img src="{{ t.baender }}" alt="Bänder am {{ t.tag | datum }}">
+    <figcaption><b>Bänder am {{ t.tag | datum }}.</b> Zeit in UTC.</figcaption>
+  </figure>
+  {% endfor %}
+</section>
+
+{# ======================= Anhang D: Wochen-Spektren ======================= #}
+<section class="kapitel" id="wochen-spektren">
+  <h1>Anhang D: Wochen-Spektren</h1>
+  {% if bilder.baender %}
+  <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
+    {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
+    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
+    Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
+    Der Wochenvergleich desselben Bands steht in Abschnitt 6 des Berichts.</p>
+  {% for b in bilder.baender %}
+  <h2 id="spektren-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>
+  <figure>
+    <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
+    <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC;
+      Wochenvergleich in <a href="{{ bericht_href }}#band-{{ loop.index }}">Abschnitt 6.{{ loop.index + 1 }}</a> des Berichts.</figcaption>
+  </figure>
+  {% endfor %}
+  {% else %}
+  <p data-herkunft="system">Keine Bänder ausgewählt.</p>
+  {% endif %}
+</section>
+
+{# ======================= Anhang E: Glossar ======================= #}
+<section class="kapitel" id="glossar">
+  <h1>Anhang E: Glossar</h1>
+  <dl class="glossar" data-herkunft="system">
+    {% for e in glossar %}<dt id="{{ e.anker }}">{{ e.begriff }}</dt><dd>{{ e.erklaerung }}</dd>
+    {% endfor %}
+  </dl>
+</section>
+
+</body>
+</html>

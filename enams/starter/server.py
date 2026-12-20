@@ -13,7 +13,7 @@ import datetime as dt, fnmatch, ipaddress, json, mimetypes, os, re, shlex, shuti
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 from ..konfig import DEFAULT_PFAD, LOKAL_PFAD, WURZEL, lade
 
 SEITE = Path(__file__).with_name("seite.html")
@@ -211,8 +211,14 @@ def ki_text(ki: dict | None) -> str:
     return "ohne KI" if "--no-ai" in str(ki.get("grund") or "") else "KI nicht verfügbar"
 
 
+def datei_url(pfad: str) -> str:
+    """Adresse einer Berichtsdatei als Pfad (/datei/<absoluter Pfad>), damit relative Links zwischen Dateien
+    desselben Ordners (Bericht und Anhang) funktionieren; /datei?pfad=… gilt weiter."""
+    return "/datei" + quote(str(Path(pfad).resolve().as_posix()))
+
+
 def berichtsdateien(protokoll: Path) -> list[dict]:
-    """Dateien derselben Berichtsversion (Bericht.pdf, Bericht.html, Protokoll.json …) neben dem Protokoll."""
+    """Dateien derselben Berichtsversion (Bericht.pdf, Bericht.html, Anhang.pdf, Protokoll.json …) neben dem Protokoll."""
     stamm = protokoll.name.removesuffix("_Protokoll.json")
     return [{"name": p.name, "art": p.name[len(stamm) + 1:], "pfad": str(p)}
             for p in sorted(protokoll.parent.glob(f"{stamm}_*")) if p.is_file()]
@@ -628,7 +634,7 @@ class Handler(BaseHTTPRequestHandler):
                 liste = berichte(ausgabe)
                 for b in liste:
                     for d in b["dateien"]:
-                        d["url"] = "/datei?pfad=" + quote(d["pfad"])
+                        d["url"] = datei_url(d["pfad"])
                 return self._json(liste)
             if url.path.startswith("/api/lauf"):
                 teile = url.path.strip("/").split("/")
@@ -637,10 +643,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(None) if len(teile) == 2 else self._fehler("Lauf unbekannt", 404)
                 stand = lauf.stand(int(q.get("ab") or 0))
                 for d in stand["dateien"]:
-                    d["url"] = "/datei?pfad=" + quote(d["pfad"])
+                    d["url"] = datei_url(d["pfad"])
                 return self._json(stand)
             if url.path == "/datei":
                 return self._datei(Path(q.get("pfad", "")))
+            if url.path.startswith("/datei/"):                  # Pfadform: relative Links Bericht <-> Anhang
+                return self._datei(Path(unquote(url.path[len("/datei"):])))
             return self._fehler("Nicht gefunden", 404)
         except Eingabefehler as fehler:
             return self._fehler(str(fehler))

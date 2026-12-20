@@ -2,6 +2,7 @@
 
 Ausgabe je Bericht (Dateinamen nach Architektur 7d):
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Bericht.pdf   (und .html)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Anhang.pdf    (und .html; Anhänge A–E, ab Template-Version 0.19.0)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Rohdaten.zip  (optional)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Wetter-<Dienst>.json (unveränderte Antwort des Wetterdienstes, wenn
                                                                           Wetterdaten vorliegen; mit --weather-file wiederverwendbar)
@@ -10,6 +11,9 @@ Ausgabe je Bericht (Dateinamen nach Architektur 7d):
 
 Das Protokoll trägt die vollständige Änderungshistorie (historie.py); eine neue Version übernimmt die Einträge
 ihrer Vorgängerin und ergänzt einen eigenen.
+
+Bericht und Anhang verweisen mit relativen Links aufeinander (HTML auf HTML, PDF auf PDF; Dateien im selben Ordner).
+Der Anhang entsteht zuerst, weil der Bericht seine Prüfsummen nennt.
 """
 from __future__ import annotations
 import base64, copy, dataclasses, datetime as dt, io, json, os, uuid, zipfile
@@ -27,6 +31,10 @@ from ..wissen import ki_eintraege, ki_ohne_befund, lade_katalog, oeffne_lesend
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
+
+# Sprungmarken, die im Anhang-Dokument liegen (KI-Verweise im Bericht bekommen davor dessen Dateinamen)
+ANHANG_ANKER = ("#anhang", "#merkmalsverzeichnis", "#merkmal-", "#stoerer-merkmale", "#tages-wasserfaelle",
+                "#wochen-spektren", "#spektren-", "#glossar", "#begriff-")
 
 UTC = dt.timezone.utc
 VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
@@ -489,35 +497,52 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "wetter": None if wetter is None else {**dataclasses.asdict(wetter), "roh": None, "sha256": wetter.sha256,
                                                 "tage": wetter_mod.tageswerte(wetter)},
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
+        "anhang_anker": ANHANG_ANKER,
         "dateien": {"pdf": name("Bericht", "pdf"), "html": name("Bericht", "html"), "protokoll": name("Protokoll", "json"),
+                    "anhang_html": name("Anhang", "html"), "anhang_pdf": name("Anhang", "pdf") if a.pdf else None,
                     "pruefsummen": name("Pruefsummen", "sha256"),
                     "wetter": dateien["wetter"].name if "wetter" in dateien else None},
         "geraetebuch": d.geraetebuch and d.geraetebuch["quelle"],
     }
 
+    umgebung = _umgebung()
+    vorlage, vorlage_anhang = umgebung.get_template("bericht.html.j2"), umgebung.get_template("anhang.html.j2")
+    namen = kontext["dateien"]
+
+    fortschritt("Erzeuge Anhang …")                             # zuerst: der Bericht nennt die Prüfsummen des Anhangs
+    dateien["anhang_html"] = a.ausgabe / namen["anhang_html"]
+    dateien["anhang_html"].write_text(
+        glossar_verlinken(vorlage_anhang.render(**kontext, bericht_href=namen["html"]), glossar), encoding="utf-8")
+    kontext["anhang_sha256"] = {"html": sha256(str(dateien["anhang_html"])), "pdf": None}
+    if a.pdf:
+        from weasyprint import HTML
+        bilder_pdf = bilder                                      # Wochen-Spektren (Anhang D) im PDF als Vektorgrafik
+        if spektren_pdf:
+            bilder_pdf = {**bilder, "baender": [{**b, "spektren": svg} for b, svg in zip(bilder["baender"], spektren_pdf)]}
+        anhang_pdf = glossar_verlinken(vorlage_anhang.render(**{**kontext, "bilder": bilder_pdf}, bericht_href=namen["pdf"]), glossar)
+        dateien["anhang_pdf"] = a.ausgabe / namen["anhang_pdf"]
+        HTML(string=anhang_pdf, base_url=None).write_pdf(dateien["anhang_pdf"])    # ohne base_url bleiben Links relativ
+        kontext["anhang_sha256"]["pdf"] = sha256(str(dateien["anhang_pdf"]))
+
     fortschritt("Erzeuge HTML …")
-    vorlage = _umgebung().get_template("bericht.html.j2")
-    html = glossar_verlinken(vorlage.render(**kontext), glossar)
-    dateien["html"] = a.ausgabe / kontext["dateien"]["html"]
+    bericht = lambda anhang, **mehr: glossar_verlinken(                        # noqa: E731
+        vorlage.render(**{**kontext, **mehr, "anhang_href": anhang}), glossar, anhang)
+    html = bericht(namen["anhang_html"])
+    dateien["html"] = a.ausgabe / namen["html"]
     dateien["html"].write_text(html, encoding="utf-8")
 
     if a.pdf:                                                    # vor dem Protokoll: ein Protokoll heißt „Version fertig“
         fortschritt("Erzeuge PDF …")
-        from weasyprint import HTML
-        html_pdf = html
-        if spektren_pdf:                                         # gleicher Bericht, Wochen-Spektren als Vektorgrafik
-            bilder_pdf = {**bilder, "baender": [{**b, "spektren": svg} for b, svg in zip(bilder["baender"], spektren_pdf)]}
-            html_pdf = glossar_verlinken(vorlage.render(**{**kontext, "bilder": bilder_pdf}), glossar)
-        kontext_pdf = {**kontext, "bilder": bilder_pdf} if spektren_pdf else kontext
+        html_pdf = bericht(namen["anhang_pdf"])
         for dichte in range(1, SUMMARY_DICHTE_MAX + 1):          # Executive Summary höchstens eine Seite
             if summary_seiten(html_pdf) <= 1:
                 break
-            html_pdf = glossar_verlinken(vorlage.render(**{**kontext_pdf, "summary_dichte": dichte}), glossar)
+            html_pdf = bericht(namen["anhang_pdf"], summary_dichte=dichte)
         else:
             if summary_seiten(html_pdf) > 1:
                 fortschritt("Hinweis: Die Executive Summary ist auch in der kompaktesten Darstellung länger als eine Seite.")
-        dateien["pdf"] = a.ausgabe / kontext["dateien"]["pdf"]
-        HTML(string=html_pdf, base_url=str(VORLAGE_ORDNER)).write_pdf(dateien["pdf"])
+        dateien["pdf"] = a.ausgabe / namen["pdf"]
+        HTML(string=html_pdf, base_url=None).write_pdf(dateien["pdf"])            # ohne base_url bleiben Links relativ
 
     zu_sb = sb_mod.zuordnung(stoerbilder)
     protokoll = {

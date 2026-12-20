@@ -1,0 +1,6 @@
+{#- Makros für Bericht und Anhang (bericht.html.j2, anhang.html.j2). -#}
+{% macro wert(x) %}{% if x %}{{ x }}{% else %}<span class="leer">nicht angegeben</span>{% endif %}{% endmacro %}
+{% macro sb_marke(kennung, farbe, schrift) %}<span class="sb-marke" style="background: {{ farbe }}; color: {{ schrift }}">{{ kennung }}</span>{% endmacro %}
+{% macro kategorie(titel, farbe) %}{% if farbe %}<span class="kat-farbe" style="color: {{ farbe }}">■</span> {% endif %}{{ titel }}{% endmacro %}
+{% macro prioritaet(s) %}<b>{{ s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}<br>{{ s.erhoehung_db | zahl(1, "dB") }}</span>{% endmacro %}
+{% macro css_text(x) %}{{ x | replace('\\', '') | replace('"', "'") }}{% endmacro %}
