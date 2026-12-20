@@ -382,6 +382,20 @@
 
   <h2 id="stoerbilder" class="kapitel">6.{{ bilder.baender | length + 2 }} Störbilder</h2>
   {% if stoerbilder %}
+  {% set ueb = stoerbild_uebersicht %}
+  {% if ueb.zeilen %}
+  <table class="klein stoerbild-uebersicht" data-herkunft="messung">
+    <colgroup><col class="sp-kategorie">{% for b in ueb.baender %}<col>{% endfor %}</colgroup>
+    <tr><th>Kategorie</th>{% for b in ueb.baender %}<th class="zahl">{{ b }}</th>{% endfor %}</tr>
+    {% for z in ueb.zeilen %}<tr><td>{{ kategorie(z.titel, z.farbe) }}</td>
+      {% for c in z.zellen %}<td class="zahl">{% if c.merkmale %}<b>{{ c.stoerbilder }}</b><br><span class="grau">{{ c.merkmale }} M.</span>{% else %}<span class="grau">–</span>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  <p class="klein grau" data-herkunft="system">Übersicht: je Störer-Kategorie und Band oben fett die Zahl der Störbilder, darunter
+    grau die Zahl der Störer-Merkmale (M.) dieser Kategorie, deren Frequenzbereich das Band berührt (Merkmale ohne Frequenzbezug in
+    allen Bändern, wie in der Abbildung unten). Ein Störbild, das in mehreren Bändern auftritt, zählt in jedem davon; ein Störbild mit
+    Merkmalen verschiedener Kategorien in jeder davon. Kategorien, die keines der Bänder berühren, fehlen; „–“ = nicht im Band.</p>
+  {% endif %}
   {% set bsp = stoerbilder | rejectattr("prioritaet_dbh", "none") | sort(attribute="prioritaet_dbh", reverse=true) | first %}
   <p data-herkunft="system"><b>Priorität</b> = Dauer in Stunden × Erhöhung in dB (Einheit dB h, in den Tabellen ohne Einheit;
     Dauer und Erhöhung stehen klein darunter). Die Dauer zählt alle gültigen Messungen, in denen mindestens ein Merkmal des Störbilds aktiv

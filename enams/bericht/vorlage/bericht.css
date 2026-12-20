@@ -124,6 +124,11 @@ a.begriff { color: inherit; text-decoration: underline dotted #888; text-decorat
 .kat-farbe { font-size: 1.1em; }
 table.stoerbilder { table-layout: fixed; width: 100%; }
 table.stoerbilder td { overflow-wrap: break-word; hyphens: auto; }
+table.stoerbild-uebersicht { table-layout: fixed; width: 100%; margin-bottom: 1mm; }
+table.stoerbild-uebersicht col.sp-kategorie { width: 30%; }
+table.stoerbild-uebersicht th, table.stoerbild-uebersicht td { padding: 0.8mm 1mm; }
+table.stoerbild-uebersicht th.zahl, table.stoerbild-uebersicht td.zahl { text-align: center; line-height: 1.15; }
+table.stoerbild-uebersicht td:first-child { overflow-wrap: break-word; hyphens: auto; }
 
 /* Executive Summary (Seite 2, höchstens eine Seite): kompakte Tabellen; dichte-1/-2 setzt erzeugen, wenn sie sonst
    im PDF länger als eine Seite wäre */

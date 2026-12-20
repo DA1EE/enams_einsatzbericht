@@ -291,6 +291,28 @@ def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
 
+def _stoerbild_uebersicht(stoerbilder, katalog, baender: dict[str, tuple[float, float]]) -> dict:
+    """Overview at the start of section 6.x: one row per interference category, one column per report band.
+    Each cell counts the interference patterns with a feature of this category touching the band and the features
+    themselves (band membership as in diagramme.betrifft, i.e. as in the timeline figure). Rows in the order of the
+    category's first occurrence; categories that touch none of the report bands are left out."""
+    erstes: dict[str, dt.datetime] = {}
+    for sb in stoerbilder:
+        for f in sb.merkmale:
+            beginn = min((a for a, _ in f.spans), default=dt.datetime.max.replace(tzinfo=UTC))
+            erstes[f.kategorie] = min(erstes.get(f.kategorie, beginn), beginn)
+    zeilen = []
+    for kat in sorted(erstes, key=lambda k: (erstes[k], k)):
+        zellen = []
+        for lo, hi in baender.values():
+            treffer = [(sb, f) for sb in stoerbilder for f in sb.merkmale
+                       if f.kategorie == kat and diagramme.betrifft(f, lo, hi)]
+            zellen.append({"stoerbilder": len({sb.kennung for sb, _ in treffer}), "merkmale": len(treffer)})
+        if any(z["merkmale"] for z in zellen):
+            zeilen.append({**_kategorie(katalog, kat), "zellen": zellen})
+    return {"baender": list(baender), "zeilen": zeilen}
+
+
 def _umgebung() -> Environment:
     env = Environment(loader=FileSystemLoader(VORLAGE_ORDNER), autoescape=True, undefined=StrictUndefined,
                       trim_blocks=True, lstrip_blocks=True)
@@ -483,6 +505,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "raster_min": d.raster_min, "baender": baender,
         "kz": kz, "merkmale": merkmal_zeilen, "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen,
+        "stoerbild_uebersicht": _stoerbild_uebersicht(stoerbilder, katalog, d.baender),
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
         "spektren_bandbreite": bc.get("spectra_bandwidth", "2.75 kHz"),
         "uebersicht_block_khz": bc.get("overview_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
