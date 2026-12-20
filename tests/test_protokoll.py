@@ -232,3 +232,32 @@ def test_wirkung_eines_eingriffs():
     f = eingriffe.pruefe(Kontext(cfg={}, tage=[t0.date()], raster_min=10, spektren=[sp], eingriffe=[e]))
     assert [(x.kennzahlen["schaltvorgang"], x.kennzahlen["differenz_db"]) for x in f] == [("Schalten", -8.0), ("Rückschalten", 8.0)]
     assert f[0].helfer == "eingriffe" and f[0].kategorie == "EINGRIFF_WIRKUNG" and "Eingriff a" in f[0].text
+
+
+def test_import_beim_bericht(tmp_path, capsys):
+    """--interventions: python -m enams.bericht übernimmt den Export vor dem Bericht ins Eingriffsprotokoll (0.23.0);
+    passt die Station nicht, wird nichts geschrieben und der Bericht bricht mit Meldung ab."""
+    from enams.bericht.__main__ import _importiere_eingriffe
+    from enams.protokoll import oeffne, fuer_zeitraum
+    eintraege = [_app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt"),
+                 _app_eintrag(_u(2), "2026-12-07T16:36:00Z", "off", "Hausstrom", "getrennt")]
+    datei = _schreibe(tmp_path, _gesamtexport(eintraege), "enams-full_332_x.json")
+    db = tmp_path / "daten" / "protokoll.sqlite"
+    assert _importiere_eingriffe(datei, db, 999).startswith("Export gehört zu Station 332")
+    assert fuer_zeitraum(oeffne(db), 332, dt.datetime(2026, 12, 1, tzinfo=UTC), dt.datetime(2026, 12, 8, tzinfo=UTC)) == []
+    assert _importiere_eingriffe(datei, db, None) is None
+    assert "Eingriffe aus enams-full_332_x.json übernommen: neu 2" in capsys.readouterr().out
+    e = fuer_zeitraum(oeffne(db), 332, dt.datetime(2026, 12, 1, tzinfo=UTC), dt.datetime(2026, 12, 8, tzinfo=UTC))
+    assert [x.geraet for x in e] == ["Ecoflow Delta 3", "Hausstrom"]
+    assert _importiere_eingriffe(datei, db, 332) is None and "unveraendert 2" in capsys.readouterr().out
+    assert "erwartet wird ein Export der App" in _importiere_eingriffe(tmp_path / "protokoll.csv", db, 332)
+    assert "nicht gefunden" in _importiere_eingriffe(tmp_path / "fehlt.json", db, 332)
+
+
+def test_import_beim_bericht_fehler_bricht_ab(tmp_path, capsys):
+    """Ein kaputter Export verhindert den Bericht (Rückgabe 1), bevor Daten gelesen werden."""
+    from enams.bericht.__main__ import main
+    kaputt = _schreibe(tmp_path, {"format": "enams-interventions/1"}, "enams-interventions_332_x.json")
+    rc = main(["--day-zips", str(tmp_path), "--from", "2026-12-01", "--to", "2026-12-01", "--html-only", "--no-ai",
+               "--interventions", str(kaputt), "--intervention-log", str(tmp_path / "p.sqlite")])
+    assert rc == 1 and "Fehler beim Import der Eingriffe: enams-interventions_332_x.json" in capsys.readouterr().err

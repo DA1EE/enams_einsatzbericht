@@ -148,6 +148,15 @@ dialog.auswahl::backdrop { background: rgb(0 0 0 / .35); }
     </div>
     <input type="text" id="geraetebuch_pfad" spellcheck="false" placeholder="/pfad/zu/enams-full_….json" aria-label="Pfad zum Gerätebuch" hidden>
     <p id="geraetebuch_info" class="hinweis"></p>
+    <div class="feld">
+      <label for="eingriffe_wahl">Eingriffe</label>
+      <div class="pfad">
+        <select id="eingriffe_wahl"></select>
+        <button type="button" class="durchsuchen" data-feld="eingriffe" title="Export mit Eingriffen im Dateidialog wählen">Datei wählen …</button>
+      </div>
+    </div>
+    <input type="text" id="eingriffe_pfad" spellcheck="false" placeholder="/pfad/zu/enams-interventions_….json" aria-label="Pfad zum Export mit Eingriffen" hidden>
+    <p id="eingriffe_info" class="hinweis"></p>
     <label class="check"><input type="checkbox" id="datenbank" checked>
       <span>Fehlende Tage, Kalibrierdatum, Gerätesoftware und Umweltdaten aus der Gerätedatenbank holen</span></label>
   </section>
@@ -274,7 +283,7 @@ const STATUS_TEXT = { bereit: "bereit", laeuft: "läuft", fertig: "fertig", fehl
 const ART_TEXT = { "Bericht.pdf": "PDF", "Bericht.html": "HTML", "Anhang.pdf": "Anhang (PDF)", "Anhang.html": "Anhang (HTML)",
   "Protokoll.json": "Protokoll", "Pruefsummen.sha256": "Prüfsummen" };
 let opt = null, gespeichert = {}, laufId = null, ab = 0, dauerBasis = null, dauerTimer = null, vorschauTimer = null;
-let berichteListe = [], baenderGeaendert = false, laufStatus = "bereit";
+let berichteListe = [], baenderGeaendert = false, laufStatus = "bereit", geraetebuchFormat = null;
 
 // ---------- Hilfen ----------
 function deDatum(iso) { if (!iso) return ""; const [j, m, t] = iso.slice(0, 10).split("-"); return `${t}.${m}.${j}`; }
@@ -296,12 +305,17 @@ function mmss(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600
 
 // ---------- Formular ----------
 function geraetebuch() { return $("geraetebuch_wahl").value === "__andere__" ? $("geraetebuch_pfad").value.trim() : $("geraetebuch_wahl").value; }
+function eingriffe() {
+  const w = $("eingriffe_wahl").value;
+  return w === "__geraetebuch__" ? geraetebuch() : w === "__andere__" ? $("eingriffe_pfad").value.trim() : w;
+}
+function ordnerText(d) { return d.ordner === $("tageszips").value.trim() ? "Tages-ZIP-Ordner" : d.ordner.split("/").slice(-2).join("/"); }
 function gewaehlteBaender() { return [...document.querySelectorAll("#baender input:checked")].map(i => i.value); }
 
 function formular() {
   return {
     art: wert("art"), bericht_id: $("bericht_id").value, aenderung: $("aenderung").value,
-    tageszips: $("tageszips").value.trim(), geraetebuch: geraetebuch(), datenbank: $("datenbank").checked,
+    tageszips: $("tageszips").value.trim(), geraetebuch: geraetebuch(), eingriffe: eingriffe(), datenbank: $("datenbank").checked,
     zeitraum: wert("zeitraum"), einsatz: $("einsatz").value, von: $("von").value, bis: $("bis").value, wochen: $("wochen").value,
     ki: $("ki").checked, modell: $("modell").value, rohdaten: $("rohdaten").checked, schlafsperre: $("schlafsperre").checked,
     baender: baenderGeaendert ? gewaehlteBaender() : null, bildformat: $("bildformat").value, nur_html: $("nur_html").checked,
@@ -312,6 +326,7 @@ function formular() {
 function speichern() {
   const f = formular();
   f.geraetebuch_wahl = $("geraetebuch_wahl").value; f.geraetebuch_pfad = $("geraetebuch_pfad").value;
+  f.eingriffe_wahl = $("eingriffe_wahl").value; f.eingriffe_pfad = $("eingriffe_pfad").value;
   delete f.aenderung;                                   // gilt nur für einen Lauf
   localStorage.setItem(SPEICHER, JSON.stringify(f));
 }
@@ -331,6 +346,7 @@ function sichtbarkeit() {
     vorgaenger: "Zeitraum und Bänder wie in der gewählten Version des Berichts.", wochen: "",
   }[z] || "";
   $("geraetebuch_pfad").hidden = $("geraetebuch_wahl").value !== "__andere__";
+  $("eingriffe_pfad").hidden = $("eingriffe_wahl").value !== "__andere__";
   $("modell_feld").hidden = !$("ki").checked;
   $("ki_info").textContent = $("ki").checked ? "" : "Der Bericht erscheint mit dem Hinweis „Interpretation nicht verfügbar“.";
   $("baender_info").textContent = baenderGeaendert ? "Eigene Auswahl." :
@@ -362,8 +378,7 @@ async function ladeGeraetebuecher() {
   let r = { dateien: [], standard: null };
   try { r = await holen("/api/geraetebuecher?tageszips=" + encodeURIComponent($("tageszips").value.trim())); } catch (e) { /* leer */ }
   for (const d of r.dateien) {
-    const ordner = d.ordner === $("tageszips").value.trim() ? "Tages-ZIP-Ordner" : d.ordner.split("/").slice(-2).join("/");
-    option(s, d.pfad, `${d.name}  ·  ${ordner}${d.erstellt ? "  ·  Export " + deZeit(d.erstellt) : ""}${d.pfad === r.standard ? "  (Standard)" : ""}`);
+    option(s, d.pfad, `${d.name}  ·  ${ordnerText(d)}${d.erstellt ? "  ·  Export " + deZeit(d.erstellt) : ""}${d.pfad === r.standard ? "  (Standard)" : ""}`);
   }
   option(s, "__andere__", "Andere Datei …");
   if ([...s.options].some(o => o.value === vorher)) s.value = vorher;
@@ -379,10 +394,12 @@ async function ladeGeraetebuecher() {
 async function ladeEinsaetze() {
   const s = $("einsatz"), vorher = s.value || gespeichert.einsatz;
   s.replaceChildren();
+  geraetebuchFormat = null;
   const pfad = geraetebuch();
-  if (!pfad) { option(s, "", "– kein Gerätebuch –"); return geaendert(); }
+  if (!pfad) { option(s, "", "– kein Gerätebuch –"); await ladeEingriffe(); return geaendert(); }
   try {
     const r = await holen("/api/einsaetze?geraetebuch=" + encodeURIComponent(pfad));
+    geraetebuchFormat = r.format;
     for (const e of [...r.einsaetze].reverse())
       option(s, String(e.nummer), `${e.nummer} · ${e.standort} · ${deDatum(e.von)} – ${e.bis ? deDatum(e.bis) : "laufend"}`);
     if (!r.einsaetze.length) option(s, "", "– keine Einsätze im Gerätebuch –");
@@ -394,7 +411,45 @@ async function ladeEinsaetze() {
     option(s, "", "– nicht lesbar –");
     $("geraetebuch_info").textContent = e.message;
   }
+  await ladeEingriffe();
   geaendert();
+}
+
+// Eingriffe: Export der App, den der Bericht vorher ins Eingriffsprotokoll übernimmt (--interventions)
+async function ladeEingriffe() {
+  const s = $("eingriffe_wahl"), vorher = s.options.length ? s.value : gespeichert.eingriffe_wahl;
+  s.replaceChildren();
+  let r = { dateien: [] };
+  try { r = await holen("/api/eingriffsdateien?tageszips=" + encodeURIComponent($("tageszips").value.trim())); } catch (e) { /* leer */ }
+  if (geraetebuchFormat === "enams-full/1") option(s, "__geraetebuch__", "Aus dem Gerätebuch (Gesamtexport)");
+  for (const d of r.dateien) {
+    if (d.pfad === geraetebuch()) continue;
+    option(s, d.pfad, `${d.name}  ·  ${ordnerText(d)}${d.erstellt ? "  ·  Export " + deZeit(d.erstellt) : ""}`);
+  }
+  option(s, "__andere__", "Andere Datei …");
+  option(s, "", "Nicht übernehmen (nur das bisherige Eingriffsprotokoll)");
+  if (vorher != null && [...s.options].some(o => o.value === vorher)) s.value = vorher;
+  else s.value = s.options[0].value === "__andere__" ? "" : s.options[0].value;
+  if (gespeichert.eingriffe_pfad && !$("eingriffe_pfad").value) $("eingriffe_pfad").value = gespeichert.eingriffe_pfad;
+  sichtbarkeit();
+  await zeigeEingriffeInfo();
+}
+
+async function zeigeEingriffeInfo() {
+  const pfad = eingriffe(), info = $("eingriffe_info");
+  if (!pfad) {
+    info.textContent = $("eingriffe_wahl").value === "__andere__" ? "Bitte den Pfad zum Export angeben." :
+      "Der Bericht nimmt die Eingriffe, die schon im Eingriffsprotokoll stehen.";
+    return;
+  }
+  try {
+    const r = await holen("/api/eingriffe?datei=" + encodeURIComponent(pfad));
+    let t = `Station ${r.station ?? "?"}, ${r.anzahl} Eingriffe` + (r.storniert ? ` (dazu ${r.storniert} storniert)` : "");
+    t += r.zeitraum ? `, Zeitraum ${deDatum(r.zeitraum[0])} – ${deDatum(r.zeitraum[1])}` : ", alle Eingriffe";
+    if (r.erstellt) t += `, Export ${deZeit(r.erstellt)}`;
+    info.textContent = t + ". Wird vor dem Bericht ins Eingriffsprotokoll übernommen; in der App gelöschte Eingriffe"
+      + (r.zeitraum ? " dieses Zeitraums" : "") + " werden dort entfernt.";
+  } catch (e) { info.textContent = e.message; }
 }
 
 async function ladeBerichte() {
@@ -438,7 +493,8 @@ function baueBaender(auswahl) {
 // ---------- Dateidialog (öffnet der Server auf diesem Rechner) ----------
 async function dialog(knopf) {
   const feld = knopf.dataset.feld, text = knopf.textContent;
-  const wertJetzt = feld === "geraetebuch" ? (geraetebuch() || $("tageszips").value) : ($(feld).value || (feld === "wetterdatei" ? $("ausgabe").value : ""));
+  const wertJetzt = feld === "geraetebuch" ? (geraetebuch() || $("tageszips").value) :
+    feld === "eingriffe" ? (eingriffe() || geraetebuch() || $("tageszips").value) : ($(feld).value || (feld === "wetterdatei" ? $("ausgabe").value : ""));
   if (opt.dialog === "seite") return auswahlOeffnen(feld, wertJetzt);
   document.querySelectorAll("button.durchsuchen").forEach(b => { b.disabled = true; });
   knopf.textContent = "Dialog offen …";
@@ -497,6 +553,15 @@ function uebernehmen(feld, pfad) {
     else { s.value = "__andere__"; $("geraetebuch_pfad").value = pfad; }
     sichtbarkeit();
     ladeEinsaetze();
+    return;
+  }
+  if (feld === "eingriffe") {
+    const s = $("eingriffe_wahl");
+    if ([...s.options].some(o => o.value === pfad)) s.value = pfad;
+    else { s.value = "__andere__"; $("eingriffe_pfad").value = pfad; }
+    sichtbarkeit();
+    zeigeEingriffeInfo();
+    geaendert();
     return;
   }
   $(feld).value = pfad;
@@ -589,8 +654,9 @@ async function init() {
   opt = await holen("/api/optionen");
   if (opt.dialog === "seite") {                      // Container: nur Pfade in den freigegebenen Ordnern übernehmen
     const drin = p => !p || opt.wurzeln.some(w => p === w || p.startsWith(w + "/"));
-    for (const k of ["tageszips", "ausgabe", "wetterdatei", "geraetebuch_pfad"]) if (!drin(gespeichert[k])) delete gespeichert[k];
+    for (const k of ["tageszips", "ausgabe", "wetterdatei", "geraetebuch_pfad", "eingriffe_pfad"]) if (!drin(gespeichert[k])) delete gespeichert[k];
     if (!drin(gespeichert.geraetebuch_wahl) && gespeichert.geraetebuch_wahl !== "__andere__") delete gespeichert.geraetebuch_wahl;
+    if (!drin(gespeichert.eingriffe_wahl) && !["__andere__", "__geraetebuch__"].includes(gespeichert.eingriffe_wahl)) delete gespeichert.eingriffe_wahl;
     for (const b of document.querySelectorAll("button.durchsuchen")) b.title = "In den freigegebenen Ordnern wählen: " + opt.wurzeln.join(", ");
   }
   const g = gespeichert;
@@ -615,11 +681,12 @@ async function init() {
   baenderGeaendert = Array.isArray(g.baender);
   baueBaender(baenderGeaendert ? g.baender : opt.baender);
 
-  $("formular").addEventListener("input", ev => { if (!["tageszips", "ausgabe", "geraetebuch_pfad"].includes(ev.target.id)) geaendert(); });
+  $("formular").addEventListener("input", ev => { if (!["tageszips", "ausgabe", "geraetebuch_pfad", "eingriffe_pfad"].includes(ev.target.id)) geaendert(); });
   $("formular").addEventListener("change", ev => {
     const id = ev.target.id;
     if (id === "tageszips") ladeGeraetebuecher();
     else if (id === "geraetebuch_wahl" || id === "geraetebuch_pfad") { sichtbarkeit(); ladeEinsaetze(); }
+    else if (id === "eingriffe_wahl" || id === "eingriffe_pfad") { sichtbarkeit(); zeigeEingriffeInfo(); geaendert(); }
     else if (id === "ausgabe") { ladeBerichte(); geaendert(); }
     else if (id === "bericht_id") { zeigeBerichtInfo(); geaendert(); }
     else if (ev.target.name === "art" && wert("art") === "version") { setzeRadio("zeitraum", "vorgaenger"); geaendert(); }

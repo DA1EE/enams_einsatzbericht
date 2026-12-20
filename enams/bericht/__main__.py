@@ -59,6 +59,9 @@ def main(argv=None) -> int:
     ap.add_argument("--equipment-log", dest="geraetebuch", metavar="FILE", type=Path, help="Gerätebuch: Export der App (enams-logbook/1 oder enams-full/1, .json); "
                          "Default: der neueste im Ordner der Tagesdateien")
     ap.add_argument("--intervention-log", dest="protokoll", metavar="FILE", type=Path, help="Eingriffsprotokoll (SQLite), Default aus der Konfiguration")
+    ap.add_argument("--interventions", dest="eingriffe", metavar="FILE", type=Path,
+                    help="vor dem Bericht die Eingriffe aus diesem Export der App (enams-interventions/1 oder enams-full/1, "
+                         ".json) ins Eingriffsprotokoll übernehmen, wie python -m enams.protokoll import")
     ap.add_argument("--form", dest="formular", metavar="FILE", type=Path, help="Formularangaben als YAML (Vorlage: vorlagen/bericht_formular.yaml)")
     ap.add_argument("--report-id", dest="bericht_id", metavar="ID", type=uuid.UUID, help="bestehende Bericht-ID für eine neue Version")
     ap.add_argument("--version", type=int, help="Versionsnummer (Default: 1, mit --report-id die nächste freie)")
@@ -181,6 +184,10 @@ def main(argv=None) -> int:
             print(f"Fehler: {e}", file=sys.stderr)
             return 1
     protokoll = a.protokoll or WURZEL / cfg["intervention_log"]["database"]
+    if a.eingriffe:
+        if (fehler := _importiere_eingriffe(a.eingriffe, protokoll, station)):
+            print(f"Fehler beim Import der Eingriffe: {fehler}", file=sys.stderr)
+            return 1
     baender = a.baender or (vorgaenger or {}).get("baender")
     if len(abschnitte) > 1:
         print(f"Zeitraum {von} bis {bis} nach dem Gerätebuch:")
@@ -225,6 +232,29 @@ def main(argv=None) -> int:
         for art, pfad in e.dateien.items():
             print(f"  {art:<12} {pfad}")
     return rc
+
+
+def _importiere_eingriffe(datei: Path, protokoll: Path, station: int | None) -> str | None:
+    """Import the interventions of an app export into the intervention log (as python -m enams.protokoll import).
+    Returns an error text, or None on success; nothing is written if format, schema or station do not fit."""
+    from .. import protokoll as protokoll_mod
+    if datei.suffix.lower() != ".json":
+        return f"{datei.name}: erwartet wird ein Export der App (.json)"
+    if not datei.is_file():
+        return f"Datei nicht gefunden: {datei}"
+    import sqlite3
+    try:
+        conn = protokoll_mod.oeffne(protokoll)
+    except (sqlite3.Error, OSError) as fehler:
+        return f"Eingriffsprotokoll {protokoll} nicht beschreibbar: {fehler}"
+    try:
+        z = protokoll_mod.importiere_json(conn, datei, station)
+    except (ValueError, OSError, sqlite3.Error) as fehler:
+        return str(fehler)
+    finally:
+        conn.close()
+    print(f"Eingriffe aus {datei.name} übernommen: " + ", ".join(f"{k} {v}" for k, v in z.items() if v or k == "neu"))
+    return None
 
 
 def _heute() -> dt.date:

@@ -20,6 +20,33 @@ def test_argumente_einsatz_mit_ki_ohne_rohdaten():
         "--from-database", "--model=claude", "--no-raw-data"]
 
 
+def test_argumente_eingriffe():
+    """Feld Eingriffe: Export der App, den der Bericht vorher ins Eingriffsprotokoll übernimmt (--interventions)."""
+    a = st.argumente(formular(eingriffe="/daten/enams-interventions_332.json"), CFG)
+    assert a[1:3] == ["--equipment-log=/daten/enams-full_332.json", "--interventions=/daten/enams-interventions_332.json"]
+    assert not any(x.startswith("--interventions") for x in st.argumente(formular(eingriffe=""), CFG))
+
+
+def test_eingriffsdateien_und_inhalt(tmp_path):
+    from test_protokoll import _app_eintrag, _app_export, _gesamtexport, _schreibe, _u
+    zips = tmp_path / "zips"
+    zips.mkdir()
+    eintraege = [_app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt"),
+                 _app_eintrag(_u(2), "2026-12-07T17:00:00Z", "off", "Router", "nie", storniert="2026-12-07T18:00:00Z")]
+    einzeln = _schreibe(zips, _app_export(eintraege), "enams-interventions_332_a.json")
+    gesamt = _schreibe(tmp_path, {**_gesamtexport(eintraege), "created_utc": "2026-12-09T10:00:00Z"}, "enams-full_332_b.json")
+    _schreibe(zips, {"format": "enams-logbook/1"}, "enams-logbook_332_c.json")          # nur Gerätebuch: keine Eingriffe
+    assert [d["pfad"] for d in st.eingriffsdateien(str(zips))["dateien"]] == [str(gesamt), str(einzeln)]   # neuester zuerst
+    assert st.eingriffsdateien(str(tmp_path / "fehlt"))["dateien"] == []
+    assert st.eingriffe(str(einzeln)) == {"format": "enams-interventions/1", "station": 332, "anzahl": 1, "storniert": 1,
+                                          "zeitraum": ["2026-12-01", "2026-12-07"], "erstellt": "2026-12-08T10:00:00Z"}
+    assert st.eingriffe(str(gesamt))["zeitraum"] is None                               # Gesamtexport: alle Eingriffe
+    with pytest.raises(st.Eingabefehler, match="nicht lesbar"):
+        st.eingriffe(str(zips / "enams-logbook_332_c.json"))
+    with pytest.raises(st.Eingabefehler, match="nicht gefunden"):
+        st.eingriffe(str(tmp_path / "fehlt.json"))
+
+
 def test_argumente_optionen():
     a = st.argumente(formular(zeitraum="datum", von="2026-12-01", bis="2026-12-07", ki=False, rohdaten=True, datenbank=False,
                               baender=["80 m", "40 m"], bildformat="png", nur_html=True, wetterdatei="/x/roh.zip",
@@ -311,6 +338,7 @@ def test_argumente_nur_in_freigegebenen_ordnern(wurzeln, tmp_path):
     ok = formular(tageszips=str(zips), geraetebuch=str(buch / "enams-full_332_x.json"), ausgabe=str(aus))
     assert st.argumente(ok, CFG, wurzeln)[0] == f"--day-zips={zips}"
     for feld, pfad in (("tageszips", "/etc"), ("geraetebuch", str(tmp_path / "config.local.json")),
+                       ("eingriffe", str(tmp_path / "config.local.json")),
                        ("ausgabe", str(aus / ".." / "..")), ("wetterdatei", "/konfig/config.local.json")):
         with pytest.raises(st.Eingabefehler, match="freigegebenen"):
             st.argumente({**ok, feld: pfad}, CFG, wurzeln)

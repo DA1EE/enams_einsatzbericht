@@ -1,5 +1,5 @@
-"""Server der Weboberfläche: Auswahllisten (Gerätebücher, Einsätze, Berichte, Sprachmodelle), Befehl aus dem Formular,
-Lauf von python -m enams.bericht im Hintergrund mit Live-Ausgabe.
+"""Server der Weboberfläche: Auswahllisten (Gerätebücher, Einsätze, Exporte mit Eingriffen, Berichte, Sprachmodelle),
+Befehl aus dem Formular, Lauf von python -m enams.bericht im Hintergrund mit Live-Ausgabe.
 
 Standard: nur 127.0.0.1. Im Netz (z. B. im Container, --host 0.0.0.0) nur für Rechner aus --allowed-networks.
 Gegen Aufrufe aus anderen Webseiten im selben Browser: Host muss localhost, eine IP-Adresse oder ein mit --hostname
@@ -131,17 +131,19 @@ def ordnerliste(pfad: str, feld: str, wurzeln: list[Path]) -> dict:
 
 # ---------- Auswahllisten ----------
 
-def geraetebuecher(tageszips: str, wurzeln: list[Path] | None = None) -> dict:
+EINGRIFFE_MUSTER = ("enams-interventions_*.json", "enams-full_*.json")   # Exporte der App mit Eingriffen
+
+
+def _exporte(tageszips: str, wurzeln: list[Path] | None, dateimuster: tuple[str, ...]) -> list[dict] | None:
     """Exporte der App im Ordner der Tages-ZIPs und den beiden Ordnern darüber (mit freigegebenen Ordnern: in diesen),
-    der neueste (created_utc) zuerst. standard = der, den die Kommandozeile ohne --equipment-log nähme."""
-    from ..quellen.geraetebuch import DATEIMUSTER, finde_geraetebuch
+    der neueste (created_utc) zuerst. None, wenn der Ordner der Tages-ZIPs fehlt oder nicht freigegeben ist."""
     ordner = Path(tageszips).expanduser() if tageszips else None
     if ordner is None or not ordner.is_dir() or (wurzeln and not innerhalb(ordner, wurzeln)):
-        return {"dateien": [], "standard": None}
+        return None
     dateien, gesehen = [], set()
     orte = [ordner, *wurzeln] if wurzeln else [ordner, *list(ordner.resolve().parents)[:2]]
     for ort in orte:
-        for muster in DATEIMUSTER:
+        for muster in dateimuster:
             for p in sorted(ort.glob(muster)):
                 if p.resolve() in gesehen:
                     continue
@@ -152,8 +154,43 @@ def geraetebuecher(tageszips: str, wurzeln: list[Path] | None = None) -> dict:
                     erstellt = ""
                 dateien.append({"pfad": str(p), "name": p.name, "ordner": str(ort), "erstellt": erstellt})
     dateien.sort(key=lambda d: (d["erstellt"], d["name"]), reverse=True)
-    standard = finde_geraetebuch(ordner)
+    return dateien
+
+
+def geraetebuecher(tageszips: str, wurzeln: list[Path] | None = None) -> dict:
+    """Gerätebücher (Exporte der App), der neueste zuerst. standard = der, den die Kommandozeile ohne --equipment-log
+    nähme."""
+    from ..quellen.geraetebuch import DATEIMUSTER, finde_geraetebuch
+    dateien = _exporte(tageszips, wurzeln, DATEIMUSTER)
+    if dateien is None:
+        return {"dateien": [], "standard": None}
+    standard = finde_geraetebuch(Path(tageszips).expanduser())
     return {"dateien": dateien, "standard": str(standard) if standard else None}
+
+
+def eingriffsdateien(tageszips: str, wurzeln: list[Path] | None = None) -> dict:
+    """Exporte der App mit Eingriffen (enams-interventions_*.json, Gesamtexport enams-full_*.json), der neueste zuerst."""
+    return {"dateien": _exporte(tageszips, wurzeln, EINGRIFFE_MUSTER) or []}
+
+
+def eingriffe(pfad: str, wurzeln: list[Path] | None = None) -> dict:
+    """Inhalt eines Exports mit Eingriffen für den Hinweis in der Seite: Format, Station, Zahl der Eingriffe (gültige und
+    stornierte), Zeitraum (None beim Gesamtexport: alle Eingriffe) und Zeitpunkt des Exports. Geprüft wie beim Import."""
+    from ..protokoll import JSON_FORMATE
+    from ..quellen import app_export as ax
+    _nur_in_wurzeln(wurzeln, Eingriffe=pfad)
+    if not pfad or not Path(pfad).expanduser().is_file():
+        raise Eingabefehler(f"Datei mit Eingriffen nicht gefunden: {pfad or '(leer)'}")
+    try:
+        daten = ax.lese(Path(pfad).expanduser(), JSON_FORMATE)
+        station = ax.station(daten)
+    except (ValueError, OSError) as fehler:
+        raise Eingabefehler(f"Eingriffe nicht lesbar: {fehler}") from fehler
+    liste = daten["interventions"]
+    storniert = sum(1 for x in liste if x.get("cancelled_utc") is not None)
+    periode = daten.get("period") if daten["format"] != "enams-full/1" else None
+    return {"format": daten["format"], "station": station, "anzahl": len(liste) - storniert, "storniert": storniert,
+            "zeitraum": [periode["from"][:10], periode["to"][:10]] if periode else None, "erstellt": daten["created_utc"]}
 
 
 def einsaetze(pfad: str, wurzeln: list[Path] | None = None) -> dict:
@@ -251,10 +288,12 @@ def argumente(p: dict, cfg: dict | None = None, wurzeln: list[Path] | None = Non
     if not tageszips:
         raise Eingabefehler("Bitte den Ordner der Tages-ZIPs angeben.")
     _nur_in_wurzeln(wurzeln, **{"Tages-ZIPs": tageszips, "Gerätebuch": _text(p, "geraetebuch"),
-                                "Wetterdaten": _text(p, "wetterdatei"), "Ausgabeordner": _text(p, "ausgabe")})
+                                "Eingriffe": _text(p, "eingriffe"), "Wetterdaten": _text(p, "wetterdatei"), "Ausgabeordner": _text(p, "ausgabe")})
     a.append(f"--day-zips={tageszips}")
     if geraetebuch := _text(p, "geraetebuch"):
         a.append(f"--equipment-log={geraetebuch}")
+    if eingriffe_datei := _text(p, "eingriffe"):
+        a.append(f"--interventions={eingriffe_datei}")
 
     neue_version = p.get("art") == "version"
     if neue_version:
@@ -348,6 +387,7 @@ def anzeige(argv: list[str]) -> str:
 DIALOGE = {                     # Feld der Seite -> (Art, Titel, Dateifilter: Name, Muster)
     "tageszips": ("ordner", "Ordner der Tages-ZIPs wählen", None),
     "geraetebuch": ("datei", "Gerätebuch wählen (Export der App)", ("Gerätebuch (JSON)", "*.json")),
+    "eingriffe": ("datei", "Eingriffe wählen (Export der App)", ("Eingriffe (JSON)", "*.json")),
     "ausgabe": ("ordner", "Ausgabeordner der Berichte wählen", None),
     "wetterdatei": ("datei", "Gespeicherte Wetterdaten wählen", ("Rohdaten-ZIP oder Wetterdaten", "*.zip *.json")),
 }
@@ -623,6 +663,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(geraetebuecher(q.get("tageszips", ""), self.server.wurzeln))
             if url.path == "/api/einsaetze":
                 return self._json(einsaetze(q.get("geraetebuch", ""), self.server.wurzeln))
+            if url.path == "/api/eingriffsdateien":
+                return self._json(eingriffsdateien(q.get("tageszips", ""), self.server.wurzeln))
+            if url.path == "/api/eingriffe":
+                return self._json(eingriffe(q.get("datei", ""), self.server.wurzeln))
             if url.path == "/api/ordner":
                 if not self.server.wurzeln:
                     return self._fehler("Keine freigegebenen Ordner (--browse-root)", 404)
