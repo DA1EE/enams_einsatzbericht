@@ -1,6 +1,6 @@
 """Abbildung 9 des Architekturdokuments: Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026, Station 332.
 
-Messdaten echt, die drei Eingriffe a–c sind ein FIKTIVES BEISPIEL. Ihre Wirkung bestimmt der Helfer eingriffe wie im
+Messdaten echt, die fünf Eingriffe (a₁–a₃, b, c) sind ein FIKTIVES BEISPIEL. Ihre Wirkung bestimmt der Helfer eingriffe wie im
 Bericht (Merkmal EINGRIFF_WIRKUNG ab der Schwelle, Tabelle 6.2 über enams.bericht.erzeugen._eingriff_zeilen). Den
 Pegelverlauf eines Bandes über einen Tag zeigt der Bericht noch nicht; die Marker zeichnen dieselben Funktionen wie
 in den Diagrammen des Berichts.
@@ -13,16 +13,21 @@ import numpy as np                                                      # noqa: 
 import matplotlib.pyplot as plt                                         # noqa: E402
 from enams.bericht import diagramme                                     # noqa: E402
 from enams.bericht.erzeugen import _eingriff_zeilen                     # noqa: E402
-from enams.protokoll import Eingriff                                    # noqa: E402
+from enams.protokoll import Eingriff, kennzeichnen                      # noqa: E402
 from enams.quellen.csv_dateien import auf_tagesraster                   # noqa: E402
 from enams.referenz import db_ueber_rural                               # noqa: E402
 
 UTC = dt.timezone.utc
 tag = dt.date(2026, 11, 23)
 t = lambda h, m: dt.datetime(2026, 11, 23, h, m, tzinfo=UTC)            # noqa: E731
-BEISPIEL = [Eingriff(332, t(16, 0), "ausgeschaltet", "Wallbox", ende_utc=t(16, 40), buchstabe="a"),
-            Eingriff(332, t(18, 30), "ausgeschaltet", "LED-Beleuchtung Wohnzimmer", buchstabe="b"),
-            Eingriff(332, t(18, 50), "umgesteckt", "Router (andere Steckdosenleiste)", ende_utc=t(20, 10), buchstabe="c")]
+BEISPIEL = [
+    Eingriff(332, t(16, 0), "ausgeschaltet", "Wallbox", ende_utc=t(16, 40)),
+    Eingriff(332, t(18, 30), "ausgeschaltet", "LED-Beleuchtung Wohnzimmer"),
+    Eingriff(332, t(18, 50), "umgesteckt", "Router (andere Steckdosenleiste)", ende_utc=t(20, 10)),
+    # Wallbox ein- und wieder ausgeschaltet: gleicher Buchstabe mit Nummer, gestrichelte Linie als Schaltpaar
+    Eingriff(332, t(22, 0), "eingeschaltet", "Wallbox"),
+    Eingriff(332, t(23, 30), "ausgeschaltet", "Wallbox")]
+kennzeichnen(BEISPIEL)                                                  # wie protokoll.fuer_zeitraum
 
 
 def main():
@@ -64,7 +69,7 @@ def main():
                                 + (", Rückschalten)" if w["rueckschalten"] else ")") for w in z["wirkung"])
         else:
             wirkung = f"keine ab {z['schwelle_db']:.0f} dB" if z["messbar"] else "nicht messbar"
-        zeilen.append(f"  {z['buchstabe']}  {zeit:<11}  {e.geraet} {e.art}: {wirkung}".replace(".", ","))
+        zeilen.append(f"  {z['buchstabe']:<2}  {zeit:<11}  {e.geraet} {e.art}: {wirkung}".replace(".", ","))
     fig.text(0.07, 0.24, "\n".join(zeilen), fontsize=8, family="DejaVu Sans Mono", va="top")
     g.speichern(diagramme._png(fig), ziel / "eingriffe_80m_2026-11-23_beispiel.png")
     print("\n".join(zeilen))

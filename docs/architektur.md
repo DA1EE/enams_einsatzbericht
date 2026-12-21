@@ -1064,7 +1064,7 @@ Für jeden Schalt- und Rückschaltzeitpunkt und jedes Band vergleicht der Helfer
 5. Auch Eingriffe ohne erkennbare Wirkung eintragen – ein negatives Ergebnis schließt eine Quelle aus.
 6. Zeiten wählen, zu denen die Störung sichtbar ist (z. B. abends, wenn ein geschalteter Störer läuft).
 
-**Abbildung 9 – Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026** (Datei `eingriffe_80m_2026-11-23_beispiel.png`, Skript `docs/skripte/eingriffe_80m.py`; Pegelverlauf im Bericht noch nicht enthalten, Wirkung und Marker wie im Bericht). Messdaten echt, Eingriffe a–c fiktiv: Wallbox, LED-Beleuchtung und Router haben laut Helfer `eingriffe` keine Wirkung ab 3 dB; die Pegelerhöhung 17:50–21:30 UTC ist Störbild I und stammt von einer anderen Quelle.
+**Abbildung 9 – Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026** (Datei `eingriffe_80m_2026-11-23_beispiel.png`, Skript `docs/skripte/eingriffe_80m.py`; Pegelverlauf im Bericht noch nicht enthalten, Wirkung und Marker wie im Bericht). Messdaten echt, Eingriffe fiktiv: Die drei Eingriffe an der Wallbox tragen denselben Buchstaben mit Nummer (a₁–a₃); das Ein- und Ausschalten a₂–a₃ am selben UTC-Tag verbindet eine gestrichelte Linie, a₁ hat eine Endzeit und steht allein. Wallbox, LED-Beleuchtung (b) und Router (c) haben laut Helfer `eingriffe` keine Wirkung ab 3 dB; die Pegelerhöhung 17:50–21:30 UTC ist Störbild M und stammt von einer anderen Quelle.
 
 ![Abbildung 9 – Eingriffe vor Ort, 80 m, 23.11.2026 (eingriffe_80m_2026-11-23_beispiel.png)](bilder/eingriffe_80m_2026-11-23_beispiel.png)
 
