@@ -9,7 +9,7 @@
   formen: [Analyse-Helfers]
   erklaerung: >-
     Versioniertes, deterministisches Prüfprogramm ohne KI, das die Messdaten auf eine bestimmte Auffälligkeit untersucht
-    und dazu Merkmale erzeugt. Name und Version jedes Helfers stehen in Abschnitt 3.
+    und dazu Merkmale erzeugt. Name und Version jedes Helfers stehen in Abschnitt 5.
 
 - begriff: Änderungshistorie
   erklaerung: >-
@@ -20,7 +20,7 @@
   formen: [Bänder, Bändern, Bands]
   erklaerung: >-
     Frequenzbereich eines Amateurfunkbands (z. B. 80 m = 3,5–3,8 MHz). Für jedes ausgewählte Band zeigt der Bericht
-    Kennzahlen und Diagramme (Abschnitt 6).
+    Kennzahlen und Diagramme (Abschnitt 3).
 
 - begriff: Bericht-ID
   erklaerung: >-
@@ -47,19 +47,19 @@
 - begriff: DCF77
   erklaerung: >-
     Zeitzeichensender in Mainflingen auf 77,5 kHz. Sein bekannter Empfangspegel dient als Referenz, um den
-    Antennenaufbau zu prüfen (Abschnitt 4.1).
+    Antennenaufbau zu prüfen (Abschnitt 6.1).
 
 - begriff: Eingriff
   formen: [Eingriffe, Eingriffen, Eingriffs]
   erklaerung: >-
     Vor Ort dokumentierte Handlung während der Messung, z. B. ein Gerät ab- und wieder eingeschaltet. Eingriffe sind
-    mit Kleinbuchstaben (a, b, c …) gekennzeichnet, chronologisch nach Beginn (Abschnitt 4.2); ihre Wirkung auf den
-    Pegel wird gemessen.
+    mit Kleinbuchstaben (a, b, c …) gekennzeichnet, je Gerät ein Buchstabe, mehrere Eingriffe am selben Gerät mit
+    tiefgestellter Nummer (a₁, a₂ …; Abschnitt 6.2); ihre Wirkung auf den Pegel wird gemessen.
 
 - begriff: Einordnung
   erklaerung: >-
     Rauschkategorie eines Standorts (Rural, Residential oder City). Der Bericht vergleicht die Einordnung laut
-    Gerätebuch mit der aus den Messwerten bestimmten Kategorie (Abschnitt 7).
+    Gerätebuch mit der aus den Messwerten bestimmten Kategorie (Abschnitt 4).
 
 - begriff: Einsatz
   formen: [Einsatzes, Einsätze]
@@ -138,7 +138,7 @@
   formen: [Rauschkategorie]
   erklaerung: >-
     Typische Rauschpegel nach ITU-R P.372 für ländliche Umgebung (Rural), Wohngebiet (Residential) und Stadt (City).
-    Residential und City liegen um feste Abstände über Rural (Abschnitt 5).
+    Residential und City liegen um feste Abstände über Rural (Abschnitt 7).
 
 - begriff: RMS
   formen: [RMS-Werte, RMS-Wert, RMS-Bins]
@@ -149,7 +149,7 @@
 - begriff: Rohdaten-ZIP
   erklaerung: >-
     Archiv mit den unveränderten Messdaten des Berichtszeitraums, der verwendeten Konfiguration ohne Zugangsdaten und
-    gegebenenfalls den abgerufenen Wetterdaten. Name, Größe und Prüfsumme stehen in Abschnitt 5.
+    gegebenenfalls den abgerufenen Wetterdaten. Name, Größe und Prüfsumme stehen in Abschnitt 7.
 
 - begriff: Schweregrad
   formen: [Schweregrade]
@@ -161,7 +161,7 @@
   formen: [Störern, Störers]
   erklaerung: >-
     Merkmal, das auf ein unerwünschtes Signal einer technischen Quelle hinweist, z. B. Schaltnetzteil oder
-    Wechselrichter. Störer werden in Abschnitt 6 zu Störbildern zusammengefasst.
+    Wechselrichter. Störer werden in Abschnitt 3 zu Störbildern zusammengefasst.
 
 - begriff: Störbild
   formen: [Störbilder, Störbildern, Störbilds, Störbildes]
@@ -170,13 +170,13 @@
     korrelierte Aktivität), und Merkmale derselben Kategorie im gleichen Frequenzbereich, die wiederkehren. Ein
     Störbild ist eine Hypothese, keine bestätigte Störquelle. Störbilder sind mit Großbuchstaben gekennzeichnet (A, B …
     Z, dann AA, AB …), chronologisch nach erstem Auftreten, und tragen in Tabellen und Diagrammen die Farbe ihrer
-    Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich (Abschnitt 6).
+    Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich (Abschnitt 3).
 
 - begriff: Priorität
   erklaerung: >-
     Kennzahl eines Störbilds in dB h: Dauer in Stunden, in der das Störbild aktiv ist, mal Erhöhung des Pegels in dB
     gegenüber den Messungen ohne das Störbild zur selben Uhrzeit. Je größer der Wert, desto stärker und länger stört
-    es; Abschnitt 6 sortiert die Störbilder danach.
+    es; Abschnitt 3 sortiert die Störbilder danach.
 
 - begriff: Tag und Nacht
   formen: [Tag/Nacht]

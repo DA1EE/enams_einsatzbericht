@@ -26,7 +26,7 @@ SPALTEN_MESSUNG = [
     "CPU_Temp", "V_Antenna", "Temp_Outside", "Humidity", "Air_Pressure", "Free_MB_SHM", "Free_Memory", "CRC",
     "PowerSpectrum_RMS", "PowerSpectrum_Peak",
 ]
-# Für den Bericht (Abschnitte 3 und 4) ohne die großen Spektren; LOC_GEO bewusst nicht (genauer Standort).
+# Für den Bericht (Abschnitte 5 und 6) ohne die großen Spektren; LOC_GEO bewusst nicht (genauer Standort).
 SPALTEN_GERAET = ["M_Start", "M_Times", "R_VERS", "P_VERS", "CPU_Temp", "V_Antenna", "Temp_Outside", "Humidity", "Air_Pressure"]
 UMWELT_FELDER = ["Temp_Outside", "Humidity", "Air_Pressure", "V_Antenna", "CPU_Temp"]
 META_FELDER = ["R_VERS", "P_VERS", "DAT_TYP", "FFT_Window", "Noise_Bandwidth", "Eval_Type", "Sample_Rate",

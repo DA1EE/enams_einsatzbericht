@@ -43,6 +43,8 @@ WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden
 SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
                    "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich); Großbuchstaben A, B …, Hypothese gleicher Ursache")
 FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "aenderungsnotiz")
+# Kategorien, deren Merkmale nur in Anhang B einzeln stehen; Abschnitt 7.1 und die KI-Eingabe nennen nur ihre Zahl
+NUR_IM_ANHANG = frozenset({"RUNDFUNK_RASTER"})
 
 
 @dataclass
@@ -201,8 +203,18 @@ def _merkmal_zeilen(merkmale, katalog, stoerbilder=()) -> list[dict]:
                        "helfer": f"{f.helfer} {f.helfer_version}".strip(), "art": k.art if k else "",
                        "stoerbild": sb.kennung if sb else "", "stoerbild_farbe": sb.farbe if sb else "",
                        "stoerbild_schrift": sb_mod.schriftfarbe(sb.farbe) if sb else "",
-                       "stoerbild_rang": (rang[sb.kennung] if sb else len(rang), f.nr)})
+                       "stoerbild_rang": (rang[sb.kennung] if sb else len(rang), f.nr),
+                       "nur_anhang": f.kategorie in NUR_IM_ANHANG})
     return zeilen
+
+
+def _nur_im_anhang(merkmal_zeilen: list[dict]) -> list[dict]:
+    """Je Kategorie aus NUR_IM_ANHANG mit Merkmalen: Titel und Zahl der Merkmale (Reihenfolge des ersten Merkmals)."""
+    out: dict[str, dict] = {}
+    for m in merkmal_zeilen:
+        if m["nur_anhang"]:
+            out.setdefault(m["kategorie"], {"kategorie": m["kategorie"], "titel": m["kategorie_titel"], "anzahl": 0})["anzahl"] += 1
+    return list(out.values())
 
 
 ZONENKUERZEL = {"CET": "MEZ", "CEST": "MESZ"}
@@ -219,7 +231,7 @@ def _ortszeit(t: dt.datetime | None, zone: str) -> str:
 
 
 def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict) -> list[dict]:
-    """Zeilen der Tabelle „Eingriffe vor Ort“ (4.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
+    """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
     aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine Änderung ab der Schwelle,
     oder nicht messbar, wenn vor oder nach dem Schaltzeitpunkt zu wenige Messungen liegen."""
     from ..helfer.eingriffe import STANDARD as WIRKUNG
@@ -258,7 +270,7 @@ def _mhz(x: float) -> str:
 
 
 def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
-    """Zeilen der Störbild-Tabelle (Abschnitt 6), nach Priorität absteigend (ohne Priorität am Ende, nach Kennung):
+    """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Priorität absteigend (ohne Priorität am Ende, nach Kennung):
     Kategorien mit Farbe und Beschreibung, Merkmale mit Grundlage, Zeit- und Frequenzbereiche, Dauer, Erhöhung."""
     zeilen = []
     for x in stoerbilder:
@@ -481,7 +493,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog)
     merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder)
     ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
-                            ist_default, f"6.{len(bilder['baender']) + 2}", fortschritt)
+                            ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt)
 
     glossar = lade_glossar()
     kontext = {
@@ -502,7 +514,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                            "erwartet": sum(e["erwartet"] for e in kz.unvollstaendige_tage),
                            "laufend": any(e["laufend"] for e in kz.unvollstaendige_tage)},
         "raster_min": d.raster_min, "baender": baender,
-        "kz": kz, "merkmale": merkmal_zeilen, "bilder": bilder, "glossar": glossar,
+        "kz": kz, "merkmale": merkmal_zeilen, "nur_im_anhang": _nur_im_anhang(merkmal_zeilen), "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen,
         "stoerbild_uebersicht": _stoerbild_uebersicht(stoerbilder, katalog, d.baender),
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),

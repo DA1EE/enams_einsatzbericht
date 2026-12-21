@@ -12,6 +12,29 @@ def test_buchstaben():
     assert [buchstabe(i) for i in (1, 2, 26, 27, 28, 52, 53)] == ["a", "b", "z", "aa", "ab", "az", "ba"]
 
 
+def test_kennung_je_geraet_und_schaltpaare():
+    """Gleiches Gerät: gleicher Buchstabe mit tiefgestellter Nummer; Paare je Gerät ab dem ersten bekannten Vorgang,
+    nur am selben UTC-Tag; unbekannter Schaltzustand oder zwei gleiche Vorgänge beginnen die Paarbildung neu."""
+    from enams.protokoll import Eingriff, kennzeichnen, schaltpaare
+    t = lambda tag, h: dt.datetime(2026, 11, tag, h, 0, tzinfo=UTC)                     # noqa: E731
+    liste = [Eingriff(332, t(23, 8), "ausgeschaltet", "Wallbox"),             # a₁ ─┐ Aus → Ein, 23.11.
+             Eingriff(332, t(23, 9), "ausgeschaltet", "Router"),              # b     (einziger Eingriff am Router)
+             Eingriff(332, t(23, 10), "eingeschaltet", " wallbox "),          # a₂ ─┘ gleiches Gerät (Schreibweise)
+             Eingriff(332, t(23, 22), "ausgeschaltet", "Wallbox"),            # a₃ ─┐ über Mitternacht: keine Linie
+             Eingriff(332, t(24, 1), "eingeschaltet", "Wallbox"),             # a₄ ─┘
+             Eingriff(332, t(24, 6), "sonstiges", "Heizlüfter"),              # c₁    Schaltzustand unbekannt
+             Eingriff(332, t(24, 7), "eingeschaltet", "Heizlüfter"),          # c₂ ─┐ beginnt neu: Ein → Aus
+             Eingriff(332, t(24, 8), "ausgeschaltet", "Heizlüfter"),          # c₃ ─┘
+             Eingriff(332, t(25, 7), "eingeschaltet", "Lampe"),               # d₁    zwei gleiche hintereinander
+             Eingriff(332, t(25, 8), "eingeschaltet", "Lampe"),               # d₂ ─┐ beginnt neu
+             Eingriff(332, t(25, 9), "ausgeschaltet", "Lampe")]               # d₃ ─┘
+    kennzeichnen(liste)
+    assert [e.buchstabe for e in liste] == ["a₁", "b", "a₂", "a₃", "a₄", "c₁", "c₂", "c₃", "d₁", "d₂", "d₃"]
+    assert [(a.buchstabe, b.buchstabe) for a, b in schaltpaare(liste)] == [("a₁", "a₂"), ("c₂", "c₃"), ("d₂", "d₃")]
+    mit_ende = [Eingriff(332, t(23, 8), "ausgeschaltet", "LED", ende_utc=t(23, 9)), Eingriff(332, t(23, 10), "eingeschaltet", "LED")]
+    assert schaltpaare(mit_ende) == []                                        # Eintrag mit Ende erscheint schon als Bereich
+
+
 def test_ortszeit_wird_utc():
     from enams.protokoll import nach_utc
     assert nach_utc("23.11.2026 19:00") == dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC)          # MEZ

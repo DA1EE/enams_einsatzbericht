@@ -5,7 +5,9 @@
 - Zeiten werden in UTC gespeichert. Erfasst wird meist in Ortszeit; die Umrechnung übernimmt das Programm
   (Zeitzone je Eintrag, Default Europe/Berlin), auch über die Sommerzeitumstellung hinweg.
 - In Diagrammen erscheinen Eingriffe mit Kleinbuchstaben (a, b, ... z, aa, ab ...), Merkmale mit Zahlen;
-  Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k).
+  Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k). Eingriffe am selben Gerät tragen denselben
+  Buchstaben mit tiefgestellter Nummer (a₁, a₂ ...); zusammengehörige Schaltvorgänge am selben UTC-Tag verbindet
+  in den Diagrammen eine gestrichelte Linie (schaltpaare).
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
 - Import aus der Vorlage (CSV, Ortszeit) oder aus dem Export der App „Eingriffsprotokoll und Gerätebuch“ (JSON,
   Format enams-interventions/1 oder Gesamtexport enams-full/1, Schnittstellenspezifikation Anhang G); Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
@@ -161,13 +163,56 @@ def _aus_zeile(r) -> Eingriff:
 
 
 def fuer_zeitraum(conn: sqlite3.Connection, station: int, von: dt.datetime, bis: dt.datetime) -> list[Eingriff]:
-    """Eingriffe, die den Zeitraum berühren, chronologisch und mit Kleinbuchstaben a, b, c ..."""
+    """Eingriffe, die den Zeitraum berühren, chronologisch und gekennzeichnet (kennzeichnen: a, b₁, b₂, c ...)."""
     zeilen = conn.execute("SELECT * FROM eingriffe WHERE station = ? AND geloescht = 0 AND beginn_utc < ? "
                           "AND COALESCE(ende_utc, beginn_utc) >= ? ORDER BY beginn_utc, id", (station, _iso(bis), _iso(von))).fetchall()
     out = [_aus_zeile(z) for z in zeilen]
-    for i, e in enumerate(out, 1):
-        e.buchstabe = buchstabe(i)
+    kennzeichnen(out)
     return out
+
+
+TIEF = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def geraet_schluessel(e: Eingriff) -> str:
+    """Eingriffe gehören zum selben Gerät, wenn die Angabe Gerät (in der App: Kategorie) bis auf Leerzeichen und
+    Groß-/Kleinschreibung gleich ist."""
+    return " ".join(e.geraet.split()).casefold()
+
+
+def kennzeichnen(eingriffe: list[Eingriff]) -> None:
+    """Kennung je Eingriff (Liste chronologisch): ein Kleinbuchstabe je Gerät in der Reihenfolge seines ersten Eingriffs;
+    hat ein Gerät mehrere Eingriffe, unterscheidet sie eine tiefgestellte Nummer in zeitlicher Folge (a₁, a₂, b, c₁ …)."""
+    gruppen: dict[str, list[Eingriff]] = {}
+    for e in eingriffe:
+        gruppen.setdefault(geraet_schluessel(e), []).append(e)
+    for i, gruppe in enumerate(gruppen.values(), 1):
+        for j, e in enumerate(gruppe, 1):
+            e.buchstabe = buchstabe(i) + (str(j).translate(TIEF) if len(gruppe) > 1 else "")
+
+
+SCHALTEN = ("eingeschaltet", "ausgeschaltet")
+
+
+def schaltpaare(eingriffe: list[Eingriff]) -> list[tuple[Eingriff, Eingriff]]:
+    """Zusammengehörige Schaltvorgänge je Gerät für die Verbindungslinie in den Diagrammen. Die Vorgänge eines Geräts
+    werden der Reihe nach zu Paaren verbunden: Beginnt das Gerät mit Einschalten, von Ein nach Aus, beginnt es mit
+    Ausschalten, von Aus nach Ein. Ein Vorgang mit unbekanntem Schaltzustand (sonstiges, umgesteckt, verlegt, oder ein
+    Eintrag mit Ende, der schon als Bereich erscheint) gehört zu keinem Paar; danach beginnt die Paarbildung neu. Zwei
+    gleiche Vorgänge hintereinander (ein, ein) bilden kein Paar; der zweite beginnt neu. Ein Paar zählt nur, wenn beide
+    Vorgänge am selben UTC-Tag liegen."""
+    paare, offen = [], {}
+    for e in sorted(eingriffe, key=lambda x: x.beginn_utc):
+        g = geraet_schluessel(e)
+        if e.art not in SCHALTEN or e.ende_utc is not None:
+            offen.pop(g, None)
+            continue
+        a = offen.pop(g, None)
+        if a is None or a.art == e.art:
+            offen[g] = e
+        elif a.beginn_utc.astimezone(dt.timezone.utc).date() == e.beginn_utc.astimezone(dt.timezone.utc).date():
+            paare.append((a, e))
+    return paare
 
 
 def protokollstand(conn: sqlite3.Connection, station: int) -> str | None:

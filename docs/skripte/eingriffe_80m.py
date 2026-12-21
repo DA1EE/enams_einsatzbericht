@@ -1,7 +1,7 @@
 """Abbildung 9 des Architekturdokuments: Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026, Station 332.
 
 Messdaten echt, die drei Eingriffe a–c sind ein FIKTIVES BEISPIEL. Ihre Wirkung bestimmt der Helfer eingriffe wie im
-Bericht (Merkmal EINGRIFF_WIRKUNG ab der Schwelle, Tabelle 4.2 über enams.bericht.erzeugen._eingriff_zeilen). Den
+Bericht (Merkmal EINGRIFF_WIRKUNG ab der Schwelle, Tabelle 6.2 über enams.bericht.erzeugen._eingriff_zeilen). Den
 Pegelverlauf eines Bandes über einen Tag zeigt der Bericht noch nicht; die Marker zeichnen dieselben Funktionen wie
 in den Diagrammen des Berichts.
 """
@@ -55,7 +55,7 @@ def main():
     ax.text(0.5, 0.5, "BEISPIEL – Eingriffe fiktiv", transform=ax.transAxes, fontsize=26, color="#8d6e00", alpha=0.12,
             ha="center", va="center", rotation=12)
 
-    zeilen = ["Eingriffe vor Ort (fiktiv) – gemessene Änderung wie in Tabelle 4.2 des Berichts"]
+    zeilen = ["Eingriffe vor Ort (fiktiv) – gemessene Änderung wie in Tabelle 6.2 des Berichts"]
     for z in _eingriff_zeilen(d.eingriffe, an.merkmale, d.vorhanden, cfg):
         e = next(x for x in d.eingriffe if x.buchstabe == z["buchstabe"])
         zeit = f"{e.beginn_utc:%H:%M}" + (f"–{e.ende_utc:%H:%M}" if e.ende_utc else "")

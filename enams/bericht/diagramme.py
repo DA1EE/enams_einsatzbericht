@@ -26,6 +26,7 @@ import matplotlib.patheffects as patheffects    # noqa: E402
 from matplotlib.patches import Patch            # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
 from ..merkmale import Merkmal                         # noqa: E402
+from ..protokoll import schaltpaare                    # noqa: E402
 from ..stoerbilder import Stoerbild, schriftfarbe      # noqa: E402
 from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc  # noqa: E402
@@ -203,6 +204,13 @@ def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, n
             ax.axvline(x0, color="#8d6e00", lw=0.8)
         ax.text(x0, 0.16, e.buchstabe, transform=trans, ha="center", va="bottom", fontsize=6.5, fontweight="bold",
                 bbox=dict(boxstyle="square,pad=0.2", fc="white", ec="#8d6e00"), zorder=5)
+    # zusammengehörige Schaltvorgänge eines Geräts am selben UTC-Tag (protokoll.schaltpaare): dünne gestrichelte Linie
+    # auf Höhe der Buchstaben, hinter den Kästchen; nur wenn beide Vorgänge im gezeigten Zeitraum liegen
+    mitte = mtrans.offset_copy(trans, fig=ax.figure, y=3.6, units="points")    # Mitte der Kästchen über y = 0,16
+    for a, b in schaltpaare(eingriffe):
+        if von <= a.beginn_utc < bis and von <= b.beginn_utc < bis:
+            ax.plot([nach_x(a.beginn_utc), nach_x(b.beginn_utc)], [0.16, 0.16], transform=mitte, color="#8d6e00", lw=0.6,
+                    ls=(0, (3, 2)), zorder=4)
 
 
 # ---------- Störbilder rechts an der Frequenzachse ----------

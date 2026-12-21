@@ -1,5 +1,5 @@
 """KI-Interpretation des Berichts (Architektur 7d, 7g, 7h): Kernaussagen für die Executive Summary und Interpretation für
-Abschnitt 7, formuliert von einem Sprachmodell (Claude in der Cloud oder ein lokales Modell über Ollama).
+Abschnitt 4 (Bewertung), formuliert von einem Sprachmodell (Claude in der Cloud oder ein lokales Modell über Ollama).
 
 - Eingabe: nur Kennzahlen, Merkmale, Störbilder, Eingriffe (ohne Personen und Notizen) und das Wissen aus dem Katalog
   mit Historie (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine Formularangaben.
@@ -47,7 +47,8 @@ METHODE = ("Das ENAMS-Gerät misst die elektrische Feldstärke von ca. 66 kHz bi
 SYSTEM = """Du ordnest die automatische Auswertung einer ENAMS-Messstation ein. ENAMS misst den Rauschpegel im Lang-, Mittel- \
 und Kurzwellenbereich, damit Funkamateure Störquellen an ihrem Standort erkennen und belegen können. Die Eingaben stammen \
 aus versionierten, deterministischen Analyseprogrammen: Kennzahlen, nummerierte Merkmale, Störbilder (Großbuchstaben, \
-Störer-Merkmale mit vermutlich gleicher Ursache), Eingriffe vor Ort (Kleinbuchstaben), je vorkommender Kategorie die \
+Störer-Merkmale mit vermutlich gleicher Ursache), Eingriffe vor Ort (Kleinbuchstaben; mehrere Eingriffe am selben Gerät mit \
+tiefgestellter Nummer, z. B. a₁, a₂), je vorkommender Kategorie die \
 Beschreibung aus dem Wissenskatalog mit der Historie früherer Berichte und den Nummern ihrer Merkmale (vorkommen) sowie \
 unter ohne_befund die Prüfungen, die gelaufen sind und in diesem Zeitraum kein Merkmal gefunden haben.
 
@@ -57,7 +58,7 @@ sind Funkamateure und Messtechniker. Schreibe auf Deutsch, sachlich und knapp, o
 
 Liefere zwei Teile:
 1. kernaussagen: 3 bis 5 Einträge mit den wichtigsten Aussagen des Berichts, jeder Eintrag genau ein kurzer Satz.
-2. interpretation: 2 bis 5 Absätze für Abschnitt 7 (Bewertung). Ordne ein, ob die Messung plausibel ist, was Rauschpegel \
+2. interpretation: 2 bis 5 Absätze für Abschnitt 4 (Bewertung). Ordne ein, ob die Messung plausibel ist, was Rauschpegel \
 und Störbilder über den Standort aussagen, welche Ursachen laut Wissenskatalog in Frage kommen und wie gut die Merkmale sie \
 stützen, und welche Prüfungen oder Maßnahmen sich anbieten. Nenne Einschränkungen (fehlende oder ungültige Messungen, \
 Ersatzstandort) und auch negative Ergebnisse aus ohne_befund, soweit sie für den Standort aussagekräftig sind. Die \
@@ -74,7 +75,9 @@ Datum als TT.MM.
 Rural“, nicht „−0,4 dB über Rural“); positive Werte bleiben „… dB über Rural“.
 - Jeder Eintrag nennt in den Feldern merkmale, stoerbilder und abschnitte, worauf er sich stützt; jede Kernaussage hat \
 mindestens einen Verweis. Erlaubt sind nur Merkmalsnummern, Störbild-Kennungen und Abschnitte aus den Eingaben. Das \
-Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzlich in den Text.
+Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzlich in den Text. Eine Kategorie mit \
+anzahl_merkmale statt vorkommen hat ihre Merkmale nur in Anhang B; nenne sie höchstens zusammenfassend mit Verweis auf \
+Anhang B.
 - Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Das Störbild mit der höchsten Priorität ist das \
 wichtigste. Ein Störbild mit Erhöhung 0 hebt den Bandpegel nicht an; viele Merkmale machen es nicht bedeutend.
 - Übernimm Bänder, Frequenzen, Tage und Uhrzeiten eines Störbilds oder Merkmals genau aus dessen Eintrag; ordne nichts \
@@ -179,11 +182,11 @@ def parameter(cfg: dict, name: str | None = None) -> dict:
 
 def abschnitte(stoerbilder_abschnitt: str) -> dict[str, tuple[str, str]]:
     """Abschnitte, auf die KI-Texte verweisen dürfen: Nummer -> (Titel, Sprungmarke im Bericht)."""
-    return {"4": ("Messbedingungen und Durchführung", "abschnitt-4"), "4.1": ("Antennenprüfung mit DCF77", "dcf77"),
-            "4.2": ("Eingriffe vor Ort", "eingriffe"), "5": ("Daten und Auswertung", "abschnitt-5"),
-            "5.1": ("Merkmale der Plausibilitätsprüfung", "merkmale"), "5.2": ("Ungültige Messungen", "verworfen"),
-            "6": ("Ergebnisse", "abschnitt-6"), "6.1": ("Kennzahlen je Band", "kennzahlen-baender"),
-            stoerbilder_abschnitt: ("Störbilder", "stoerbilder"), "7": ("Bewertung", "abschnitt-7"),
+    return {"3": ("Ergebnisse", "abschnitt-3"), "3.1": ("Kennzahlen je Band", "kennzahlen-baender"),
+            stoerbilder_abschnitt: ("Störbilder", "stoerbilder"), "4": ("Bewertung", "abschnitt-4"),
+            "6": ("Messbedingungen und Durchführung", "abschnitt-6"), "6.1": ("Antennenprüfung mit DCF77", "dcf77"),
+            "6.2": ("Eingriffe vor Ort", "eingriffe"), "7": ("Daten und Auswertung", "abschnitt-7"),
+            "7.1": ("Merkmale der Plausibilitätsprüfung", "merkmale"), "7.2": ("Ungültige Messungen", "verworfen"),
             "Anhang B": ("Verzeichnis aller Merkmale", "merkmalsverzeichnis")}
 
 
@@ -197,7 +200,9 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
     """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen.
     merkmale: Zeilen der Merkmalstabelle (erzeugen._merkmal_zeilen). Je Kategorie nur das Katalogwissen, die Historie und
     die Nummern der Merkmale; deren Text und Zeit stehen einmal in „merkmale“ (hält die Eingabe für lokale Modelle klein).
-    ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können."""
+    ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können.
+    Merkmale mit nur_anhang (z. B. Rundfunk im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
+    Anhang B, Verweise auf ihre Nummern sind daher nicht möglich."""
     ref = dcf_cfg.get("reference_bandwidth")
     dcf = None
     if kz.dcf:
@@ -207,6 +212,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                "je_bandbreite": {bw: {"median_dbuvm": w.get("median"), "anteil_gueltig_prozent": _prozent(w.get("anteil_gueltig"))}
                                  for bw, w in kz.dcf.items() if isinstance(w, dict)}}
     umfeld_text = {z["label"]: z["text"] for z in umfeld if z["schluessel"] != "classification"}   # Einordnung: kennzahlen
+    nur_anhang = {f["kategorie"] for f in merkmale if f.get("nur_anhang")}    # Merkmale nur in Anhang B (erzeugen.NUR_IM_ANHANG)
     return {
         "methode": METHODE,
         "bericht": {"zeitraum": zeitraum["lesbar"], "erster_tag": zeitraum["von"].isoformat(), "letzter_tag": zeitraum["bis"].isoformat(),
@@ -226,7 +232,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
             "ungueltige_messungen": kz.ungueltig},
         "merkmale": [{"nr": f["nr"], "kategorie": f["kategorie"], "titel": f["kategorie_titel"], "schwere": f["schwere"],
                       "tage": f["tage"], "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {})}
-                     for f in merkmale],
+                     for f in merkmale if not f.get("nur_anhang")],
         "stoerbilder": [{"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
                          "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
                          "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"]}
@@ -235,7 +241,9 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                        "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
                        "wirkung": [{"band": w["band"], "differenz_db": w["differenz_db"], "merkmal": w["nr"]} for w in e["wirkung"]]}
                       for e in eingriffe],
-        "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"}, "vorkommen": [a["merkmal"] for a in e["aktuell"]]}
+        "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"},
+                        **({"anzahl_merkmale": len(e["aktuell"]), "einzeln_in": "Anhang B"} if e["kategorie"] in nur_anhang
+                           else {"vorkommen": [a["merkmal"] for a in e["aktuell"]]})}
                        for e in wissen_eintraege],
         "ohne_befund": ohne_befund or [],
     }

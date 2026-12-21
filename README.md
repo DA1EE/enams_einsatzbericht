@@ -32,7 +32,7 @@ echo 'ENAMS_TESTDATEN=/pfad/zu/Messdaten' > .env   # Testdaten (nur lokal)
 Zugangsdaten gehören ausschließlich in `config.local.json` (wird beim ersten Start angelegt,
 nicht versioniert) oder in Umgebungsvariablen – siehe Architektur, Abschnitt 3a.
 
-**KI-Interpretation:** Kernaussagen und Interpretation (Abschnitt 7) schreibt ein Sprachmodell (Abschnitt
+**KI-Interpretation:** Kernaussagen und Interpretation (Abschnitt 4) schreibt ein Sprachmodell (Abschnitt
 `language_model` der Konfiguration). Unter `models` stehen beliebig viele benannte Modelle, je Modell der Anbieter
 (`provider`: `anthropic`, `openai` für ChatGPT, `ollama` für lokale Modelle) und eigene Einstellungen; `default` ist das
 Standardmodell, `--model NAME` wählt ein anderes, `--models` listet alle. Zugang einmal je Anbieter unter `access`.

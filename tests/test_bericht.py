@@ -415,9 +415,9 @@ def test_bericht_inhalt(synthetischer_bericht):
     archiv = html.split("<h2>Archivierung</h2>")[1]                          # Abschnitt 8: Anhang mit Prüfsumme
     sha = next(z.split()[0] for z in synthetischer_bericht.dateien["pruefsummen"].read_text().splitlines() if anhang_name in z)
     assert f'<a href="{anhang_name}">{anhang_name}</a><br>SHA-256 {sha}' in archiv and "Anhang A–E (PDF)" not in archiv
-    assert "Kleinbuchstaben (a, b, c …)" in html                                  # Kennzeichnung der Eingriffe (4.2)
+    assert "Kleinbuchstaben (a, b, c …)" in html                                  # Kennzeichnung der Eingriffe (6.2)
     assert '<td class="aenderung" data-herkunft="formular">Ersterstellung</td>' in html  # Änderungshistorie (8)
-    teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]       # 5.1 ohne Störer, Anhang B vollständig
+    teil51 = html.split('id="merkmale"')[1].split('id="verworfen"')[0]       # 7.1 ohne Störer, Anhang B vollständig
     anhang_b = anhang.split('id="merkmalsverzeichnis"')[1]
     assert "Standort unbekannt" in teil51 and "Standort unbekannt" in anhang_b
     assert "kalibriert am 06.07.2026" in html and "R_VERS 2023-08-06<br>P_VERS 2025-01-08" in html   # Gerätedatenbank

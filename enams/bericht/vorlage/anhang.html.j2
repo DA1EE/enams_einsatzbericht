@@ -1,5 +1,5 @@
 {#- Anhang-Dokument zur Vorlage „Einsatzbericht ENAMS“ (Architektur 7d/7g): die Anhänge A–E als eigenes Dokument.
-    Abschnittsnummern (z. B. 4.2, 6.3) beziehen sich auf den Bericht; Verweise dorthin beginnen mit bericht_href
+    Abschnittsnummern (z. B. 6.2, 3.3) beziehen sich auf den Bericht; Verweise dorthin beginnen mit bericht_href
     (Datei des Berichts im selben Format). Jeder Textblock trägt data-herkunft wie im Bericht. -#}
 {% from "makros.html.j2" import sb_marke, kategorie, css_text %}
 {% set ref_bw = dcf_cfg.reference_bandwidth %}
@@ -34,7 +34,7 @@
     <tr><th>Bericht</th><td class="mono"><a href="{{ bericht_href }}">{{ bericht_href }}</a></td></tr>
   </table>
   <p class="klein grau" data-herkunft="system">Dieses Dokument enthält die Anhänge A–E zu genau dieser Version des Einsatzberichts.
-    Abschnittsnummern wie 4.2 oder 6.{{ bilder.baender | length + 2 }} beziehen sich auf den Bericht. Die Prüfsummen beider Dokumente stehen in
+    Abschnittsnummern wie 6.2 oder 3.{{ bilder.baender | length + 2 }} beziehen sich auf den Bericht. Die Prüfsummen beider Dokumente stehen in
     <span class="mono">{{ dateien.pruefsummen }}</span>.</p>
   <nav class="inhalt" id="inhalt">
     <h2>Inhalt</h2>
@@ -99,9 +99,9 @@
     Je {{ uebersicht_block_khz | zahl(0) }} kHz ist der Median der Bins dargestellt, also der Rauschboden; einzelne schmale Träger fallen dabei heraus.
     Grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
     rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
-    Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (4.2).
+    Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (6.2).
     Rechts davon als zweite Frequenzachse die an diesem Tag aktiven Störbilder mit Frequenzbezug (Großbuchstabe wie in
-    Abschnitt 6.{{ bilder.baender | length + 2 }} des Berichts, je Störbild eine Spalte): Striche an ihren Linien, Klammern über Frequenzbereichen ohne einzelne Linien.</p>
+    Abschnitt 3.{{ bilder.baender | length + 2 }} des Berichts, je Störbild eine Spalte): Striche an ihren Linien, Klammern über Frequenzbereichen ohne einzelne Linien.</p>
   {% for t in bilder.tage %}
   <figure>
     <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
@@ -121,15 +121,15 @@
   {% if bilder.baender %}
   <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
     {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
-    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (6.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
+    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
     Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
-    Der Wochenvergleich desselben Bands steht in Abschnitt 6 des Berichts.</p>
+    Der Wochenvergleich desselben Bands steht in Abschnitt 3 des Berichts.</p>
   {% for b in bilder.baender %}
   <h2 id="spektren-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>
   <figure>
     <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
     <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC;
-      Wochenvergleich in <a href="{{ bericht_href }}#band-{{ loop.index }}">Abschnitt 6.{{ loop.index + 1 }}</a> des Berichts.</figcaption>
+      Wochenvergleich in <a href="{{ bericht_href }}#band-{{ loop.index }}">Abschnitt 3.{{ loop.index + 1 }}</a> des Berichts.</figcaption>
   </figure>
   {% endfor %}
   {% else %}
