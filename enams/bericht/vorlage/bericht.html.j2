@@ -37,13 +37,23 @@
     <tr><th>Station</th><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td></tr>
     <tr><th>Einsatzort</th><td>{{ wert((einsatz or {}).get('standort')) }}{% if not standort_ist_default %} ({{ standort | koordinaten }}){% endif %}{% if standort_ist_default %} – <span class="vermerk">⚠ Standort unbekannt, Sonnenstand und Wetter für Ersatzstandort {{ standort.name }}</span>{% endif %}</td></tr>
   </table>
+  {% set fehlermeldung_url = "https://github.com/DA1EE/enams_einsatzbericht/issues" %}{# dieselbe Adresse steckt im QR-Code (fehlermeldung-qr.svg) #}
   <div class="disclaimer" data-herkunft="system">
+    <div class="qr-fehlermeldung">{% include "fehlermeldung-qr.svg" %}<div>Fehler melden</div></div>
     <div class="kopf">Hinweis</div>
     Die Auswertefunktionen dieses Berichts wurden mit Unterstützung künstlicher Intelligenz (KI) entwickelt. Die Auswertung selbst
     führen ausschließlich versionierte, deterministische Analyseprogramme ohne KI durch: Bei gleicher Softwareversion, gleichen
     Parametern und gleichen Eingangsdaten liefern sie stets dieselben Ergebnisse. Programm- und Helferversionen sind in Abschnitt 3,
     die Parameter in Anhang A und die Prüfsummen der Eingangsdaten im Protokoll dokumentiert. Interpretationen eines Sprachmodells
-    sind davon getrennt und im Bericht eigens gekennzeichnet.
+    sind, sofern vorhanden, davon getrennt und im Bericht eigens gekennzeichnet.<br />
+    Die Ergebnisse des Berichts sind nicht verifiziert. Der Bericht und die Ergebnisse daraus sind daher als vorläufig anzusehen.<br />
+    Der Berichtsgenerator wurde von {{ vorlage.owner }} als privates Projekt entwickelt. Er ist kein offizieller Bestandteil von ENAMS.
+    Das <a href="https://www.enams.de/index.php/de/das-team" target="_blank" rel="noopener noreferrer">ENAMS-Projektteam</a> hat ihn
+    weder entwickelt noch geprüft oder freigegeben und betreut ihn nicht.
+    <ul>
+      <li>Nutzung auf eigene Verantwortung und ohne Gewähr (MIT-Lizenz).</li>
+      <li>Fragen und Fehlermeldungen bitte über GitHub (<a href="{{ fehlermeldung_url }}" target="_blank" rel="noopener noreferrer">{{ fehlermeldung_url }}</a>), nicht an das ENAMS-Projektteam.</li>
+    </ul>
   </div>
   <div class="fuss">Vorlage {{ vorlage.name }} · Template-Version {{ vorlage.version }} · Template Owner: {{ vorlage.owner }} · erstellt mit ENAMS-Auswertung {{ programm_version }}</div>
 </section>

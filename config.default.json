@@ -70,8 +70,8 @@
   },
   "dcf77": {
     "location": "Süddeutschland",
-    "expected_dbuvm": 60.0,
-    "tolerance_db": 3.0,
+    "expected_dbuvm": 63.0,
+    "tolerance_db": 6.0,
     "reference_bandwidth": "1.52 kHz",
     "bandwidth_threshold_db": 3.0,
     "min_fraction_valid": 0.8

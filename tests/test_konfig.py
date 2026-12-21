@@ -17,7 +17,7 @@ def test_erster_start_legt_lokale_datei_an(tmp_path):
     lokal.write_text(json.dumps(d), encoding="utf-8")
     cfg = lade(WURZEL / "config.default.json", lokal, umgebung=False)
     assert cfg["database"]["access"]["password"] == "geheim"
-    assert cfg["dcf77"]["expected_dbuvm"] == 58.0 and cfg["dcf77"]["tolerance_db"] == 3.0
+    assert cfg["dcf77"]["expected_dbuvm"] == 58.0 and cfg["dcf77"]["tolerance_db"] == 6.0
 
 
 def test_default_datei_ohne_geheimnisse():

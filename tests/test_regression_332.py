@@ -80,7 +80,7 @@ def test_dcf77_kw48(kw48_dcf_fenster, cfg):
          for n in ["1.52 kHz", "2.75 kHz", "9.15 kHz", "traeger", "rauschen"]}
     b = bewertung(k, cfg)
     assert b["1.52 kHz"]["median"] == pytest.approx(60.4, abs=0.1)
-    assert b["1.52 kHz"]["anteil_gueltig"] == pytest.approx(0.899, abs=0.005)
+    assert b["1.52 kHz"]["anteil_gueltig"] == pytest.approx(0.996, abs=0.005)
     assert b["differenz_915_152"]["median"] == pytest.approx(0.12, abs=0.05)
 
 
