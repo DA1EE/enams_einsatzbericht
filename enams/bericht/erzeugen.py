@@ -188,7 +188,18 @@ def _kategorie(katalog, schluessel: str) -> dict:
     return {"titel": k.titel if k else schluessel, "farbe": farbe}
 
 
-def _merkmal_zeilen(merkmale, katalog, stoerbilder=()) -> list[dict]:
+def amateurfunk(f, baender_khz: dict) -> bool | None:
+    """Betrifft das Merkmal ein Amateurfunkband (baender_khz, Konfiguration bands_khz)? None = ohne Frequenzbezug
+    (Lücken, Gerätefehler); False auch bei Kennzahl relevant = False (Helfer raster, dauertraeger)."""
+    if f.kennzahlen.get("relevant") is False:
+        return False
+    bereiche = diagramme.frequenzbereiche(f)
+    if bereiche is None:
+        return None
+    return any(a <= hi * 1e3 and b >= lo * 1e3 for a, b in bereiche for lo, hi in baender_khz.values())
+
+
+def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None = None) -> list[dict]:
     zu_sb = {f.nr: x for x in stoerbilder for f in x.merkmale}
     rang = {x.kennung: i for i, x in enumerate(stoerbilder)}
     zeilen = []
@@ -204,7 +215,8 @@ def _merkmal_zeilen(merkmale, katalog, stoerbilder=()) -> list[dict]:
                        "stoerbild": sb.kennung if sb else "", "stoerbild_farbe": sb.farbe if sb else "",
                        "stoerbild_schrift": sb_mod.schriftfarbe(sb.farbe) if sb else "",
                        "stoerbild_rang": (rang[sb.kennung] if sb else len(rang), f.nr),
-                       "nur_anhang": f.kategorie in NUR_IM_ANHANG})
+                       "nur_anhang": f.kategorie in NUR_IM_ANHANG,
+                       "amateurfunk": amateurfunk(f, baender_khz) if baender_khz else None})
     return zeilen
 
 
@@ -265,13 +277,44 @@ def _stoerbilder_cfg(cfg: dict) -> dict:
             "frequency_overlap_min": float(c.get("frequency_overlap_min", sb_mod.FREQUENZ_UEBERDECKUNG_MIN))}
 
 
-def _mhz(x: float) -> str:
-    return f"{x:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+def _mhz(x: float, stellen: int = 3) -> str:
+    return f"{x:.{stellen}f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _frequenzen_tabelle(bereiche: list[list[float]]) -> list[str]:
+    """Frequenzbereiche der Störbild-Tabelle in MHz, auf 2 Nachkommastellen gerundet, je Bereich ein Eintrag; fallen
+    die Grenzen beim Runden zusammen, steht nur ein Wert; gleiche Einträge entfallen."""
+    out: list[str] = []
+    for a, b in bereiche:
+        lo, hi = _mhz(a, 2), _mhz(b, 2)
+        x = lo if lo == hi else f"{lo}–{hi}"
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def _zeiten_tabelle(spans) -> list[dict]:
+    """Zeitbereiche der Störbild-Tabelle, je Bereich ein Eintrag (alle einzeln, nicht zusammengefasst): Datum, Beginn
+    und Ende in einer Zeile. Beim Ende steht das Datum nur, wenn es ein anderer Tag ist (Mitternacht als Ende desselben
+    Tages 24:00). Folgt ein Bereich am selben Tag, entfällt sein Datum (wiederholt = True: die Vorlage hält dessen Platz
+    frei, damit die Uhrzeiten untereinander stehen)."""
+    out = []
+    for a, b in spans:
+        if b.date() == a.date():
+            ende = f"{b:%H:%M}"
+        elif b.date() == a.date() + dt.timedelta(days=1) and b.time() == dt.time():
+            ende = "24:00"
+        else:
+            ende = f"{b:%d.%m. %H:%M}"
+        out.append({"datum": f"{a:%d.%m.}", "wiederholt": bool(out) and out[-1]["datum"] == f"{a:%d.%m.}",
+                    "von": f"{a:%H:%M}", "bis": ende})
+    return out
 
 
 def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
-    """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Priorität absteigend (ohne Priorität am Ende, nach Kennung):
-    Kategorien mit Farbe und Beschreibung, Merkmale mit Grundlage, Zeit- und Frequenzbereiche, Dauer, Erhöhung."""
+    """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Kennung sortiert: Kategorien mit Farbe und Beschreibung (Fließtext
+    und, wo der Helfer sie liefert, Gliederung), Merkmale mit Grundlage, Zeit- und Frequenzbereiche je einzeln, Dauer,
+    Erhöhung."""
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
@@ -284,15 +327,18 @@ def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
         kategorien: dict[str, dict] = {}                           # je Kategorie: Beschreibung des ersten Merkmals
         for f in x.merkmale:
             if f.kategorie not in kategorien:
-                kategorien[f.kategorie] = {**_kategorie(katalog, f.kategorie), "text": f.text, "weitere": 0}
+                kategorien[f.kategorie] = {**_kategorie(katalog, f.kategorie), "text": f.text, "gliederung": f.gliederung,
+                                           "weitere": 0}
             else:
                 kategorien[f.kategorie]["weitere"] += 1
         zeilen.append({"kennung": x.kennung, "farbe": x.farbe, "schrift": sb_mod.schriftfarbe(x.farbe),
                        "merkmale": ", ".join(map(str, x.nummern)), "anzahl": len(x.merkmale),
                        "kategorien": list(kategorien.values()),
                        "hauptkategorie": _kategorie(katalog, x.hauptkategorie)["titel"],
-                       "zeit": _span_text(spans, True),              # immer mit Datum
+                       "zeit": _span_text(spans, True),              # Sprachmodell: immer mit Datum, lange Listen gekürzt
                        "frequenz": ", ".join(f"{_mhz(a)}–{_mhz(b)}" for a, b in bereiche) if bereiche else "ohne Frequenzbezug",
+                       "zeiten": _zeiten_tabelle(spans),             # Tabelle: je Zeitbereich eine Zeile, alle einzeln
+                       "frequenzen": _frequenzen_tabelle(bereiche),  # Tabelle: je Bereich eine Zeile, leer = ohne Frequenzbezug
                        "zeit_kurz": _span_kurz(spans),                # Executive Summary: eine Zeile
                        "frequenz_kurz": (f"{_mhz(bereiche[0][0])}–{_mhz(bereiche[-1][1])}"
                                          + (f" ({len(bereiche)}×)" if len(bereiche) > 1 else "")) if bereiche else "–",
@@ -491,7 +537,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
 
     eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden, cfg)
     stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog)
-    merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder)
+    merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"))
     ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
                             ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt)
 

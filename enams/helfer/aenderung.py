@@ -218,7 +218,7 @@ def _mittel_db(werte: np.ndarray) -> np.ndarray:
         return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
 
 
-@helfer("aenderung", "0.3.1", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.3.2", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("aenderung", {}).items() if x in STANDARD}, **parameter}
@@ -259,9 +259,11 @@ def pruefe(k, **parameter):
               "von_mhz": bereiche[0]["von_mhz"], "bis_mhz": max(b["bis_mhz"] for b in bereiche),
               "dauer_min": int((bis - von).total_seconds() // 60), "wochentag": WOCHENTAGE[von.weekday()],
               "messungen": int((bis - von) / schritt)}
-        liste = ", ".join(f"{_z(b['von_mhz'], 2)}–{_z(b['bis_mhz'], 2)} MHz +{_z(b['anstieg_db'])} dB" for b in bereiche[:6])
+        einzeln = [f"{_z(b['von_mhz'], 2)}–{_z(b['bis_mhz'], 2)} MHz +{_z(b['anstieg_db'])} dB" for b in bereiche[:6]]
+        liste = ", ".join(einzeln)
         if len(bereiche) > 6:
             liste += f" und {len(bereiche) - 6} weitere Bereiche"
+            einzeln.append(f"und {len(bereiche) - 6} weitere Bereiche")
         umfang = f"{len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}: {liste}"
         bis_text = f"{bis:{'%H:%M' if bis.date() == von.date() else '%d.%m. %H:%M'}}"
         if g[0]["ende_offen"]:
@@ -269,17 +271,25 @@ def pruefe(k, **parameter):
             danach = "Ende der Daten" if kz["ende_grund"] == "datenende" else "danach Datenlücke"
             text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Abfall ist nicht beobachtet "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC bis mindestens {bis_text} UTC, {danach}; {umfang})")
+            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB"),
+                       mm.punkt(f"ein Abfall ist nicht beobachtet ({danach})")]
         elif g[0]["beginn_offen"]:
             kz.update(beginn_offen=True, beginn_grund="datenbeginn" if all(e["datenbeginn"] for e in g) else "datenluecke")
             davor = "Beginn der Daten" if kz["beginn_grund"] == "datenbeginn" else "davor Datenlücke"
             text = (f"Pegel fällt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Anstieg davor ist nicht beobachtet "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC, {davor}, bis {bis_text} UTC; {umfang})")
+            verlauf = [mm.punkt(f"Pegel fällt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB"),
+                       mm.punkt(f"ein Anstieg davor ist nicht beobachtet ({davor})")]
         else:
             text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB und fällt wieder ab "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M}–{bis_text} UTC, {umfang})")
+            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB und fällt wieder ab")]
         if perioden:
             b0 = max(perioden, key=lambda b: b["periode_r"])
             text += f"; Differenzspektrum periodisch mit {_z(b0['periode_khz'], 2)} kHz (Kammspektrum)"
+        # Version 0.3.2: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereich)
+        gliederung = verlauf + [mm.punkt(f"{len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}:", *einzeln)] \
+            + ([mm.punkt(f"Differenzspektrum periodisch mit {_z(b0['periode_khz'], 2)} kHz (Kammspektrum)")] if perioden else [])
         out.append(mm.Merkmal("Geschalteter Breitbandstörer", "warnung", text, [(von, bis)],
-                              kategorie="GESCHALTETER_BREITBANDSTOERER", kennzahlen=kz))
+                              kategorie="GESCHALTETER_BREITBANDSTOERER", kennzahlen=kz, gliederung=gliederung))
     return out

@@ -57,7 +57,7 @@ def notch(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, lo: float, hi: flo
     return float(min(nanmedian(w[links]) - m, nanmedian(w[rechts]) - m))
 
 
-@helfer("kanten", "0.1.1", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
+@helfer("kanten", "0.1.2", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
         ("PLATEAU_KANTEN",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("kanten", {}).items() if x in STANDARD}, **parameter}
@@ -108,16 +108,18 @@ def pruefe(k, **parameter):
 
     if not kanten and not notches:
         return []
-    teile = []
+    gruppen = []                                    # (Überschrift, Einträge); Version 0.1.2 auch als Gliederung
     if plateaus:
-        teile.append("Plateau " + ", ".join(f"{z(x['von_mhz'], 2)}–{z(x['bis_mhz'], 2)} MHz (+{z(x['hub_db'])} dB)" for x in plateaus))
+        gruppen.append(("Plateau", [f"{z(x['von_mhz'], 2)}–{z(x['bis_mhz'], 2)} MHz (+{z(x['hub_db'])} dB)" for x in plateaus]))
     if kanten:
-        teile.append("Kanten bei " + ", ".join(f"{z(f[e['i']] / 1e6, 2)} MHz ({'+' if e['db'] > 0 else '−'}{z(abs(e['db']))} dB)"
-                                               for e in kanten))
+        gruppen.append(("Kanten bei", [f"{z(f[e['i']] / 1e6, 2)} MHz ({'+' if e['db'] > 0 else '−'}{z(abs(e['db']))} dB)"
+                                       for e in kanten]))
     if notches:
-        teile.append("Notches in " + ", ".join(f"{n['band']} (−{z(n['tiefe_db'])} dB)" for n in notches))
-    text = ("Rauschboden mit scharfen Strukturen: " + "; ".join(teile)
-            + (" – Muster von Powerline (PLC) oder VDSL" if len(notches) >= p["min_notches"] else " – technische Quelle?"))
+        gruppen.append(("Notches in", [f"{n['band']} (−{z(n['tiefe_db'])} dB)" for n in notches]))
+    deutung = "Muster von Powerline (PLC) oder VDSL" if len(notches) >= p["min_notches"] else "technische Quelle?"
+    text = ("Rauschboden mit scharfen Strukturen: " + "; ".join(f"{k} {', '.join(e)}" for k, e in gruppen) + " – " + deutung)
+    gliederung = [mm.punkt("Rauschboden mit scharfen Strukturen")] + \
+        [mm.punkt(f"{k}:", *e) if len(e) > 1 else mm.punkt(f"{k} {e[0]}") for k, e in gruppen] + [mm.punkt(deutung)]
     bereiche = (([{"von_mhz": x["von_mhz"], "bis_mhz": x["bis_mhz"]} for x in plateaus] or
                  [{"von_mhz": round(f[e["i"]] / 1e6 - 0.1, 2), "bis_mhz": round(f[e["i"]] / 1e6 + 0.1, 2)} for e in kanten])
                 + [{"von_mhz": n["von_mhz"], "bis_mhz": n["bis_mhz"]} for n in notches])
@@ -125,4 +127,5 @@ def pruefe(k, **parameter):
           "plateaus": plateaus, "notches": notches, "tage": len(spektren), "bereiche": bereiche}
     von = dt.datetime.combine(min(spektren), dt.time(), dt.timezone.utc)
     bis = dt.datetime.combine(max(spektren), dt.time(), dt.timezone.utc) + dt.timedelta(days=1)
-    return [mm.Merkmal("Kanten im Rauschboden", "warnung", text, [(von, bis)], kategorie="PLATEAU_KANTEN", kennzahlen=kz)]
+    return [mm.Merkmal("Kanten im Rauschboden", "warnung", text, [(von, bis)], kategorie="PLATEAU_KANTEN", kennzahlen=kz,
+                       gliederung=gliederung)]

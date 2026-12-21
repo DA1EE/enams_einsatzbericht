@@ -208,7 +208,7 @@ def zusammenfuehren(gruppen: list[tuple[float, list[dict], list[int]]], toleranz
     return out
 
 
-@helfer("linien", "0.2.1", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
+@helfer("linien", "0.2.2", "Geschaltete LF-Linien (66–200 kHz) mit gemeinsamer Grundfrequenz; Gegenprobe des Kamms in den Bändern",
         ("OBERWELLEN_TAKTFREQUENZ",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("linien", {}).items() if x in STANDARD}, **parameter}
@@ -244,8 +244,8 @@ def pruefe(k, **parameter):
               "messungen": int(an.sum()), "tage": len({t.date() for t in an_zeiten}), "zeitbereiche": len(spans),
               "von_mhz": round(min(l["f_khz"] for l in linien) / 1e3, 4),
               "bis_mhz": max([round(max(l["f_khz"] for l in linien) / 1e3, 4)] + [n["bis_mhz"] for n in nachweis])}
-        oberwellen = ", ".join(_oberwelle(o, [l for l in linien if l["ordnung"] == o])
-                               for o in sorted({l["ordnung"] for l in linien}))
+        je_oberwelle = [_oberwelle(o, [l for l in linien if l["ordnung"] == o]) for o in sorted({l["ordnung"] for l in linien})]
+        oberwellen = ", ".join(je_oberwelle)
         zeit = (", ".join(f"{a:%d.%m. %H:%M}–{e:%H:%M}" for a, e in spans) + " UTC") if len(spans) <= 4 else \
             f"{len(spans)} Zeitbereiche zwischen {spans[0][0]:%d.%m. %H:%M} und {spans[-1][1]:%d.%m. %H:%M} UTC"
         takt = _z(f0 / 1e3, 2) + " kHz"
@@ -259,5 +259,16 @@ def pruefe(k, **parameter):
             text += "; Rauschboden schaltet mit in " + ", ".join(
                 f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz (+{_z(n['gleichlauf_anhebung_db'])} dB; {', '.join(n['gleichlauf_zeitbereiche'])})"
                 for n in nachweis if n["gleichlauf_zeitbereiche"])
-        out.append(mm.Merkmal("Geschaltete Oberwellen", "warnung", text, spans, kategorie="OBERWELLEN_TAKTFREQUENZ", kennzahlen=kz))
+        # Version 0.2.2: Beschreibung gegliedert für die Störbild-Tabelle (Zeitbereiche des Merkmals stehen eigens)
+        gliederung = [mm.punkt(f"Oberwellen einer Taktfrequenz von {takt} schalten gemeinsam"),
+                      mm.punkt("Oberwellen (Ordnung, Frequenz, Anhebung):", *je_oberwelle)]
+        if any(n["zeitbereiche"] for n in nachweis):
+            gliederung.append(mm.punkt("Kamm auch nachweisbar in:", *(
+                f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz ({', '.join(n['zeitbereiche'])})" for n in nachweis if n["zeitbereiche"])))
+        if any(n["gleichlauf_zeitbereiche"] for n in nachweis):
+            gliederung.append(mm.punkt("Rauschboden schaltet mit in:", *(
+                f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz +{_z(n['gleichlauf_anhebung_db'])} dB ({', '.join(n['gleichlauf_zeitbereiche'])})"
+                for n in nachweis if n["gleichlauf_zeitbereiche"])))
+        out.append(mm.Merkmal("Geschaltete Oberwellen", "warnung", text, spans, kategorie="OBERWELLEN_TAKTFREQUENZ", kennzahlen=kz,
+                              gliederung=gliederung))
     return out

@@ -153,7 +153,7 @@ def _spans_lokal(r, fenster: dict, tz: ZoneInfo, schritt: dt.timedelta) -> list[
     return out
 
 
-@helfer("tagesgang", "0.1.1", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
+@helfer("tagesgang", "0.1.2", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
         ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("tagesgang", {}).items() if x in STANDARD}, **parameter}
@@ -179,8 +179,13 @@ def pruefe(k, **parameter):
                 auf, unter = sonnenzeiten_utc(dt.date.fromisoformat(d), lat, lon)
                 if auf is not None:
                     spans.append((auf, unter))
+            gliederung = [mm.punkt(f"{r.name}: Pegel tagsüber {z(s['tag_minus_nacht_db'])} dB über nachts"),
+                          mm.punkt(f"folgt dem Sonnenstand (r = {z(s['r_sonne'], 2)})"),
+                          mm.punkt(f"an sonnigen Tagen stärker (r = {z(s['r_sonnenschein'], 2)} mit der Sonnenscheindauer)",
+                                   "Hinweis auf Photovoltaik") if belegt else
+                          mm.punkt("Ausbreitung über die Ionosphäre als Erklärung nicht ausgeschlossen")]
             out.append(mm.Merkmal("Tagesgang Sonne", "warnung" if belegt else "info", text, spans or [(r.zeiten[0], r.zeiten[-1])],
-                                  kategorie="SOLAR_WECHSELRICHTER", kennzahlen={**r.kennzahlen, **s}))
+                                  kategorie="SOLAR_WECHSELRICHTER", kennzahlen={**r.kennzahlen, **s}, gliederung=gliederung))
         dm = daemmerung(r, h, schritt, k.standort, p)
         if dm:
             text = (f"{r.name}: Pegel nachts {z(dm['nacht_minus_tag_db'])} dB über tagsüber; Anstieg als scharfe Kante etwa "
@@ -192,13 +197,21 @@ def pruefe(k, **parameter):
                 auf, _ = sonnenzeiten_utc(d + dt.timedelta(days=1), lat, lon)
                 if unter is not None and auf is not None:
                     spans.append((unter, auf))
+            gliederung = [mm.punkt(f"{r.name}: Pegel nachts {z(dm['nacht_minus_tag_db'])} dB über tagsüber"),
+                          mm.punkt(f"Anstieg als scharfe Kante etwa {dm['beginn_nach_sonnenuntergang_min']:+d} min nach Sonnenuntergang",
+                                   f"an {dm['tage_mit_kante']} von {dm['tage']} Tagen"),
+                          mm.punkt("Beleuchtung mit Dämmerungsschalter?")]
             out.append(mm.Merkmal("Tagesgang Dämmerung", "warnung", text, spans, kategorie="DAEMMERUNGSSTOERER",
-                                  kennzahlen={**r.kennzahlen, **dm}))
+                                  kennzahlen={**r.kennzahlen, **dm}, gliederung=gliederung))
         for f in feste_zeiten(r, k.raster_min, tz, p):
             text = (f"{r.name}: täglich {f['von']:%H:%M}–{f['bis']:%H:%M} Uhr Ortszeit um {z(f['anstieg_db'])} dB über dem "
                     f"Tagesmedian, an mindestens {round(f['anteil_tage'] * 100)} % von {f['tage']} Tagen, mit scharfen Kanten")
+            gliederung = [mm.punkt(f"{r.name}: täglich {f['von']:%H:%M}–{f['bis']:%H:%M} Uhr Ortszeit"),
+                          mm.punkt(f"{z(f['anstieg_db'])} dB über dem Tagesmedian, mit scharfen Kanten"),
+                          mm.punkt(f"an mindestens {round(f['anteil_tage'] * 100)} % von {f['tage']} Tagen")]
             out.append(mm.Merkmal("Wiederkehrend zu festen Uhrzeiten", "warnung", text, _spans_lokal(r, f, tz, schritt),
                                   kategorie="WIEDERKEHRENDER_STOERER",
                                   kennzahlen={**r.kennzahlen, **f, "von": f"{f['von']:%H:%M}", "bis": f"{f['bis']:%H:%M}",
-                                              "zeitzone": p["timezone"]}))
+                                              "zeitzone": p["timezone"]},
+                                  gliederung=gliederung))
     return out

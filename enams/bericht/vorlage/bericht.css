@@ -129,6 +129,14 @@ a.begriff { color: inherit; text-decoration: underline dotted #888; text-decorat
 .kat-farbe { font-size: 1.1em; }
 table.stoerbilder { table-layout: fixed; width: 100%; }
 table.stoerbilder td { overflow-wrap: break-word; hyphens: auto; }
+table.stoerbilder .einzeilig { white-space: nowrap; }          /* Zeitbereich bzw. Frequenzbereich ohne Umbruch */
+table.stoerbilder .einzeilig { font-variant-numeric: tabular-nums; }   /* Ziffern gleich breit: Uhrzeiten untereinander */
+table.stoerbilder .datum { display: inline-block; min-width: 2.9em; }  /* feste Breite für das Datum am Zeilenanfang */
+table.stoerbilder .datum.wiederholt { visibility: hidden; }          /* gleiches Datum wie darüber: Platz bleibt frei */
+table.stoerbilder .sb-kategorie + .sb-kategorie { margin-top: 1.5mm; }
+table.stoerbilder ul.gliederung { margin: 0.5mm 0 0; padding-left: 3.5mm; list-style: disc; }
+table.stoerbilder ul.gliederung ul { margin: 0; padding-left: 3.5mm; list-style: circle; }
+table.stoerbilder ul.gliederung li { margin: 0; }
 table.stoerbild-uebersicht { table-layout: fixed; width: 100%; margin-bottom: 1mm; }
 table.stoerbild-uebersicht col.sp-kategorie { width: 30%; }
 table.stoerbild-uebersicht th, table.stoerbild-uebersicht td { padding: 0.8mm 1mm; }

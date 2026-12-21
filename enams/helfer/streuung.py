@@ -34,7 +34,7 @@ def kurzzeit(zeiten: list[dt.datetime], pegel: np.ndarray, schritt: dt.timedelta
     return {d: (float(mad(np.array(x)) / np.sqrt(2)), *grenzen[d]) for d, x in diffs.items() if len(x) >= min_paare}
 
 
-@helfer("streuung", "0.2.0", "Kurzzeitstreuung des Pegels je Band und Tag gegen den Median des Zeitraums", ("ERHOEHTE_STREUUNG",))
+@helfer("streuung", "0.2.1", "Kurzzeitstreuung des Pegels je Band und Tag gegen den Median des Zeitraums", ("ERHOEHTE_STREUUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("streuung", {}).items() if x in STANDARD}, **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)
@@ -61,5 +61,9 @@ def pruefe(k, **parameter):
                               f"Pegel schwankt am {d:%d.%m.}{teil} stark von Messung zu Messung ({liste}) – Impuls- oder Lastquelle?",
                               [(start, ende)], kategorie="ERHOEHTE_STREUUNG",
                               kennzahlen={"bereiche": baender, "von_mhz": baender[0]["von_mhz"],
-                                          "bis_mhz": max(b["bis_mhz"] for b in baender)}))
+                                          "bis_mhz": max(b["bis_mhz"] for b in baender)},
+                              gliederung=[mm.punkt("Pegel schwankt stark von Messung zu Messung (Streuung statt typisch):",
+                                                   *(f"{b['band']} {z(b['streuung_db'])} dB statt {z(b['typisch_db'])} dB"
+                                                     for b in baender)),
+                                          mm.punkt("Impuls- oder Lastquelle?")]))
     return out

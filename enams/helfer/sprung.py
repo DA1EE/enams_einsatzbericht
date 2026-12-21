@@ -166,7 +166,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[di
     return out
 
 
-@helfer("sprung", "0.2.1", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung)", ("PEGELSPRUNG_DAUERHAFT",))
+@helfer("sprung", "0.2.2", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung)", ("PEGELSPRUNG_DAUERHAFT",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("sprung", {}).items() if x in STANDARD}, **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)
@@ -182,6 +182,10 @@ def pruefe(k, **parameter):
                     "oder Änderung am Messaufbau?")
             kz = {**r.kennzahlen, "stufe_db": s["stufe_db"], "anteil_tage": s["anteil_tage"], "tage_danach": s["tage_danach"],
                   "zeitpunkt": t.isoformat(), "bis": s["bis"].isoformat(), "rueckkehr": s["zurueck"]}
+            gliederung = [mm.punkt(f"{r.name}: Pegel {richtung} um {z(abs(s['stufe_db']))} dB"),
+                          mm.punkt(f"ab {t:%d.%m. %H:%M} UTC, bleibt so {bis}"),
+                          mm.punkt(f"an {round(s['anteil_tage'] * 100)} % der {s['tage_danach']} Tage"),
+                          mm.punkt("neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?")]
             out.append(mm.Merkmal("Dauerhafter Pegelsprung", "warnung", text, [(t, t + schritt)],
-                                  kategorie="PEGELSPRUNG_DAUERHAFT", kennzahlen=kz))
+                                  kategorie="PEGELSPRUNG_DAUERHAFT", kennzahlen=kz, gliederung=gliederung))
     return out

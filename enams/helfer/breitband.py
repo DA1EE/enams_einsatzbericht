@@ -105,7 +105,7 @@ def _gewitter(wetter, von: dt.datetime, bis: dt.datetime) -> int:
     return sum(1 for s in wetter.stunden if s.get("gewitter") and von - dt.timedelta(hours=1) < s["zeit"] < bis)
 
 
-@helfer("breitband", "0.1.1", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.1.2", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
@@ -145,7 +145,11 @@ def pruefe(k, **parameter):
         out.append(mm.Merkmal("Kurzer Breitbandimpuls", "info",
                               f"Spektrum am {tag:%d.%m.} für höchstens {p['impulse_max_measurements']} Messungen breitbandig angehoben: "
                               f"{zeiten} UTC (Anteil der Frequenzblöcke)", [(i["von"], i["bis"]) for i in liste],
-                              kategorie="KURZER_BREITBANDIMPULS", kennzahlen=kz))
+                              kategorie="KURZER_BREITBANDIMPULS", kennzahlen=kz,
+                              gliederung=[mm.punkt(f"Spektrum für höchstens {p['impulse_max_measurements']} Messungen breitbandig angehoben"),
+                                          mm.punkt("Impulse (UTC, Anhebung, Anteil der Frequenzblöcke):",
+                                                   *(f"{i['von']:%d.%m. %H:%M} +{z(i['hub_db'])} dB, {round(i['anteil'] * 100)} %"
+                                                     for i in liste))]))
 
     # längere Ereignisse
     pegel = nanmedian(residuum_basis(u, k.raster_min), 0)
@@ -165,7 +169,16 @@ def pruefe(k, **parameter):
             text += f", Neigung {z(kz['neigung_db_dekade'])} dB/Dekade"
         if gewitter:
             text += f"; Gewitter laut Wetterdienst ({gewitter} h)"
-        out.append(mm.Merkmal("Breitbandiges Ereignis", "info", text, [(von, bis)], kategorie="BREITBAND_EREIGNIS", kennzahlen=kz))
+        # Version 0.1.2: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereich)
+        gliederung = [mm.punkt(f"Rauschboden über bis zu {round(kz['anteil_max'] * 100)} % des Messbereichs angehoben"),
+                      mm.punkt(f"Median +{z(kz['hub_db'])} dB, {z(kz['breite_mhz'])} MHz breit"),
+                      mm.punkt(f"Ereignisform {kz['ereignisform']}" + (" – Schaltvorgang?" if scharf else ""))]
+        if kz["neigung_db_dekade"] is not None:
+            gliederung.append(mm.punkt(f"Neigung {z(kz['neigung_db_dekade'])} dB/Dekade"))
+        if gewitter:
+            gliederung.append(mm.punkt(f"Gewitter laut Wetterdienst ({gewitter} h)"))
+        out.append(mm.Merkmal("Breitbandiges Ereignis", "info", text, [(von, bis)], kategorie="BREITBAND_EREIGNIS", kennzahlen=kz,
+                              gliederung=gliederung))
 
     # Neigung je Tag
     tage = sorted({t.date() for t in u.zeiten})
@@ -193,5 +206,8 @@ def pruefe(k, **parameter):
                               "stärker ab als die Rural-Kurve (Schaltnetzteile, LED, Stromleitung?)", [(von, bis)],
                               kategorie="BREITBAND_NEIGUNG",
                               kennzahlen={"neigung_db_dekade": round(s, 1), "niveau_db": round(n, 1), "tage": len(g),
-                                          "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}))
+                                          "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)},
+                              gliederung=[mm.punkt(f"Rauschboden {z(n)} dB über Rural"),
+                                          mm.punkt(f"fällt zu hohen Frequenzen um {z(abs(s))} dB je Dekade stärker ab als die Rural-Kurve"),
+                                          mm.punkt("mögliche Quellen: Schaltnetzteile, LED, Stromleitung")]))
     return out

@@ -22,6 +22,14 @@ class Merkmal:
     helfer: str = ""                 # Analyse-Helfer, der das Merkmal erzeugt hat
     helfer_version: str = ""         # dessen Version (Semantic Versioning)
     kennzahlen: dict = field(default_factory=dict)
+    # Beschreibung gegliedert für Tabellen (Störbild-Tabelle des Berichts): Punkte mit optionalen Unterpunkten (punkt);
+    # leer = nur der Fließtext. Inhaltlich derselbe Befund wie text, ohne die Zeitbereiche (die stehen eigens).
+    gliederung: list[dict] = field(default_factory=list)
+
+
+def punkt(text: str, *unter: str) -> dict:
+    """Ein Punkt der Gliederung eines Merkmals; leere Unterpunkte entfallen."""
+    return {"text": text, "unter": [u for u in unter if u]}
 
 
 def _bereiche(zeiten, raster: dt.timedelta, max_luecke: dt.timedelta = dt.timedelta(0)):

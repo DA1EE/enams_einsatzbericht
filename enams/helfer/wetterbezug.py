@@ -160,7 +160,7 @@ def _q_text(q: float) -> str:
     return "q < 0,001" if q < 0.001 else f"q = {z(q, 3)}"
 
 
-@helfer("wetterbezug", "0.2.0", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
+@helfer("wetterbezug", "0.2.1", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
         "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wetterbezug", {}).items() if x in STANDARD}, **parameter}
@@ -195,5 +195,9 @@ def pruefe(k, **parameter):
         out.append(mm.Merkmal("Wetterbezug", "info", text, [(zs[0], zs[-1] + dt.timedelta(minutes=k.raster_min))],
                               kategorie="WETTERBEZUG",
                               kennzahlen={**r.kennzahlen, "befunde": befunde, "tests": len(alle),
-                                          **({"wetter_gemischt": gemischt} if gemischt else {})}))
+                                          **({"wetter_gemischt": gemischt} if gemischt else {})},
+                              gliederung=[mm.punkt(f"{r.name}: Pegel hängt mit dem Wetter zusammen:", *teile),
+                                          mm.punkt("Wetter am Einsatzort geschätzt")]
+                              + ([mm.punkt(f"Vorsicht: Wetterdaten aus {_stationen_text(gemischt)} zusammengesetzt",
+                                           "der Wechsel der Wetterstation kann einen Zusammenhang vortäuschen")] if gemischt else [])))
     return out

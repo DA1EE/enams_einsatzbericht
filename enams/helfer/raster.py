@@ -544,7 +544,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.5.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.5.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
@@ -622,8 +622,13 @@ def pruefe(k, **parameter):
             else:
                 schwere = "warnung"
                 wo = f"; Amateurfunkbänder {', '.join(b['band'] for b in kz['bereiche'])}" if kz.get("bereiche") else ""
+            messungen = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}"
+            # Version 0.5.1: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereiche)
+            gliederung = [mm.punkt(f"Linien im Abstand {abstand}"), mm.punkt(f"{kz['zaehne_median']}{breit} Linien, {bereich}"),
+                          mm.punkt(f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden"), mm.punkt(messungen, teils[2:])] \
+                + ([mm.punkt(wo[2:])] if wo else [])
             out.append(mm.Merkmal("Rasterstörer", schwere,
                                   f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
                                   f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}",
-                                  spans, kategorie="RASTERSTOERER", kennzahlen=kz))
+                                  spans, kategorie="RASTERSTOERER", kennzahlen=kz, gliederung=gliederung))
     return out

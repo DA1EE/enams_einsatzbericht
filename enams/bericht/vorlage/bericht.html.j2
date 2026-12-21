@@ -214,15 +214,23 @@
     Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, und Merkmale derselben Kategorie im
     gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend){% endif %}; Verfahren in Abschnitt 7, Spalte Grundlage.
     Ein Störbild ist eine Hypothese, keine bestätigte Störquelle. Die Farbe steht für die Kategorie und kennzeichnet das Störbild
-    auch in den Diagrammen. Die einzelnen Störer-Merkmale stehen in <a href="{{ anhang_href }}#stoerer-merkmale">Anhang B.1</a>.</p>
+    auch in den Diagrammen. Die einzelnen Störer-Merkmale stehen in <a href="{{ anhang_href }}#stoerer-merkmale">Anhang B.1</a>.
+    Rasterstörer und schmalbandige Dauerträger außerhalb der Amateurfunkbänder sind für den Amateurfunk keine Störer und bilden
+    kein Störbild; sie stehen nur in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>. Zeitbereiche und Frequenzbereiche
+    stehen in der Tabelle je einzeln untereinander.</p>
   <table class="klein stoerbilder" data-herkunft="messung">
-    <colgroup><col style="width: 8%"><col style="width: 40%"><col style="width: 16%"><col style="width: 14%"><col style="width: 11%">
-      <col style="width: 11%"></colgroup>
-    <tr><th>Störbild</th><th>Kategorie und Beschreibung</th><th>Merkmale und Grundlage</th><th>Zeitbereich (UTC)</th><th>Frequenz (MHz)</th>
-      <th class="zahl">Priorität</th></tr>
-    {% for s in stoerbilder %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td>
-      <td>{% for k in s.kategorien %}<b>{{ kategorie(k.titel, k.farbe) }}</b>: {{ k.text }}{% if k.weitere %} (und {{ k.weitere }} weitere){% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
-      <td>{{ s.merkmale }}<br><span class="grau">{{ s.grundlage | join("; ") }}</span></td><td>{{ s.zeit }}</td><td>{{ s.frequenz }}</td>
+    <colgroup><col style="width: 39%"><col style="width: 13%"><col style="width: 27%"><col style="width: 12%"><col style="width: 9%"></colgroup>
+    <tr><th>Störbild, Kategorie und Beschreibung</th><th>Merkmal-Nr. und Grundlage</th><th>Zeitbereiche (UTC)</th><th>Frequenz (MHz)</th>
+      <th class="zahl">Prio&shy;rität</th></tr>
+    {% for s in stoerbilder %}<tr><td>
+      {% for k in s.kategorien %}<div class="sb-kategorie">{% if loop.first %}{{ sb_marke(s.kennung, s.farbe, s.schrift) }} {% endif %}<b>{{ kategorie(k.titel, k.farbe) }}</b>
+        {% if k.gliederung %}<ul class="gliederung">{% for g in k.gliederung %}<li>{{ g.text }}{% if g.unter %}<ul>{% for u in g.unter %}<li>{{ u }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
+        {% else %}<div>{{ k.text }}</div>{% endif %}
+        {% if k.weitere %}<div class="grau">und {{ k.weitere }} weitere {{ "Merkmal" if k.weitere == 1 else "Merkmale" }} dieser Kategorie</div>{% endif %}</div>
+      {% endfor %}</td>
+      <td>{{ s.merkmale }}<br><span class="grau">{{ s.grundlage | join("; ") }}</span></td>
+      <td>{% for z in s.zeiten %}<div class="einzeilig"><span class="datum{% if z.wiederholt %} wiederholt{% endif %}">{{ z.datum }}</span> {{ z.von }}–{{ z.bis }}</div>{% endfor %}</td>
+      <td>{% for f in s.frequenzen %}<div class="einzeilig">{{ f }}</div>{% else %}<span class="grau">ohne Frequenzbezug</span>{% endfor %}</td>
       <td class="zahl">{{ prioritaet(s) }}</td></tr>{% endfor %}
   </table>
   {% if bilder.stoerbild_verlauf %}
@@ -254,8 +262,13 @@
   <p data-herkunft="messung">Einordnung laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}. Gemessen (Median aller Bänder): {{ kz.kategorie_median | rural }}
     → {{ kz.kategorie_gemessen or "–" }}{% if kz.einordnung_geraetebuch and kz.kategorie_gemessen %}{% if kz.einordnung_geraetebuch | lower == kz.kategorie_gemessen %} – stimmt mit dem Gerätebuch überein{% else %} – weicht vom Gerätebuch ab{% endif %}{% endif %}.</p>
   <h2>Einschränkungen und Auffälligkeiten</h2>
+  <p class="klein grau" data-herkunft="system">Aufgeführt sind die Merkmale mit Schweregrad „fehler“ und „warnung“. Merkmale mit
+    Schweregrad „info“{% if nur_im_anhang %} und die Merkmale der Kategorie{{ "n" if nur_im_anhang | length > 1 else "" }}
+    {% for k in nur_im_anhang %}„{{ k.titel }}“{% if not loop.last %}, {% endif %}{% endfor %}{% endif %} fehlen hier, damit die Liste
+    überschaubar bleibt; alle Merkmale stehen in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>. Grau: Merkmale, deren
+    Frequenzbereich kein Amateurfunkband berührt; sie sind für den Amateurfunk ohne Bedeutung.</p>
   <ul data-herkunft="messung">
-    {% for f in merkmale if f.schwere in ("fehler", "warnung") and not f.nur_anhang %}<li>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
+    {% for f in merkmale if f.schwere in ("fehler", "warnung") and not f.nur_anhang %}<li{% if f.amateurfunk == false %} class="grau"{% endif %}>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
     {% if geraet.status != "ok" %}<li data-herkunft="system">Umgebungsdaten, Kalibrierstatus und Gerätesoftware: {{ geraet.grund }}.</li>{% endif %}
     {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
   </ul>
