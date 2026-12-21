@@ -9,7 +9,7 @@ mit vektor=True als SVG (Linien als Vektoren, ab Programmversion 0.14.0).
 - Zeitverlauf der Störbild-Kategorien je Band über den Berichtszeitraum (7k)
 Merkmale erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich), Störer-Merkmale
 zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchstaben unten (7f, 7j). In den
-Wasserfällen je Band (Wochenvergleich, Bänder je Tag) stehen rechts als zweite Frequenzachse die Störbilder mit
+Wochenvergleichen je Band stehen rechts als zweite Frequenzachse die Störbilder mit
 Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren Linien (Kamm, Oberwellen, Dauerträger, Kanten),
 Klammern über Frequenzbereichen ohne einzelne Linien, je Störbild eine Spalte mit seinem Großbuchstaben.
 Die Diagrammfunktionen erhalten dazu die Kennzeichen aus stoerbilder.fuer_diagramme().
@@ -516,11 +516,11 @@ def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict) -> byte
     return _png(fig)
 
 
-def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict, merkmale: list = ()) -> bytes:
+def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
     """Wasserfall eines Tages je Band in voller Auflösung: je Band ein Teildiagramm mit eigener Frequenzachse,
     übereinander (höchstes Band oben) über der gemeinsamen Zeitachse 00–24 UTC; feste Skala in dB über Rural,
-    gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe; rechts die an diesem Tag aktiven Störbilder
-    mit Frequenzbezug (merkmale: Kennzeichen aus stoerbilder.fuer_diagramme)."""
+    gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe. Ohne Störbilder an einer zweiten Frequenzachse
+    (ab Programmversion 0.25.0), damit der Tagesverlauf die volle Breite behält."""
     baender = sorted(daten.baender.items(), key=lambda b: -b[1][0])
     fig, achsen = plt.subplots(len(baender), 1, figsize=(11, max(4.0, 1.25 * len(baender) + 1.2)), sharex=True,
                                squeeze=False)
@@ -528,7 +528,7 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict, merkmale: 
     sp_tag = daten.rms.get(tag) if tag in daten.tage else None
     start = dt.datetime.combine(tag, dt.time(), UTC)
     auf, unter = sonnenzeiten_utc(tag, standort["lat"], standort["lon"])
-    bild, rechts = None, []
+    bild = None
     for ax, (band, (lo, hi)) in zip(achsen, baender):
         ax.set_facecolor("#eeeeee")
         ax.set_ylabel(band, fontsize=8, rotation=0, ha="right", va="center")
@@ -547,7 +547,6 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict, merkmale: 
                 if t is not None:
                     ax.axvline(_stunden(tag)(t), color="white", lw=0.8, ls="--")
         _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
-        rechts.append(frequenz_marken(merkmale, lo, hi, start, start + dt.timedelta(days=1)))
         ax.set_ylim(lo / 1e6, hi / 1e6)
         ax.yaxis.set_major_locator(plt.MaxNLocator(3))
         ax.tick_params(labelsize=6)
@@ -567,10 +566,7 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict, merkmale: 
     fig.supylabel("Frequenz in MHz", fontsize=8)
     fig.suptitle(f"Bänder am {WOCHENTAGE[tag.weekday()]} {tag:%d.%m.%Y}, Station {daten.station} – "
                  f"Pegel in dB über Rural", fontsize=9)
-    spalte = rechts_spalten(rechts)
-    for a, marken in zip(achsen, rechts):
-        _marker_rechts(a, marken, spalte)
-    fig.subplots_adjust(left=0.1, right=0.92 - len(spalte) * RECHTS_SPALTE * 0.82, top=0.95, bottom=0.07, hspace=0.12)
+    fig.subplots_adjust(left=0.1, right=0.92, top=0.95, bottom=0.07, hspace=0.12)
     if bild is not None:
         cax = fig.add_axes((0.94, 0.15, 0.012, 0.7))
         fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)

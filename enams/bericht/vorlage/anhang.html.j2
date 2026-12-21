@@ -100,8 +100,8 @@
     Grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
     rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
     Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (6.2).
-    Rechts davon als zweite Frequenzachse die an diesem Tag aktiven Störbilder mit Frequenzbezug (Großbuchstabe wie in
-    Abschnitt 3.{{ bilder.baender | length + 2 }} des Berichts, je Störbild eine Spalte): Striche an ihren Linien, Klammern über Frequenzbereichen ohne einzelne Linien.</p>
+    Störbilder sind hier nicht eingetragen, damit der Tagesverlauf die volle Breite behält; ihre Frequenzen zeigen die
+    Wochenvergleiche der Bänder in Abschnitt 3 des Berichts.</p>
   {% for t in bilder.tage %}
   <figure>
     <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
