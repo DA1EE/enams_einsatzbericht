@@ -7,7 +7,8 @@
 - In Diagrammen erscheinen Eingriffe mit Kleinbuchstaben (a, b, ... z, aa, ab ...), Merkmale mit Zahlen;
   Großbuchstaben sind den Störbildern vorbehalten (Architektur 7k). Eingriffe am selben Gerät tragen denselben
   Buchstaben mit tiefgestellter Nummer (a₁, a₂ ...); zusammengehörige Schaltvorgänge am selben UTC-Tag verbindet
-  in den Diagrammen eine gestrichelte Linie (schaltpaare).
+  in den Diagrammen eine gestrichelte Linie (schaltpaare). Die Zeit zwischen den Vorgängen eines Paars ist ein
+  Schaltfenster (schaltfenster); die KI-Eingabe nennt je Merkmal und Störbild die Fenster, in die es fällt.
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
 - Import aus der Vorlage (CSV, Ortszeit) oder aus dem Export der App „Eingriffsprotokoll und Gerätebuch“ (JSON,
   Format enams-interventions/1 oder Gesamtexport enams-full/1, Schnittstellenspezifikation Anhang G); Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
@@ -213,6 +214,17 @@ def schaltpaare(eingriffe: list[Eingriff]) -> list[tuple[Eingriff, Eingriff]]:
         elif a.beginn_utc.astimezone(dt.timezone.utc).date() == e.beginn_utc.astimezone(dt.timezone.utc).date():
             paare.append((a, e))
     return paare
+
+
+def schaltfenster(eingriffe: list[Eingriff]) -> list[dict]:
+    """Zeitfenster, in denen ein Gerät vor Ort einen bekannten Schaltzustand hatte: zwischen den beiden Vorgängen eines
+    Schaltpaars (schaltpaare) und von Beginn bis Ende eines Eintrags mit Ende. zustand ist der Zustand im Fenster
+    (eingeschaltet oder ausgeschaltet), buchstaben die Kennung der Vorgänge, z. B. „c₁–c₂“."""
+    fenster = [{"von": a.beginn_utc, "bis": b.beginn_utc, "zustand": a.art, "geraet": a.geraet,
+                "buchstaben": f"{a.buchstabe}–{b.buchstabe}"} for a, b in schaltpaare(eingriffe)]
+    fenster += [{"von": e.beginn_utc, "bis": e.ende_utc, "zustand": e.art, "geraet": e.geraet, "buchstaben": e.buchstabe}
+                for e in eingriffe if e.art in SCHALTEN and e.ende_utc is not None and e.ende_utc > e.beginn_utc]
+    return sorted(fenster, key=lambda f: f["von"])
 
 
 def protokollstand(conn: sqlite3.Connection, station: int) -> str | None:

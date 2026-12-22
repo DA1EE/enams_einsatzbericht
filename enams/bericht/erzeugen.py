@@ -27,6 +27,7 @@ from .. import __version__, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
+from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import geraetebuch as gb_mod, kp_index as kp_mod, wetter as wetter_mod
 from ..wissen import ki_eintraege, ki_ohne_befund, lade_katalog, oeffne_lesend
@@ -205,12 +206,52 @@ def amateurfunk(f, baender_khz: dict) -> bool | None:
     return any(a <= hi * 1e3 and b >= lo * 1e3 for a, b in bereiche for lo, hi in baender_khz.values())
 
 
-def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None = None) -> list[dict]:
+def _tage(spans) -> list[dt.date]:
+    """Alle UTC-Tage, die die Zeitbereiche [Beginn, Ende) berühren; ein Ende um Mitternacht zählt nicht als eigener Tag
+    (14.12. 00:00–21.12. 00:00 sind 7 Tage)."""
+    tage = set()
+    for a, b in spans:
+        t = a.date()
+        letzter = (b - dt.timedelta(microseconds=1)).date() if b > a else t
+        while t <= letzter:
+            tage.add(t)
+            t += dt.timedelta(days=1)
+    return sorted(tage)
+
+
+SCHALTFENSTER_MAX_BEREICH = dt.timedelta(hours=24)   # längere Zeitbereiche (Dauerzustand) sagen über ein Fenster nichts
+
+
+def _im_schaltfenster(spans, fenster: list[dict], raster_min: int) -> list[dict]:
+    """Schaltfenster (protokoll.schaltfenster), in die ein Merkmal oder Störbild fällt, für die KI-Eingabe. Gezählt wird
+    eine Messung im Fenster: Ein Zeitbereich [Beginn, Ende) hat Messungen von Beginn bis Ende minus Raster. lage „ganz“:
+    alle Messungen liegen im Fenster, sonst „teilweise“ mit der Zahl der Zeitbereiche, die es berühren. Zeitbereiche
+    ab 24 Stunden (z. B. ein Raster über die ganze Woche) zählen nicht."""
+    raster = dt.timedelta(minutes=raster_min)
+    out = []
+    for w in fenster:
+        von, bis = (w[k].astimezone(dt.timezone.utc) for k in ("von", "bis"))
+        drin = [(a, b) for a, b in spans if b - a < SCHALTFENSTER_MAX_BEREICH and a <= bis and b - raster >= von]
+        if not drin:
+            continue
+        ganz = all(a >= von and b - raster <= bis for a, b in spans)
+        zeit = (f"{von:%d.%m. %H:%M}–{bis:%H:%M}" if von.date() == bis.date()
+                else f"{von:%d.%m. %H:%M}–{bis:%d.%m. %H:%M}")
+        out.append({"eingriffe": w["buchstaben"], "geraet": w["geraet"], "zustand": w["zustand"], "fenster_utc": zeit,
+                    "lage": "ganz" if ganz else "teilweise",
+                    **({} if ganz else {"zeitbereiche_im_fenster": f"{len(drin)} von {len(spans)}"})})
+    return out
+
+
+def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None = None, fenster: list[dict] = (),
+                    raster_min: int = 10) -> list[dict]:
+    """Zeilen der Merkmalstabellen (7.1, Anhang B) und der KI-Eingabe. fenster: Schaltfenster der Eingriffe
+    (protokoll.schaltfenster); je Merkmal außer der Eingriffswirkung selbst die Fenster, in die es fällt."""
     zu_sb = {f.nr: x for x in stoerbilder for f in x.merkmale}
     rang = {x.kennung: i for i, x in enumerate(stoerbilder)}
     zeilen = []
     for f in merkmale:
-        tage = sorted({a.date() for a, _ in f.spans})
+        tage = _tage(f.spans)
         k = katalog.get(f.kategorie)
         sb = zu_sb.get(f.nr)
         zeilen.append({"nr": f.nr, "typ": f.typ, "kategorie": f.kategorie, "kategorie_titel": k.titel if k else f.kategorie,
@@ -222,6 +263,8 @@ def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None 
                        "stoerbild_schrift": sb_mod.schriftfarbe(sb.farbe) if sb else "",
                        "stoerbild_rang": (rang[sb.kennung] if sb else len(rang), f.nr),
                        "nur_anhang": f.kategorie in NUR_IM_ANHANG,
+                       "schaltfenster": ([] if f.kategorie == "EINGRIFF_WIRKUNG"
+                                         else _im_schaltfenster(f.spans, fenster, raster_min)),
                        "amateurfunk": amateurfunk(f, baender_khz) if baender_khz else None})
     return zeilen
 
@@ -317,10 +360,11 @@ def _zeiten_tabelle(spans) -> list[dict]:
     return out
 
 
-def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
+def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min: int = 10) -> list[dict]:
     """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Kennung sortiert: Kategorien mit Farbe und Beschreibung (Fließtext
     und, wo der Helfer sie liefert, Gliederung), Merkmale mit Grundlage, Zeit- und Frequenzbereiche je einzeln, Dauer,
-    Erhöhung."""
+    Erhöhung. Für die KI-Eingabe die Schaltfenster der Eingriffe (protokoll.schaltfenster), in die das Störbild fällt;
+    nicht bei einem Störbild aus Eingriffswirkungen."""
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
@@ -350,7 +394,9 @@ def _stoerbild_zeilen(stoerbilder, katalog) -> list[dict]:
                                          + (f" ({len(bereiche)}×)" if len(bereiche) > 1 else "")) if bereiche else "–",
                        "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
-                       "prioritaet_dbh": x.prioritaet_dbh})
+                       "prioritaet_dbh": x.prioritaet_dbh,
+                       "schaltfenster": ([] if all(f.kategorie == "EINGRIFF_WIRKUNG" for f in x.merkmale)
+                                         else _im_schaltfenster(spans, fenster, raster_min))})
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
 
@@ -547,8 +593,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
     eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden, cfg)
-    stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog)
-    merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"))
+    fenster = schaltfenster(d.eingriffe)
+    stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog, fenster, d.raster_min)
+    merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"), fenster, d.raster_min)
     ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
                             ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt, kp)
 

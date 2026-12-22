@@ -1,9 +1,9 @@
 """KI-Interpretation des Berichts (Architektur 7d, 7g, 7h): Kernaussagen für die Executive Summary und Interpretation für
 Abschnitt 4 (Bewertung), formuliert von einem Sprachmodell (Claude in der Cloud oder ein lokales Modell über Ollama).
 
-- Eingabe: nur Kennzahlen, Merkmale, Störbilder, Eingriffe (ohne Personen und Notizen), der planetare Kp-Index (falls
-  abgerufen) und das Wissen aus dem Katalog mit Historie (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine
-  Formularangaben.
+- Eingabe: nur Kennzahlen, Merkmale, Störbilder (je mit den Schaltfenstern der Eingriffe, in die sie fallen), Eingriffe
+  (ohne Personen und Notizen), der planetare Kp-Index (falls abgerufen) und das Wissen aus dem Katalog mit Historie
+  (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine Formularangaben.
 - Prüfung: Jede Zahl im Text muss in der Eingabe stehen (gerundet erlaubt), jeder Verweis auf ein vorhandenes Merkmal,
   Störbild oder einen Abschnitt zeigen. Sonst wird der Text verworfen und neu erzeugt (language_model.attempts).
 - Ausfall: fehlt der Zugang, ist das Modell nicht erreichbar oder besteht kein Versuch die Prüfung, entsteht der Bericht
@@ -49,7 +49,8 @@ SYSTEM = """Du ordnest die automatische Auswertung einer ENAMS-Messstation ein. 
 und Kurzwellenbereich, damit Funkamateure Störquellen an ihrem Standort erkennen und belegen können. Die Eingaben stammen \
 aus versionierten, deterministischen Analyseprogrammen: Kennzahlen, nummerierte Merkmale, Störbilder (Großbuchstaben, \
 Störer-Merkmale mit vermutlich gleicher Ursache), Eingriffe vor Ort (Kleinbuchstaben; mehrere Eingriffe am selben Gerät mit \
-tiefgestellter Nummer, z. B. a₁, a₂), je vorkommender Kategorie die \
+tiefgestellter Nummer, z. B. a₁, a₂), bei Merkmalen und Störbildern unter im_schaltfenster die Zeit zwischen zwei \
+Schaltvorgängen eines Geräts, in die sie fallen, je vorkommender Kategorie die \
 Beschreibung aus dem Wissenskatalog mit der Historie früherer Berichte und den Nummern ihrer Merkmale (vorkommen), \
 unter ohne_befund die Prüfungen, die gelaufen sind und in diesem Zeitraum kein Merkmal gefunden haben, sowie unter \
 kp_index, falls vorhanden, der planetare Kp-Index des GFZ Potsdam je 3 Stunden.
@@ -91,6 +92,12 @@ auf“, nie „scheidet aus“.
 Rauschpegel auf allen Bändern beeinflussen, erklärt aber keinen örtlichen Störer mit eigener Frequenz oder Schaltzeit. \
 Nenne ihn nur, wenn er eine Aussage trägt, z. B. bei Kp ab 5 (geomagnetischer Sturm) zur selben Zeit wie eine \
 Pegeländerung über viele Bänder. Schreibe Kp-Werte wie in der Eingabe (z. B. 3-, 4o).
+- im_schaltfenster: Das Merkmal oder Störbild fällt in die Zeit zwischen zwei Schaltvorgängen desselben Geräts vor Ort \
+(eingriffe, z. B. c₁–c₂; zustand = Zustand des Geräts in dieser Zeit; lage ganz oder teilweise). Liegt es ganz in einem \
+Fenster, in dem ein Gerät eingeschaltet war, ist dieses Gerät die naheliegende Ursache; nenne das vor anderen \
+Hypothesen. Ist das Gerät ein eigener Sender (Funkbetrieb), ist eine Pegelerhöhung in dieser Zeit das eigene Signal und \
+kein fremder Störer. Liegt es nur teilweise im Fenster, ist ein Zusammenhang möglich, aber nicht belegt. Ein Gerätefehler \
+im selben Fenster kann die gemessene Wirkung eines Eingriffs verfälschen.
 - Ursachen, die die Merkmale nicht eindeutig belegen, formulierst du als Hypothese („spricht für“, „möglicherweise“). \
 Behaupte nichts, was nicht aus den Eingaben folgt."""
 
@@ -239,11 +246,13 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
             "stoerer_merkmale": kz.stoerer, "stoerbilder": kz.stoerbilder,
             "ungueltige_messungen": kz.ungueltig},
         "merkmale": [{"nr": f["nr"], "kategorie": f["kategorie"], "titel": f["kategorie_titel"], "schwere": f["schwere"],
-                      "tage": f["tage"], "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {})}
+                      "tage": f["tage"], "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {}),
+                      **({"im_schaltfenster": f["schaltfenster"]} if f.get("schaltfenster") else {})}
                      for f in merkmale if not f.get("nur_anhang")],
         "stoerbilder": [{"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
                          "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
-                         "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"]}
+                         "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"],
+                         **({"im_schaltfenster": s["schaltfenster"]} if s.get("schaltfenster") else {})}
                         for s in stoerbilder],
         "eingriffe": [{"buchstabe": e["buchstabe"], "zeit_utc": e["beginn_utc"].astimezone(dt.timezone.utc).isoformat(),
                        "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
