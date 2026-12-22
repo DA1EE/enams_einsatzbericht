@@ -1,8 +1,9 @@
 """KI-Interpretation des Berichts (Architektur 7d, 7g, 7h): Kernaussagen für die Executive Summary und Interpretation für
 Abschnitt 4 (Bewertung), formuliert von einem Sprachmodell (Claude in der Cloud oder ein lokales Modell über Ollama).
 
-- Eingabe: nur Kennzahlen, Merkmale, Störbilder, Eingriffe (ohne Personen und Notizen) und das Wissen aus dem Katalog
-  mit Historie (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine Formularangaben.
+- Eingabe: nur Kennzahlen, Merkmale, Störbilder, Eingriffe (ohne Personen und Notizen), der planetare Kp-Index (falls
+  abgerufen) und das Wissen aus dem Katalog mit Historie (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine
+  Formularangaben.
 - Prüfung: Jede Zahl im Text muss in der Eingabe stehen (gerundet erlaubt), jeder Verweis auf ein vorhandenes Merkmal,
   Störbild oder einen Abschnitt zeigen. Sonst wird der Text verworfen und neu erzeugt (language_model.attempts).
 - Ausfall: fehlt der Zugang, ist das Modell nicht erreichbar oder besteht kein Versuch die Prüfung, entsteht der Bericht
@@ -49,8 +50,9 @@ und Kurzwellenbereich, damit Funkamateure Störquellen an ihrem Standort erkenne
 aus versionierten, deterministischen Analyseprogrammen: Kennzahlen, nummerierte Merkmale, Störbilder (Großbuchstaben, \
 Störer-Merkmale mit vermutlich gleicher Ursache), Eingriffe vor Ort (Kleinbuchstaben; mehrere Eingriffe am selben Gerät mit \
 tiefgestellter Nummer, z. B. a₁, a₂), je vorkommender Kategorie die \
-Beschreibung aus dem Wissenskatalog mit der Historie früherer Berichte und den Nummern ihrer Merkmale (vorkommen) sowie \
-unter ohne_befund die Prüfungen, die gelaufen sind und in diesem Zeitraum kein Merkmal gefunden haben.
+Beschreibung aus dem Wissenskatalog mit der Historie früherer Berichte und den Nummern ihrer Merkmale (vorkommen), \
+unter ohne_befund die Prüfungen, die gelaufen sind und in diesem Zeitraum kein Merkmal gefunden haben, sowie unter \
+kp_index, falls vorhanden, der planetare Kp-Index des GFZ Potsdam je 3 Stunden.
 
 Deine Texte stehen im Einsatzbericht, blau markiert als KI-Interpretation, neben den Tabellen mit den Messwerten. Leser \
 sind Funkamateure und Messtechniker. Schreibe auf Deutsch, sachlich und knapp, ohne Markdown und ohne englische Wörter \
@@ -85,6 +87,10 @@ einem anderen Band zu.
 - Eine Prüfung aus ohne_befund hat in diesem Zeitraum nichts gefunden; die Ursache ist damit nicht ausgeschlossen (sie kann \
 unter der Erkennungsschwelle liegen oder zu anderen Zeiten auftreten). Formuliere „wurde nicht erkannt“ oder „kein Hinweis \
 auf“, nie „scheidet aus“.
+- Der Kp-Index beschreibt die geomagnetische Aktivität weltweit, nicht am Standort. Er kann Ausbreitung und \
+Rauschpegel auf allen Bändern beeinflussen, erklärt aber keinen örtlichen Störer mit eigener Frequenz oder Schaltzeit. \
+Nenne ihn nur, wenn er eine Aussage trägt, z. B. bei Kp ab 5 (geomagnetischer Sturm) zur selben Zeit wie eine \
+Pegeländerung über viele Bänder. Schreibe Kp-Werte wie in der Eingabe (z. B. 3-, 4o).
 - Ursachen, die die Merkmale nicht eindeutig belegen, formulierst du als Hypothese („spricht für“, „möglicherweise“). \
 Behaupte nichts, was nicht aus den Eingaben folgt."""
 
@@ -196,13 +202,15 @@ def _prozent(x):
 
 def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list[dict], stoerbilder: list[dict],
             eingriffe: list[dict], standort_ist_default: bool, umfeld: list[dict], dcf_cfg: dict, kategorien_rural: dict,
-            wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None) -> dict:
+            wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None,
+            kp_index: dict | None = None) -> dict:
     """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen.
     merkmale: Zeilen der Merkmalstabelle (erzeugen._merkmal_zeilen). Je Kategorie nur das Katalogwissen, die Historie und
     die Nummern der Merkmale; deren Text und Zeit stehen einmal in „merkmale“ (hält die Eingabe für lokale Modelle klein).
     ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können.
     Merkmale mit nur_anhang (z. B. Rundfunk im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
-    Anhang B, Verweise auf ihre Nummern sind daher nicht möglich."""
+    Anhang B, Verweise auf ihre Nummern sind daher nicht möglich.
+    kp_index: alle 3-Stunden-Werte des Kp und Ap je Tag (quellen.kp_index.ki_eingabe); None = nicht abgerufen, fehlt dann."""
     ref = dcf_cfg.get("reference_bandwidth")
     dcf = None
     if kz.dcf:
@@ -246,6 +254,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                            else {"vorkommen": [a["merkmal"] for a in e["aktuell"]]})}
                        for e in wissen_eintraege],
         "ohne_befund": ohne_befund or [],
+        **({"kp_index": kp_index} if kp_index else {}),
     }
 
 

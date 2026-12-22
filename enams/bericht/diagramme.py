@@ -2,6 +2,7 @@
 mit vektor=True als SVG (Linien als Vektoren, ab Programmversion 0.14.0).
 
 - DCF77-Referenzsignal über den Berichtszeitraum (Architektur 7e)
+- Planetarer Kp-Index des GFZ Potsdam je 3 Stunden (Messbedingungen, 7d)
 - Wochenvergleich je Band: 7 Tages-Wasserfälle Mo–So in dB über Rural (7b)
 - Wochen-Spektrendiagramm je Band: 00/06/12/18 UTC je Tag in einer Bandbreite (7c)
 - Tages-Wasserfall über den gesamten Messbereich 66 kHz–31 MHz (7a, Anhang C)
@@ -327,6 +328,45 @@ def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
     _marker_merkmale(ax, dcf77_kennzeichen(merkmale), von, bis, lambda t: mdates.date2num(t),
                      min_abstand=len(daten.tage) * 0.04, frequenz=DCF_FENSTER_HZ)
     _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t))
+    return _png(fig)
+
+
+# ---------- Kp-Index (GFZ Potsdam) ----------
+
+FARBEN_KP = {"ruhig": "#66bb6a", "unruhig": "#ffa726", "sturm": "#e53935"}   # Kp < 4, 4 ≤ Kp < 5, Kp ≥ 5
+
+
+def kp_index(kp, tage: list[dt.date]) -> bytes:
+    """Planetarer Kp-Index je 3 Stunden als Balken über den Berichtszeitraum; Farbe nach Aktivität, Linie bei Kp 5 (Sturm)."""
+    from ..quellen.kp_index import INTERVALL_H, STURM_AB, UNRUHIG_AB
+    von = dt.datetime.combine(tage[0], dt.time(), UTC)
+    bis = von + dt.timedelta(days=len(tage))
+    werte = [w for w in kp.werte if von <= w["beginn"] < bis]
+    breite = INTERVALL_H / 24
+    fig, ax = plt.subplots(figsize=(11, 2.6))
+    farbe = lambda x: FARBEN_KP["sturm" if x >= STURM_AB else "unruhig" if x >= UNRUHIG_AB else "ruhig"]  # noqa: E731
+    ax.bar([mdates.date2num(w["beginn"]) for w in werte], [w["kp"] for w in werte], width=breite * 0.9, align="edge",
+           color=[farbe(w["kp"]) for w in werte], edgecolor="none")
+    ax.axhline(STURM_AB, color=FARBEN_KP["sturm"], lw=0.8, ls="--")
+    ax.text(1.0, STURM_AB, " Sturm", transform=mtrans.blended_transform_factory(ax.transAxes, ax.transData),
+            va="center", ha="left", fontsize=7, color=FARBEN_KP["sturm"])
+    for t in tage[1:]:
+        ax.axvline(mdates.date2num(dt.datetime.combine(t, dt.time(), UTC)), color="#757575", lw=0.6, ls=":")
+    ax.set_xlim(mdates.date2num(von), mdates.date2num(bis))
+    ax.set_ylim(0, 9)
+    ax.set_yticks(range(0, 10))
+    ax.set_ylabel("Kp")
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
+    if len(tage) <= 7:
+        ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[6, 12, 18]))
+    ax.grid(axis="y", color="#e0e0e0", lw=0.5)
+    ax.set_axisbelow(True)
+    ax.legend(handles=[Patch(color=FARBEN_KP["ruhig"], label="ruhig (Kp < 4)"),
+                       Patch(color=FARBEN_KP["unruhig"], label="unruhig (Kp 4)"),
+                       Patch(color=FARBEN_KP["sturm"], label="Sturm (Kp ≥ 5)")],
+              loc="upper left", fontsize=7, ncol=3, framealpha=0.9)
+    ax.set_title("Planetarer Kp-Index je 3 Stunden, Zeit in UTC – Daten: GFZ Potsdam, CC BY 4.0", fontsize=9)
     return _png(fig)
 
 

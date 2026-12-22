@@ -84,6 +84,8 @@ def main(argv=None) -> int:
     ap.add_argument("--models", dest="modelle", action="store_true", help="konfigurierte Sprachmodelle auflisten und beenden")
     ap.add_argument("--weather-file", dest="wetter_datei", metavar="FILE", type=Path, help="gespeicherte Wetterdaten statt neuem Abruf: Rohdaten-ZIP eines früheren "
                                                        "Berichts oder dessen wetter/*.json (für eine neue Version mit gleichen Daten)")
+    ap.add_argument("--kp-file", dest="kp_datei", metavar="FILE", type=Path, help="gespeicherter Kp-Index statt neuem Abruf beim GFZ: "
+                                                       "…_Kp-gfz.json oder Rohdaten-ZIP eines früheren Berichts (für eine neue Version mit gleichen Daten)")
     a = ap.parse_args(argv)
 
     if a.modelle or a.modell:
@@ -216,7 +218,7 @@ def main(argv=None) -> int:
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
-                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
+                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, kp_datei=a.kp_datei, ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
                           historie=historie, aenderung=aenderung, geraetedaten=geraet)
         start = time.time()
         try:

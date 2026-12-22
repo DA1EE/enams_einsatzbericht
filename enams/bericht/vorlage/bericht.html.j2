@@ -373,6 +373,32 @@
   {% else %}
   <p data-herkunft="system">{{ wetter_text }}</p>
   {% endif %}
+  <h3 id="kp-index">Geomagnetische Aktivität (Kp-Index)</h3>
+  {% if kp %}
+  <p class="klein" data-herkunft="system">Planetarer Kp-Index je 3 Stunden (0 bis 9 in Dritteln: 2+ = 2⅓, 3- = 2⅔) und Tageswert Ap,
+    {{ kp.abruf }}. Der Kp-Index beschreibt die geomagnetische Aktivität weltweit, nicht am Messort; sie kann Ausbreitung und Rauschpegel
+    auf allen Bändern beeinflussen, erklärt aber keinen örtlichen Störer. Ab Kp {{ kp.sturm_ab | zahl(0) }} herrscht ein geomagnetischer
+    Sturm (fett).{% if kp.vorlaeufig %} <b>Teilweise vorläufige Werte</b> (*); das GFZ ersetzt sie später durch endgültige.{% endif %}
+    Die Daten liegen dem Bericht als eigene Datei bei ({{ dateien.kp }}{% if rohdaten %}, außerdem im Rohdaten-ZIP{% endif %}; SHA-256 im Protokoll).</p>
+  <figure id="kp-index-bild">
+    <img src="{{ bilder.kp_index }}" alt="Kp-Index im Berichtszeitraum">
+    <figcaption><b>Abbildung 1 – Kp-Index, {{ zeitraum.lesbar }}.</b> Balken je 3-Stunden-Intervall in UTC; grün ruhig (Kp unter 4),
+      orange unruhig (Kp 4), rot Sturm (ab Kp 5); gestrichelte Linie bei Kp 5. Daten: {{ kp.quelle }}, {{ kp.lizenz.name }}.</figcaption>
+  </figure>
+  <table class="klein kp" data-herkunft="system">
+    <tr><th>Tag</th>{% for h in range(0, 24, 3) %}<th class="zahl">{{ "%02d" | format(h) }}</th>{% endfor %}<th class="zahl">Max.</th><th class="zahl">Ap</th></tr>
+    {% for t in kp.tage %}<tr><td>{{ t.tag | datum }}{% if t.vorlaeufig %} *{% endif %}</td>
+      {% for x in t.kp %}<td class="zahl">{% if x is not none and x >= kp.sturm_ab %}<b>{{ t.kp_text[loop.index0] }}</b>{% else %}{{ t.kp_text[loop.index0] }}{% endif %}</td>{% endfor %}
+      <td class="zahl">{% if t.sturm %}<b>{{ t.kp_max_text }}</b>{% else %}{{ t.kp_max_text }}{% endif %}</td>
+      <td class="zahl">{{ t.ap | zahl(0) }}</td></tr>{% endfor %}
+  </table>
+  <p class="klein grau" data-herkunft="system">Spalten: Beginn des 3-Stunden-Intervalls in UTC; „–“ = noch kein Wert.
+    Quelle: {{ kp.quelle }}, Lizenz {{ kp.lizenz.name }} ({{ kp.lizenz.url }}).
+    {% for z in kp.zitate %}{{ z.text }} {{ z.url }}{{ " – " if not loop.last }}{% endfor %}.
+    {{ kp.aufbereitung }}</p>
+  {% else %}
+  <p data-herkunft="system">{{ kp_text }}</p>
+  {% endif %}
   <h2>Messaufbau und Ablauf</h2>
   <p data-herkunft="formular"><b>Aufbau:</b> {{ wert(formular.messaufbau) }}</p>
   <p data-herkunft="formular"><b>Ablauf:</b> {{ wert(formular.ablauf) }}</p>
@@ -380,7 +406,7 @@
   <h2 id="dcf77">6.1 Antennenprüfung mit DCF77</h2>
   <figure>
     <img src="{{ bilder.dcf77 }}" alt="DCF77-Referenzsignal">
-    <figcaption><b>Abbildung 1 – DCF77-Referenzsignal, {{ zeitraum.lesbar }}.</b> Pegel bei 77,5 kHz in drei Bandbreiten; gültiger Bereich
+    <figcaption><b>Abbildung {{ 2 if kp else 1 }} – DCF77-Referenzsignal, {{ zeitraum.lesbar }}.</b> Pegel bei 77,5 kHz in drei Bandbreiten; gültiger Bereich
       {{ kz.dcf.gueltig_von | zahl(0) if kz.dcf else "–" }}–{{ kz.dcf.gueltig_bis | zahl(0) if kz.dcf else "–" }} dB(µV/m) grün ({{ dcf_cfg.location }}).
       Die drei Linien sollen nahezu übereinanderliegen. Nummern = Merkmale (Anhang B), Kleinbuchstaben = Eingriffe (6.2);
       Störbilder zeigt dieses Diagramm nicht (siehe 3.{{ bilder.baender | length + 2 }}).</figcaption>

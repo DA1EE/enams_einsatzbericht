@@ -108,6 +108,12 @@
     Text eines Sprachmodells, der Kennzahlen und Merkmale einordnet. Er erscheint in blauer Schrift mit Randbalken und
     dem Kürzel „KI“ und ist nicht Teil der deterministischen Auswertung.
 
+- begriff: Kp-Index
+  erklaerung: >-
+    Planetarer Index der geomagnetischen Aktivität für je 3 Stunden (0 bis 9 in Dritteln, z. B. 2+, 3-), aus den
+    Messungen von 13 Observatorien vom GFZ Potsdam bestimmt; Ap ist der zugehörige Tageswert. Ab Kp 5 spricht man von
+    einem geomagnetischen Sturm. Er gilt weltweit und erklärt keinen örtlichen Störer (Abschnitt 6).
+
 - begriff: Messraster
   erklaerung: >-
     Zeitlicher Abstand zwischen zwei Messungen eines Spektrums; das Programm bestimmt ihn aus den Daten.

@@ -34,11 +34,25 @@ def pytest_collection_modifyitems(config, items):
                 it.add_marker(skip)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _kein_kp_abruf():
+    """Tests rufen nie den Kp-Index beim GFZ ab, auch nicht mit einer frisch geladenen config.default.json; sitzungsweit,
+    damit die Sperre auch für Fixtures mit Gültigkeit für ein Modul gilt."""
+    from enams.quellen import kp_index
+
+    def gesperrt(*_):
+        raise kp_index.KpFehler("Tests rufen den Kp-Index nicht im Internet ab")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(kp_index, "_hole", gesperrt)
+        yield
+
+
 @pytest.fixture(scope="session")
 def cfg():
     from enams.konfig import lade
     c = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
     c["weather"]["enabled"] = False                     # Tests rufen nie einen Wetterdienst im Internet ab
+    c["kp_index"]["enabled"] = False                    # … nie den Kp-Index beim GFZ
     c["language_model"]["enabled"] = False               # … und nie ein Sprachmodell
     return c
 

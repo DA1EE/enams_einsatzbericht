@@ -50,6 +50,11 @@
     "brightsky_url": "https://api.brightsky.dev/weather",
     "open_meteo_url": "https://archive-api.open-meteo.com/v1/archive"
   },
+  "kp_index": {
+    "enabled": true,
+    "timeout_s": 20,
+    "url": "https://kp.gfz.de/app/json/"
+  },
   "knowledge": {
     "catalog": "wissen/kategorien",
     "frequency_list": "wissen/frequenzliste.yaml",

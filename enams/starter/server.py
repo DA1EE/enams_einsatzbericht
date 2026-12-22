@@ -21,7 +21,7 @@ STANDARD_PORT = 8765
 ZEITRAEUME = ("einsatz", "datum", "wochen", "vorgaenger")
 _PROTOKOLL = re.compile(r"_(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_v(?P<v>\d+)_Protokoll\.json$")
 _BERICHTSDATEI = re.compile(r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_v\d+_"
-                            r"((Bericht|Anhang)\.(pdf|html)|Protokoll\.json|Pruefsummen\.sha256|Rohdaten\.zip|Wetter-[a-z-]+\.json)$")
+                            r"((Bericht|Anhang)\.(pdf|html)|Protokoll\.json|Pruefsummen\.sha256|Rohdaten\.zip|Wetter-[a-z-]+\.json|Kp-[a-z]+\.json)$")
 _DATEI_ZEILE = re.compile(r"^  (?P<art>\w+)\s+(?P<pfad>/.+)$")       # „  pdf          /…/Bericht.pdf“ am Ende eines Laufs
 
 
@@ -288,7 +288,8 @@ def argumente(p: dict, cfg: dict | None = None, wurzeln: list[Path] | None = Non
     if not tageszips:
         raise Eingabefehler("Bitte den Ordner der Tages-ZIPs angeben.")
     _nur_in_wurzeln(wurzeln, **{"Tages-ZIPs": tageszips, "Gerätebuch": _text(p, "geraetebuch"),
-                                "Eingriffe": _text(p, "eingriffe"), "Wetterdaten": _text(p, "wetterdatei"), "Ausgabeordner": _text(p, "ausgabe")})
+                                "Eingriffe": _text(p, "eingriffe"), "Wetterdaten": _text(p, "wetterdatei"),
+                                "Kp-Index": _text(p, "kpdatei"), "Ausgabeordner": _text(p, "ausgabe")})
     a.append(f"--day-zips={tageszips}")
     if geraetebuch := _text(p, "geraetebuch"):
         a.append(f"--equipment-log={geraetebuch}")
@@ -359,6 +360,8 @@ def argumente(p: dict, cfg: dict | None = None, wurzeln: list[Path] | None = Non
         a.append("--html-only")
     if wetter := _text(p, "wetterdatei"):
         a.append(f"--weather-file={wetter}")
+    if kp := _text(p, "kpdatei"):
+        a.append(f"--kp-file={kp}")
     ausgabe = _text(p, "ausgabe")
     if ausgabe and Path(ausgabe).expanduser().resolve() != standard_ausgabe().resolve():
         a.append(f"--output={ausgabe}")
@@ -390,6 +393,7 @@ DIALOGE = {                     # Feld der Seite -> (Art, Titel, Dateifilter: Na
     "eingriffe": ("datei", "Eingriffe wählen (Export der App)", ("Eingriffe (JSON)", "*.json")),
     "ausgabe": ("ordner", "Ausgabeordner der Berichte wählen", None),
     "wetterdatei": ("datei", "Gespeicherte Wetterdaten wählen", ("Rohdaten-ZIP oder Wetterdaten", "*.zip *.json")),
+    "kpdatei": ("datei", "Gespeicherten Kp-Index wählen", ("Rohdaten-ZIP oder Kp-Datei", "*.zip *.json")),
 }
 _TK = """import sys, tkinter as tk
 from tkinter import filedialog
