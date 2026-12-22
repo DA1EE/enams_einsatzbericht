@@ -433,8 +433,8 @@
     <tr><th></th><th>Zeitpunkt</th><th>Art</th><th>Gerät</th><th>Notiz</th><th>Gemessene Änderung</th></tr>
     {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td>
       <td class="nowrap">{{ e.beginn_utc.strftime("%d.%m.%Y %H:%M") }} UTC<br><span class="grau">{{ e.beginn_ort }}</span></td>
-      <td>{{ e.art }}</td><td>{{ e.geraet }}</td><td>{{ e.notiz or "–" }}</td>
-      <td class="nowrap">{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">{% if e.messbar %}keine ab {{ e.schwelle_db | zahl(0) }} dB{% else %}nicht messbar{% endif %}</span>{% endfor %}</td></tr>{% endfor %}
+      <td>{{ e.art }}</td><td>{{ e.geraet }}{% if e.funkbetrieb %}<br><span class="grau">Funkbetrieb</span>{% endif %}</td><td>{{ e.notiz or "–" }}</td>
+      <td class="nowrap">{% if e.funkbetrieb %}<span class="grau">nicht bewertet (Funkbetrieb)</span>{% else %}{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">{% if e.messbar %}keine ab {{ e.schwelle_db | zahl(0) }} dB{% else %}nicht messbar{% endif %}</span>{% endfor %}{% endif %}</td></tr>{% endfor %}
   </table>
   <p class="klein grau">Zeitpunkt in UTC, darunter die Ortszeit. Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort.
     Gemessene Änderung: Median des Rauschpegels je Band in den {{ eingriffe[0].fenster_min }} Minuten nach gegen die {{ eingriffe[0].fenster_min }} Minuten
@@ -442,6 +442,20 @@
     „nicht messbar“: zu wenige Messungen vor oder nach dem Zeitpunkt. Protokollstand: {{ protokollstand or "–" }}</p>
   {% else %}
   <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>
+  {% endif %}
+  {% if funkbetrieb %}
+  <h3 id="funkbetrieb">Eigener Funkbetrieb</h3>
+  <p data-herkunft="system">Während eigener Funkbetrieb am Standort läuft, überdeckt das eigene Signal die Messung; Störer lassen
+    sich dann nicht zuverlässig erkennen. Diese Zeiten sind von der Auswertung ausgenommen: keine Merkmale, keine Störbilder und
+    keine Kennzahlen. In den Diagrammen sind sie grau schraffiert; die Messwerte bleiben sichtbar.</p>
+  <table class="eingriffe" data-herkunft="messung">
+    <tr><th>Zeitraum (UTC)</th><th>Gerät</th><th>Eingriffe</th><th class="zahl">Messungen</th><th>Hinweis</th></tr>
+    {% for f in funkbetrieb %}<tr><td class="nowrap">{{ [(f.von, f.bis)] | zeitbereiche }}</td><td>{{ f.geraet }}</td><td>{{ f.eingriffe }}</td>
+      <td class="zahl">{{ f.messungen }}</td><td>{{ f.hinweis or "–" }}</td></tr>{% endfor %}
+  </table>
+  <p class="klein grau">Zeitraum vom Einschalten bis zum Ausschalten, nach außen erweitert um die Zeitunsicherheit der Eingriffe
+    und um {{ funkbetrieb[0].rand_min | zahl(0) }} Minuten Rand. Fehlt ein Gegenereignis, begrenzt eine Höchstdauer den Zeitraum
+    (Hinweis). Eingriffe ohne Buchstaben liegen außerhalb des Berichtszeitraums.</p>
   {% endif %}
 </section>
 
@@ -508,7 +522,8 @@
 
   <h2 id="verworfen">7.2 Ungültige Messungen</h2>
   <p data-herkunft="system">Auffällige oder ungültige Messungen werden markiert, nie gelöscht, und bleiben in den Diagrammen sichtbar.
-    Messungen in Zeitbereichen von Merkmalen mit Schweregrad „fehler“ zählen nicht zu den Kennzahlen.</p>
+    Messungen in Zeitbereichen von Merkmalen mit Schweregrad „fehler“ zählen nicht zu den Kennzahlen, ebenso Messungen während
+    eigenen Funkbetriebs (Grund „Funkbetrieb“, Abschnitt 6.2); in diesen Zeiten sucht die Auswertung auch keine Merkmale.</p>
   {% if kz.ungueltig %}
   <table data-herkunft="messung">
     <tr><th>Grund</th><th>Merkmale</th><th>Zeitbereich (UTC)</th><th class="zahl">Messungen</th></tr>

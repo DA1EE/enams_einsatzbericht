@@ -32,6 +32,8 @@ class Kontext:
     wetter: object | None = None                         # Wetterdaten am Einsatzort (quellen.wetter.Wetter) oder None
     tageszips: dict = field(default_factory=dict)        # Tag -> Tagesdatei; Helfer raster liest daraus den ganzen Messbereich
     raster_treffer: object | None = None                 # vom Helfer raster gemerkte Einzeltreffer (Parameter, Treffer)
+    gesperrt: set = field(default_factory=set)           # Messzeitpunkte mit eigenem Funkbetrieb (in den Daten maskiert)
+    funkbetrieb: list = field(default_factory=list)      # Sperrzeiten (protokoll.Sperrzeit)
 
 
 def _nur(merkmale, schluessel):

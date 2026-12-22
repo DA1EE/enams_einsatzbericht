@@ -378,7 +378,8 @@ def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.dateti
             teile[z] = neu
             if z in dateien:
                 zs.speichere(dateien[z], _speicher_inhalt(neu))
-        treffer = [x for z in zips for x in teile[z]]
+        gesperrt = getattr(k, "gesperrt", None) or set()            # eigener Funkbetrieb: Tagesdateien sind nicht maskiert
+        treffer = [x for z in zips for x in teile[z] if x[1] not in gesperrt]
         k.raster_treffer = (schluessel, treffer)
         return treffer
     treffer = [x for sp in k.spektren for x in tagestreffer(sp, p, bekannte)]
@@ -544,7 +545,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.5.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.6.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})

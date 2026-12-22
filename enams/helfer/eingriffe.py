@@ -5,6 +5,8 @@ Median des Pegels über alle Bins in den Messungen eines Fensters vor dem Schalt
 Fenster danach. Bei Eingriffen mit Ende wird zusätzlich das Wiedereinschalten bewertet.
 Ändert sich der Pegel um mehr als die Schwelle, entsteht ein Merkmal: Hinweis darauf, dass das
 geschaltete Gerät zur Störung beiträgt (oder nicht, wenn sich nichts ändert).
+Eingriffe mit eigenem Funkbetrieb sind keine Störquelle und werden nicht bewertet; ihre Sperrzeiten sind in den
+Spektren maskiert und fehlen deshalb auch in den Fenstern anderer Eingriffe.
 """
 from __future__ import annotations
 import datetime as dt
@@ -20,12 +22,14 @@ def _median(sp, von, bis):
     return (float(np.nanmedian(sp.werte_dbuvm[:, j])), len(j)) if j else (np.nan, 0)
 
 
-@helfer("eingriffe", "0.2.1", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
+@helfer("eingriffe", "0.3.0", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **k.cfg.get("eingriffe", {}), **parameter}
     w = dt.timedelta(minutes=p["window_min"])
     out = []
     for e in getattr(k, "eingriffe", []):
+        if getattr(e, "funkbetrieb", False):
+            continue
         zeitpunkte = [("Schalten", e.beginn_utc)] + ([("Rückschalten", e.ende_utc)] if e.ende_utc else [])
         for was, t in zeitpunkte:
             for sp in k.spektren:

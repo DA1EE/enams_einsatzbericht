@@ -44,15 +44,21 @@ class Kennzahlen:
 
 
 def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Kontext:
-    k = Kontext(cfg=cfg, tage=daten.tage, raster_min=daten.raster_min, vorhanden=daten.vorhanden)
-    k.dcf = daten.dcf[["zeit", "traeger", "rauschen", "l152", "l915"]]
+    """Eingaben der Helfer. Messungen mit eigenem Funkbetrieb (daten.gesperrt) sind darin maskiert: Pegel NaN, die
+    Messzeitpunkte bleiben in vorhanden, damit keine scheinbaren Lücken entstehen."""
+    from .daten import LF_BEREICH_HZ, maskiert
+    g = daten.gesperrt
+    k = Kontext(cfg=cfg, tage=daten.tage, raster_min=daten.raster_min, vorhanden=daten.vorhanden, gesperrt=set(g))
+    k.dcf = daten.dcf[["zeit", "traeger", "rauschen", "l152", "l915"]].copy()
+    if g:
+        k.dcf.loc[k.dcf.zeit.isin(g), ["traeger", "rauschen", "l152", "l915"]] = np.nan
     k.standort, k.standort_ist_default = standort, ist_default
-    k.spektren = [sp for lo, hi in daten.baender.values() for sp in daten.ausschnitt(lo, hi) if sp.frequenzen_hz.size]
+    k.spektren = [maskiert(sp, g) for lo, hi in daten.baender.values() for sp in daten.ausschnitt(lo, hi) if sp.frequenzen_hz.size]
     k.eingriffe = daten.eingriffe
+    k.funkbetrieb = list(daten.funkbetrieb)
     k.tageszips = dict(daten.zips)
-    from .daten import LF_BEREICH_HZ
-    k.lf = [sp for sp in daten.ausschnitt(*LF_BEREICH_HZ) if sp.frequenzen_hz.size]
-    k.uebersicht = [daten.uebersicht[t] for t in sorted(daten.uebersicht)]
+    k.lf = [maskiert(sp, g) for sp in daten.ausschnitt(*LF_BEREICH_HZ) if sp.frequenzen_hz.size]
+    k.uebersicht = [maskiert(daten.uebersicht[t], g) for t in sorted(daten.uebersicht)]
     k.traeger = [daten.traeger[t] for t in sorted(daten.traeger)]
     k.wetter = wetter
     return k
@@ -60,8 +66,12 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, 
 
 def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal]:
     """Alle umgesetzten Kategorien des Katalogs prüfen. Der Helfer eingriffe untersucht nur die ausgewählten Bänder
-    des Berichts, der Helfer raster ab 0.4.0 den ganzen Messbereich der Tagesdateien."""
-    return erkenne(katalog, k)
+    des Berichts, der Helfer raster ab 0.4.0 den ganzen Messbereich der Tagesdateien. Maskierte Messungen (eigener
+    Funkbetrieb) ergeben Spalten nur aus NaN; die Warnungen von numpy dazu sind erwartet und werden nicht ausgegeben."""
+    with warnings.catch_warnings():
+        for text in ("All-NaN slice encountered", "Mean of empty slice", "Degrees of freedom <= 0"):
+            warnings.filterwarnings("ignore", message=text, category=RuntimeWarning)
+        return erkenne(katalog, k)
 
 
 def ist_tag(t: dt.datetime, lat: float, lon: float) -> bool:
@@ -127,10 +137,20 @@ def pegelreihe(daten: Berichtsdaten, lo_hz: float, hi_hz: float) -> dict[dt.date
     return out or None
 
 
-def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime]) -> tuple[set[dt.datetime], list[dict]]:
-    """Messungen in Zeitbereichen von Merkmalen mit Schweregrad 'fehler' gelten als ungültig (markiert, nie gelöscht)."""
+FUNKBETRIEB = "Funkbetrieb"
+
+
+def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime],
+                         funkbetrieb: list = ()) -> tuple[set[dt.datetime], list[dict]]:
+    """Messungen in Zeitbereichen von Merkmalen mit Schweregrad 'fehler' und in Sperrzeiten mit eigenem Funkbetrieb
+    (protokoll.Sperrzeit) gelten als ungültig (markiert, nie gelöscht)."""
     alle: set[dt.datetime] = set()
     gruende: dict[str, dict] = {}
+    if funkbetrieb:
+        betroffen = {t for t in vorhanden if any(s.von <= t < s.bis for s in funkbetrieb)}
+        alle |= betroffen
+        gruende[FUNKBETRIEB] = {"grund": FUNKBETRIEB, "merkmale": [], "messungen": len(betroffen),
+                                "zeitbereiche": _vereinigen([(s.von, s.bis) for s in funkbetrieb])}
     for f in merkmale:
         if f.schwere != "fehler":
             continue
@@ -182,7 +202,7 @@ def unvollstaendige_tage(daten: Berichtsdaten, erzeugt_utc: dt.datetime | None =
 
 def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, Kategorie], cfg: dict, standort: dict) -> Kennzahlen:
     erwartet = len(daten.tage) * 24 * 60 // daten.raster_min
-    ausgeschlossen, ungueltig = ungueltige_messungen(merkmale, daten.vorhanden)
+    ausgeschlossen, ungueltig = ungueltige_messungen(merkmale, daten.vorhanden, daten.funkbetrieb)
     dcf = daten.dcf[~daten.dcf.zeit.isin(ausgeschlossen)]
     dcf_res = dcf_bewertung({"1.52 kHz": dcf.l152.to_numpy(), "2.75 kHz": dcf.l275.to_numpy(),
                              "9.15 kHz": dcf.l915.to_numpy()}, cfg) if len(dcf) else {}

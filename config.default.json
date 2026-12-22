@@ -68,6 +68,11 @@
     "enabled": true,
     "directory": "daten/cache"
   },
+  "radio_operation": {
+    "_note": "Eigener Funkbetrieb (App: Kategorie-Art Funkbetrieb): Zeiten zwischen ein und aus werden nicht ausgewertet. margin_min: Rand davor und danach; max_open_min: Höchstdauer, wenn ein oder aus fehlt",
+    "margin_min": 10,
+    "max_open_min": 240
+  },
   "eingriffe": {
     "window_min": 30,
     "threshold_db": 3.0,

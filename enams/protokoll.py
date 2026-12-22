@@ -9,6 +9,9 @@
   Buchstaben mit tiefgestellter Nummer (a₁, a₂ ...); zusammengehörige Schaltvorgänge am selben UTC-Tag verbindet
   in den Diagrammen eine gestrichelte Linie (schaltpaare). Die Zeit zwischen den Vorgängen eines Paars ist ein
   Schaltfenster (schaltfenster); die KI-Eingabe nennt je Merkmal und Störbild die Fenster, in die es fällt.
+- Eigener Funkbetrieb am Standort (Kategorie-Art radio_operation der App, Feld funkbetrieb) ist keine Störquelle:
+  Der eigene Sender überdeckt die Messung. Aus seinen Eingriffen werden Sperrzeiten (funkbetrieb_zeitraeume), in
+  denen die Auswertung keine Merkmale sucht und keine Kennzahlen bildet (Anhang E der Eingriffsdoku).
 - Ablage lokal (SQLite im Datenvolume), nicht im Repository: Einträge enthalten Personen und Orte.
 - Import aus der Vorlage (CSV, Ortszeit) oder aus dem Export der App „Eingriffsprotokoll und Gerätebuch“ (JSON,
   Format enams-interventions/1 oder Gesamtexport enams-full/1, Schnittstellenspezifikation Anhang G); Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
@@ -40,6 +43,8 @@ class Eingriff:
     erfasst_utc: dt.datetime | None = None
     uid: str | None = None              # Kennung aus der App (JSON-Import), verhindert Doppel
     buchstabe: str = ""                 # wird je Bericht vergeben
+    funkbetrieb: bool = False           # eigener Sendebetrieb (App: Kategorie-Art radio_operation), keine Störquelle
+    unsicherheit_min: int | None = None # Zeitunsicherheit ± Minuten (App: uncertainty_min); None = zeitgenau
 
 
 def buchstabe(n: int) -> str:
@@ -69,7 +74,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS eingriffe (
   id INTEGER PRIMARY KEY, station INTEGER NOT NULL, beginn_utc TEXT NOT NULL, ende_utc TEXT,
   art TEXT NOT NULL, geraet TEXT NOT NULL, ort TEXT, person TEXT, notiz TEXT, quelle TEXT NOT NULL,
-  erfasst_utc TEXT NOT NULL, geaendert_utc TEXT, geloescht INTEGER NOT NULL DEFAULT 0, uid TEXT
+  erfasst_utc TEXT NOT NULL, geaendert_utc TEXT, geloescht INTEGER NOT NULL DEFAULT 0, uid TEXT,
+  funkbetrieb INTEGER NOT NULL DEFAULT 0, unsicherheit_min INTEGER
 );
 CREATE TABLE IF NOT EXISTS eingriffe_historie (
   id INTEGER PRIMARY KEY, eingriff_id INTEGER NOT NULL, zeitpunkt_utc TEXT NOT NULL,
@@ -96,8 +102,12 @@ def oeffne(pfad: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(pfad)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    if "uid" not in {r["name"] for r in conn.execute("PRAGMA table_info(eingriffe)")}:     # Ablage vor dem JSON-Import
+    spalten = {r["name"] for r in conn.execute("PRAGMA table_info(eingriffe)")}
+    if "uid" not in spalten:                                                                # Ablage vor dem JSON-Import
         conn.execute("ALTER TABLE eingriffe ADD COLUMN uid TEXT")
+    if "funkbetrieb" not in spalten:                                                        # Ablage vor Version 0.29.0
+        conn.execute("ALTER TABLE eingriffe ADD COLUMN funkbetrieb INTEGER NOT NULL DEFAULT 0")
+        conn.execute("ALTER TABLE eingriffe ADD COLUMN unsicherheit_min INTEGER")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS eingriffe_uid ON eingriffe (uid)")
     conn.commit()
     return conn
@@ -112,16 +122,18 @@ def _pruefen(e: Eingriff) -> None:
         raise ValueError("Gerät muss angegeben werden")
     if e.ende_utc and e.ende_utc < e.beginn_utc:
         raise ValueError("Ende liegt vor dem Beginn")
+    if e.unsicherheit_min is not None and not 1 <= e.unsicherheit_min <= 1440:
+        raise ValueError("Zeitunsicherheit: 1 bis 1440 Minuten oder keine")
 
 
 def erfasse(conn: sqlite3.Connection, e: Eingriff) -> int:
     """Neuen Eintrag anlegen (auch nachträglich: Beginn darf beliebig in der Vergangenheit liegen)."""
     _pruefen(e)
     jetzt = _jetzt()
-    cur = conn.execute("INSERT INTO eingriffe (station, beginn_utc, ende_utc, art, geraet, ort, person, notiz, quelle, erfasst_utc, uid) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    cur = conn.execute("INSERT INTO eingriffe (station, beginn_utc, ende_utc, art, geraet, ort, person, notiz, quelle, erfasst_utc, uid, "
+                       "funkbetrieb, unsicherheit_min) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (e.station, _iso(e.beginn_utc), _iso(e.ende_utc), e.art, e.geraet.strip(), e.ort, e.person, e.notiz, e.quelle,
-                        _iso(jetzt), e.uid))
+                        _iso(jetzt), e.uid, int(e.funkbetrieb), e.unsicherheit_min))
     conn.execute("INSERT INTO eingriffe_historie (eingriff_id, zeitpunkt_utc, person, aktion) VALUES (?, ?, ?, 'angelegt')",
                  (cur.lastrowid, _iso(jetzt), e.person))
     conn.commit()
@@ -133,10 +145,10 @@ def aendere(conn: sqlite3.Connection, eingriff_id: int, person: str, **felder) -
     alt = conn.execute("SELECT * FROM eingriffe WHERE id = ?", (eingriff_id,)).fetchone()
     if alt is None:
         raise KeyError(eingriff_id)
-    erlaubt = {"beginn_utc", "ende_utc", "art", "geraet", "ort", "person", "notiz"}
+    erlaubt = {"beginn_utc", "ende_utc", "art", "geraet", "ort", "person", "notiz", "funkbetrieb", "unsicherheit_min"}
     if set(felder) - erlaubt:
         raise ValueError(f"Nicht änderbar: {set(felder) - erlaubt}")
-    neu = {k: (_iso(v) if isinstance(v, dt.datetime) else v) for k, v in felder.items()}
+    neu = {k: (_iso(v) if isinstance(v, dt.datetime) else int(v) if isinstance(v, bool) else v) for k, v in felder.items()}
     probe = _aus_zeile({**dict(alt), **neu})
     _pruefen(probe)
     jetzt = _iso(_jetzt())
@@ -160,7 +172,8 @@ def _aus_zeile(r) -> Eingriff:
     r = dict(r)
     return Eingriff(station=r["station"], beginn_utc=_zeit(r["beginn_utc"]), ende_utc=_zeit(r["ende_utc"]), art=r["art"],
                     geraet=r["geraet"], ort=r.get("ort") or "", person=r.get("person") or "", notiz=r.get("notiz") or "",
-                    quelle=r["quelle"], id=r.get("id"), erfasst_utc=_zeit(r.get("erfasst_utc")), uid=r.get("uid"))
+                    quelle=r["quelle"], id=r.get("id"), erfasst_utc=_zeit(r.get("erfasst_utc")), uid=r.get("uid"),
+                    funkbetrieb=bool(r.get("funkbetrieb")), unsicherheit_min=r.get("unsicherheit_min"))
 
 
 def fuer_zeitraum(conn: sqlite3.Connection, station: int, von: dt.datetime, bis: dt.datetime) -> list[Eingriff]:
@@ -219,12 +232,98 @@ def schaltpaare(eingriffe: list[Eingriff]) -> list[tuple[Eingriff, Eingriff]]:
 def schaltfenster(eingriffe: list[Eingriff]) -> list[dict]:
     """Zeitfenster, in denen ein Gerät vor Ort einen bekannten Schaltzustand hatte: zwischen den beiden Vorgängen eines
     Schaltpaars (schaltpaare) und von Beginn bis Ende eines Eintrags mit Ende. zustand ist der Zustand im Fenster
-    (eingeschaltet oder ausgeschaltet), buchstaben die Kennung der Vorgänge, z. B. „c₁–c₂“."""
+    (eingeschaltet oder ausgeschaltet), buchstaben die Kennung der Vorgänge, z. B. „c₁–c₂“. Eingriffe mit Funkbetrieb
+    bilden keine Schaltfenster, sondern Sperrzeiten (funkbetrieb_zeitraeume)."""
+    eingriffe = [e for e in eingriffe if not e.funkbetrieb]          # Funkbetrieb: Sperrzeiten (funkbetrieb_zeitraeume)
     fenster = [{"von": a.beginn_utc, "bis": b.beginn_utc, "zustand": a.art, "geraet": a.geraet,
                 "buchstaben": f"{a.buchstabe}–{b.buchstabe}"} for a, b in schaltpaare(eingriffe)]
     fenster += [{"von": e.beginn_utc, "bis": e.ende_utc, "zustand": e.art, "geraet": e.geraet, "buchstaben": e.buchstabe}
                 for e in eingriffe if e.art in SCHALTEN and e.ende_utc is not None and e.ende_utc > e.beginn_utc]
     return sorted(fenster, key=lambda f: f["von"])
+
+
+# ---------- Funkbetrieb: Sperrzeiten ----------
+
+FUNKBETRIEB_STANDARD = {"margin_min": 10, "max_open_min": 240}
+
+
+@dataclass
+class Sperrzeit:
+    """Zeitraum mit eigenem Funkbetrieb, in dem die Auswertung keine Merkmale sucht und keine Kennzahlen bildet.
+    von einschließlich, bis ausschließlich. art: paar (ein bis aus), bereich (Eintrag mit Ende), einzeln (Eingriff
+    ohne Schaltung), ohne_ende (ein ohne aus) oder ohne_beginn (aus ohne ein); hinweis nennt fehlende Gegenereignisse."""
+    von: dt.datetime
+    bis: dt.datetime
+    geraet: str
+    buchstaben: str
+    art: str
+    hinweis: str = ""
+
+
+def funkbetrieb_parameter(cfg: dict | None) -> dict:
+    """Parameter aus radio_operation: margin_min (Rand vor und nach jeder Sperrzeit, Minuten) und max_open_min
+    (Höchstdauer, wenn das Gegenereignis fehlt)."""
+    return {**FUNKBETRIEB_STANDARD, **((cfg or {}).get("radio_operation") or {})}
+
+
+def funkbetrieb_zeitraeume(eingriffe: list[Eingriff], cfg: dict | None = None) -> list[Sperrzeit]:
+    """Sperrzeiten aus den Eingriffen mit funkbetrieb, je Gerät (Kategorie) der Reihe nach:
+
+    - ein … aus: von ein bis aus, auch über max_open_min hinaus (dann mit Hinweis); ein Eintrag mit Ende: von Beginn
+      bis Ende;
+    - Eingriff ohne Schaltung (sonstiges u. a.): nur um seinen Zeitpunkt;
+    - ein ohne aus (Ende nicht protokolliert): bis zum nächsten ein desselben Geräts, höchstens max_open_min;
+    - aus ohne ein (Beginn nicht protokolliert): ab höchstens max_open_min vor dem aus.
+
+    Jede Grenze rückt um die Zeitunsicherheit des Eingriffs und um margin_min nach außen. Sortiert nach Beginn."""
+    p = funkbetrieb_parameter(cfg)
+    rand = dt.timedelta(minutes=float(p["margin_min"]))
+    hoechst = dt.timedelta(minutes=float(p["max_open_min"]))
+    u = lambda e: dt.timedelta(minutes=e.unsicherheit_min or 0)          # noqa: E731
+    name = lambda e: e.buchstabe or "–"                                  # noqa: E731
+    gruppen: dict[str, list[Eingriff]] = {}
+    for e in sorted((x for x in eingriffe if x.funkbetrieb), key=lambda x: x.beginn_utc):
+        gruppen.setdefault(geraet_schluessel(e), []).append(e)
+    out: list[Sperrzeit] = []
+    for liste in gruppen.values():
+        offen: Eingriff | None = None
+
+        def ohne_ende(a: Eingriff, grenze: dt.datetime | None, grund: str) -> None:
+            ende = a.beginn_utc + hoechst if grenze is None else min(a.beginn_utc + hoechst, grenze)
+            out.append(Sperrzeit(a.beginn_utc - u(a) - rand, ende + rand, a.geraet, name(a), "ohne_ende",
+                                 f"{grund}; ausgeblendet bis höchstens {p['max_open_min']:g} min nach dem Einschalten"))
+
+        for e in liste:
+            if e.ende_utc is not None:
+                if offen:
+                    ohne_ende(offen, e.beginn_utc, f"Ende von {name(offen)} nicht protokolliert")
+                    offen = None
+                out.append(Sperrzeit(e.beginn_utc - u(e) - rand, e.ende_utc + u(e) + rand, e.geraet, name(e), "bereich"))
+            elif e.art == "eingeschaltet":
+                if offen:
+                    ohne_ende(offen, e.beginn_utc, f"zweimal eingeschaltet ({name(offen)}, {name(e)}), Ende von {name(offen)} nicht protokolliert")
+                offen = e
+            elif e.art == "ausgeschaltet":
+                if offen:
+                    lang = e.beginn_utc - offen.beginn_utc > hoechst
+                    out.append(Sperrzeit(offen.beginn_utc - u(offen) - rand, e.beginn_utc + u(e) + rand, e.geraet,
+                                         f"{name(offen)}–{name(e)}", "paar",
+                                         f"länger als {p['max_open_min']:g} min; bitte Ein- und Ausschalten prüfen" if lang else ""))
+                    offen = None
+                else:
+                    out.append(Sperrzeit(e.beginn_utc - hoechst - rand, e.beginn_utc + u(e) + rand, e.geraet, name(e), "ohne_beginn",
+                                         f"Beginn vor {name(e)} nicht protokolliert; ausgeblendet ab höchstens "
+                                         f"{p['max_open_min']:g} min vor dem Ausschalten"))
+            else:
+                out.append(Sperrzeit(e.beginn_utc - u(e) - rand, e.beginn_utc + u(e) + rand, e.geraet, name(e), "einzeln"))
+        if offen:
+            ohne_ende(offen, None, f"Ende von {name(offen)} nicht protokolliert")
+    return sorted(out, key=lambda s: (s.von, s.bis))
+
+
+def gesperrte_messungen(zeiten, sperren: list[Sperrzeit]) -> set[dt.datetime]:
+    """Messzeitpunkte, die in einer Sperrzeit liegen (von ≤ t < bis)."""
+    return {t for t in zeiten if any(s.von <= t < s.bis for s in sperren)}
 
 
 def protokollstand(conn: sqlite3.Connection, station: int) -> str | None:
@@ -268,9 +367,14 @@ SCHALTUNG = {"on": "eingeschaltet", "off": "ausgeschaltet", "undefined": "sonsti
 ZAEHLER = ("neu", "geaendert", "storniert", "entfernt", "unveraendert", "uebersprungen")
 
 
-def _aus_app(eintrag: dict, station: int, kategorien: dict[str, str]) -> Eingriff:
+RADIO_OPERATION = "radio_operation"
+
+
+def _aus_app(eintrag: dict, station: int, kategorien: dict[str, str], arten: dict[str, str] | None = None) -> Eingriff:
     """Ein Eingriff der App ist ein einzelner Schaltvorgang: Zeitpunkt, Schaltung, Kategorie (→ Gerät), Beschreibung.
-    Die Zeitunsicherheit steht in der Notiz. Format und Werte hat das JSON-Schema bereits geprüft."""
+    Die Zeitunsicherheit steht in der Notiz und in unsicherheit_min. Die Art der Kategorie (App ab 0.4.0: category_kind
+    am Eingriff, im Gesamtexport kind an der Kategorie) setzt funkbetrieb; fehlt sie, ist es keiner.
+    Format und Werte hat das JSON-Schema bereits geprüft."""
     from .quellen.app_export import zeit, ExportFehler
     kategorie = eintrag.get("category") or kategorien.get(eintrag["category_uid"])
     if not kategorie:
@@ -278,8 +382,10 @@ def _aus_app(eintrag: dict, station: int, kategorien: dict[str, str]) -> Eingrif
     notiz = eintrag["description"].strip()
     if eintrag.get("uncertainty_min"):
         notiz = f"{notiz} (Zeit unsicher ± {eintrag['uncertainty_min']} min)"
+    art = eintrag.get("category_kind") or (arten or {}).get(eintrag["category_uid"])
     return Eingriff(station=station, beginn_utc=zeit(eintrag["occurred_utc"]), art=SCHALTUNG[eintrag["switching"]],
-                    geraet=kategorie.strip(), notiz=notiz, quelle="import", uid=eintrag["uid"])
+                    geraet=kategorie.strip(), notiz=notiz, quelle="import", uid=eintrag["uid"],
+                    funkbetrieb=art == RADIO_OPERATION, unsicherheit_min=eintrag.get("uncertainty_min"))
 
 
 def importiere_json(conn: sqlite3.Connection, pfad: str | Path, station: int | None = None) -> dict:
@@ -300,8 +406,9 @@ def importiere_json(conn: sqlite3.Connection, pfad: str | Path, station: int | N
         raise ValueError(f"Export gehört zu Station {st}, erwartet {station}")
     st = st if st is not None else station
     kategorien = {k["uid"]: k["name"] for k in daten.get("categories", [])}
+    arten = {k["uid"]: k.get("kind") for k in daten.get("categories", [])}
     ax.doppelte_uids(daten["interventions"], "Eingriff")
-    eintraege = [(x, _aus_app(x, st, kategorien)) for x in daten["interventions"]]     # erst alles prüfen, dann schreiben
+    eintraege = [(x, _aus_app(x, st, kategorien, arten)) for x in daten["interventions"]]     # erst alles prüfen, dann schreiben
     zaehler = dict.fromkeys(ZAEHLER, 0)
     for roh, e in eintraege:
         alt = conn.execute("SELECT * FROM eingriffe WHERE uid = ?", (e.uid,)).fetchone()
@@ -319,7 +426,8 @@ def importiere_json(conn: sqlite3.Connection, pfad: str | Path, station: int | N
         elif alt["geloescht"]:
             zaehler["uebersprungen"] += 1
         else:
-            neu = {"beginn_utc": _iso(e.beginn_utc), "art": e.art, "geraet": e.geraet, "notiz": e.notiz}
+            neu = {"beginn_utc": _iso(e.beginn_utc), "art": e.art, "geraet": e.geraet, "notiz": e.notiz,
+                   "funkbetrieb": int(e.funkbetrieb), "unsicherheit_min": e.unsicherheit_min}
             diff = {k: v for k, v in neu.items() if alt[k] != v}
             if diff:
                 aendere(conn, alt["id"], "import", **{k: (e.beginn_utc if k == "beginn_utc" else v) for k, v in diff.items()})
@@ -373,7 +481,7 @@ def main(argv=None) -> int:
             for e in fuer_zeitraum(conn, a.station, von, bis):
                 ende = f" bis {e.ende_utc:%d.%m. %H:%M}" if e.ende_utc else ""
                 print(f"{e.buchstabe:>3}  {e.beginn_utc:%d.%m.%Y %H:%M} UTC{ende}  {e.art:<13} {e.geraet}"
-                      + (f" – {e.notiz}" if e.notiz else ""))
+                      + (" [Funkbetrieb]" if e.funkbetrieb else "") + (f" – {e.notiz}" if e.notiz else ""))
     except ValueError as f:
         print(f"Fehler: {f}", file=sys.stderr)
         return 1

@@ -98,6 +98,10 @@ Fenster, in dem ein Gerät eingeschaltet war, ist dieses Gerät die naheliegende
 Hypothesen. Ist das Gerät ein eigener Sender (Funkbetrieb), ist eine Pegelerhöhung in dieser Zeit das eigene Signal und \
 kein fremder Störer. Liegt es nur teilweise im Fenster, ist ein Zusammenhang möglich, aber nicht belegt. Ein Gerätefehler \
 im selben Fenster kann die gemessene Wirkung eines Eingriffs verfälschen.
+- Eingriffe mit funkbetrieb = true sind eigener Sendebetrieb am Standort, keine Störquelle. Die Zeit zwischen Ein- und \
+Ausschalten steht unter kennzahlen.ungueltige_messungen mit dem Grund Funkbetrieb. Dort hat die Auswertung keine Merkmale \
+gesucht und keine Kennzahlen gebildet, weil das eigene Signal die Messung überdeckt. Leite aus diesen Zeiten nichts über \
+Störquellen ab; nenne sie höchstens als Einschränkung der Auswertung.
 - Ursachen, die die Merkmale nicht eindeutig belegen, formulierst du als Hypothese („spricht für“, „möglicherweise“). \
 Behaupte nichts, was nicht aus den Eingaben folgt."""
 
@@ -256,6 +260,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                         for s in stoerbilder],
         "eingriffe": [{"buchstabe": e["buchstabe"], "zeit_utc": e["beginn_utc"].astimezone(dt.timezone.utc).isoformat(),
                        "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
+                       **({"funkbetrieb": True} if e.get("funkbetrieb") else {}),
                        "wirkung": [{"band": w["band"], "differenz_db": w["differenz_db"], "merkmal": w["nr"]} for w in e["wirkung"]]}
                       for e in eingriffe],
         "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"},

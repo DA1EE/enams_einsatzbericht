@@ -6,6 +6,11 @@ Jede Tagesdatei wird genau einmal vollständig gelesen (schneller als zeilenweis
   Block und Messung, also der Rauschboden; einzelne Träger fallen dabei heraus) für die Tages-Wasserfälle in Anhang C
   und die Helfer breitband und kanten,
 - je Tag die Kandidaten für Dauerträger (Helfer dauertraeger, braucht alle Bins und läuft deshalb beim Einlesen).
+
+Zeiten mit eigenem Funkbetrieb (Sperrzeiten aus dem Eingriffsprotokoll, protokoll.funkbetrieb_zeitraeume) stehen in
+funkbetrieb und gesperrt. Die Messdaten bleiben unverändert und in den Diagrammen sichtbar; die Helfer erhalten sie
+ohne die gesperrten Messungen (maskiert, kennzahlen.kontext). Nur die Kandidaten für Dauerträger entstehen hier aus
+dem maskierten Spektrum, weil sie über den Tag zusammengefasst sind.
 """
 from __future__ import annotations
 import datetime as dt, re, warnings
@@ -41,9 +46,42 @@ class Berichtsdaten:
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
     traeger: dict[dt.date, dict] = field(default_factory=dict)          # je Tag Kandidaten für Dauerträger
     ergaenzungen: dict[dt.date, Path] = field(default_factory=dict)     # Ergänzungen aus der Gerätedatenbank (Gerätedatei + …)
+    funkbetrieb: list = field(default_factory=list)                     # Sperrzeiten (protokoll.Sperrzeit)
+    gesperrt: set[dt.datetime] = field(default_factory=set)             # Messzeitpunkte in einer Sperrzeit
 
     def ausschnitt(self, lo_hz: float, hi_hz: float) -> list[Spektren]:
         return [sp.band(lo_hz, hi_hz) for sp in self.rms.values()]
+
+
+def maskiert(sp: Spektren, gesperrt: set[dt.datetime]) -> Spektren:
+    """Kopie ohne die gesperrten Messungen: deren Werte sind NaN, die Messzeitpunkte bleiben (keine scheinbare Lücke).
+    Ohne gesperrte Messung an diesem Tag das Spektrum selbst."""
+    spalten = [i for i, t in enumerate(sp.zeiten_utc) if t in gesperrt]
+    if not spalten:
+        return sp
+    werte = sp.werte_dbuvm.astype(float, copy=True)
+    werte[:, spalten] = np.nan
+    return Spektren(sp.station, sp.art, sp.frequenzen_hz, sp.zeiten_utc, werte, sp.bin_breite_hz, sp.quelle, sp.meta)
+
+
+def lade_eingriffe(protokoll_pfad: Path, station: int, tage: list[dt.date], cfg: dict) -> tuple[list, list, str | None]:
+    """Eingriffe des Zeitraums (gekennzeichnet a, b₁ …), Sperrzeiten mit Funkbetrieb und Protokollstand. Für die
+    Sperrzeiten zählen auch Eingriffe bis max_open_min vor und nach dem Zeitraum, damit ein Funkbetrieb über die
+    Grenze des Zeitraums hinweg nicht als unvollständig gilt; sie tragen keinen Buchstaben."""
+    from .. import protokoll
+    conn = protokoll.oeffne(protokoll_pfad)
+    try:
+        von = dt.datetime.combine(tage[0], dt.time(), dt.timezone.utc)
+        bis = von + dt.timedelta(days=len(tage))
+        eingriffe = protokoll.fuer_zeitraum(conn, station, von, bis)
+        rand = dt.timedelta(minutes=float(protokoll.funkbetrieb_parameter(cfg)["max_open_min"]))
+        buchstaben = {e.id: e.buchstabe for e in eingriffe}
+        erweitert = protokoll.fuer_zeitraum(conn, station, von - rand, bis + rand)
+        for e in erweitert:
+            e.buchstabe = buchstaben.get(e.id, "")
+        return eingriffe, protokoll.funkbetrieb_zeitraeume(erweitert, cfg), protokoll.protokollstand(conn, station)
+    finally:
+        conn.close()
 
 
 def auswahl(sp: Spektren, bereiche: list[tuple[float, float]]) -> Spektren:
@@ -119,10 +157,19 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     bereiche = [LF_BEREICH_HZ, *bd.values()]
     block_hz = cfg.get("report", {}).get("overview_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
     from ..helfer.dauertraeger import tageslinien
-    rms, uebersicht, traeger = {}, {}, {}
+    from ..protokoll import gesperrte_messungen
+    eingriffe, sperren, protokollstand = [], [], None
+    if protokoll_pfad and Path(protokoll_pfad).exists():          # vor den Messdaten: Sperrzeiten für die Dauerträger
+        zip_station = int(ZIP_MUSTER.match(next(iter(zips.values())).name)["station"])
+        eingriffe, sperren, protokollstand = lade_eingriffe(Path(protokoll_pfad), zip_station, tage, cfg)
+    rms, uebersicht, traeger, gesperrt = {}, {}, {}, set()
     for t, z in sorted(zips.items()):
         voll = lese_tageszip(z, "RMS")
-        rms[t], uebersicht[t], traeger[t] = auswahl(voll, bereiche), verdichten(voll, block_hz), tageslinien(voll, cfg)
+        gesperrt |= gesperrte_messungen(voll.zeiten_utc, sperren)
+        rms[t], uebersicht[t] = auswahl(voll, bereiche), verdichten(voll, block_hz)
+        with warnings.catch_warnings():                           # gesperrte Messungen: Spalten nur aus NaN
+            warnings.simplefilter("ignore", RuntimeWarning)
+            traeger[t] = tageslinien(maskiert(voll, gesperrt), cfg)
         del voll
     station_nr = next(iter(rms.values())).station
 
@@ -138,7 +185,8 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
 
     daten = Berichtsdaten(station=station_nr, tage=tage, zips=zips, rms=rms, baender=bd,
                           dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger,
-                          ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()})
+                          ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()},
+                          eingriffe=eingriffe, protokollstand=protokollstand, funkbetrieb=sperren, gesperrt=gesperrt)
     if geraetebuch_pfad and Path(geraetebuch_pfad).exists():
         from ..quellen.geraetebuch import lese_geraetebuch, einsatz_fuer, umfeld
         daten.geraetebuch = lese_geraetebuch(str(geraetebuch_pfad))
@@ -146,11 +194,4 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
             raise ValueError(f"Gerätebuch gehört zu Station {daten.geraetebuch['station']['id']}, Messdaten zu {station_nr}")
         daten.einsatz = einsatz or (einsatz_fuer(daten.geraetebuch, zeiten[0]) if zeiten else None)
         daten.umfeld = umfeld(daten.einsatz)
-    if protokoll_pfad and Path(protokoll_pfad).exists():
-        from .. import protokoll
-        conn = protokoll.oeffne(protokoll_pfad)
-        von = dt.datetime.combine(tage[0], dt.time(), dt.timezone.utc)
-        daten.eingriffe = protokoll.fuer_zeitraum(conn, station_nr, von, von + dt.timedelta(days=len(tage)))
-        daten.protokollstand = protokoll.protokollstand(conn, station_nr)
-        conn.close()
     return daten

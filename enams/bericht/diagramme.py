@@ -192,7 +192,21 @@ def _marker_frequenz(ax, eintraege: list, zeitpunkte: list[dt.datetime], lo_hz: 
     _zeichne_marker(ax, positionen, (hi_hz - lo_hz) / 1e6 * 0.035)
 
 
-def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, nach_x):
+FUNK_SCHRAFFUR = "#555555"                       # Sperrzeiten mit eigenem Funkbetrieb: graue Schraffur über den Daten
+
+
+def _marker_funkbetrieb(ax, sperren: list, von: dt.datetime, bis: dt.datetime, nach_x):
+    """Sperrzeiten mit eigenem Funkbetrieb (protokoll.Sperrzeit) schraffiert über die ganze Höhe; die Messdaten
+    darunter bleiben sichtbar, werden aber nicht ausgewertet."""
+    for s in sperren:
+        if s.von >= bis or s.bis <= von:
+            continue
+        ax.axvspan(nach_x(max(s.von, von)), nach_x(min(s.bis, bis)), facecolor="none", edgecolor=FUNK_SCHRAFFUR,
+                   hatch="////", lw=0, alpha=0.55, zorder=3)
+
+
+def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, nach_x, sperren: list = ()):
+    _marker_funkbetrieb(ax, sperren, von, bis, nach_x)
     trans = mtrans.blended_transform_factory(ax.transData, ax.transAxes)
     for e in eingriffe:
         a, b = e.beginn_utc, e.ende_utc or e.beginn_utc
@@ -327,7 +341,7 @@ def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
     ax.set_title(f"DCF77 (77,5 kHz), gültig {_z(lo, 0)}–{_z(hi, 0)} dB(µV/m), Zeit in UTC", fontsize=9)
     _marker_merkmale(ax, dcf77_kennzeichen(merkmale), von, bis, lambda t: mdates.date2num(t),
                      min_abstand=len(daten.tage) * 0.04, frequenz=DCF_FENSTER_HZ)
-    _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t))
+    _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t), getattr(daten, "funkbetrieb", []))
     return _png(fig)
 
 
@@ -418,7 +432,7 @@ def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
                             bbox=dict(boxstyle="round,pad=0.15", fc="black", alpha=0.4, ec="none"))
         start = dt.datetime.combine(tag, dt.time(), UTC)
         _marker_merkmale(ax, merkmale, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
-        _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
+        _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag), getattr(daten, "funkbetrieb", []))
         rechts.append(frequenz_marken(merkmale, lo, hi, start, start + dt.timedelta(days=1)))
         ax.set_xlim(0, 24)
         ax.set_ylim(lo / 1e6, hi / 1e6)
@@ -586,7 +600,7 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
             for t in (auf, unter):
                 if t is not None:
                     ax.axvline(_stunden(tag)(t), color="white", lw=0.8, ls="--")
-        _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag))
+        _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag), getattr(daten, "funkbetrieb", []))
         ax.set_ylim(lo / 1e6, hi / 1e6)
         ax.yaxis.set_major_locator(plt.MaxNLocator(3))
         ax.tick_params(labelsize=6)
@@ -708,7 +722,7 @@ def stoerbild_verlauf(daten: Berichtsdaten, stoerbilder: list[Stoerbild], katalo
                         bbox=dict(boxstyle="round,pad=0.2", fc=sb.farbe, ec="white", lw=0.5))
         if not zeilen:
             ax.text((x0 + x1) / 2, 0, "keine Störbilder in diesem Band", ha="center", va="center", fontsize=8, color="#616161")
-        _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t))
+        _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t), getattr(daten, "funkbetrieb", []))
         ax.set_ylim(-0.6, n - 0.4)
         ax.set_yticks([y for y, _ in titel], [t for _, t in titel], fontsize=7.5)
         ax.tick_params(axis="y", length=0)

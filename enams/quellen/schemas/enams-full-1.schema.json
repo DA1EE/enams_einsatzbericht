@@ -42,7 +42,9 @@
       "properties": {
         "uid": {"$ref": "#/$defs/uid"},
         "name": {"type": "string", "minLength": 1},
-        "created_utc": {"$ref": "#/$defs/utc"}
+        "kind": {"enum": ["interference_suspect", "radio_operation"], "description": "ab App 0.4.0; fehlt das Feld, gilt interference_suspect"},
+        "created_utc": {"$ref": "#/$defs/utc"},
+        "row_version": {"$ref": "#/$defs/row_version", "description": "ab App 0.4.0; fehlt das Feld, gilt 1"}
       }
     },
     "deployment": {
@@ -95,7 +97,7 @@
       "properties": {
         "uid": {"$ref": "#/$defs/uid"},
         "change_set_uid": {"$ref": "#/$defs/uid"},
-        "table_name": {"enum": ["intervention", "device", "deployment"]},
+        "table_name": {"enum": ["intervention", "device", "deployment", "category"], "description": "category ab App 0.4.0 (Änderung der Art, R14)"},
         "record_uid": {"$ref": "#/$defs/uid"},
         "field_name": {"type": "string", "minLength": 1},
         "old_value": {"type": ["string", "null"]},

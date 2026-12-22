@@ -37,6 +37,7 @@
         "description": {"type": "string", "minLength": 1},
         "category": {"type": "string", "minLength": 1},
         "category_uid": {"$ref": "#/$defs/uid"},
+        "category_kind": {"enum": ["interference_suspect", "radio_operation"], "description": "ab App 0.4.0: Art der Kategorie; radio_operation = eigener Funkbetrieb, Zeiten zwischen on und off nicht auswerten (Anhang E). Fehlt das Feld, gilt interference_suspect"},
         "recorded_utc": {"$ref": "#/$defs/utc"},
         "cancelled_utc": {"anyOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
         "deployment_uid": {"anyOf": [{"$ref": "#/$defs/uid"}, {"type": "null"}], "description": "abgeleitet; null = außerhalb eines Einsatzes"},

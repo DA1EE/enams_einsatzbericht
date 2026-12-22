@@ -314,9 +314,19 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict)
         zeiten = [e.beginn_utc] + ([e.ende_utc] if e.ende_utc else [])
         zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
                        "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "wirkung": wirkung,
+                       "funkbetrieb": bool(getattr(e, "funkbetrieb", False)),
                        "messbar": any(messbar(t) for t in zeiten), "schwelle_db": p["threshold_db"],
                        "fenster_min": p["window_min"]})
     return zeilen
+
+
+def _funkbetrieb_zeilen(sperren: list, vorhanden: set, cfg: dict) -> list[dict]:
+    """Zeilen der Tabelle „Funkbetrieb“ (6.3): Sperrzeit (UTC, mit Rand und Zeitunsicherheit), Gerät, Eingriffe, Zahl
+    der ausgeblendeten Messungen und Hinweis auf fehlende Gegenereignisse."""
+    from ..protokoll import funkbetrieb_parameter
+    p = funkbetrieb_parameter(cfg)
+    return [{"von": s.von, "bis": s.bis, "geraet": s.geraet, "eingriffe": s.buchstaben, "art": s.art, "hinweis": s.hinweis,
+             "messungen": sum(1 for t in vorhanden if s.von <= t < s.bis), "rand_min": p["margin_min"]} for s in sperren]
 
 
 def _stoerbilder_cfg(cfg: dict) -> dict:
@@ -500,7 +510,7 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> 
         if (lo_mhz, hi_mhz) not in pegel_cache:
             pegel_cache[lo_mhz, hi_mhz] = kz_mod.pegelreihe(d, lo_mhz * 1e6, hi_mhz * 1e6)
         return pegel_cache[lo_mhz, hi_mhz]
-    ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden)
+    ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden, d.funkbetrieb)
     sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
     kz.stoerbilder = len(stoerbilder)
     return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder))
@@ -627,6 +637,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
         "eingriffe": eingriff_zeilen, "protokollstand": d.protokollstand,
+        "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
         "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR, "kp_text": KP_NICHT_VERFUEGBAR,
@@ -703,6 +714,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),
+        "funkbetrieb": [{**dataclasses.asdict(x), "von": x.von.isoformat(), "bis": x.bis.isoformat()} for x in d.funkbetrieb],
         "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
                       "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
                       "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen,
