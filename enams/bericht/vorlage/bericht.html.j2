@@ -439,7 +439,7 @@
   <p class="klein grau">Zeitpunkt in UTC, darunter die Ortszeit. Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort.
     Gemessene Änderung: Median des Rauschpegels je Band in den {{ eingriffe[0].fenster_min }} Minuten nach gegen die {{ eingriffe[0].fenster_min }} Minuten
     vor dem Zeitpunkt, aufgeführt ab {{ eingriffe[0].schwelle_db | zahl(0) }} dB; in Klammern die Nummer des Merkmals.
-    „nicht messbar“: zu wenige Messungen vor oder nach dem Zeitpunkt. Protokollstand: {{ protokollstand or "–" }}</p>
+    „nicht messbar“: zu wenige auswertbare Messungen vor oder nach dem Zeitpunkt (ohne Zeiten mit Funkbetrieb). Protokollstand: {{ protokollstand or "–" }}</p>
   {% else %}
   <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>
   {% endif %}

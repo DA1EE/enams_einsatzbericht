@@ -25,12 +25,13 @@ import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from .. import __version__, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
+from ..erkenner import nicht_pruefbar
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import geraetebuch as gb_mod, kp_index as kp_mod, wetter as wetter_mod
-from ..wissen import ki_eintraege, ki_ohne_befund, lade_katalog, oeffne_lesend
+from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
@@ -73,6 +74,7 @@ class Auftrag:
     historie: list[dict] = field(default_factory=list)   # Änderungshistorie der Vorgängerversion (Version > 1)
     aenderung: str | None = None              # Beschreibung dieser Version; None = Formular, bei Version 1 „Ersterstellung“
     einsatz: dict | None = None               # Einsatz aus dem Gerätebuch (None = Einsatz zum ersten Messzeitpunkt)
+    gegenprobe: dict | None = None            # Zeitversatz und Vergleichswerte (abruf.gegenprobe); None = ohne Datenbank
     geraetedaten: dict | None = None          # aus der Gerätedatenbank (enams.geraetedaten); None = ohne Datenbank
     ki: bool = True                           # KI-Interpretation anfordern (False: Hinweis „Interpretation nicht verfügbar“)
     ki_modell: str | None = None              # Name aus language_model.models (None = language_model.default)
@@ -294,7 +296,8 @@ def _ortszeit(t: dt.datetime | None, zone: str) -> str:
 def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict) -> list[dict]:
     """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
     aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine Änderung ab der Schwelle,
-    oder nicht messbar, wenn vor oder nach dem Schaltzeitpunkt zu wenige Messungen liegen."""
+    oder nicht messbar, wenn vor oder nach dem Schaltzeitpunkt zu wenige Messungen liegen. vorhanden: Messzeitpunkte
+    ohne die mit eigenem Funkbetrieb gesperrten."""
     from ..helfer.eingriffe import STANDARD as WIRKUNG
     from ..zeitreihen import bandname
     p = {**WIRKUNG, **cfg.get("eingriffe", {})}
@@ -495,6 +498,7 @@ class Analyse:
     kz: object                                   # kennzahlen.Kennzahlen
     stoerbilder: list
     kennzeichen: list                            # Merkmale und Störbilder für die Diagramme (stoerbilder.fuer_diagramme)
+    nicht_geprueft: dict = field(default_factory=dict)   # Kategorie → Grund (erkenner.nicht_pruefbar)
 
 
 def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Analyse:
@@ -513,7 +517,7 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> 
     ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden, d.funkbetrieb)
     sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
     kz.stoerbilder = len(stoerbilder)
-    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder))
+    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder), nicht_pruefbar(k))
 
 
 def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
@@ -526,7 +530,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     baender = a.baender or bc.get("bands") or list(cfg["bands_khz"])
 
     fortschritt(f"Lese Tagesdateien {tage[0]} bis {tage[-1]} …")
-    d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll, a.einsatz)
+    d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll, a.einsatz, a.gegenprobe)
     standort, ist_default = standort_bestimmen(d.einsatz, cfg)
 
     wetter, wetter_fehler = None, None
@@ -602,12 +606,12 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                {(h.name, h.version) for h in helfer.values()
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
-    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden, cfg)
+    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, cfg)
     fenster = schaltfenster(d.eingriffe)
     stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog, fenster, d.raster_min)
     merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"), fenster, d.raster_min)
     ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
-                            ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt, kp)
+                            ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt, kp, an.nicht_geprueft)
 
     glossar = lade_glossar()
     kontext = {
@@ -711,6 +715,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                    **({"berichtsdatei": dateien["wetter"].name} if "wetter" in dateien else {})},
         "kp_index": {**kp_mod.protokoll(kp, kp_fehler), **({"berichtsdatei": dateien["kp"].name} if "kp" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
+        "nicht_geprueft": an.nicht_geprueft,
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),
@@ -747,7 +752,7 @@ def kp_holen(a: Auftrag, tage: list[dt.date], fortschritt=lambda text: None):
 
 
 def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
-                       ist_default, stoerbilder_abschnitt, fortschritt, kp=None) -> ki_mod.Interpretation:
+                       ist_default, stoerbilder_abschnitt, fortschritt, kp=None, nicht_geprueft=None) -> ki_mod.Interpretation:
     """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen und Merkmale); bei Ausfall ohne KI-Texte."""
     if not a.ki:
         return ki_mod.Interpretation(False, "ohne KI-Interpretation erzeugt (--no-ai)",
@@ -771,7 +776,8 @@ def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, sto
         raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz, merkmale=merkmal_zeilen,
         stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
         umfeld=d.umfeld, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
-        ohne_befund=ki_ohne_befund(katalog, merkmale, set() if eingriff_zeilen else {"EINGRIFF_WIRKUNG"}),
+        ohne_befund=ki_ohne_befund(katalog, merkmale, set(nicht_geprueft or {})),
+        nicht_geprueft=ki_nicht_geprueft(katalog, nicht_geprueft or {}),
         abschnitte_liste=liste, kp_index=kp_mod.ki_eingabe(kp, tage[0], tage[-1]) if kp is not None else None)
     ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt, a.ki_modell)
     if not ki.verfuegbar:

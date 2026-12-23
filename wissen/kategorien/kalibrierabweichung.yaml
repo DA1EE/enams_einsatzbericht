@@ -18,8 +18,11 @@ erkennung:
   funktion: enams.erkenner.kalibrierabweichung
   helfer: kalibrierung
   status: umgesetzt
-  parameter: [findings.calibration_tolerance_db]
+  verfahren: >-
+    Nur mit Zugriff auf die Gerätedatenbank und nur für Tagesdateien, die das Gerät selbst exportiert hat: je Tag vier
+    über den Tag verteilte Messungen, größte Abweichung über alle Bins.
+  parameter: [findings.calibration_tolerance_db, findings.calibration_samples_per_day]
   liefert: [maximale Abweichung in dB]
 beispiele: []
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-23

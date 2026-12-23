@@ -80,6 +80,17 @@ def messzeit_aus_mtimes(m_times) -> dt.datetime:
     return t.replace(second=0, microsecond=0)  # auf Rasterminute
 
 
+def _m_start(wert) -> dt.datetime:
+    return wert if isinstance(wert, dt.datetime) else dt.datetime.fromisoformat(str(wert))
+
+
+def dekodiere_zeitversatz(rec: dict) -> dict:
+    """Echte Messzeit (M_Times), Schlüssel M_Start und deren Abstand in Minuten."""
+    messzeit, m_start = messzeit_aus_mtimes(rec["M_Times"]), _m_start(rec["M_Start"])
+    return {"messzeit_utc": messzeit, "M_Start": m_start,
+            "versatz_mstart_min": round((messzeit.replace(tzinfo=None) - m_start).total_seconds() / 60)}
+
+
 def _zahl(x):
     try:
         return float(x)
@@ -94,11 +105,10 @@ def dekodiere_messung(rec: dict) -> dict:
     pk = blob_zu_float32(rec["PowerSpectrum_Peak"], n_pk) + DBM_ZU_DBUV
     f_rms = np.linspace(float(rec["F_Lower"]), float(rec["F_Upper"]), n_rms)          # wie die CSV des Geräts
     f_pk = np.linspace(float(rec["Peak_F_Lower"]), float(rec["Peak_F_Upper"]), n_pk)
-    messzeit = messzeit_aus_mtimes(rec["M_Times"])
-    m_start = rec["M_Start"] if isinstance(rec["M_Start"], dt.datetime) else dt.datetime.fromisoformat(str(rec["M_Start"]))
-    versatz_min = round((messzeit.replace(tzinfo=None) - m_start).total_seconds() / 60)
+    zeit = dekodiere_zeitversatz(rec)
+    messzeit = zeit["messzeit_utc"]
     meta = {k: _zahl(rec.get(k)) for k in META_FELDER}
-    meta.update(M_Start=m_start, messzeit_utc=messzeit, versatz_mstart_min=versatz_min)
+    meta.update(zeit)
     return {"station": int(rec["DEV_ID"]), "messzeit_utc": messzeit, "f_rms": f_rms, "rms_dbuvm": rms,
             "bin_breite": float(rec["BIN_Width"]), "f_peak": f_pk, "peak_dbuvm": pk,
             "peak_bin_breite": float(rec["Peak_Bin_Width"]), "meta": meta}
@@ -153,6 +163,28 @@ def lese_messungen(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc:
         zeilen = [dict(zip(SPALTEN_MESSUNG, r)) for r in cur.fetchall()]
     out = [dekodiere_messung(z) for z in zeilen]
     return [m for m in out if von_utc <= m["messzeit_utc"] < bis_utc]
+
+
+def lese_zeitversatz(conn, cfg: dict, station: int, von_utc: dt.datetime, bis_utc: dt.datetime) -> list[dict]:
+    """Versatz zwischen M_Start und echter Messzeit je Messung, ohne Spektren; Filter wie bei lese_messungen."""
+    t, puffer = cfg["database"]["table_measurements"], dt.timedelta(hours=3)
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT M_Start, M_Times FROM {t} WHERE DEV_ID=%s AND M_Start >= %s AND M_Start < %s ORDER BY M_Start",
+                    (station, (von_utc - puffer).replace(tzinfo=None), (bis_utc + puffer).replace(tzinfo=None)))
+        zeilen = [dekodiere_zeitversatz(dict(zip(("M_Start", "M_Times"), r))) for r in cur.fetchall()]
+    return sorted((z for z in zeilen if von_utc <= z["messzeit_utc"] < bis_utc), key=lambda z: z["messzeit_utc"])
+
+
+def lese_rms(conn, cfg: dict, station: int, m_start: list[dt.datetime]) -> dict[dt.datetime, np.ndarray]:
+    """RMS-Spektren (dBµV/m je Bin) einzelner Messungen nach ihrem Schlüssel M_Start: Messzeit -> Werte."""
+    if not m_start:
+        return {}
+    felder = ("M_Times", "Bin_Count", "PowerSpectrum_RMS")
+    platz = ", ".join(["%s"] * len(m_start))
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT {', '.join(felder)} FROM {cfg['database']['table_measurements']} "
+                    f"WHERE DEV_ID=%s AND M_Start IN ({platz})", (station, *m_start))
+        return {messzeit_aus_mtimes(z): blob_zu_float32(b, int(n)) + DBM_ZU_DBUV for z, n, b in cur.fetchall()}
 
 
 def kalibrierdatum(wert) -> dt.datetime | None:

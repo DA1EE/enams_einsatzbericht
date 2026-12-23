@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 from .helfer import luecken, dcf77_pruefung, zeitversatz as h_zeitversatz, kalibrierung, standort, raster, eingriffe, aenderung, linien
 from .helfer import tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten, dauertraeger
+from .mindestdauer import zu_kurz
 from .wissen import erkenner
 
 
@@ -34,6 +35,24 @@ class Kontext:
     raster_treffer: object | None = None                 # vom Helfer raster gemerkte Einzeltreffer (Parameter, Treffer)
     gesperrt: set = field(default_factory=set)           # Messzeitpunkte mit eigenem Funkbetrieb (in den Daten maskiert)
     funkbetrieb: list = field(default_factory=list)      # Sperrzeiten (protokoll.Sperrzeit)
+
+
+def nicht_pruefbar(k: Kontext) -> dict[str, str]:
+    """Kategorien, denen in diesem Kontext Eingangsdaten fehlen oder deren Zeitraum zu kurz ist, mit Grund:
+    weder Befund noch „kein Befund“."""
+    out = zu_kurz(k)
+    if len(k.meta) < 2:
+        out["ZEITVERSATZ_MSTART"] = "keine Zeitangaben aus der Gerätedatenbank"
+    if not k.kalibrier_paare:
+        out["KALIBRIERABWEICHUNG"] = "keine Vergleichswerte aus der Gerätedatenbank zu Tagesdateien des Geräts"
+    if k.wetter is None or not k.wetter.stunden:
+        out["WETTERBEZUG"] = "keine Wetterdaten"
+    if not any(not e.funkbetrieb for e in k.eingriffe):
+        out["EINGRIFF_WIRKUNG"] = "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
+    if not k.standort:
+        out.update(dict.fromkeys(("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"),
+                                 "kein Standort für den Sonnenstand"))
+    return out
 
 
 def _nur(merkmale, schluessel):

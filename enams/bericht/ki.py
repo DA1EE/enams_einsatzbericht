@@ -52,7 +52,8 @@ Störer-Merkmale mit vermutlich gleicher Ursache), Eingriffe vor Ort (Kleinbuchs
 tiefgestellter Nummer, z. B. a₁, a₂), bei Merkmalen und Störbildern unter im_schaltfenster die Zeit zwischen zwei \
 Schaltvorgängen eines Geräts, in die sie fallen, je vorkommender Kategorie die \
 Beschreibung aus dem Wissenskatalog mit der Historie früherer Berichte und den Nummern ihrer Merkmale (vorkommen), \
-unter ohne_befund die Prüfungen, die gelaufen sind und in diesem Zeitraum kein Merkmal gefunden haben, sowie unter \
+unter ohne_befund die Prüfungen, die gelaufen sind und in diesem Zeitraum kein Merkmal gefunden haben, unter \
+nicht_geprueft die Prüfungen, die mangels Daten oder wegen eines zu kurzen Zeitraums nicht möglich waren, mit dem Grund, sowie unter \
 kp_index, falls vorhanden, der planetare Kp-Index des GFZ Potsdam je 3 Stunden.
 
 Deine Texte stehen im Einsatzbericht, blau markiert als KI-Interpretation, neben den Tabellen mit den Messwerten. Leser \
@@ -88,6 +89,8 @@ einem anderen Band zu.
 - Eine Prüfung aus ohne_befund hat in diesem Zeitraum nichts gefunden; die Ursache ist damit nicht ausgeschlossen (sie kann \
 unter der Erkennungsschwelle liegen oder zu anderen Zeiten auftreten). Formuliere „wurde nicht erkannt“ oder „kein Hinweis \
 auf“, nie „scheidet aus“.
+- Zu einer Prüfung aus nicht_geprueft gibt es kein Ergebnis, auch kein negatives. Schreibe nie, dabei sei nichts gefunden \
+worden; nenne sie höchstens als Einschränkung der Auswertung mit ihrem Grund.
 - Der Kp-Index beschreibt die geomagnetische Aktivität weltweit, nicht am Standort. Er kann Ausbreitung und \
 Rauschpegel auf allen Bändern beeinflussen, erklärt aber keinen örtlichen Störer mit eigener Frequenz oder Schaltzeit. \
 Nenne ihn nur, wenn er eine Aussage trägt, z. B. bei Kp ab 5 (geomagnetischer Sturm) zur selben Zeit wie eine \
@@ -214,11 +217,12 @@ def _prozent(x):
 def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list[dict], stoerbilder: list[dict],
             eingriffe: list[dict], standort_ist_default: bool, umfeld: list[dict], dcf_cfg: dict, kategorien_rural: dict,
             wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None,
-            kp_index: dict | None = None) -> dict:
+            kp_index: dict | None = None, nicht_geprueft: list[dict] | None = None) -> dict:
     """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen.
     merkmale: Zeilen der Merkmalstabelle (erzeugen._merkmal_zeilen). Je Kategorie nur das Katalogwissen, die Historie und
     die Nummern der Merkmale; deren Text und Zeit stehen einmal in „merkmale“ (hält die Eingabe für lokale Modelle klein).
     ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können.
+    nicht_geprueft: Prüfungen, denen Daten fehlten oder der Zeitraum zu kurz war, mit Grund (wissen.ki_nicht_geprueft); kein negatives Ergebnis.
     Merkmale mit nur_anhang (z. B. Rundfunk im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
     Anhang B, Verweise auf ihre Nummern sind daher nicht möglich.
     kp_index: alle 3-Stunden-Werte des Kp und Ap je Tag (quellen.kp_index.ki_eingabe); None = nicht abgerufen, fehlt dann."""
@@ -267,7 +271,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                         **({"anzahl_merkmale": len(e["aktuell"]), "einzeln_in": "Anhang B"} if e["kategorie"] in nur_anhang
                            else {"vorkommen": [a["merkmal"] for a in e["aktuell"]]})}
                        for e in wissen_eintraege],
-        "ohne_befund": ohne_befund or [],
+        "ohne_befund": ohne_befund or [], "nicht_geprueft": nicht_geprueft or [],
         **({"kp_index": kp_index} if kp_index else {}),
     }
 
@@ -370,6 +374,11 @@ def fremde_zahlen(text: str, erlaubt: Erlaubt) -> list[str]:
 
 # ---------------------------------------------------------------- Prüfung der Antwort
 
+# Absätze der Interpretation: verlangt sind 2 bis 5 (SYSTEM, Fehlermeldung an das Sprachmodell). Einer weniger oder mehr
+# wird bewusst hingenommen; ein sonst fehlerfreier Text soll daran nicht scheitern.
+ABSAETZE_SOLL, ABSAETZE_ZULAESSIG = (2, 5), (1, 6)
+
+
 def pruefe(antwort: dict, erlaubt: Erlaubt, merkmal_nrn: set[int], stoerbild_kennungen: set[str],
            abschnitt_nrn: set[str]) -> list[str]:
     """Fehlerliste (leer = Antwort verwendbar)."""
@@ -377,8 +386,8 @@ def pruefe(antwort: dict, erlaubt: Erlaubt, merkmal_nrn: set[int], stoerbild_ken
     kern, interp = antwort.get("kernaussagen") or [], antwort.get("interpretation") or []
     if not 3 <= len(kern) <= 5:
         fehler.append(f"{len(kern)} Kernaussagen statt 3 bis 5")
-    if not 1 <= len(interp) <= 6:
-        fehler.append(f"{len(interp)} Absätze der Interpretation statt 2 bis 5")
+    if not ABSAETZE_ZULAESSIG[0] <= len(interp) <= ABSAETZE_ZULAESSIG[1]:
+        fehler.append(f"{len(interp)} Absätze der Interpretation statt {ABSAETZE_SOLL[0]} bis {ABSAETZE_SOLL[1]}")
     for teil, eintraege in (("Kernaussage", kern), ("Absatz", interp)):
         for i, e in enumerate(eintraege, 1):
             if not e.get("text", "").strip():

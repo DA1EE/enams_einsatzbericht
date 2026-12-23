@@ -48,6 +48,8 @@ class Berichtsdaten:
     ergaenzungen: dict[dt.date, Path] = field(default_factory=dict)     # Ergänzungen aus der Gerätedatenbank (Gerätedatei + …)
     funkbetrieb: list = field(default_factory=list)                     # Sperrzeiten (protokoll.Sperrzeit)
     gesperrt: set[dt.datetime] = field(default_factory=set)             # Messzeitpunkte in einer Sperrzeit
+    zeitversatz: list[dict] = field(default_factory=list)               # je Messung Versatz M_Start (Gerätedatenbank)
+    kalibrier_paare: list = field(default_factory=list)                 # [(Tag, Werte der Tagesdatei, der Datenbank)]
 
     def ausschnitt(self, lo_hz: float, hi_hz: float) -> list[Spektren]:
         return [sp.band(lo_hz, hi_hz) for sp in self.rms.values()]
@@ -62,6 +64,16 @@ def maskiert(sp: Spektren, gesperrt: set[dt.datetime]) -> Spektren:
     werte = sp.werte_dbuvm.astype(float, copy=True)
     werte[:, spalten] = np.nan
     return Spektren(sp.station, sp.art, sp.frequenzen_hz, sp.zeiten_utc, werte, sp.bin_breite_hz, sp.quelle, sp.meta)
+
+
+def kalibrier_paar(sp: Spektren, stichprobe: dict[dt.datetime, np.ndarray]) -> tuple[np.ndarray, np.ndarray] | None:
+    """Werte der Tagesdatei und der Gerätedatenbank für dieselben Messzeitpunkte; None = kein gemeinsamer Zeitpunkt mit
+    gleicher Zahl an Bins. Einfache Genauigkeit genügt (Datenbank: 32 Bit) und hält den Speicherbedarf klein."""
+    j = [i for i, t in enumerate(sp.zeiten_utc) if t in stichprobe and stichprobe[t].size == sp.frequenzen_hz.size]
+    if not j:
+        return None
+    return (sp.werte_dbuvm[:, j].astype(np.float32),
+            np.column_stack([stichprobe[sp.zeiten_utc[i]] for i in j]).astype(np.float32))
 
 
 def lade_eingriffe(protokoll_pfad: Path, station: int, tage: list[dt.date], cfg: dict) -> tuple[list, list, str | None]:
@@ -147,9 +159,11 @@ def band_bereiche(cfg: dict, namen: list[str]) -> dict[str, tuple[float, float]]
 
 
 def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], station: int | None = None,
-         geraetebuch_pfad: Path | None = None, protokoll_pfad: Path | None = None, einsatz: dict | None = None) -> Berichtsdaten:
+         geraetebuch_pfad: Path | None = None, protokoll_pfad: Path | None = None, einsatz: dict | None = None,
+         gegenprobe: dict | None = None) -> Berichtsdaten:
     """einsatz: Einsatz aus dem Gerätebuch, zu dem der Zeitraum gehört (Aufteilung im Aufruf); ohne Angabe der Einsatz
-    zum ersten Messzeitpunkt."""
+    zum ersten Messzeitpunkt. gegenprobe: Angaben aus der Gerätedatenbank für die Helfer zeitversatz und kalibrierung
+    (abruf.gegenprobe)."""
     zips = finde_zips(ordner, tage, station)
     if not zips:
         raise FileNotFoundError(f"Keine Tagesdateien für {tage[0]}–{tage[-1]} in {ordner}")
@@ -163,6 +177,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
         zip_station = int(ZIP_MUSTER.match(next(iter(zips.values())).name)["station"])
         eingriffe, sperren, protokollstand = lade_eingriffe(Path(protokoll_pfad), zip_station, tage, cfg)
     rms, uebersicht, traeger, gesperrt = {}, {}, {}, set()
+    stichproben, paare = (gegenprobe or {}).get("stichproben", {}), []
     for t, z in sorted(zips.items()):
         voll = lese_tageszip(z, "RMS")
         gesperrt |= gesperrte_messungen(voll.zeiten_utc, sperren)
@@ -170,6 +185,8 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
         with warnings.catch_warnings():                           # gesperrte Messungen: Spalten nur aus NaN
             warnings.simplefilter("ignore", RuntimeWarning)
             traeger[t] = tageslinien(maskiert(voll, gesperrt), cfg)
+        if t in stichproben and (paar := kalibrier_paar(voll, stichproben[t])):
+            paare.append((t, *paar))
         del voll
     station_nr = next(iter(rms.values())).station
 
@@ -186,7 +203,8 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     daten = Berichtsdaten(station=station_nr, tage=tage, zips=zips, rms=rms, baender=bd,
                           dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger,
                           ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()},
-                          eingriffe=eingriffe, protokollstand=protokollstand, funkbetrieb=sperren, gesperrt=gesperrt)
+                          eingriffe=eingriffe, protokollstand=protokollstand, funkbetrieb=sperren, gesperrt=gesperrt,
+                          zeitversatz=(gegenprobe or {}).get("zeitversatz", []), kalibrier_paare=paare)
     if geraetebuch_pfad and Path(geraetebuch_pfad).exists():
         from ..quellen.geraetebuch import lese_geraetebuch, einsatz_fuer, umfeld
         daten.geraetebuch = lese_geraetebuch(str(geraetebuch_pfad))

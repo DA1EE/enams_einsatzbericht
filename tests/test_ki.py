@@ -129,7 +129,12 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
     ohne = {o["kategorie"]: o for o in gesehen["ohne_befund"]}
     gefunden = {m["kategorie"] for m in gesehen["merkmale"]}
     assert ohne and not set(ohne) & gefunden and "EINGRIFF_WIRKUNG" not in ohne and "NUTZSIGNAL_FT8" not in ohne
-    assert ohne["SOLAR_WECHSELRICHTER"]["geprueft_durch"].startswith("tagesgang ") and ohne["SOLAR_WECHSELRICHTER"]["verfahren"]
+    assert ohne["PLATEAU_KANTEN"]["geprueft_durch"].startswith("kanten ") and ohne["PLATEAU_KANTEN"]["verfahren"]
+    # ein Tag ist für Tagesgang, Wochengang, Streuung und Stufen zu kurz: nicht geprüft statt kein Befund
+    nicht = {n["kategorie"]: n["grund"] for n in gesehen["nicht_geprueft"]}
+    assert not set(nicht) & set(ohne) and not set(nicht) & gefunden
+    assert {"SOLAR_WECHSELRICHTER", "WOCHENMUSTER", "ERHOEHTE_STREUUNG", "PEGELSPRUNG_DAUERHAFT", "SYSTEMATISCHE_LUECKE"} <= set(nicht)
+    assert nicht["SOLAR_WECHSELRICHTER"] == "zu kurzer Zeitraum: Tage mit genug Messwerten 1, nötig 3"
 
 
 def test_executive_summary_hoechstens_eine_seite(tmp_path, monkeypatch):

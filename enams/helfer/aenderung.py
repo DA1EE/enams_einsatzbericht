@@ -17,7 +17,7 @@ Verfahren je Frequenzbereich (z. B. Band):
    Messungen ohne Pegel (Lücken in den Daten) beenden jede Kante.
    Ein Einbruch (erst Abfall, dann Anstieg) ist kein Ereignis; Gerätefehler meldet der Helfer dcf77.
 3a. Offene Ereignisse: Ein Anstieg ohne passenden Abfall, nach dem der Pegel bis zum Ende des lückenlosen Abschnitts
-   (Ende der Daten, Datenlücke oder Messung ohne Pegel) oben bleibt, ist ein Ereignis mit offenem Ende; umgekehrt ist
+   (Ende der Daten, Datenlücke, eigener Funkbetrieb oder Messung ohne Pegel) oben bleibt, ist ein Ereignis mit offenem Ende; umgekehrt ist
    ein Abfall ohne vorausgehenden Anstieg, vor dem der Pegel seit Beginn des Abschnitts oben war, ein Ereignis mit
    offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau wie in Schritt 3; max_dauer_h nicht, weil die Dauer
    unbekannt ist. Liegt im Abschnitt eine Gegenflanke von mindestens der halben Sprunghöhe, ist das Ereignis nicht offen;
@@ -165,7 +165,7 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
         ok, anstieg = _plateau_ok(pegel[a["beginn"] + 1:bis], a["vor"], p)
         if ok and bis - a["beginn"] >= p["min_measurements"] and a["vor"] >= boden - toleranz:
             out.append({"beginn": a["beginn"], "ende": bis, "anstieg_db": anstieg, "vorher_db": a["vor"],
-                        "nachher_db": None, "ende_offen": True, "datenende": bis == len(pegel)})
+                        "nachher_db": None, "ende_offen": True})
             belegt = len(pegel) if bis == len(pegel) else bis - 1
             verbraucht.add(a["i"])
     for b in ks:                                                      # Abfall ohne Anstieg: Beginn offen?
@@ -181,7 +181,7 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
         ok, anstieg = _plateau_ok(pegel[von:b["beginn"]], b["nach"], p)
         if ok and b["beginn"] - von >= p["min_measurements"] and b["nach"] >= boden - toleranz:
             out.append({"beginn": von, "ende": b["beginn"], "anstieg_db": anstieg, "vorher_db": None,
-                        "nachher_db": b["nach"], "beginn_offen": True, "datenbeginn": von == 0})
+                        "nachher_db": b["nach"], "beginn_offen": True})
     return sorted(out, key=lambda e: e["beginn"])
 
 
@@ -218,7 +218,24 @@ def _mittel_db(werte: np.ndarray) -> np.ndarray:
         return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
 
 
-@helfer("aenderung", "0.3.2", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+GRUND_TEXT = {"datenende": "Ende der Daten", "datenbeginn": "Beginn der Daten", "funkbetrieb": "Funkbetrieb", "datenluecke": "Datenlücke"}
+
+
+def grenze(zeiten: list, i: int, nachbar: int, schritt: dt.timedelta, gesperrt: set) -> str:
+    """Warum die Beobachtung zwischen Messung i und der Messung nachbar endet: Rand der Daten, eigener Funkbetrieb
+    (nachbar folgt lückenlos und ist gesperrt) oder Datenlücke."""
+    if not 0 <= nachbar < len(zeiten):
+        return "datenende" if nachbar > i else "datenbeginn"
+    lueckenlos = abs(zeiten[nachbar] - zeiten[i]) <= 1.5 * schritt
+    return "funkbetrieb" if lueckenlos and zeiten[nachbar] in gesperrt else "datenluecke"
+
+
+def gemeinsamer_grund(gruende: list[str]) -> str:
+    """Grund für ein Merkmal aus mehreren Bereichen; bei verschiedenen Gründen geht die Datenlücke vor."""
+    return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
+
+
+@helfer("aenderung", "0.3.3", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("aenderung", {}).items() if x in STANDARD}, **parameter}
@@ -237,7 +254,9 @@ def pruefe(k, **parameter):
             ref = b["werte"][:, davor + danach]
             per = periode(b["f"], _mittel_db(innen) - _mittel_db(ref), b["bw"], p) if innen.size and ref.size else None
             bis = b["zeiten"][e["ende"] - 1] + schritt if ende_offen else b["zeiten"][e["ende"]]
-            roh.append({**e, "von": b["zeiten"][e["beginn"]], "bis": bis, "ende_offen": ende_offen, "beginn_offen": beginn_offen,
+            grund = (grenze(b["zeiten"], e["ende"] - 1, e["ende"], schritt, k.gesperrt) if ende_offen else
+                     grenze(b["zeiten"], e["beginn"], e["beginn"] - 1, schritt, k.gesperrt) if beginn_offen else None)
+            roh.append({**e, "grund": grund, "von": b["zeiten"][e["beginn"]], "bis": bis, "ende_offen": ende_offen, "beginn_offen": beginn_offen,
                         "f_lo": float(b["f"][0]), "f_hi": float(b["f"][-1]), "periode": per})
     tol = p["tolerance_steps"] * schritt
     gruppen: list[list[dict]] = []                                              # gleiche Schaltzeiten -> ein Merkmal
@@ -267,15 +286,15 @@ def pruefe(k, **parameter):
         umfang = f"{len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}: {liste}"
         bis_text = f"{bis:{'%H:%M' if bis.date() == von.date() else '%d.%m. %H:%M'}}"
         if g[0]["ende_offen"]:
-            kz.update(ende_offen=True, ende_grund="datenende" if all(e["datenende"] for e in g) else "datenluecke")
-            danach = "Ende der Daten" if kz["ende_grund"] == "datenende" else "danach Datenlücke"
+            kz.update(ende_offen=True, ende_grund=gemeinsamer_grund([e["grund"] for e in g]))
+            danach = ("" if kz["ende_grund"] == "datenende" else "danach ") + GRUND_TEXT[kz["ende_grund"]]
             text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Abfall ist nicht beobachtet "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC bis mindestens {bis_text} UTC, {danach}; {umfang})")
             verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB"),
                        mm.punkt(f"ein Abfall ist nicht beobachtet ({danach})")]
         elif g[0]["beginn_offen"]:
-            kz.update(beginn_offen=True, beginn_grund="datenbeginn" if all(e["datenbeginn"] for e in g) else "datenluecke")
-            davor = "Beginn der Daten" if kz["beginn_grund"] == "datenbeginn" else "davor Datenlücke"
+            kz.update(beginn_offen=True, beginn_grund=gemeinsamer_grund([e["grund"] for e in g]))
+            davor = ("" if kz["beginn_grund"] == "datenbeginn" else "davor ") + GRUND_TEXT[kz["beginn_grund"]]
             text = (f"Pegel fällt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Anstieg davor ist nicht beobachtet "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC, {davor}, bis {bis_text} UTC; {umfang})")
             verlauf = [mm.punkt(f"Pegel fällt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB"),

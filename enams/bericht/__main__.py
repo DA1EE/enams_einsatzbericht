@@ -206,20 +206,25 @@ def main(argv=None) -> int:
                   "der Bericht enthält den ganzen Tag.", file=sys.stderr)
     rc = 0
     for x in mit_einsatz:
+        probe = None                                             # Zeitversatz und Kalibrier-Gegenprobe (nur mit Datenbank)
         geraet = None                                            # None = ohne Gerätedatenbank (Bericht nennt den Grund)
         if a.aus_datenbank:
-            from ..abruf import geraetedaten, AbrufFehler
+            from ..abruf import geraetedaten, gegenprobe, AbrufFehler
             from ..geraetedaten import fehlt, NICHT_ERREICHBAR
             try:
                 geraet = geraetedaten(cfg, station, x["tage"][0], x["tage"][-1])
             except AbrufFehler as e:
                 print(f"Hinweis: Gerätedaten (Kalibrierdatum, Software, Umweltdaten) nicht abgerufen: {e}", file=sys.stderr)
                 geraet = fehlt(NICHT_ERREICHBAR)
+            try:
+                probe = gegenprobe(cfg, station, x["tage"][0], x["tage"][-1], tageszips)
+            except AbrufFehler as e:
+                print(f"Hinweis: Zeitversatz und Kalibrierung nicht gegen die Gerätedatenbank geprüft: {e}", file=sys.stderr)
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
                           rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, kp_datei=a.kp_datei, ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
-                          historie=historie, aenderung=aenderung, geraetedaten=geraet)
+                          historie=historie, aenderung=aenderung, geraetedaten=geraet, gegenprobe=probe)
         start = time.time()
         try:
             e = erzeuge(auftrag, fortschritt=lambda t: print(t, file=sys.stderr, flush=True))

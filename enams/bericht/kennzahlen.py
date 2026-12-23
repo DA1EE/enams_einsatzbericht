@@ -61,6 +61,7 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, 
     k.uebersicht = [maskiert(daten.uebersicht[t], g) for t in sorted(daten.uebersicht)]
     k.traeger = [daten.traeger[t] for t in sorted(daten.traeger)]
     k.wetter = wetter
+    k.meta, k.kalibrier_paare = list(daten.zeitversatz), list(daten.kalibrier_paare)
     return k
 
 
@@ -149,18 +150,18 @@ def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime],
     if funkbetrieb:
         betroffen = {t for t in vorhanden if any(s.von <= t < s.bis for s in funkbetrieb)}
         alle |= betroffen
-        gruende[FUNKBETRIEB] = {"grund": FUNKBETRIEB, "merkmale": [], "messungen": len(betroffen),
+        gruende[FUNKBETRIEB] = {"grund": FUNKBETRIEB, "merkmale": [], "messungen": betroffen,
                                 "zeitbereiche": _vereinigen([(s.von, s.bis) for s in funkbetrieb])}
     for f in merkmale:
         if f.schwere != "fehler":
             continue
         betroffen = {t for t in vorhanden for a, b in f.spans if a <= t < b}
         alle |= betroffen
-        g = gruende.setdefault(f.typ, {"grund": f.typ, "merkmale": [], "messungen": 0, "zeitbereiche": []})
+        g = gruende.setdefault(f.typ, {"grund": f.typ, "merkmale": [], "messungen": set(), "zeitbereiche": []})
         g["merkmale"].append(f.nr)
-        g["messungen"] += len(betroffen)
+        g["messungen"] |= betroffen                            # überlappende Merkmale zählen eine Messung einmal
         g["zeitbereiche"] = _vereinigen(g["zeitbereiche"] + list(f.spans))
-    return alle, list(gruende.values())
+    return alle, [{**g, "messungen": len(g["messungen"])} for g in gruende.values()]
 
 
 def _vereinigen(spans: list[tuple[dt.datetime, dt.datetime]]) -> list[tuple[dt.datetime, dt.datetime]]:

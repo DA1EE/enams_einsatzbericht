@@ -233,7 +233,7 @@ def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Co
 
 def ki_ohne_befund(katalog: dict[str, Kategorie], merkmale: list, ohne: set[str] = frozenset()) -> list[dict]:
     """Negative Ergebnisse: umgesetzte Kategorien, deren Erkennung gelaufen ist und kein Merkmal geliefert hat.
-    ohne: Kategorien, die in diesem Zeitraum nichts zu prüfen hatten (z. B. Eingriffswirkung ohne Eingriffe)."""
+    ohne: Kategorien, die nicht prüfbar waren (erkenner.nicht_pruefbar); sie stehen in ki_nicht_geprueft."""
     from . import erkenner as _  # noqa: F401
     from .helfer import alle
     helfer = alle()
@@ -248,6 +248,12 @@ def ki_ohne_befund(katalog: dict[str, Kategorie], merkmale: list, ohne: set[str]
                     **({"verfahren": " ".join(k.erkennung["verfahren"].split())} if k.erkennung.get("verfahren") else {}),
                     "geprueft_durch": f"{h.name} {h.version}" if h else k.erkennung.get("helfer")})
     return out
+
+
+def ki_nicht_geprueft(katalog: dict[str, Kategorie], gruende: dict[str, str]) -> list[dict]:
+    """Umgesetzte Kategorien, die in diesem Zeitraum nicht prüfbar waren (Daten fehlen, Zeitraum zu kurz), mit Grund."""
+    return [{"kategorie": s, "titel": katalog[s].titel, "grund": gruende[s]} for s in sorted(gruende)
+            if s in katalog and katalog[s].status == "umgesetzt"]
 
 
 def oeffne_lesend(pfad: str | Path) -> sqlite3.Connection | None:

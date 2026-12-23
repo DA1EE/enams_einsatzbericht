@@ -18,11 +18,12 @@ STANDARD = {"window_min": 30, "threshold_db": 3.0, "min_measurements": 2}
 
 
 def _median(sp, von, bis):
-    j = [i for i, t in enumerate(sp.zeiten_utc) if von <= t < bis]
+    """Median des Pegels und Zahl der Messungen mit Pegel (maskierte Messungen zählen nicht)."""
+    j = [i for i, t in enumerate(sp.zeiten_utc) if von <= t < bis and np.isfinite(sp.werte_dbuvm[:, i]).any()]
     return (float(np.nanmedian(sp.werte_dbuvm[:, j])), len(j)) if j else (np.nan, 0)
 
 
-@helfer("eingriffe", "0.3.0", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
+@helfer("eingriffe", "0.3.1", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich", ("EINGRIFF_WIRKUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **k.cfg.get("eingriffe", {}), **parameter}
     w = dt.timedelta(minutes=p["window_min"])
@@ -40,9 +41,10 @@ def pruefe(k, **parameter):
                 d = nach - vor
                 if abs(d) >= p["threshold_db"]:
                     bereich = f"{sp.frequenzen_hz[0] / 1e6:.2f}–{sp.frequenzen_hz[-1] / 1e6:.2f} MHz".replace(".", ",")
+                    betrag = f"{abs(d):.1f}".replace(".", ",")          # nur die Zahl, nicht den Gerätenamen
                     out.append(mm.Merkmal("Wirkung Eingriff", "info",
                                           f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {was}): Rauschpegel {bereich} "
-                                          f"{'sinkt' if d < 0 else 'steigt'} um {abs(d):.1f} dB".replace(".", ","),
+                                          f"{'sinkt' if d < 0 else 'steigt'} um {betrag} dB",
                                           [(t - w, t + w)], kategorie="EINGRIFF_WIRKUNG",
                                           kennzahlen={"eingriff": e.buchstabe, "schaltvorgang": was, "differenz_db": round(d, 1),
                                                       "vorher_db": round(vor, 1), "nachher_db": round(nach, 1),

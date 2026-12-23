@@ -221,3 +221,53 @@ def test_lade_und_kontext_maskieren_funkbetrieb(tmp_path, cfg):
     assert k.dcf[k.dcf.zeit.isin(d.gesperrt)][["traeger", "rauschen"]].isna().all().all()
     _, ungueltig = kz_mod.ungueltige_messungen([], d.vorhanden, d.funkbetrieb)
     assert ungueltig[0]["grund"] == "Funkbetrieb" and ungueltig[0]["messungen"] == len(d.gesperrt)
+
+
+def _band(werte):
+    from enams.modell import Spektren
+    zeiten = [t(1, 0) + dt.timedelta(minutes=10 * i) for i in range(len(werte))]
+    pegel = np.tile(np.array(werte, float), (60, 1)) + np.random.default_rng(3).normal(0, 0.1, (60, len(werte)))
+    return Spektren(332, "RMS", np.linspace(3.5e6, 3.8e6, 60), zeiten, pegel, 305.17, "csv")
+
+
+@pytest.mark.parametrize("stufe, seite, text", [([10] * 20 + [22] * 30, "ende", "danach Funkbetrieb"),
+                                                ([22] * 30 + [10] * 20, "beginn", "davor Funkbetrieb")])
+def test_aenderung_nennt_funkbetrieb_statt_datenluecke(stufe, seite, text):
+    """Endet die Beobachtung an einer gesperrten Messung, ist der Grund Funkbetrieb und keine Datenlücke."""
+    from enams.bericht.daten import maskiert
+    from enams.erkenner import Kontext
+    from enams.helfer import aenderung
+    sp = _band(stufe)
+    gesperrt = set(sp.zeiten_utc[35:42] if seite == "ende" else sp.zeiten_utc[8:15])
+    f = aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[t(1, 0).date()], raster_min=10, spektren=[maskiert(sp, gesperrt)],
+                                 gesperrt=gesperrt))
+    assert [x.kennzahlen[f"{seite}_grund"] for x in f] == ["funkbetrieb"]
+    assert text in f[0].text and "Datenlücke" not in f[0].text
+
+
+def test_eingriff_im_funkbetrieb_nicht_messbar_und_name_unveraendert(cfg):
+    """Gesperrte Messungen zählen nicht zu min_measurements; Punkte im Gerätenamen bleiben stehen."""
+    from enams.bericht.daten import maskiert
+    from enams.bericht.erzeugen import _eingriff_zeilen
+    from enams.erkenner import Kontext
+    from enams.helfer import eingriffe
+    sp = _band([10] * 25 + [20] * 25)
+    e = _e(sp.zeiten_utc[25], "ausgeschaltet", geraet="Fa. Meier 2.0", funk=False, buchstabe="b")
+    kontext = lambda s: Kontext(cfg=cfg, tage=[t(1, 0).date()], raster_min=10, spektren=[s], eingriffe=[e])  # noqa: E731
+    f = eingriffe.pruefe(kontext(sp))
+    assert len(f) == 1 and "Fa. Meier 2.0 ausgeschaltet" in f[0].text and "um 10,0 dB" in f[0].text
+    gesperrt = set(sp.zeiten_utc[24:40])                                         # davor 2 Messungen, danach keine
+    assert eingriffe.pruefe(kontext(maskiert(sp, gesperrt))) == []
+    vorhanden = set(sp.zeiten_utc)
+    assert _eingriff_zeilen([e], [], vorhanden, cfg)[0]["messbar"]
+    assert not _eingriff_zeilen([e], [], vorhanden - gesperrt, cfg)[0]["messbar"]
+
+
+def test_ungueltige_messungen_ueberlappend_nur_einmal():
+    from enams.bericht.kennzahlen import ungueltige_messungen
+    from enams.merkmale import Merkmal
+    zeiten = {t(1, 0) + dt.timedelta(minutes=10 * i) for i in range(20)}
+    f = [Merkmal("Gerätefehler", "fehler", "", [(t(1, 0), t(1, 1, 40))], nr=1),
+         Merkmal("Gerätefehler", "fehler", "", [(t(1, 0, 50), t(1, 2, 30))], nr=2)]
+    alle, gruende = ungueltige_messungen(f, zeiten)
+    assert len(alle) == 15 and gruende[0]["messungen"] == 15 and gruende[0]["merkmale"] == [1, 2]

@@ -19,8 +19,10 @@ erkennung:
   funktion: enams.erkenner.zeitversatz
   helfer: zeitversatz
   status: umgesetzt
+  verfahren: >-
+    Nur mit Zugriff auf die Gerätedatenbank: Versatz je Messung, gemeldet wird jede Änderung gegenüber der Messung davor.
   parameter: []
   liefert: [Zeitpunkt des Sprungs, neuer Versatz in Minuten]
 beispiele: []
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-23

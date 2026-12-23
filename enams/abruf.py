@@ -16,7 +16,8 @@ from pathlib import Path
 from . import __version__
 from .konfig import lade, LOKAL_PFAD, DEFAULT_PFAD
 from .quellen import datenbank as db
-from .quellen.tagesdateien import abgleich
+from .quellen.csv_dateien import zeiten_aus_tageszip
+from .quellen.tagesdateien import abgleich, herkunft
 
 UTC = dt.timezone.utc
 STATUS = {"geraet": "Tagesdatei des Geräts, bleibt unverändert",
@@ -91,6 +92,50 @@ def geraetedaten(cfg: dict, station: int, von: dt.date, bis: dt.date) -> dict:
         raise
     except Exception as e:                                   # pymysql: Abfrage
         raise AbrufFehler(f"Gerätedaten nicht lesbar: {e}") from None
+    finally:
+        conn.close()
+
+
+def _verteilt(werte: list, anzahl: int) -> list:
+    """Höchstens anzahl Werte, gleichmäßig über die Liste verteilt, mit erstem und letztem."""
+    if anzahl <= 0 or not werte:
+        return []
+    if anzahl == 1:
+        return [werte[len(werte) // 2]]
+    n = min(anzahl, len(werte))
+    return [werte[round(i * (len(werte) - 1) / max(n - 1, 1))] for i in range(n)]
+
+
+def gegenprobe(cfg: dict, station: int, von: dt.date, bis: dt.date, ordner: Path) -> dict:
+    """Angaben aus der Gerätedatenbank für die Helfer zeitversatz und kalibrierung, Tage von..bis (einschließlich):
+    {"zeitversatz": [je Messung], "stichproben": {Tag: {Messzeit: RMS-Spektrum in dBµV/m}}}.
+
+    Stichproben gibt es nur zu Tagesdateien des Geräts: Vom Programm erzeugte stammen selbst aus der Datenbank, der
+    Vergleich ergäbe immer Übereinstimmung. Je Tag findings.calibration_samples_per_day Messungen, über den Tag
+    verteilt; volle Spektren aller Messungen wären rund 60 MB je Tag. Fehler als AbrufFehler."""
+    conn = _verbinde(cfg)
+    try:
+        c = cfg["database"]
+        fehlend = db.pruefe_schema(conn, c["database"], c["table_measurements"], ["M_Start", "M_Times", "Bin_Count", "PowerSpectrum_RMS"])
+        if fehlend:
+            raise AbrufFehler(f"Tabelle {c['table_measurements']} ohne erwartete Spalten: {', '.join(fehlend)}")
+        anfang = dt.datetime.combine(von, dt.time(), UTC)
+        zeilen = db.lese_zeitversatz(conn, cfg, station, anfang, dt.datetime.combine(bis + dt.timedelta(days=1), dt.time(), UTC))
+        schluessel = {z["messzeit_utc"]: z["M_Start"] for z in zeilen}
+        anzahl, stichproben = int(cfg["findings"].get("calibration_samples_per_day", 4)), {}
+        for i in range((bis - von).days + 1):
+            tag = von + dt.timedelta(days=i)
+            datei = Path(ordner) / f"{station}_{tag}.zip"
+            if not datei.exists() or herkunft(datei) is not None:
+                continue
+            gemeinsam = [t for t in zeiten_aus_tageszip(datei, mit_ergaenzung=False) if t in schluessel]
+            if werte := db.lese_rms(conn, cfg, station, [schluessel[t] for t in _verteilt(gemeinsam, anzahl)]):
+                stichproben[tag] = werte
+        return {"zeitversatz": zeilen, "stichproben": stichproben}
+    except AbrufFehler:
+        raise
+    except Exception as e:                                   # pymysql: Abfrage
+        raise AbrufFehler(f"Gegenprobe nicht möglich: {e}") from None
     finally:
         conn.close()
 
