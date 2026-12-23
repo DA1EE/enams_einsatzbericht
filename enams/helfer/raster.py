@@ -65,6 +65,7 @@ Kanalraster), mittags kein Raster (Dämpfung der Raumwelle). Breite Linien: 160 
 → 15,96 kHz, Linien ca. 3–4 kHz breit und 3–6 dB über dem Boden (erst ab Version 0.3.0 erkannt).
 """
 from __future__ import annotations
+from bisect import insort
 import datetime as dt
 from collections import Counter
 from fractions import Fraction
@@ -106,13 +107,46 @@ def _plaetze(fk: np.ndarray, d: float, f0: float, tol: float) -> tuple[np.ndarra
     return n, np.abs(fk - f0 - n * d) <= tol
 
 
+BLOCK_WERTE = 32_000                    # Zwischenwerte je Rechenblock (float64: 256 kB), passt in den L2-Cache eines Kerns
+
+
+def _bloecke(anzahl: int, breite: int) -> list[slice]:
+    """Zeilen 0 … anzahl in Blöcke mit höchstens BLOCK_WERTE Werten (breite je Zeile) teilen. Große Zwischenfelder
+    passen nicht in den Cache; die parallelen Prozesse je Tag bremsen sich dann am Arbeitsspeicher gegenseitig aus."""
+    n = max(1, BLOCK_WERTE // max(1, breite))
+    return [slice(a, min(a + n, anzahl)) for a in range(0, anzahl, n)]
+
+
+def _kohaerenz(kand: np.ndarray, fk: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """R(d) = |Σ w·exp(2πi·f/d)| je Kandidatenabstand. Phase in float64 auf eine Periode reduziert, dann cos/sin in
+    float32 (gleiches Ergebnis auf etwa 1e-7, rund dreimal schneller; wichtig für die Suche über den ganzen Messbereich).
+    einsum statt @, weil BLAS eigene Threads startet und sich die parallelen Prozesse je Tag dann ausbremsen."""
+    w32 = w.astype(np.float32)
+    out = np.empty(kand.size, np.float32)
+    for teil in _bloecke(kand.size, fk.size):
+        x = np.multiply.outer(1.0 / kand[teil], fk)
+        x -= np.floor(x)
+        x *= 2 * np.pi
+        th = x.astype(np.float32)
+        out[teil] = np.hypot(np.einsum("ij,j->i", np.cos(th), w32), np.einsum("ij,j->i", np.sin(th), w32))
+    return out.astype(float)
+
+
 def _raster_nahe(fk: np.ndarray, d0: float, tol: float, span: float) -> tuple[float, float, int] | None:
     """Raster mit Abstand in d0 ± 0,5 %, das die meisten Spitzen trägt (ungewichtet gezählt, jede Spitze als möglicher
     Anker), danach f = f0 + n·d angepasst. Rückgabe (Abstand, Versatz, belegte Plätze) oder None."""
     schritt = max(tol * d0 / (4 * span), 1.0)
     ds = np.arange(d0 * 0.995, d0 * 1.005 + schritt / 2, schritt)
-    rest = (fk[None, :, None] - fk[None, None, :]) / ds[:, None, None]
-    zahl = (np.abs(rest - np.round(rest)) * ds[:, None, None] <= tol).sum(axis=2)
+    diff = fk[None, :, None] - fk[None, None, :]
+    zahl = []
+    for teil in _bloecke(ds.size, fk.size ** 2):
+        d = ds[teil, None, None]
+        rest = diff / d
+        rest -= np.round(rest)
+        np.abs(rest, out=rest)
+        rest *= d
+        zahl.append((rest <= tol).sum(axis=2))
+    zahl = np.concatenate(zahl)
     i, j = np.unravel_index(int(np.argmax(zahl)), zahl.shape)
     d, f0 = float(ds[i]), float(fk[j])
     for _ in range(2):
@@ -157,15 +191,7 @@ def raster_suche(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict) -> dict | 
         return None
     kand = _kandidaten(p["min_khz"] * 1e3, p["max_khz"] * 1e3, span)
     w = _gewichte(erh, p)
-    # R(d) = |Σ w·exp(2πi·f/d)|; Phase in float64 auf eine Periode reduziert, dann cos/sin in float32 (gleiches Ergebnis
-    # auf etwa 1e-7, rund dreimal schneller; wichtig für die Suche über den ganzen Messbereich). einsum statt @, weil
-    # BLAS eigene Threads startet und sich die parallelen Prozesse je Tag dann gegenseitig ausbremsen.
-    x = np.multiply.outer(1.0 / kand, fk)
-    x -= np.floor(x)
-    x *= 2 * np.pi
-    th = x.astype(np.float32)
-    w32 = w.astype(np.float32)
-    R = np.hypot(np.einsum("ij,j->i", np.cos(th), w32), np.einsum("ij,j->i", np.sin(th), w32)).astype(float)
+    R = _kohaerenz(kand, fk, w)
     if R.max() < p["min_coherence"]:
         return None
     j = int(np.where(R >= 0.9 * R.max())[0].max())
@@ -452,12 +478,12 @@ def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float,
                 if beste is None or rang < beste[0]:
                     beste = (rang, g, v[0])
         if beste is None:
-            g, m = {"schluessel": schluessel, "treffer": []}, Fraction(1)
+            g, m = {"schluessel": schluessel, "treffer": [], "von": np.inf, "bis": -np.inf}, Fraction(1)
+            _summen(g)
             gruppen.append(g)
         else:
             g, m = beste[1], beste[2]
-        g["treffer"].append((t, e, m))
-        _aktualisiere(g)
+        _anhaengen(g, t, e, m)
     vereint = True
     while vereint:
         vereint = False
@@ -478,6 +504,34 @@ def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float,
             if vereint:
                 break
     return [(g["schluessel"], g["treffer"]) for g in gruppen]
+
+
+def _summen(g: dict) -> None:
+    """Zahl je Stufe sowie sortierte Grundabstände und Toleranzen aller Treffer, Grundlage für _anhaengen."""
+    g["zahl"] = Counter(m for _, _, m in g["treffer"])
+    g["abstaende"] = sorted(e["abstand_khz"] / m for _, e, m in g["treffer"])
+    g["toleranzen"] = sorted(e.get("toleranz_rel", 0.0) for _, e, _ in g["treffer"])
+
+
+def _median_sortiert(werte: list[float]) -> float:
+    n = len(werte)
+    return float(werte[n // 2] if n % 2 else (werte[n // 2 - 1] + werte[n // 2]) / 2)
+
+
+def _anhaengen(g: dict, t: dt.datetime, e: dict, m: Fraction) -> None:
+    """Treffer aufnehmen; gleiches Ergebnis wie _aktualisiere, aber ohne alle Treffer neu auszuwerten (sonst wächst der
+    Aufwand quadratisch mit dem Zeitraum). Nur wenn die häufigste Stufe wechselt, wird die Gruppe neu bestimmt."""
+    g["treffer"].append((t, e, m))
+    zahl = g["zahl"]
+    zahl[m] += 1
+    if max(zahl, key=lambda x: (zahl[x], x)) != 1:
+        _aktualisiere(g)
+        _summen(g)
+        return
+    insort(g["abstaende"], e["abstand_khz"] / m)
+    insort(g["toleranzen"], e.get("toleranz_rel", 0.0))
+    g["von"], g["bis"] = min(g["von"], e["von_mhz"]), max(g["bis"], e["bis_mhz"])
+    g["basis"], g["toleranz"] = _median_sortiert(g["abstaende"]), _median_sortiert(g["toleranzen"])
 
 
 def _aktualisiere(g: dict) -> None:
@@ -545,7 +599,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.6.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.6.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
