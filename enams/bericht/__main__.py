@@ -9,6 +9,7 @@
   python -m enams.bericht --day-zips <Ordner> --weeks --model qwen4         (KI-Interpretation mit einem anderen Modell)
   python -m enams.bericht --models                                          (konfigurierte Sprachmodelle auflisten)
   python -m enams.bericht --day-zips <Ordner> --weeks --image-format png    (alle Diagramme als PNG)
+  python -m enams.bericht --day-zips <Ordner> --weeks --output-format both  (Bericht und Anhang als PDF und als HTML)
 
 Zeitraum: --from/--to oder --weeks; mit --deployment ohne Zeitraum der ganze Einsatz (laufend: bis heute), mit Zeitraum
 dessen Tage im Einsatz. --deployment nimmt Nummer, Standort (oder eindeutigen Teil davon) oder „latest“; --deployments
@@ -73,7 +74,10 @@ def main(argv=None) -> int:
     z = ap.add_mutually_exclusive_group()
     z.add_argument("--raw-data", dest="rohdaten", action="store_true", default=None, help="Rohdaten-ZIP anlegen (Default: report.raw_data_zip_manual, aus)")
     z.add_argument("--no-raw-data", dest="rohdaten", action="store_false", help="kein Rohdaten-ZIP, auch wenn report.raw_data_zip_manual es vorsieht")
-    ap.add_argument("--html-only", dest="nur_html", action="store_true", help="kein PDF erzeugen")
+    f = ap.add_mutually_exclusive_group()
+    f.add_argument("--output-format", dest="ausgabeformat", choices=("pdf", "html", "both"), default="pdf",
+                   help="Dateiformat von Bericht und Anhang: pdf, html oder both (beide); Default: %(default)s")
+    f.add_argument("--html-only", dest="ausgabeformat", action="store_const", const="html", help="wie --output-format html")
     ap.add_argument("--image-format", dest="bildformat", choices=("webp", "png"), default="webp",
                     help="Format der Diagramme im Bericht: webp (verlustfrei als WebP, im PDF die Wochen-Spektren als "
                          "Vektorgrafik SVG; kleiner) oder png (alle als PNG wie bis Version 0.13.0); Default: %(default)s")
@@ -223,7 +227,8 @@ def main(argv=None) -> int:
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
-                          rohdaten_zip=a.rohdaten, pdf=not a.nur_html, wetter_datei=a.wetter_datei, kp_datei=a.kp_datei, ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
+                          rohdaten_zip=a.rohdaten, pdf=a.ausgabeformat != "html", html=a.ausgabeformat != "pdf",
+                          wetter_datei=a.wetter_datei, kp_datei=a.kp_datei, ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
                           historie=historie, aenderung=aenderung, geraetedaten=geraet, gegenprobe=probe)
         start = time.time()
         try:

@@ -356,8 +356,12 @@ def argumente(p: dict, cfg: dict | None = None, wurzeln: list[Path] | None = Non
         a += ["--bands", *baender]
     if p.get("bildformat") == "png":
         a.append("--image-format=png")
-    if p.get("nur_html"):
+    if p.get("nur_html"):                                 # Feld der Seite bis 0.31.0
         a.append("--html-only")
+    elif (ausgabeformat := _text(p, "ausgabeformat")) and ausgabeformat != "pdf":
+        if ausgabeformat not in ("html", "both"):
+            raise Eingabefehler(f"Unbekanntes Ausgabeformat „{ausgabeformat}“ (pdf, html oder both).")
+        a.append(f"--output-format={ausgabeformat}")
     if wetter := _text(p, "wetterdatei"):
         a.append(f"--weather-file={wetter}")
     if kp := _text(p, "kpdatei"):

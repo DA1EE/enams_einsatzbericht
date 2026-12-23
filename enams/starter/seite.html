@@ -217,7 +217,13 @@ dialog.auswahl::backdrop { background: rgb(0 0 0 / .35); }
             <option value="png">PNG (wie bis Version 0.13.0)</option>
           </select>
         </label>
-        <label class="check"><input type="checkbox" id="nur_html"><span>Nur HTML, kein PDF</span></label>
+        <label>Dateien für Bericht und Anhang
+          <select id="ausgabeformat">
+            <option value="pdf">nur PDF (Standard)</option>
+            <option value="html">nur HTML</option>
+            <option value="both">PDF und HTML</option>
+          </select>
+        </label>
         <div class="feld">
           <label for="wetterdatei">Gespeicherte Wetterdaten</label>
           <div class="pfad">
@@ -325,7 +331,7 @@ function formular() {
     tageszips: $("tageszips").value.trim(), geraetebuch: geraetebuch(), eingriffe: eingriffe(), datenbank: $("datenbank").checked,
     zeitraum: wert("zeitraum"), einsatz: $("einsatz").value, von: $("von").value, bis: $("bis").value, wochen: $("wochen").value,
     ki: $("ki").checked, modell: $("modell").value, rohdaten: $("rohdaten").checked, schlafsperre: $("schlafsperre").checked,
-    baender: baenderGeaendert ? gewaehlteBaender() : null, bildformat: $("bildformat").value, nur_html: $("nur_html").checked,
+    baender: baenderGeaendert ? gewaehlteBaender() : null, bildformat: $("bildformat").value, ausgabeformat: $("ausgabeformat").value,
     wetterdatei: $("wetterdatei").value.trim(), kpdatei: $("kpdatei").value.trim(), ausgabe: $("ausgabe").value.trim(),
   };
 }
@@ -672,11 +678,12 @@ async function init() {
   setzeRadio("art", g.art || "neu");
   setzeRadio("zeitraum", g.zeitraum || "einsatz");
   for (const k of ["von", "bis", "wochen", "wetterdatei", "kpdatei"]) if (g[k] != null) $(k).value = g[k];
-  for (const k of ["datenbank", "ki", "nur_html"]) if (typeof g[k] === "boolean") $(k).checked = g[k];
+  for (const k of ["datenbank", "ki"]) if (typeof g[k] === "boolean") $(k).checked = g[k];
   $("rohdaten").checked = typeof g.rohdaten === "boolean" ? g.rohdaten : opt.rohdaten;
   $("schlafsperre").checked = opt.schlafsperre && (typeof g.schlafsperre === "boolean" ? g.schlafsperre : true);
   $("schlafsperre_feld").hidden = !opt.schlafsperre;
   if (g.bildformat) $("bildformat").value = g.bildformat;
+  if (g.ausgabeformat) $("ausgabeformat").value = g.ausgabeformat;
 
   for (const m of opt.modelle) {
     option($("modell"), m.name, `${m.name} – ${m.anbieter}${m.modell ? " · " + m.modell : ""}${m.standard ? "  (Standard)" : ""}${m.aktiv ? "" : "  (abgeschaltet)"}`, { disabled: !m.aktiv });

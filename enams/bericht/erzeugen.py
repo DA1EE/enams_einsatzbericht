@@ -1,8 +1,8 @@
 """Bericht zusammensetzen: Kennzahlen, Merkmale und Diagramme in die HTML-Vorlage, daraus PDF mit WeasyPrint.
 
 Ausgabe je Bericht (Dateinamen nach Architektur 7d):
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Bericht.pdf   (und .html)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Anhang.pdf    (und .html; Anhänge A–E, ab Template-Version 0.19.0)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Bericht.pdf   (und/oder .html)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Anhang.pdf    (und/oder .html; Anhänge A–E, ab Template-Version 0.19.0)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Rohdaten.zip  (optional)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Wetter-<Dienst>.json (unveränderte Antwort des Wetterdienstes, wenn
                                                                           Wetterdaten vorliegen; mit --weather-file wiederverwendbar)
@@ -67,7 +67,8 @@ class Auftrag:
     bericht_id: uuid.UUID | None = None
     version: int = 1
     rohdaten_zip: bool | None = None          # None = Konfiguration report.raw_data_zip_manual
-    pdf: bool = True
+    pdf: bool = True                          # Bericht und Anhang als PDF
+    html: bool = True                         # … und als HTML (Kommandozeile: --output-format, dort Default nur PDF)
     erzeugt_utc: dt.datetime | None = None
     wetter_datei: Path | None = None          # gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) statt neuem Abruf
     kp_datei: Path | None = None              # gespeicherter Kp-Index (…_Kp-gfz.json oder Rohdaten-ZIP) statt neuem Abruf
@@ -524,13 +525,14 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> 
 def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, stoerbilder: list, katalog: dict, standort: dict,
                     kp, cfg: dict, a: Auftrag) -> tuple[dict, list[str]]:
     """Alle Diagramme als data-URI, auf report.diagram_workers Prozesse verteilt. Rückgabe: (Bilder für die Vorlage,
-    Wochen-Spektren für das PDF als SVG; webp: im HTML Rasterbild, dort kleiner)."""
+    Wochen-Spektren für das PDF als SVG; webp: im HTML Rasterbild, dort kleiner, ohne HTML gar nicht gezeichnet)."""
     aufgaben = {("dcf77",): lambda: diagramme.dcf77(d, kennzeichen, cfg)}
     wochen = [(band, woche) for band in baender for woche in diagramme.wochen(tage)]
     svg = a.pdf and a.bildformat == "webp"
     for i, (band, woche) in enumerate(wochen):
         aufgaben["wasserfall", i] = lambda b=band, w=woche: diagramme.wochenvergleich(d, b, w, kennzeichen, standort)
-        aufgaben["spektren", i] = lambda b=band, w=woche: diagramme.wochen_spektren(d, b, w, kennzeichen, cfg, vektor=False)
+        if a.html or not svg:
+            aufgaben["spektren", i] = lambda b=band, w=woche: diagramme.wochen_spektren(d, b, w, kennzeichen, cfg, vektor=False)
         if svg:
             aufgaben["svg", i] = lambda b=band, w=woche: diagramme.wochen_spektren(d, b, w, kennzeichen, cfg, vektor=True)
     for t in tage:
@@ -545,7 +547,7 @@ def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, stoerb
     fertig = dict(zip(aufgaben, parallel.ausfuehren([lambda f=f: _bild(f(), a.bildformat) for f in aufgaben.values()], prozesse)))
     bilder = {"dcf77": fertig["dcf77",],
               "baender": [{"band": band, "woche": diagramme.wochen_titel(woche), "wasserfall": fertig["wasserfall", i],
-                           "spektren": fertig["spektren", i]} for i, (band, woche) in enumerate(wochen)],
+                           "spektren": fertig.get(("spektren", i))} for i, (band, woche) in enumerate(wochen)],
               "tage": [{"tag": t, "bild": fertig["tag", t], "baender": fertig["tag_baender", t]} for t in tage],
               "kp_index": fertig.get(("kp_index",)), "stoerbild_verlauf": fertig.get(("stoerbild_verlauf",))}
     return bilder, [fertig["svg", i] for i in range(len(wochen))] if svg else []
@@ -586,6 +588,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
 
     if a.bildformat not in BILDFORMATE:
         raise ValueError(f"Unbekanntes Bildformat {a.bildformat!r} (möglich: {', '.join(BILDFORMATE)})")
+    if not (a.pdf or a.html):
+        raise ValueError("Kein Ausgabeformat gewählt (PDF, HTML oder beide)")
     fortschritt("Zeichne Diagramme …")
     bilder, spektren_pdf = _zeichne_bilder(d, baender, tage, kennzeichen, stoerbilder, katalog, standort, kp, cfg, a)
 
@@ -671,8 +675,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                        "sturm_ab": kp_mod.STURM_AB},
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
         "anhang_anker": ANHANG_ANKER,
-        "dateien": {"pdf": name("Bericht", "pdf"), "html": name("Bericht", "html"), "protokoll": name("Protokoll", "json"),
-                    "anhang_html": name("Anhang", "html"), "anhang_pdf": name("Anhang", "pdf") if a.pdf else None,
+        "dateien": {"pdf": name("Bericht", "pdf") if a.pdf else None, "html": name("Bericht", "html") if a.html else None,
+                    "protokoll": name("Protokoll", "json"),
+                    "anhang_html": name("Anhang", "html") if a.html else None, "anhang_pdf": name("Anhang", "pdf") if a.pdf else None,
                     "pruefsummen": name("Pruefsummen", "sha256"),
                     "wetter": dateien["wetter"].name if "wetter" in dateien else None,
                     "kp": dateien["kp"].name if "kp" in dateien else None},
@@ -684,10 +689,12 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     namen = kontext["dateien"]
 
     fortschritt("Erzeuge Anhang …")                             # zuerst: der Bericht nennt die Prüfsummen des Anhangs
-    dateien["anhang_html"] = a.ausgabe / namen["anhang_html"]
-    dateien["anhang_html"].write_text(
-        glossar_verlinken(vorlage_anhang.render(**kontext, bericht_href=namen["html"]), glossar), encoding="utf-8")
-    kontext["anhang_sha256"] = {"html": sha256(str(dateien["anhang_html"])), "pdf": None}
+    kontext["anhang_sha256"] = {"html": None, "pdf": None}
+    if a.html:
+        dateien["anhang_html"] = a.ausgabe / namen["anhang_html"]
+        dateien["anhang_html"].write_text(
+            glossar_verlinken(vorlage_anhang.render(**kontext, bericht_href=namen["html"]), glossar), encoding="utf-8")
+        kontext["anhang_sha256"]["html"] = sha256(str(dateien["anhang_html"]))
     if a.pdf:
         from weasyprint import HTML
         bilder_pdf = bilder                                      # Wochen-Spektren (Anhang D) im PDF als Vektorgrafik
@@ -698,12 +705,12 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         HTML(string=anhang_pdf, base_url=None).write_pdf(dateien["anhang_pdf"])    # ohne base_url bleiben Links relativ
         kontext["anhang_sha256"]["pdf"] = sha256(str(dateien["anhang_pdf"]))
 
-    fortschritt("Erzeuge HTML …")
     bericht = lambda anhang, **mehr: glossar_verlinken(                        # noqa: E731
         vorlage.render(**{**kontext, **mehr, "anhang_href": anhang}), glossar, anhang)
-    html = bericht(namen["anhang_html"])
-    dateien["html"] = a.ausgabe / namen["html"]
-    dateien["html"].write_text(html, encoding="utf-8")
+    if a.html:
+        fortschritt("Erzeuge HTML …")
+        dateien["html"] = a.ausgabe / namen["html"]
+        dateien["html"].write_text(bericht(namen["anhang_html"]), encoding="utf-8")
 
     if a.pdf:                                                    # vor dem Protokoll: ein Protokoll heißt „Version fertig“
         fortschritt("Erzeuge PDF …")
