@@ -32,7 +32,7 @@ from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import geraetebuch as gb_mod, kp_index as kp_mod, wetter as wetter_mod
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
-from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod
+from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, parallel
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
 
@@ -124,6 +124,7 @@ def ohne_geheimnisse(cfg: dict) -> dict:
 
 
 BILDFORMATE = ("webp", "png")
+DIAGRAMM_PROZESSE = 6      # Default für report.diagram_workers; 9 Tage, 10 Bänder: 92 s nacheinander, 21 s mit 6 Prozessen
 WEBP_AUFWAND = 4          # Kompressionsaufwand 0–6 (Pillow „method“); KW 48: Stufe 4 8,8 MB in 13 s, Stufe 6 7,9 MB in 126 s
 
 
@@ -520,6 +521,36 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> 
     return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder), nicht_pruefbar(k))
 
 
+def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, stoerbilder: list, katalog: dict, standort: dict,
+                    kp, cfg: dict, a: Auftrag) -> tuple[dict, list[str]]:
+    """Alle Diagramme als data-URI, auf report.diagram_workers Prozesse verteilt. Rückgabe: (Bilder für die Vorlage,
+    Wochen-Spektren für das PDF als SVG; webp: im HTML Rasterbild, dort kleiner)."""
+    aufgaben = {("dcf77",): lambda: diagramme.dcf77(d, kennzeichen, cfg)}
+    wochen = [(band, woche) for band in baender for woche in diagramme.wochen(tage)]
+    svg = a.pdf and a.bildformat == "webp"
+    for i, (band, woche) in enumerate(wochen):
+        aufgaben["wasserfall", i] = lambda b=band, w=woche: diagramme.wochenvergleich(d, b, w, kennzeichen, standort)
+        aufgaben["spektren", i] = lambda b=band, w=woche: diagramme.wochen_spektren(d, b, w, kennzeichen, cfg, vektor=False)
+        if svg:
+            aufgaben["svg", i] = lambda b=band, w=woche: diagramme.wochen_spektren(d, b, w, kennzeichen, cfg, vektor=True)
+    for t in tage:
+        aufgaben["tag", t] = lambda t=t: diagramme.tages_wasserfall(d, t, standort)
+        aufgaben["tag_baender", t] = lambda t=t: diagramme.tages_baender(d, t, standort)
+    if kp is not None:
+        aufgaben["kp_index",] = lambda: diagramme.kp_index(kp, tage)
+    if stoerbilder:
+        aufgaben["stoerbild_verlauf",] = lambda: diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort)
+
+    prozesse = int(cfg.get("report", {}).get("diagram_workers", DIAGRAMM_PROZESSE))
+    fertig = dict(zip(aufgaben, parallel.ausfuehren([lambda f=f: _bild(f(), a.bildformat) for f in aufgaben.values()], prozesse)))
+    bilder = {"dcf77": fertig["dcf77",],
+              "baender": [{"band": band, "woche": diagramme.wochen_titel(woche), "wasserfall": fertig["wasserfall", i],
+                           "spektren": fertig["spektren", i]} for i, (band, woche) in enumerate(wochen)],
+              "tage": [{"tag": t, "bild": fertig["tag", t], "baender": fertig["tag_baender", t]} for t in tage],
+              "kp_index": fertig.get(("kp_index",)), "stoerbild_verlauf": fertig.get(("stoerbild_verlauf",))}
+    return bilder, [fertig["svg", i] for i in range(len(wochen))] if svg else []
+
+
 def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     cfg = a.cfg
     bc = cfg.get("report", {})
@@ -556,22 +587,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     if a.bildformat not in BILDFORMATE:
         raise ValueError(f"Unbekanntes Bildformat {a.bildformat!r} (möglich: {', '.join(BILDFORMATE)})")
     fortschritt("Zeichne Diagramme …")
-    _bild_ = lambda png: _bild(png, a.bildformat)  # noqa: E731
-    bilder = {"dcf77": _bild_(diagramme.dcf77(d, kennzeichen, cfg)), "baender": []}
-    spektren_pdf: list[str] = []      # Wochen-Spektren für das PDF als SVG (webp: im HTML Rasterbild, dort kleiner)
-    for band in baender:
-        for woche in diagramme.wochen(tage):
-            bilder["baender"].append({
-                "band": band, "woche": diagramme.wochen_titel(woche),
-                "wasserfall": _bild_(diagramme.wochenvergleich(d, band, woche, kennzeichen, standort)),
-                "spektren": _bild_(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg, vektor=False))})
-            if a.pdf and a.bildformat == "webp":
-                spektren_pdf.append(_bild_(diagramme.wochen_spektren(d, band, woche, kennzeichen, cfg, vektor=True)))
-    bilder["tage"] = [{"tag": t, "bild": _bild_(diagramme.tages_wasserfall(d, t, standort)),
-                       "baender": _bild_(diagramme.tages_baender(d, t, standort))} for t in tage]
-    bilder["kp_index"] = _bild_(diagramme.kp_index(kp, tage)) if kp is not None else None
-    bilder["stoerbild_verlauf"] = (_bild_(diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort))
-                                   if stoerbilder else None)
+    bilder, spektren_pdf = _zeichne_bilder(d, baender, tage, kennzeichen, stoerbilder, katalog, standort, kp, cfg, a)
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
     name = lambda inhalt, endung: dateiname(erzeugt, d.station, zeitraum_datei, bericht_id, a.version, inhalt, endung)  # noqa: E731
