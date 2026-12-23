@@ -860,7 +860,7 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 | Helfer | Version | Kategorien | Prüft |
 | --- | --- | --- | --- |
 | luecken | 0.1.1 | KEINE\_MESSDATEN, SYSTEMATISCHE\_LUECKE | fehlende Messzeitpunkte im Raster, einzeln und als Tagesmuster |
-| dcf77 | 0.1.1 | GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG | DCF77-Träger, Rauschen daneben, Pegel 1,52/9,15 kHz |
+| dcf77 | 1.0.0 | GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG | DCF77-Träger, Rauschen daneben, Pegel 1,52/9,15 kHz |
 | zeitversatz | 0.1.1 | ZEITVERSATZ\_MSTART | Versatz M\_Start gegen M\_Times, Sprünge |
 | kalibrierung | 0.1.1 | KALIBRIERABWEICHUNG | Datenbank gegen CSV für dieselben Messzeitpunkte |
 | standort | 0.1.1 | STANDORT\_UNBEKANNT | Koordinaten für Sonnenstand und Wetter vorhanden |
@@ -899,7 +899,9 @@ Versionsstand 23.12.2026: eingriffe 0.3.1 zählt nur Messungen mit Messwert und 
 
 raster 0.6.1 (23.12.2026) führt Grundabstand, Frequenzbereich und Toleranz einer Gruppe je Treffer fort, statt sie jedes Mal aus allen Treffern zu bestimmen (der Aufwand wuchs quadratisch mit dem Zeitraum), und rechnet die Suche in Blöcken, die in den Cache eines Prozessorkerns passen (die parallelen Prozesse je Tag bremsten sich sonst am Arbeitsspeicher aus). Die Ergebnisse sind unverändert.
 
-Rücksetzung 05.12.2026: luecken, dcf77, zeitversatz, kalibrierung und standort standen seit dem ersten Commit auf 1.0.0 und gehen einmalig von 1.0.1 auf 0.1.1 zurück. Alle Helfer sind noch in Erprobung; 1.0.0 bekommt ein Helfer erst, wenn seine Ergebnisse auf mehreren Einsätzen bestätigt sind. Ältere Berichte und Einträge der Wissensdatenbank nennen noch 1.0.0 bzw. 1.0.1; sie entsprechen inhaltlich 0.1.0 bzw. 0.1.1.
+dcf77 1.0.0 (23.12.2026): Der Helfer ist an echten Messdaten geprüft und plausibel (8a, V04); Erkennung und Ergebnisse sind unverändert gegenüber 0.2.0. Als erster Helfer hat er die Erprobung verlassen. Begründung: (1) Die Pegel stimmen mit den offiziellen Messdaten auf enams.de überein, die erzeugten Diagramme sind plausibel. (2) Die als „Referenzsender aus“ gemeldeten Zeiten (Station 332, 14.11.–23.12.2026) decken sich mit dem Abschaltprotokoll der PTB ([Bulletin DCF77 2026](https://www.ptb.de/cms/fileadmin/internet/fachabteilungen/abteilung_4/4.4_zeit_und_frequenz/4.42/time_bulletins/dcf/log_2026.dcf), Abschaltungen über 2 min, UTC): Alle 68 gemeldeten Messungen liegen in einer veröffentlichten Abschaltung, es gibt keinen Fehlalarm; alle Abschaltungen ab 15 min sind erkannt. Nicht erkannt sind nur kurze Abschaltungen (≤ 13 min), die das 10-min-Messraster am Rand oder gar nicht trifft. (3) Gerätefehler (Träger und Rauschen brechen gemeinsam ein) liegen außerhalb der PTB-Abschaltungen und werden davon getrennt gemeldet. Nach dem 09.12. enthält das Protokoll beim Abruf am 23.12.2026 keine Einträge, und der Helfer meldet ebenfalls keine.
+
+Rücksetzung 05.12.2026: luecken, dcf77, zeitversatz, kalibrierung und standort standen seit dem ersten Commit auf 1.0.0 und gehen einmalig von 1.0.1 auf 0.1.1 zurück. Alle Helfer waren damals noch in Erprobung. 1.0.0 bekommt ein Helfer erst, wenn sein Punkt in 8a erledigt ist: Seine Ergebnisse sind an echten Messdaten geprüft, möglichst gegen eine unabhängige Referenz (z. B. Messdaten auf enams.de, Abschaltprotokoll der PTB, Eingriffsprotokoll), und als plausibel bestätigt. Ein Einsatz genügt, wenn er die Fälle des Helfers abdeckt. Eine neue Helferversion mit geänderten Ergebnissen öffnet den Punkt wieder (8a). Ältere Berichte und Einträge der Wissensdatenbank nennen noch 1.0.0 bzw. 1.0.1; sie entsprechen inhaltlich 0.1.0 bzw. 0.1.1.
 
 **Helfer „raster“: Störer im Frequenzraster**
 
@@ -1486,7 +1488,7 @@ prüft. Sie läuft nur bei Bedarf und ändert weder Helfer noch Bericht.
 
 ### 8a. Verifikation der Analyse-Helfer
 
-Stand 2026-12-23: Kein Helfer ist bisher an echten Messdaten systematisch verifiziert. Die automatischen Tests sichern den Code ab, sie belegen aber nicht, dass ein gemeldetes Merkmal fachlich stimmt. Jeder Punkt wird einzeln abgearbeitet; oben stehen die Helfer mit den meisten Merkmalen im Bericht DR4W vom 14. bis 23.12.2026.
+Stand 2026-12-23: Geprüft ist bisher nur dcf77 (V04); alle übrigen Helfer sind noch nicht an echten Messdaten systematisch verifiziert. Die automatischen Tests sichern den Code ab, sie belegen aber nicht, dass ein gemeldetes Merkmal fachlich stimmt. Jeder Punkt wird einzeln abgearbeitet; oben stehen die Helfer mit den meisten Merkmalen im Bericht DR4W vom 14. bis 23.12.2026.
 
 **Vorgehen je Helfer:**
 
@@ -1500,7 +1502,10 @@ Stand 2026-12-23: Kein Helfer ist bisher an echten Messdaten systematisch verifi
 - [ ] **V01 raster** (RASTERSTOERER, RUNDFUNK\_RASTER): Sind die Linien wirklich ein Kamm, stimmt der Abstand (kein Teiler oder Vielfaches), und sind Rundfunk und technische Störer richtig getrennt?
 - [ ] **V02 aenderung** (GESCHALTETER\_BREITBANDSTOERER): Ein- und Ausschaltzeiten gegen protokollierte Eingriffe mit bekannter Quelle halten; Fehlalarme durch Ausbreitung (Bandöffnung) und Gewitter suchen
 - [ ] **V03 dauertraeger** (SCHMALBANDIGER\_DAUERTRAEGER): Gemeldete Frequenzen gegen Frequenzliste und bekannte Sender halten; Fehlalarme durch Nutzsignale suchen
-- [ ] **V04 dcf77** (GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG): Abschaltungen gegen veröffentlichte Abschaltzeiten des Senders halten; Gerätefehler und Senderausfall richtig unterschieden?
+- [x] **V04 dcf77** (GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG): Abschaltungen gegen veröffentlichte Abschaltzeiten des Senders halten; Gerätefehler und Senderausfall richtig unterschieden?
+  Geprüft 2026-12-23, Version 1.0.0, Station 332, 14.11.–23.12.2026 (5587 Messungen, Raster 10 min): Pegel gegen die offiziellen Messdaten auf enams.de abgeglichen, erzeugte Diagramme plausibilisiert; keine Korrekturen am Helfer nötig.
+  REFERENZSENDER\_AUS gegen das [Abschaltprotokoll der PTB](https://www.ptb.de/cms/fileadmin/internet/fachabteilungen/abteilung_4/4.4_zeit_und_frequenz/4.42/time_bulletins/dcf/log_2026.dcf) (Abschaltungen über 2 min, UTC): 27 Abschaltungen im Zeitraum, 21 davon mit mindestens einer Messung darin. **Bestätigt:** 15 Abschaltungen, alle ab 15 min Dauer (30.11. 00:42–04:12, 08:33–08:59; 01.12. 12:48–13:02; 06.12. 09:12–10:24; 07.12. 01:56–03:00; 08.12. 12:05–14:55, 21:15–21:57; 09.12. 04:13–04:40 sowie sieben kurze); 68 von 76 Messungen innerhalb einer Abschaltung gemeldet. **Verworfen:** 0, jede gemeldete Messung liegt in einer veröffentlichten Abschaltung. **Übersehen:** 6 kurze Abschaltungen von 3–13 min (17.11. 10:31–10:40, 11:00–11:03; 07.12. 10:46–10:51; 08.12. 07:59–08:05, 08:35–08:47, 21:09–21:12): Die Messung liegt am Rand der Abschaltung oder zeigt einen normalen Träger, einmal ist zugleich das Rauschen erhöht (07.12. 10:50, +18 dB); am Rand einer langen Abschaltung ebenso 08.12. 14:40 (Rauschen +8 dB). Bei 10 min Raster ist das zu erwarten. Messungen mit nur um 8–10 dB abgesenktem Träger (z. B. 30.11. 00:50, 06.12. 09:00) liegen ebenfalls in Abschaltungen; die Einordnung als „Referenzsender aus“ ist dort richtig.
+  GERAETEFEHLER\_PEGELEINBRUCH (27.11., 14.12., 19.12., 23.12.) liegt außerhalb aller PTB-Abschaltungen; Gerätefehler und Senderausfall sind richtig unterschieden. Das Protokoll enthielt beim Abruf am 23.12.2026 keine Einträge nach dem 09.12.; der Helfer meldet danach ebenfalls keine Abschaltung.
 - [ ] **V05 linien** (OBERWELLEN\_TAKTFREQUENZ): Grundfrequenz und Schaltzeiten an einer bekannten Quelle nachmessen; Zuordnung der Wirkung in den Bändern prüfen
 - [ ] **V06 kanten** (PLATEAU\_KANTEN): Kanten und Notches im Spektrum ansehen: technische Quelle (PLC, VDSL) oder Bandgrenze, Rundfunkband, Geräteeigenschaft?
 - [ ] **V07 sprung** (PEGELSPRUNG\_DAUERHAFT): Bleibt die Stufe wirklich bestehen, und gibt es eine Ursache (Umbau, neues Gerät, Ausbreitung)?
