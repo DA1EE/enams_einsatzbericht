@@ -153,7 +153,60 @@ def test_alte_wissensdatenbank_wird_nachgeruestet(tmp_path):
                 "UNIQUE (kategorie, station, start_utc, ende_utc))")
     alt.close()
     spalten = {r[1] for r in oeffne(pfad).execute("PRAGMA table_info(vorkommen)")}
-    assert {"bewertet_utc", "abweichungen", "helfer", "helfer_version", "kennzahlen"} <= spalten
+    assert {"bewertet_utc", "abweichungen", "helfer", "helfer_version", "kennzahlen", "frequenz"} <= spalten
+
+
+def test_wissensdatenbank_ohne_frequenz_im_schluessel_wird_umgebaut(tmp_path):
+    """Bis 0.32.0 fehlte die Frequenz im Schlüssel; der Umbau behält Urteile und ergänzt die Frequenz aus den Kennzahlen."""
+    from enams.wissen import oeffne
+    from enams.pruefansicht.urteile import bisherige, urteilen
+    pfad = tmp_path / "alt.sqlite"
+    alt = sqlite3.connect(pfad)
+    alt.execute("CREATE TABLE vorkommen (id INTEGER PRIMARY KEY, kategorie TEXT NOT NULL, station INTEGER NOT NULL, "
+                "bericht_id TEXT, start_utc TEXT NOT NULL, ende_utc TEXT NOT NULL, schwere TEXT NOT NULL, text TEXT, "
+                "helfer TEXT, helfer_version TEXT, kennzahlen TEXT, bewertung TEXT NOT NULL DEFAULT 'offen', notiz TEXT, "
+                "erfasst_utc TEXT NOT NULL, bewertet_utc TEXT, abweichungen TEXT, "
+                "UNIQUE (kategorie, station, start_utc, ende_utc))")
+    alt.execute("INSERT INTO vorkommen (kategorie, station, bericht_id, start_utc, ende_utc, schwere, text, helfer, "
+                "helfer_version, kennzahlen, bewertung, notiz, erfasst_utc, bewertet_utc, abweichungen) VALUES "
+                "('SCHMALBANDIGER_DAUERTRAEGER', 332, 'id-1', '2026-11-23T00:00:00Z', '2026-11-24T00:00:00Z', 'info', "
+                "'1859 kHz', 'dauertraeger', '0.3.0', '{\"von_mhz\": 1.8574, \"bis_mhz\": 1.8614}', 'bestaetigt', "
+                "'Fernempfang', '2026-12-23T22:30:10Z', '2026-12-23T22:30:10Z', 'falsche_kategorie')")
+    alt.commit()
+    alt.close()
+    conn = oeffne(pfad)
+    assert [tuple(r) for r in conn.execute("SELECT frequenz, bewertung, notiz FROM vorkommen")] == \
+        [("1.8574-1.8614", "bestaetigt", "Fernempfang")]
+    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'vorkommen_alt'").fetchone() is None
+    tag = [(T0, T0 + 24 * H)]
+    alt_merkmal = _m(10, "SCHMALBANDIGER_DAUERTRAEGER", tag, helfer="dauertraeger", von_mhz=1.8574, bis_mhz=1.8614)
+    neu_merkmal = _m(13, "SCHMALBANDIGER_DAUERTRAEGER", tag, helfer="dauertraeger", von_mhz=14.3332, bis_mhz=14.3372)
+    assert bisherige(conn, 332, neu_merkmal)["urteil"] is None              # bisher: Urteil von 1859 kHz übernommen
+    urteilen(conn, 332, "id-1", [neu_merkmal], "confirmed", "örtlich")
+    assert bisherige(conn, 332, alt_merkmal)["urteil"]["notiz"] == "Fernempfang"
+    assert oeffne(pfad).execute("SELECT COUNT(*) FROM vorkommen").fetchone()[0] == 2   # erneutes Öffnen: kein Umbau
+
+
+def test_gleiche_zeit_verschiedene_frequenz_getrennt(tmp_path):
+    """Mehrere Dauerträger mit denselben Tageszeitbereichen: je Frequenz ein eigenes Vorkommen und Urteil."""
+    from enams.wissen import frequenz_schluessel, historie, oeffne
+    from enams.pruefansicht.urteile import bewertete_nummern, bisherige, urteilen
+    conn = oeffne(tmp_path / "wissen.sqlite")
+    tage = [(T0, T0 + 24 * H), (T0 + 24 * H, T0 + 48 * H)]
+    fern = _m(10, "SCHMALBANDIGER_DAUERTRAEGER", tage, helfer="dauertraeger", von_mhz=1.8574, bis_mhz=1.8614)
+    oertlich = _m(13, "SCHMALBANDIGER_DAUERTRAEGER", tage, helfer="dauertraeger", von_mhz=14.3332, bis_mhz=14.3372)
+    offen = _m(14, "SCHMALBANDIGER_DAUERTRAEGER", tage, helfer="dauertraeger", von_mhz=24.9593, bis_mhz=24.9633)
+    assert urteilen(conn, 332, "id-1", [fern], "confirmed", "Fernempfang", ["wrong-category"]) == 2
+    assert urteilen(conn, 332, "id-1", [oertlich], "confirmed", "örtlich") == 2
+    assert conn.execute("SELECT COUNT(*) FROM vorkommen").fetchone()[0] == 4
+    assert bisherige(conn, 332, fern)["urteil"]["notiz"] == "Fernempfang"                     # nicht überschrieben
+    assert bisherige(conn, 332, oertlich)["urteil"]["abweichungen"] == ""
+    assert bisherige(conn, 332, offen)["urteil"] is None
+    assert bewertete_nummern(conn, 332, [fern, oertlich, offen]) == {10, 13}
+    assert historie(conn, "SCHMALBANDIGER_DAUERTRAEGER", 332)["bestaetigt"] == 4
+    assert frequenz_schluessel({}) == "" and frequenz_schluessel(None) == ""
+    assert frequenz_schluessel({"bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2}, {"von_mhz": 3.5, "bis_mhz": 3.8}]}) == \
+        "3.5000-3.8000;7.0000-7.2000"
 
 
 def test_echt_aber_schlecht_abgegrenzt(tmp_path):

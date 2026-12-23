@@ -1,7 +1,7 @@
 """Urteile der Prüfansicht als Vorkommen in der Wissensdatenbank (Architektur 7h: Vorkommen mit Bewertung).
 
 Ein Merkmal wird je Zeitbereich als Vorkommen gespeichert (wissen.speichere, eindeutig über Kategorie, Station,
-Beginn und Ende). Das Urteil gilt für alle Zeitbereiche des Merkmals. Ein späterer Bericht mit demselben Zeitbereich
+Beginn, Ende und Frequenzbereich; so bleiben z. B. mehrere Dauerträger mit denselben Tageszeitbereichen getrennt). Das Urteil gilt für alle Zeitbereiche des Merkmals. Ein späterer Bericht mit demselben Zeitbereich
 findet dasselbe Vorkommen wieder und zeigt das frühere Urteil samt der damaligen Helferversion.
 Bewertungen: confirmed = bestaetigt, rejected = verworfen (Fehlalarm), open = offen (unklar; Grund in der Notiz).
 Abweichungen (issue, optional, mehrere): Der Störer ist echt bzw. unklar, aber das Merkmal grenzt ihn schlecht ab,
@@ -12,7 +12,7 @@ auswerten lassen.
 from __future__ import annotations
 import datetime as dt, json, sqlite3
 from ..merkmale import Merkmal
-from ..wissen import _iso, bewerte, speichere
+from ..wissen import _iso, bewerte, frequenz_schluessel, frequenzen, speichere
 
 BEWERTUNG = {"confirmed": "bestaetigt", "rejected": "verworfen", "open": "offen"}
 TEXT = {"bestaetigt": "bestätigt", "verworfen": "verworfen (Fehlalarm)", "offen": "offen"}
@@ -31,11 +31,11 @@ def abweichungen_text(werte) -> str:
 
 
 def _zeilen(conn: sqlite3.Connection, station: int, f: Merkmal) -> list[dict]:
-    """Vorkommen zu den Zeitbereichen eines Merkmals (als dict: ältere Datenbanken haben nicht alle Spalten)."""
-    out = []
+    """Vorkommen zu den Zeitbereichen und dem Frequenzbereich eines Merkmals (als dict)."""
+    out, fs = [], frequenz_schluessel(f.kennzahlen)
     for a, b in f.spans:
-        r = conn.execute("SELECT * FROM vorkommen WHERE kategorie = ? AND station = ? AND start_utc = ? AND ende_utc = ?",
-                         (f.kategorie, station, _iso(a), _iso(b))).fetchone()
+        r = conn.execute("SELECT * FROM vorkommen WHERE kategorie = ? AND station = ? AND start_utc = ? AND ende_utc = ? "
+                         "AND frequenz = ?", (f.kategorie, station, _iso(a), _iso(b), fs)).fetchone()
         if r is not None:
             out.append(dict(r))
     return out
@@ -62,14 +62,6 @@ def urteilen(conn: sqlite3.Connection, station: int, bericht_id: str, merkmale: 
             bewerte(conn, r["id"], BEWERTUNG[bewertung], notiz, tuple(ABWEICHUNG[x] for x in abweichungen))
             n += 1
     return n
-
-
-def _frequenzen(kz: dict) -> list[tuple[float, float]] | None:
-    if kz.get("bereiche"):
-        return [(b["von_mhz"], b["bis_mhz"]) for b in kz["bereiche"] if "von_mhz" in b]
-    if kz.get("von_mhz") is not None and kz.get("bis_mhz") is not None:
-        return [(kz["von_mhz"], kz["bis_mhz"])]
-    return None
 
 
 def _ueberlappt(a: list | None, b: list | None) -> bool:
@@ -105,7 +97,7 @@ def bisherige(conn: sqlite3.Connection | None, station: int, f: Merkmal, max_aeh
     zeilen = conn.execute("SELECT * FROM vorkommen WHERE kategorie = ? AND station = ? AND bewertung != 'offen' "
                           "AND start_utc < ? AND ende_utc > ? ORDER BY start_utc",
                           (f.kategorie, station, _iso(bis), _iso(von))).fetchall()
-    eigene = _frequenzen(f.kennzahlen)
+    eigene = frequenzen(f.kennzahlen)
     aehnlich = []
     for r in zeilen:
         if r["id"] in ids:
@@ -117,7 +109,7 @@ def bisherige(conn: sqlite3.Connection | None, station: int, f: Merkmal, max_aeh
             kz = json.loads(dict(r).get("kennzahlen") or "{}")
         except json.JSONDecodeError:
             kz = {}
-        if not _ueberlappt(eigene, _frequenzen(kz)):
+        if not _ueberlappt(eigene, frequenzen(kz)):
             continue
         aehnlich.append({**dict(r), "text_bewertung": TEXT.get(r["bewertung"], r["bewertung"]),
                          "text_abweichungen": abweichungen_text(dict(r).get("abweichungen"))})

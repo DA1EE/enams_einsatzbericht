@@ -142,10 +142,58 @@ CREATE TABLE IF NOT EXISTS vorkommen (
   erfasst_utc TEXT NOT NULL,
   bewertet_utc TEXT,
   abweichungen TEXT,
-  UNIQUE (kategorie, station, start_utc, ende_utc)
+  frequenz    TEXT NOT NULL DEFAULT '',
+  UNIQUE (kategorie, station, start_utc, ende_utc, frequenz)
 );
 CREATE INDEX IF NOT EXISTS vorkommen_kat ON vorkommen (kategorie, station);
 """
+# Columns of a table without the frequency key (databases before program version 0.32.1), in this order
+_SPALTEN_ALT = ("id", "kategorie", "station", "bericht_id", "start_utc", "ende_utc", "schwere", "text", "helfer",
+                "helfer_version", "kennzahlen", "bewertung", "notiz", "erfasst_utc", "bewertet_utc", "abweichungen")
+
+
+def frequenzen(kennzahlen: dict | None) -> list[tuple[float, float]] | None:
+    """Frequency ranges (MHz) of a finding from its key figures: 'bereiche', else von_mhz/bis_mhz; None = none."""
+    kz = kennzahlen or {}
+    if kz.get("bereiche"):
+        return [(b["von_mhz"], b["bis_mhz"]) for b in kz["bereiche"] if "von_mhz" in b and "bis_mhz" in b] or None
+    if kz.get("von_mhz") is not None and kz.get("bis_mhz") is not None:
+        return [(kz["von_mhz"], kz["bis_mhz"])]
+    return None
+
+
+def frequenz_schluessel(kennzahlen: dict | None) -> str:
+    """Part of the occurrence key: frequency ranges rounded to 100 Hz, e.g. '1.8574-1.8614'; '' without frequency.
+    Findings of the same category at the same time but on different frequencies (e.g. several carriers) stay apart."""
+    f = frequenzen(kennzahlen)
+    return ";".join(f"{a:.4f}-{b:.4f}" for a, b in sorted(f)) if f else ""
+
+
+def _frequenz_nachruesten(conn: sqlite3.Connection) -> None:
+    """Rebuild a table without the frequency key: SQLite cannot change a UNIQUE constraint in place.
+    The key is filled from the stored key figures; ratings and notes are kept."""
+    conn.commit()
+    alt = [dict(r) for r in conn.execute("SELECT * FROM vorkommen")]
+    spalten = ", ".join(_SPALTEN_ALT + ("frequenz",))
+    conn.execute("BEGIN")                       # one transaction: an interrupted rebuild leaves the old table intact
+    try:
+        conn.execute("ALTER TABLE vorkommen RENAME TO vorkommen_alt")
+        conn.execute("DROP INDEX IF EXISTS vorkommen_kat")
+        for anweisung in SCHEMA.split(";"):
+            if anweisung.strip():
+                conn.execute(anweisung)
+        for r in alt:
+            try:
+                kz = json.loads(r.get("kennzahlen") or "{}")
+            except json.JSONDecodeError:
+                kz = {}
+            conn.execute(f"INSERT INTO vorkommen ({spalten}) VALUES ({', '.join('?' * (len(_SPALTEN_ALT) + 1))})",
+                         tuple(r.get(s) for s in _SPALTEN_ALT) + (frequenz_schluessel(kz),))
+        conn.execute("DROP TABLE vorkommen_alt")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def oeffne(pfad: str | Path) -> sqlite3.Connection:
@@ -157,6 +205,8 @@ def oeffne(pfad: str | Path) -> sqlite3.Connection:
     for spalte in ("helfer", "helfer_version", "kennzahlen", "bewertet_utc", "abweichungen"):   # ältere nachrüsten
         if spalte not in vorhanden:
             conn.execute(f"ALTER TABLE vorkommen ADD COLUMN {spalte} TEXT")
+    if "frequenz" not in vorhanden:
+        _frequenz_nachruesten(conn)
     return conn
 
 
@@ -165,16 +215,18 @@ def _iso(t: dt.datetime) -> str:
 
 
 def speichere(conn: sqlite3.Connection, station: int, bericht_id: str | None, merkmale: list) -> int:
-    """Vorkommen ablegen; ein erneut erzeugter Bericht legt dieselben Vorkommen nicht doppelt an."""
+    """Vorkommen ablegen; ein erneut erzeugter Bericht legt dieselben Vorkommen nicht doppelt an.
+    Eindeutig über Kategorie, Station, Zeitbereich und Frequenz (frequenz_schluessel)."""
     jetzt, neu = _iso(dt.datetime.now(dt.timezone.utc)), 0
     for f in merkmale:
         if not f.kategorie:
             continue
         for a, b in f.spans:
             cur = conn.execute("INSERT OR IGNORE INTO vorkommen (kategorie, station, bericht_id, start_utc, ende_utc, schwere, text, "
-                               "helfer, helfer_version, kennzahlen, erfasst_utc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               "helfer, helfer_version, kennzahlen, erfasst_utc, frequenz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                (f.kategorie, station, bericht_id, _iso(a), _iso(b), f.schwere, f.text,
-                                f.helfer, f.helfer_version, json.dumps(f.kennzahlen, ensure_ascii=False), jetzt))
+                                f.helfer, f.helfer_version, json.dumps(f.kennzahlen, ensure_ascii=False), jetzt,
+                                frequenz_schluessel(f.kennzahlen)))
             neu += cur.rowcount
     conn.commit()
     return neu
