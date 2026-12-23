@@ -93,11 +93,11 @@ def test_abruf_geraetedaten(cfg, monkeypatch):
 
 
 @pytest.mark.testdaten
-def test_geraetedaten_aus_dump():
+def test_geraetedaten_aus_dump(dump_zeilen):
     from enams.quellen.sqldump import lese_tabelle
     from enams.quellen.datenbank import dekodiere_geraetedaten, kalibrierdatum
     from enams.geraetedaten import zusammenfassen
-    zeilen = [dekodiere_geraetedaten(z) for z in lese_tabelle(str(TESTDATEN / "aligned_2026-11-30.sql"), "aligneddata")]
+    zeilen = [dekodiere_geraetedaten(z) for z in dump_zeilen]
     cal = lese_tabelle(str(TESTDATEN / "alignment.sql"), "alignmentdata")[0]["CAL_DATE"]
     g = zusammenfassen(zeilen, {"vorhanden": True, "datum": kalibrierdatum(cal)})
     assert g["kalibrierung"]["datum"] == dt.datetime(2026, 7, 6, 11, 40)

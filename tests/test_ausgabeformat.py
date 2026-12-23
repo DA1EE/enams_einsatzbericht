@@ -40,7 +40,7 @@ def test_weboberflaeche():
 
 
 @pytest.mark.parametrize("pdf, html", [(True, False), (False, True), (True, True)])
-def test_dateien_und_abschnitt_8(monkeypatch, tmp_path, cfg, pdf, html):
+def test_dateien_und_abschnitt_8(monkeypatch, tmp_path, cfg, ohne_diagramme, pdf, html):
     """Es entstehen nur die gewählten Formate; Abschnitt 8, Prüfsummen und Links nennen nur vorhandene Dateien."""
     weasyprint = pytest.importorskip("weasyprint")
     import datetime as dt
@@ -62,9 +62,10 @@ def test_dateien_und_abschnitt_8(monkeypatch, tmp_path, cfg, pdf, html):
     assert set(e.dateien) & {"pdf", "anhang_pdf", "html", "anhang_html"} == erwartet
     vorhanden = {p.name for p in (tmp_path / "aus").iterdir()}
     assert vorhanden == {p.name for p in e.dateien.values()}
+    assert not any('src="None"' in g for g in gesetzt)
     text = gesetzt[-1] if pdf else e.dateien["html"].read_text(encoding="utf-8")
+    text = text.split("<h2>Archivierung</h2>")[1]                             # ohne die eingebetteten Bilder: Suche schnell
     assert ("Bericht (PDF)" in text, "Bericht (HTML)" in text) == (pdf, html)
     assert ("Anhang A–E (PDF)" in text, "Anhang A–E (HTML)" in text) == (pdf, html)
     genannt = set(re.findall(r"[\w.-]+_(?:Bericht|Anhang)\.(?:pdf|html)", text))
     assert genannt and genannt <= vorhanden
-    assert 'src="None"' not in text and not any('src="None"' in g for g in gesetzt)

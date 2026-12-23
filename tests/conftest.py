@@ -57,15 +57,73 @@ def cfg():
     return c
 
 
-@pytest.fixture(scope="session")
-def db_messungen():
-    from enams.quellen.sqldump import lese_tabelle
-    from enams.quellen.datenbank import dekodiere_messung
-    return [dekodiere_messung(z) for z in lese_tabelle(str(TESTDATEN / "aligned_2026-11-30.sql"), "aligneddata")]
+# 1 × 1 Pixel, statt der Diagramme
+PLATZHALTER_BILD = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJ"
+                    "RU5ErkJggg==")
+
+
+@pytest.fixture
+def ohne_diagramme(monkeypatch):
+    """Bericht mit Platzhaltern statt Diagrammen (spart je Bericht 1–2 s): für Tests, die keine Bilder prüfen. Welche
+    Diagramme der Bericht braucht und wo sie stehen, bestimmt weiter das Programm; nur das Zeichnen entfällt."""
+    from enams.bericht import parallel
+    monkeypatch.setattr(parallel, "ausfuehren", lambda aufgaben, prozesse: [PLATZHALTER_BILD] * len(aufgaben))
+
+
+# Frequenzbereiche, die Tests aus den RMS-Tagesdateien brauchen; tageszip liest sie je Tag in einem Durchgang
+RMS_BEREICHE = [(66e3, 200e3), (0.45e6, 1.75e6), (1.81e6, 2.0e6), (3.5e6, 3.8e6), (7.0e6, 7.2e6), (10.1e6, 10.15e6)]
 
 
 @pytest.fixture(scope="session")
-def kw48_dcf_fenster():
-    """RMS-Daten 70–85 kHz der KW 48 (für Lücken und DCF77)."""
+def tageszip():
+    """tageszip(tag, art, bereiche): wie lese_tageszip für die Testdaten von Station 332, liest jede Tagesdatei aber nur
+    einmal je Testlauf. Die Werte sind schreibgeschützt, damit ein Test die Daten eines anderen nicht verändern kann."""
+    from dataclasses import replace
+    import numpy as np
     from enams.quellen.csv_dateien import lese_tageszip
-    return {t: lese_tageszip(TESTDATEN / f"332_{t}.zip", "RMS", [(70e3, 85e3)]) for t in KW48}
+    gelesen = {}
+
+    def lies(tag, art, bereiche):
+        schluessel = (str(tag), art, None if bereiche is None else tuple(bereiche))
+        if schluessel not in gelesen:
+            sp = lese_tageszip(TESTDATEN / f"332_{tag}.zip", art, bereiche)
+            for feld in (sp.frequenzen_hz, sp.werte_dbuvm):
+                feld.flags.writeable = False
+            gelesen[schluessel] = sp
+        return gelesen[schluessel]
+
+    def hole(tag, art="RMS", bereiche=None):
+        if bereiche is None:
+            return lies(tag, art, None)
+        if art != "RMS" or not all(any(lo >= a and hi <= b for a, b in RMS_BEREICHE) for lo, hi in bereiche):
+            return lies(tag, art, bereiche)                  # Bereich fehlt in RMS_BEREICHE: einzeln lesen
+        sp = lies(tag, art, RMS_BEREICHE)
+        f = sp.frequenzen_hz
+        wahl = np.zeros(f.size, bool)
+        for lo, hi in bereiche:
+            wahl |= (f >= lo) & (f <= hi)
+        teil = replace(sp, frequenzen_hz=f[wahl], zeiten_utc=list(sp.zeiten_utc), werte_dbuvm=sp.werte_dbuvm[wahl],
+                       bin_breite_hz=float(np.median(np.diff(f[wahl]))))
+        for feld in (teil.frequenzen_hz, teil.werte_dbuvm):
+            feld.flags.writeable = False
+        return teil
+    return hole
+
+
+@pytest.fixture(scope="session")
+def dump_zeilen():
+    """Zeilen des Datenbankauszugs aligned_2026-11-30.sql, einmal je Testlauf gelesen."""
+    from enams.quellen.sqldump import lese_tabelle
+    return lese_tabelle(str(TESTDATEN / "aligned_2026-11-30.sql"), "aligneddata")
+
+
+@pytest.fixture(scope="session")
+def db_messungen(dump_zeilen):
+    from enams.quellen.datenbank import dekodiere_messung
+    return [dekodiere_messung(z) for z in dump_zeilen]
+
+
+@pytest.fixture(scope="session")
+def kw48_dcf_fenster(tageszip):
+    """RMS-Daten 70–85 kHz der KW 48 (für Lücken und DCF77)."""
+    return {t: tageszip(t, "RMS", [(70e3, 85e3)]) for t in KW48}

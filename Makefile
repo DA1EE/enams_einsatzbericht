@@ -11,7 +11,7 @@ PANDOC := pandoc $(DOC) --from=markdown --resource-path=docs:. --lua-filter=$(FI
 -include .env
 export
 
-.PHONY: docs bilder test clean hooks geheimnisse
+.PHONY: docs bilder test test-parallel clean hooks geheimnisse
 
 docs: $(BUILD)/architektur.html $(BUILD)/architektur.pdf
 
@@ -34,6 +34,24 @@ bilder:
 
 test:
 	python3 -m pytest -q
+
+# Alle Tests in fünf Gruppen gleichzeitig; Gruppen nach gemessener Dauer ausgewogen. Gruppe 3 liest Datenbankauszug und
+# KW 48 gemeinsam. Neue Testdateien kommen von selbst in Gruppe 5. Die Ausgabe je Gruppe erscheint am Stück; schlägt
+# eine Gruppe fehl, laufen die anderen zu Ende.
+TEST_1 := tests/test_bericht.py
+TEST_2 := tests/test_helfer.py tests/test_muster.py
+TEST_3 := tests/test_abruf.py tests/test_geraetedaten.py tests/test_regression_332.py tests/test_wissen.py
+TEST_4 := tests/test_ausgabeformat.py tests/test_gegenprobe.py tests/test_ki.py tests/test_kp_index.py tests/test_parallel.py
+TEST_5 := $(filter-out $(TEST_1) $(TEST_2) $(TEST_3) $(TEST_4),$(sort $(wildcard tests/test_*.py)))
+TESTGRUPPEN := $(addprefix testgruppe-,1 2 3 4 5)
+
+test-parallel:
+	@$(MAKE) --no-print-directory --jobs=5 --keep-going --output-sync=target $(TESTGRUPPEN)
+
+.PHONY: $(TESTGRUPPEN)
+$(TESTGRUPPEN): testgruppe-%:
+	@echo "Testgruppe $*: $(notdir $(TEST_$*))"
+	@$(PYTHON) -m pytest -q -p no:cacheprovider $(TEST_$*)
 
 clean:
 	rm -rf $(BUILD)

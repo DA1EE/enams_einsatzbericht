@@ -9,9 +9,8 @@ pytestmark = pytest.mark.testdaten
 UTC = dt.timezone.utc
 
 
-def test_csv_tagesdatei():
-    from enams.quellen.csv_dateien import lese_tageszip
-    sp = lese_tageszip(TESTDATEN / "332_2026-11-30.zip", "Peak")
+def test_csv_tagesdatei(tageszip):
+    sp = tageszip("2026-11-30", "Peak")
     assert sp.station == 332 and sp.art == "Peak"
     assert len(sp.frequenzen_hz) == 3166 and len(sp.zeiten_utc) == 138
     assert sp.raster_minuten() == 10
@@ -28,11 +27,10 @@ def test_datenbank_vollstaendig_und_versatz(db_messungen):
 
 
 @pytest.mark.parametrize("art,schluessel", [("RMS", "rms_dbuvm"), ("Peak", "peak_dbuvm")])
-def test_kalibrierung_db_gleich_csv(db_messungen, cfg, art, schluessel):
+def test_kalibrierung_db_gleich_csv(db_messungen, tageszip, cfg, art, schluessel):
     """Datenbankwert + 106,99 dB entspricht der kalibrierten CSV auf 0,01 dB."""
-    from enams.quellen.csv_dateien import lese_tageszip
     from enams.merkmale import kalibrier_gegenprobe
-    csv = lese_tageszip(TESTDATEN / "332_2026-11-30.zip", art)
+    csv = tageszip("2026-11-30", art)
     db = {m["messzeit_utc"]: m[schluessel] for m in db_messungen}
     gemeinsam = [j for j, t in enumerate(csv.zeiten_utc) if t in db]
     assert len(gemeinsam) == 132                      # 00:00–00:50 liegt in der Datenbank beim Vortag

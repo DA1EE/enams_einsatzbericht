@@ -136,7 +136,7 @@ def test_bericht_ohne_kp_hinweistext(synthetischer_bericht_ohne_kp):
 
 
 @pytest.fixture
-def _synthetisch(tmp_path, cfg):
+def _synthetisch(tmp_path, cfg, ohne_diagramme):
     """Kleiner Bericht aus synthetischen Tagesdateien (wie test_bericht), nur HTML, ohne Rohdaten-ZIP."""
     from test_bericht import _tages_zip
     from enams.bericht.erzeugen import Auftrag, erzeuge

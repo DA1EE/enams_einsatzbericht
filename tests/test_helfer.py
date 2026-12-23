@@ -126,14 +126,13 @@ def test_raster_breite_flache_linien():
 
 
 @pytest.mark.testdaten
-def test_raster_160m_breiter_kamm():
+def test_raster_160m_breiter_kamm(tageszip):
     """Echte Daten: 160 m, 29.11.2026 – Kamm mit ca. 15,97 kHz Abstand und breiten Linien von 10:50 bis 12:50 UTC.
     Bis Version 0.3.2 begann der Zeitbereich um 11:00: Um 10:50 wurde nur ein Viertel des Abstands (3,995 kHz)
     erkannt, ab 0.4.0 hebt das Grundraster ihn auf den vollen Abstand."""
-    from enams.quellen.csv_dateien import lese_tageszip
     from enams.helfer import raster
     from enams.erkenner import Kontext
-    sp = lese_tageszip(TESTDATEN / "332_2026-11-29.zip", "RMS", [(1.81e6, 2.0e6)])
+    sp = tageszip("2026-11-29", "RMS", [(1.81e6, 2.0e6)])
     f = [x for x in raster.pruefe(Kontext(cfg={"raster": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[sp]))
          if abs(x.kennzahlen["abstand_khz"] - 15.97) < 0.2]
     assert len(f) == 1 and f[0].kennzahlen["linienform"] == "breit"
@@ -141,11 +140,10 @@ def test_raster_160m_breiter_kamm():
 
 
 @pytest.mark.testdaten
-def test_raster_mittelwelle_9khz():
+def test_raster_mittelwelle_9khz(tageszip):
     """Echte Daten: europäisches Mittelwellen-Kanalraster nachts 9,000 kHz, mittags kaum Sender."""
-    from enams.quellen.csv_dateien import lese_tageszip
     from enams.helfer.raster import analysiere_spektrum, spitzen, raster_suche, STANDARD
-    sp = lese_tageszip(TESTDATEN / "332_2026-11-30.zip", "RMS", [(0.45e6, 1.75e6)])
+    sp = tageszip("2026-11-30", "RMS", [(0.45e6, 1.75e6)])
     nacht = sp.werte_dbuvm[:, sp.zeiten_utc.index(dt.datetime(2026, 11, 30, 0, 0, tzinfo=UTC))]
     roh = raster_suche(*spitzen(sp.frequenzen_hz, nacht, STANDARD), STANDARD)         # ohne Vorwissen gesucht
     assert roh["abstand_khz"] == pytest.approx(9.0, abs=0.005) and abs(roh["versatz_khz"]) < 0.1 and roh["zaehne"] >= 60
@@ -199,15 +197,14 @@ def test_aenderung_ignoriert_verlauf_spitzen_und_einbruch():
 
 
 @pytest.mark.testdaten
-def test_aenderung_29_11_breitbandstoerer():
+def test_aenderung_29_11_breitbandstoerer(tageszip):
     """Echte Daten: 29.11.2026 ca. 14:50–16:30 UTC, gleichzeitig in 160, 80, 60, 30, 17 und 15 m."""
-    from enams.quellen.csv_dateien import lese_tageszip
     from enams.helfer import aenderung
     from enams.erkenner import Kontext
     import json
     baender = json.loads((WURZEL / "config.default.json").read_text())["bands_khz"]
     bereiche = [(baender[n][0] * 1e3, baender[n][1] * 1e3) for n in ("160 m", "80 m", "40 m", "30 m")]
-    sp = lese_tageszip(TESTDATEN / "332_2026-11-29.zip", "RMS", bereiche)
+    sp = tageszip("2026-11-29", "RMS", bereiche)
     f = aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10,
                                  spektren=[sp.band(lo, hi) for lo, hi in bereiche]))
     gross = [x for x in f if len(x.kennzahlen["bereiche"]) >= 3]
@@ -262,11 +259,10 @@ def test_aenderung_geraetefehler_ist_kein_offenes_ereignis():
 
 
 @pytest.mark.testdaten
-def test_aenderung_06_12_offenes_ende():
+def test_aenderung_06_12_offenes_ende(tageszip):
     """Echte Daten: 06.12.2026 ab 15:10 UTC 160 m +17 dB und 80 m, Abfall in der Datenlücke ab 07.12. 11:10 UTC."""
-    from enams.quellen.csv_dateien import lese_tageszip
     bereiche = [(1.81e6, 2.0e6), (3.5e6, 3.8e6)]
-    sp = [lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", bereiche) for tag in ("2026-12-06", "2026-12-07")]
+    sp = [tageszip(tag, "RMS", bereiche) for tag in ("2026-12-06", "2026-12-07")]
     f = [x for x in _aenderung([s.band(lo, hi) for s in sp for lo, hi in bereiche]) if x.kennzahlen.get("ende_offen")]
     assert len(f) == 1 and f[0].kennzahlen["ende_grund"] == "datenluecke"
     assert f[0].spans == [(dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC), dt.datetime(2026, 12, 7, 11, 10, tzinfo=UTC))]
@@ -275,14 +271,13 @@ def test_aenderung_06_12_offenes_ende():
 
 
 @pytest.mark.testdaten
-def test_sprung_06_12_kein_dauerhafter_sprung():
+def test_sprung_06_12_kein_dauerhafter_sprung(tageszip):
     """Echte Daten 30.11.–07.12.2026: Der Störer ab 06.12. 15:10 UTC (160 m +17 dB) ist am 07.12. vor 11:30 UTC wieder
     aus. sprung 0.1.0 meldete ihn als dauerhafte Stufe ab 13:30 UTC bis zum Ende; es ist ein Ereignis (aenderung)."""
-    from enams.quellen.csv_dateien import lese_tageszip
     from enams.helfer import sprung
     from enams.erkenner import Kontext
     tage = [dt.date(2026, 11, 30) + dt.timedelta(days=i) for i in range(8)]
-    sp = [lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", [(1.81e6, 2.0e6)]) for tag in tage]
+    sp = [tageszip(tag, "RMS", [(1.81e6, 2.0e6)]) for tag in tage]
     assert sprung.pruefe(Kontext(cfg={"sprung": {}, "bands_khz": {"160 m": [1810, 2000]}}, tage=tage, raster_min=10,
                                  spektren=[s.band(1.81e6, 2.0e6) for s in sp])) == []
 
@@ -352,14 +347,13 @@ def test_linien_kein_gleichlauf_bei_versetzter_kante():
 
 
 @pytest.mark.testdaten
-def test_linien_06_12_gleichlauf_160m():
+def test_linien_06_12_gleichlauf_160m(tageszip):
     """Echte Daten: 6,40-kHz-Quelle ab 06.12.2026 15:10 UTC; Kamm in 160 m verwischt, Rauschboden schaltet mit."""
-    from enams.quellen.csv_dateien import lese_tageszip
     from enams.helfer import linien
     from enams.erkenner import Kontext
     lf, band = [], []
     for tag in ("2026-12-06", "2026-12-07"):
-        sp = lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
+        sp = tageszip(tag, "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
         lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
     f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 12, 6), dt.date(2026, 12, 7)],
                                           raster_min=10, spektren=band, lf=lf))
@@ -371,14 +365,13 @@ def test_linien_06_12_gleichlauf_160m():
 
 
 @pytest.mark.testdaten
-def test_linien_16khz_quelle():
+def test_linien_16khz_quelle(tageszip):
     """Echte Daten: Quelle mit ca. 16 kHz Takt (Oberwellen 80 und 96 kHz) am 26.11. und 29.11.2026, Kamm im 160-m-Band."""
-    from enams.quellen.csv_dateien import lese_tageszip
     from enams.helfer import linien
     from enams.erkenner import Kontext
     lf, band = [], []
     for tag in ("2026-11-26", "2026-11-29"):
-        sp = lese_tageszip(TESTDATEN / f"332_{tag}.zip", "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
+        sp = tageszip(tag, "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
         lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
     f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 26), dt.date(2026, 11, 29)],
                                           raster_min=10, spektren=band, lf=lf))

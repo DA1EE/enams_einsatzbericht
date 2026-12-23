@@ -169,13 +169,13 @@ def test_ohne_zugangsdaten(cfg, tmp_path):
 
 
 @pytest.mark.testdaten
-def test_aus_dump_gleich_geraete_csv(db_messungen, tmp_path):
+def test_aus_dump_gleich_geraete_csv(db_messungen, tageszip, tmp_path):
     """Aus der Datenbank erzeugte Tagesdatei = CSV des Geräts: gleiche Frequenzachse, Werte auf 0,001 dB."""
     from enams.quellen.tagesdateien import abgleich
     from enams.quellen.csv_dateien import lese_tageszip
     abgleich(tmp_path, [TAG], 332, _hole(db_messungen, []), dt.datetime(2026, 12, 5, tzinfo=UTC), "ENAMS-Auswertung test")
     for art in ("RMS", "Peak"):
-        neu, geraet = lese_tageszip(tmp_path / "332_2026-11-30.zip", art), lese_tageszip(TESTDATEN / "332_2026-11-30.zip", art)
+        neu, geraet = lese_tageszip(tmp_path / "332_2026-11-30.zip", art), tageszip("2026-11-30", art)
         assert np.array_equal(neu.frequenzen_hz, geraet.frequenzen_hz) and neu.bin_breite_hz == geraet.bin_breite_hz
         gemeinsam = sorted(set(neu.zeiten_utc) & set(geraet.zeiten_utc))
         assert len(gemeinsam) == 132
@@ -186,10 +186,9 @@ def test_aus_dump_gleich_geraete_csv(db_messungen, tmp_path):
 
 
 @pytest.mark.testdaten
-def test_frequenzachse_datenbank_wie_csv(db_messungen):
-    from enams.quellen.csv_dateien import lese_tageszip
+def test_frequenzachse_datenbank_wie_csv(db_messungen, tageszip):
     for art, f in (("RMS", "f_rms"), ("Peak", "f_peak")):
-        assert np.allclose(db_messungen[0][f], lese_tageszip(TESTDATEN / "332_2026-11-30.zip", art).frequenzen_hz, rtol=0, atol=1e-6)
+        assert np.allclose(db_messungen[0][f], tageszip("2026-11-30", art).frequenzen_hz, rtol=0, atol=1e-6)
 
 
 @pytest.mark.testdaten

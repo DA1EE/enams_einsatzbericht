@@ -332,7 +332,7 @@ def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_
     assert f'href="{e.dateien["anhang_pdf"].name}#merkmalsverzeichnis"' in fuer_pdf[1]   # PDF verweist auf PDF
 
 
-def test_bericht_mit_geraetebuch(tmp_path):
+def test_bericht_mit_geraetebuch(tmp_path, ohne_diagramme):
     """Export der App als Gerätebuch: Standort, Umfeld mit allen sechs Angaben, Einordnung, Protokoll;
     ein Gerätebuch einer anderen Station bricht ab, eines ohne Station (keine Geräteangaben) wird geduldet."""
     from enams.bericht.erzeugen import Auftrag, erzeuge
@@ -448,7 +448,7 @@ def test_rohdaten_zip_ohne_zugangsdaten(synthetischer_bericht):
     assert protokoll["wetter"]["verfuegbar"] and protokoll["wetter"]["sha256"] == hashlib.sha256(roh).hexdigest()
 
 
-def test_bericht_mit_ergaenzung_der_letzten_stunde(tmp_path, cfg):
+def test_bericht_mit_ergaenzung_der_letzten_stunde(tmp_path, cfg, ohne_diagramme):
     """Gerätedatei bis 22:50 + Ergänzung aus der Gerätedatenbank = vollständiger Tag, beide Dateien in Eingaben und Rohdaten."""
     from enams.bericht.erzeugen import Auftrag, erzeuge
     from enams.quellen.csv_dateien import lese_tageszip
@@ -515,7 +515,7 @@ def _editor(tmp_path, text):
     return f"{sys.executable} -I {skript}"
 
 
-def test_historie_ueber_drei_versionen(tmp_path, monkeypatch, cfg):
+def test_historie_ueber_drei_versionen(tmp_path, monkeypatch, cfg, ohne_diagramme):
     """v1 ohne Text, v2 mit -m, v3 über den Editor; jede Version übernimmt die Historie ihrer Vorgängerin."""
     from enams.bericht import __main__ as cli
     from test_wetter import brightsky_antwort

@@ -1476,12 +1476,44 @@ prüft. Sie läuft nur bei Bedarf und ändert weder Helfer noch Bericht.
 
 * Glättungsverfahren der Übersichtsdiagramme in der Referenz klären
 * Störbilder (7k): Tagesrhythmus als Scheinkopplung ausschließen; Priorität für Linien und Kämme (Anhebung über den Rauschboden statt Rauschboden); Störquelle nach Bestätigung durch einen Eingriff
+* Analyse-Helfer: jeden Helfer einzeln an echten Messdaten verifizieren, Punkte V01 bis V17 in 8a
 * Muster-Helfer (7i): Schwellen an weiteren Einsätzen prüfen, vor allem mit bekannten Quellen (PV-Anlage, PLC, Gewerbe); bisher nur Station 332 über drei Wochen
 * Zerlegung in Teilquellen (F12, nichtnegative Matrixfaktorisierung) aus dem Nachschlagewerk: optional, noch nicht umgesetzt
 * Vergleich mehrerer Stationen (M10): braucht mehrere ENAMS-Empfänger, bewusst ausgenommen
 * wochengang: Feiertage berücksichtigen (zählen derzeit als Werktage)
 * NUTZSIGNAL\_FT8 und NUTZSIGNAL\_CONTEST umsetzen
 * Wissensdatenbank: Vorkommen nach jedem Bericht speichern (7h); bisher entstehen sie nur über die Urteile der Prüfansicht (7n)
+
+### 8a. Verifikation der Analyse-Helfer
+
+Stand 2026-12-23: Kein Helfer ist bisher an echten Messdaten systematisch verifiziert. Die automatischen Tests sichern den Code ab, sie belegen aber nicht, dass ein gemeldetes Merkmal fachlich stimmt. Jeder Punkt wird einzeln abgearbeitet; oben stehen die Helfer mit den meisten Merkmalen im Bericht DR4W vom 14. bis 23.12.2026.
+
+**Vorgehen je Helfer:**
+
+1. Stichprobe ansehen: `python -m enams.pruefansicht show --protocol <…_Protokoll.json> --helper <Name> --sample 10 --unrated`. Für Helfer, die keine Störer melden (z. B. dcf77, luecken), zusätzlich `--all-kinds`.
+2. Jedes Merkmal mit `python -m enams.pruefansicht rate` als `confirmed`, `rejected` oder `open` bewerten, falsche Abgrenzung mit `--issue` festhalten (7n).
+3. Auch nach übersehenen Fällen suchen: Zeiten mit bekannter Quelle (Eingriffsprotokoll), zu denen der Helfer nichts meldet.
+4. Meldet der Helfer im Zeitraum nichts, einen Zeitraum oder Einsatz mit bekannter Quelle wählen.
+
+**Erledigt**, wenn Helferversion, Zeitraum, Zahl der bestätigten, verworfenen und übersehenen Fälle hier beim Punkt stehen und nötige Korrekturen am Helfer umgesetzt sind. Eine neue Helferversion mit geänderten Ergebnissen öffnet den Punkt wieder.
+
+- [ ] **V01 raster** (RASTERSTOERER, RUNDFUNK\_RASTER): Sind die Linien wirklich ein Kamm, stimmt der Abstand (kein Teiler oder Vielfaches), und sind Rundfunk und technische Störer richtig getrennt?
+- [ ] **V02 aenderung** (GESCHALTETER\_BREITBANDSTOERER): Ein- und Ausschaltzeiten gegen protokollierte Eingriffe mit bekannter Quelle halten; Fehlalarme durch Ausbreitung (Bandöffnung) und Gewitter suchen
+- [ ] **V03 dauertraeger** (SCHMALBANDIGER\_DAUERTRAEGER): Gemeldete Frequenzen gegen Frequenzliste und bekannte Sender halten; Fehlalarme durch Nutzsignale suchen
+- [ ] **V04 dcf77** (GERAETEFEHLER\_PEGELEINBRUCH, REFERENZSENDER\_AUS, DCF77\_BANDBREITENABWEICHUNG): Abschaltungen gegen veröffentlichte Abschaltzeiten des Senders halten; Gerätefehler und Senderausfall richtig unterschieden?
+- [ ] **V05 linien** (OBERWELLEN\_TAKTFREQUENZ): Grundfrequenz und Schaltzeiten an einer bekannten Quelle nachmessen; Zuordnung der Wirkung in den Bändern prüfen
+- [ ] **V06 kanten** (PLATEAU\_KANTEN): Kanten und Notches im Spektrum ansehen: technische Quelle (PLC, VDSL) oder Bandgrenze, Rundfunkband, Geräteeigenschaft?
+- [ ] **V07 sprung** (PEGELSPRUNG\_DAUERHAFT): Bleibt die Stufe wirklich bestehen, und gibt es eine Ursache (Umbau, neues Gerät, Ausbreitung)?
+- [ ] **V08 luecken** (KEINE\_MESSDATEN, SYSTEMATISCHE\_LUECKE): Gemeldete Lücken gegen Tages-ZIPs und Gerätedatenbank zählen; Ergänzungen richtig berücksichtigt?
+- [ ] **V09 eingriffe** (EINGRIFF\_WIRKUNG): Berechnete Wirkung an Ein-/Aus-Versuchen mit bekannter Quelle nachrechnen; Fälle ohne Wirkung und „nicht messbar“ einbeziehen
+- [ ] **V10 tagesgang** (SOLAR\_WECHSELRICHTER, DAEMMERUNGSSTOERER, WIEDERKEHRENDER\_STOERER): Einsatz mit bekannter PV-Anlage auswerten; Verwechslung mit dem natürlichen Tagesgang der Ausbreitung ausschließen
+- [ ] **V11 breitband** (KURZER\_BREITBANDIMPULS, BREITBAND\_EREIGNIS, BREITBAND\_NEIGUNG): Ereignisse gegen Gewitterdaten und Eingriffe halten; Form und Neigung am Spektrum nachvollziehen
+- [ ] **V12 streuung** (ERHOEHTE\_STREUUNG): Gemeldete Tage ansehen: technische Ursache, Gewitter oder Ausbreitung? Schwelle an ruhigen Tagen prüfen
+- [ ] **V13 wetterbezug** (WETTERBEZUG): Mehrwöchige Daten mit bekanntem Wettereinfluss auswerten; Häufigkeit von Scheinzusammenhängen bestimmen
+- [ ] **V14 wochengang** (WOCHENMUSTER): Mindestens zwei volle Wochen an einem Standort mit Gewerbe auswerten; Wirkung von Feiertagen prüfen
+- [ ] **V15 zeitversatz** (ZEITVERSATZ\_MSTART): Gemeldete Sprünge gegen M\_Start und M\_Times in der Datenbank halten
+- [ ] **V16 kalibrierung** (KALIBRIERABWEICHUNG): Bericht mit Gerätedatei und Datenbankwerten desselben Tages erzeugen und die Abweichung nachrechnen
+- [ ] **V17 standort** (STANDORT\_UNBEKANNT): Je ein Bericht mit und ohne Standort im Gerätebuch: Meldung erscheint nur ohne Koordinaten
 
 ## 9. Referenzdiagramme (enams.de)
 

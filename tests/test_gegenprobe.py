@@ -126,7 +126,7 @@ def test_nicht_pruefbar_ist_kein_negatives_ergebnis(cfg):
     assert {x["kategorie"] for x in liste} == set(gruende) and all(x["titel"] and x["grund"] for x in liste)
 
 
-def test_bericht_mit_gegenprobe(tmp_path, cfg):
+def test_bericht_mit_gegenprobe(tmp_path, cfg, ohne_diagramme):
     """Durch den ganzen Bericht: Abweichung und Sprung erscheinen, das Protokoll nennt nur die nicht prüfbaren."""
     import json
     from enams.bericht.erzeugen import Auftrag, erzeuge

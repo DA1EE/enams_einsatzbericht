@@ -85,7 +85,7 @@ def test_ausfall_ohne_wiederholung_bei_fehlendem_zugang(monkeypatch):
     assert not ki.interpretiere(_daten(), {"language_model": {"enabled": False}}, _abschnitte()).verfuegbar
 
 
-def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
+def test_bericht_mit_ki_texten(tmp_path, monkeypatch, ohne_diagramme):
     """Synthetischer Bericht: KI-Texte blau mit Verweisen, Modell in Abschnitt 5, Eingabe ohne Personen im Protokoll."""
     from enams.bericht import ki
     from enams.bericht.erzeugen import Auftrag, erzeuge
@@ -137,7 +137,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch):
     assert nicht["SOLAR_WECHSELRICHTER"] == "zu kurzer Zeitraum: Tage mit genug Messwerten 1, nötig 3"
 
 
-def test_executive_summary_hoechstens_eine_seite(tmp_path, monkeypatch):
+def test_executive_summary_hoechstens_eine_seite(tmp_path, monkeypatch, ohne_diagramme):
     """Lange Kernaussagen: Die Executive Summary wird im PDF kompakter gesetzt, bis sie auf eine Seite passt (Seite 2)."""
     from enams.bericht import erzeugen, ki
     from enams.bericht.erzeugen import Auftrag, erzeuge
@@ -168,7 +168,7 @@ def test_executive_summary_hoechstens_eine_seite(tmp_path, monkeypatch):
     assert '<table class="summary-median"' in summary and "<th>Nacht</th>" in summary and "Farbskala wie in den Wasserfalldiagrammen" in summary
 
 
-def test_bericht_ohne_ki_ruft_kein_modell(tmp_path, monkeypatch):
+def test_bericht_ohne_ki_ruft_kein_modell(tmp_path, monkeypatch, ohne_diagramme):
     from enams.bericht import ki
     from enams.bericht.erzeugen import Auftrag, erzeuge
     from enams.konfig import lade
