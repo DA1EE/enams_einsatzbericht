@@ -435,11 +435,16 @@
     {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td>
       <td class="nowrap">{{ e.beginn_utc.strftime("%d.%m.%Y %H:%M") }} UTC<br><span class="grau">{{ e.beginn_ort }}</span></td>
       <td>{{ e.art }}</td><td>{{ e.geraet }}{% if e.funkbetrieb %}<br><span class="grau">Funkbetrieb</span>{% endif %}</td><td>{{ e.notiz or "–" }}</td>
-      <td class="nowrap">{% if e.funkbetrieb %}<span class="grau">nicht bewertet (Funkbetrieb)</span>{% else %}{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">{% if e.messbar %}keine ab {{ e.schwelle_db | zahl(0) }} dB{% else %}nicht messbar{% endif %}</span>{% endfor %}{% endif %}</td></tr>{% endfor %}
+      <td{% if not e.zeitgleich %} class="nowrap"{% endif %}>{% if e.funkbetrieb %}<span class="grau">nicht bewertet (Funkbetrieb)</span>{% else %}{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">{% if e.messbar %}Rauschpegel: keine ab {{ e.schwelle_db | zahl(0) }} dB{% else %}nicht messbar{% endif %}</span>{% endfor %}
+      {%- for m in e.zeitgleich %}<br>Merkmal {{ m.nr }} ({{ m.typ }}) {{ m.wechsel }}{% if m.paar %}, <b>Schaltpaar {{ m.paar }}</b>{% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}
   </table>
   <p class="klein grau">Zeitpunkt in UTC, darunter die Ortszeit. Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort.
     Gemessene Änderung: Median des Rauschpegels je Band in den {{ eingriffe[0].fenster_min }} Minuten nach gegen die {{ eingriffe[0].fenster_min }} Minuten
     vor dem Zeitpunkt, aufgeführt ab {{ eingriffe[0].schwelle_db | zahl(0) }} dB; in Klammern die Nummer des Merkmals.
+    Darunter Störer-Merkmale, die höchstens eine Messung neben dem Zeitpunkt (zuzüglich seiner Unsicherheit) beginnen oder enden; das
+    zeigt auch Störer aus einzelnen Linien, die den Rauschpegel kaum ändern. „Schaltpaar“: Das Merkmal wechselt bei beiden
+    Vorgängen und dazwischen nicht, ein starker Hinweis auf das Gerät. Ohne diesen Zusatz ist es ein zeitliches Zusammentreffen,
+    das ein zweiter Versuch bestätigen sollte.
     „nicht messbar“: zu wenige auswertbare Messungen vor oder nach dem Zeitpunkt (ohne Zeiten mit Funkbetrieb). Protokollstand: {{ protokollstand or "–" }}</p>
   {% else %}
   <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>

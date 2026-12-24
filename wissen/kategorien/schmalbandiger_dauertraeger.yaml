@@ -18,6 +18,10 @@ ursachen:
 abgrenzung:
   - kategorie: NUTZSIGNAL_FT8
     unterschied: liegt auf der FT8-Frequenz des Bandes
+  - kategorie: RASTERSTOERER
+    unterschied: >-
+      Die Linie liegt auf einem dauerhaft vorhandenen Kamm. Solche Linien stehen je Kamm in einem Merkmal mit Verweis auf den
+      Rasterstörer und zählen nicht als eigene Störer; eine zweite Quelle auf derselben Frequenz ist möglich
 massnahmen:
   - Frequenz notieren und mit Kategorien anderer Einsätze vergleichen
   - Linien ohne Eintrag recherchieren und in die Frequenzliste (wissen/frequenzliste.yaml) aufnehmen
@@ -30,13 +34,15 @@ erkennung:
     über den Zeitraum gemittelt. Gruppen von höchstens 3 Bins mit Anteil ab 80 % sind Dauerträger. Ausgenommen sind
     Rundfunkbänder, FT8-Bereiche, bekannte Sender und Linien eines Kamms (Helfer raster). In Amateurfunkbändern ein
     Merkmal je Linie, sonst ein zusammenfassendes Merkmal. Jede Linie wird gegen die Frequenzliste geprüft
-    (±0,5 kHz); der Text nennt den passenden Eintrag und zählt zulässige, auffällige und Linien ohne Eintrag.
+    (±0,5 kHz). Linien in Amateurfunkbändern, die höchstens 0,7 kHz neben einer beobachteten Linie eines dauerhaften Kamms
+    (Helfer raster) liegen, fasst ein Merkmal mit Verweis auf den Kamm zusammen. Der Text nennt den passenden Eintrag und zählt zulässige, auffällige und Linien ohne Eintrag.
   parameter: [dauertraeger.threshold_db, dauertraeger.min_fraction, dauertraeger.max_width_bins,
+              dauertraeger.comb_min_presence,
               dauertraeger.list_tolerance_khz, knowledge.frequency_list, broadcast_khz, ft8_khz]
   liefert: [Frequenz, Anteil der Messungen, Pegel über Rauschboden, Tage, Einträge der Frequenzliste]
 beispiele:
   - station: 332
     zeitraum: 2026-11-30, ca. 22,3 MHz und 27,6 MHz
     notiz: ganztägig im Wasserfall sichtbar
-version: 4
-geaendert: 2026-12-14
+version: 5
+geaendert: 2026-12-24

@@ -101,6 +101,10 @@ Fenster, in dem ein Gerät eingeschaltet war, ist dieses Gerät die naheliegende
 Hypothesen. Ist das Gerät ein eigener Sender (Funkbetrieb), ist eine Pegelerhöhung in dieser Zeit das eigene Signal und \
 kein fremder Störer. Liegt es nur teilweise im Fenster, ist ein Zusammenhang möglich, aber nicht belegt. Ein Gerätefehler \
 im selben Fenster kann die gemessene Wirkung eines Eingriffs verfälschen.
+- zeitgleiche_merkmale (bei einem Eingriff): Störer-Merkmale, die mit dem Schaltvorgang beginnen oder enden. Mit \
+schaltpaar wechselt das Merkmal beim Aus- und beim Einschalten und dazwischen nicht: ein starker Hinweis, dass das \
+geschaltete Gerät samt Kabel und Versorgung die Quelle ist, auch wenn wirkung leer ist (wirkung misst nur den \
+Rauschpegel des ganzen Bandes, nicht einzelne Linien). Ohne schaltpaar ist es nur ein zeitliches Zusammentreffen.
 - Eingriffe mit funkbetrieb = true sind eigener Sendebetrieb am Standort, keine Störquelle. Die Zeit zwischen Ein- und \
 Ausschalten steht unter kennzahlen.ungueltige_messungen mit dem Grund Funkbetrieb. Dort hat die Auswertung keine Merkmale \
 gesucht und keine Kennzahlen gebildet, weil das eigene Signal die Messung überdeckt. Leite aus diesen Zeiten nichts über \
@@ -265,7 +269,10 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
         "eingriffe": [{"buchstabe": e["buchstabe"], "zeit_utc": e["beginn_utc"].astimezone(dt.timezone.utc).isoformat(),
                        "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
                        **({"funkbetrieb": True} if e.get("funkbetrieb") else {}),
-                       "wirkung": [{"band": w["band"], "differenz_db": w["differenz_db"], "merkmal": w["nr"]} for w in e["wirkung"]]}
+                       "wirkung": [{"band": w["band"], "differenz_db": w["differenz_db"], "merkmal": w["nr"]} for w in e["wirkung"]],
+                       **({"zeitgleiche_merkmale": [{"merkmal": m["nr"], "wechsel": m["wechsel"],
+                                                     **({"schaltpaar": m["paar"]} if m["paar"] else {})} for m in e["zeitgleich"]]}
+                          if e.get("zeitgleich") else {})}
                       for e in eingriffe],
         "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"},
                         **({"anzahl_merkmale": len(e["aktuell"]), "einzeln_in": "Anhang B"} if e["kategorie"] in nur_anhang

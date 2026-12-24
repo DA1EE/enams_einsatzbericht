@@ -32,6 +32,39 @@ def punkt(text: str, *unter: str) -> dict:
     return {"text": text, "unter": [u for u in unter if u]}
 
 
+def kamm_verweis(kz: dict, spans: list) -> dict:
+    """Reference to a comb finding (RASTERSTOERER): its spacing, frequency range and beginn identify it."""
+    return {"abstand_khz": kz["abstand_khz"], "von_mhz": kz["von_mhz"], "bis_mhz": kz["bis_mhz"],
+            "beginn_utc": spans[0][0].isoformat()}
+
+
+def kamm_abstand(verweis: dict) -> str:
+    """Wording for the comb in a text; verweise_einsetzen appends the number of its finding."""
+    return f"{verweis['abstand_khz']:.3f}".replace(".", ",") + " kHz Abstand"
+
+
+def verweise_einsetzen(merkmale: list[Merkmal]) -> None:
+    """Findings that refer to a comb (key figure kaemme) get its finding number, in the key figure (merkmal) and in the
+    text. Only possible once all findings are numbered."""
+    ziele = {tuple(kamm_verweis(f.kennzahlen, f.spans).values()): f.nr for f in merkmale
+             if f.kategorie == "RASTERSTOERER" and f.spans and {"abstand_khz", "von_mhz", "bis_mhz"} <= f.kennzahlen.keys()}
+    for f in merkmale:
+        for v in f.kennzahlen.get("kaemme", []):
+            nr = ziele.get(tuple(v[x] for x in ("abstand_khz", "von_mhz", "bis_mhz", "beginn_utc")))
+            if nr is None or "merkmal" in v:
+                continue
+            v["merkmal"] = nr
+            alt, neu = kamm_abstand(v), f"{kamm_abstand(v)} (Merkmal {nr})"
+
+            def einsetzen(text: str) -> str:                     # first mention without a number yet
+                i = text.find(alt)
+                while i >= 0 and text.startswith(" (Merkmal ", i + len(alt)):
+                    i = text.find(alt, i + len(alt))
+                return text if i < 0 else text[:i] + neu + text[i + len(alt):]
+            f.text = einsetzen(f.text)
+            f.gliederung = [{"text": einsetzen(p["text"]), "unter": [einsetzen(u) for u in p["unter"]]} for p in f.gliederung]
+
+
 def _bereiche(zeiten, raster: dt.timedelta, max_luecke: dt.timedelta = dt.timedelta(0)):
     """Aufeinanderfolgende Zeitpunkte zu Bereichen [start, ende) zusammenfassen."""
     out = []
@@ -146,4 +179,5 @@ def nummerieren(merkmale: list[Merkmal]) -> list[Merkmal]:
     merkmale.sort(key=lambda f: min(s[0] for s in f.spans))
     for i, f in enumerate(merkmale, 1):
         f.nr = i
+    verweise_einsetzen(merkmale)
     return merkmale

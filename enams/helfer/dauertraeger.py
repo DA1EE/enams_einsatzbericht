@@ -21,6 +21,12 @@ Gliederung (0.3.0): Die Merkmale liefern ihre Beschreibung zusätzlich als Punkt
 Nutzsignale (0.4.0): Eine Linie in einem Amateurfunkband, deren Eintrag in der Frequenzliste eine zulässige Nutzung ist
 (z. B. Bake, Datenstation laut Bandplan) und kein auffälliger, ist ein Nutzsignal: eigenes Merkmal mit Kennzahl
 relevant = False und Zusatz „Nutzsignal, nicht relevant“, kein Störbild; sie belegt keinen der max_per_band Plätze.
+Kammlinien (0.5.0): Ein Störer-Kandidat in einem Amateurfunkband, der auf einer beobachteten Linie eines Kamms aus dem
+Helfer raster liegt (raster.auf_kamm, höchstens 0,7 kHz daneben), ist kein eigener Störer. Je Kamm fasst ein Merkmal
+diese Linien zusammen und verweist auf das Merkmal des Kamms (Kennzahlen kaemme und eigenstaendig = False, kein Störbild);
+sie belegen keinen der max_per_band Plätze. Es zählen nur Kämme, die in mindestens comb_min_presence der Messungen
+vorkommen, ein kurz aktiver Kamm erklärt keinen Dauerträger. Im Merkmal der Linien außerhalb der Amateurfunkbänder steht
+nur ihre Zahl. Eine zweite Quelle auf derselben Frequenz ist damit nicht ausgeschlossen, alle Frequenzen stehen im Text.
 
 Frequenzliste (0.2.0): Jede Linie wird gegen die zentrale Frequenzliste (knowledge.frequency_list,
 wissen/frequenzliste.yaml) geprüft, mit list_tolerance_khz Toleranz. Der Text nennt den passenden Eintrag (der schmalste,
@@ -32,10 +38,11 @@ import datetime as dt
 import numpy as np
 from .. import frequenzliste as fl, merkmale as mm
 from ..zeitreihen import RUNDFUNK_KHZ, z
-from . import helfer
+from . import helfer, raster
 
 STANDARD = {"threshold_db": 6.0, "block_bins": 64, "min_fraction": 0.8, "max_width_bins": 3, "max_per_band": 5,
-            "max_signal_width_bins": 5, "width_fraction": 0.5, "width_drop_db": 6.0, "comb_min_lines": 3, "tolerance_bins": 1.5, "list_tolerance_khz": 0.5}
+            "max_signal_width_bins": 5, "width_fraction": 0.5, "width_drop_db": 6.0, "comb_min_lines": 3, "comb_min_presence": 0.5,
+            "tolerance_bins": 1.5, "list_tolerance_khz": 0.5}
 
 
 def tageslinien(sp, cfg: dict) -> dict | None:
@@ -109,7 +116,7 @@ def _haupt(treffer: list[fl.Eintrag]) -> fl.Eintrag | None:
     return next((e for e in treffer if e.auffaellig), treffer[0] if treffer else None)
 
 
-@helfer("dauertraeger", "0.4.0", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender, Kämme), "
+@helfer("dauertraeger", "0.5.0", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender, Kämme), "
         "geprüft gegen die Frequenzliste", ("SCHMALBANDIGER_DAUERTRAEGER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("dauertraeger", {}).items() if x in STANDARD}, **parameter}
@@ -151,6 +158,12 @@ def pruefe(k, **parameter):
     liste = fl.aus_konfig(k.cfg)
     for x in linien:
         x["liste"] = fl.zuordnen(x["f_hz"] / 1e3, liste, p["list_tolerance_khz"])
+    # combs of the helper raster that are present long enough to explain a persistent carrier, most measurements first
+    messungen = sum((t["bis"] - t["von"]) / dt.timedelta(minutes=k.raster_min) + 1 for t in tage)
+    kaemme = sorted((c for c in raster.kaemme(k) if c["messungen"] >= p["comb_min_presence"] * messungen),
+                    key=lambda c: -c["messungen"]) if linien else []
+    for x in linien:
+        x["kamm"] = next((c for c in kaemme if raster.auf_kamm(x["f_hz"], c)[0]), None)
 
     def spans(x):
         return [(t["von"], t["bis"] + dt.timedelta(minutes=k.raster_min)) for t in sorted(x["tage"], key=lambda t: t["von"])]
@@ -172,6 +185,27 @@ def pruefe(k, **parameter):
     def kurz(x) -> str:
         e = _haupt(x["liste"])
         return f"{z(x['f_hz'] / 1e3, 1)} kHz (+{z(x['hub_db'])} dB{', ' + e.bezeichnung if e else ''})"
+
+    def verweis(kamm: dict, anzahl: int) -> dict:
+        return {**{x: kamm[x] for x in ("abstand_khz", "von_mhz", "bis_mhz", "beginn_utc")}, "linien": anzahl}
+
+    def kammmerkmal(kamm: dict, xs: list[dict]) -> mm.Merkmal:
+        """Dauerträger in Amateurfunkbändern, die Linien desselben Kamms sind (0.5.0): ein Verweis, kein eigener Störer."""
+        xs = sorted(xs, key=lambda x: x["f_hz"])
+        v = verweis(kamm, len(xs))
+        baender = list(dict.fromkeys(x["im_band"] for x in xs))
+        wer = f"{len(xs)} Dauerträger" if len(xs) > 1 else "Dauerträger"
+        satz = f"{wer} in Amateurfunkbändern ({', '.join(baender)}) {'sind Linien' if len(xs) > 1 else 'ist eine Linie'} " \
+               f"des Kamms mit {mm.kamm_abstand(v)}"
+        folge = "kein eigener Störer"
+        return mm.Merkmal("Dauerträger auf Kammlinien", "info", f"{satz}: {', '.join(kurz(x) for x in xs)} – {folge}",
+                          [(min(t["von"] for x in xs for t in x["tage"]),
+                            max(t["bis"] for x in xs for t in x["tage"]) + dt.timedelta(minutes=k.raster_min))],
+                          kategorie="SCHMALBANDIGER_DAUERTRAEGER",
+                          kennzahlen={"linien": [kennzahl(x) for x in xs], "anzahl": len(xs), "baender": baender,
+                                      "kaemme": [v], "eigenstaendig": False,
+                                      "bereiche": [{"von_mhz": kennzahl(x)["von_mhz"], "bis_mhz": kennzahl(x)["bis_mhz"]} for x in xs]},
+                          gliederung=[mm.punkt(satz + ":", *(kurz(x) for x in xs)), mm.punkt(folge)])
 
     def sammelmerkmal(xs: list[dict], relevant: bool) -> mm.Merkmal:
         """Ein Merkmal für mehrere Linien (stärkste zuerst): in Amateurfunkbändern (relevant) oder außerhalb."""
@@ -196,14 +230,17 @@ def pruefe(k, **parameter):
             wo = f"{len(xs)} weitere Dauerträger in Amateurfunkbändern ({', '.join(baender)})"
         else:
             wo = f"{len(xs)} Dauerträger außerhalb der Amateurfunk- und Rundfunkbänder"
+        # outside the amateur bands (0.5.0): only the number of lines that belong to a comb
+        verweise = [] if relevant else [verweis(c, sum(x["kamm"] is c for x in xs)) for c in kaemme if any(x["kamm"] is c for x in xs)]
+        davon = [f"{v['linien']} davon auf dem Kamm mit {mm.kamm_abstand(v)}" for v in verweise]
         text = f"{wo}, die stärksten: {', '.join(staerkste)}{' …' if len(xs) > 10 else ''} – {ergebnis}" \
-            + ("" if relevant else "; nicht relevant")
+            + "".join("; " + d for d in davon) + ("" if relevant else "; nicht relevant")
         gliederung = [mm.punkt(wo + ("" if relevant else ", nicht relevant")),
                       mm.punkt("die stärksten:", *staerkste, *(["…"] if len(xs) > 10 else [])),
-                      mm.punkt("Frequenzliste:" if teile else ergebnis, *teile)]
+                      mm.punkt("Frequenzliste:" if teile else ergebnis, *teile), *(mm.punkt(d) for d in davon)]
         return mm.Merkmal("Schmalbandige Dauerträger", "info", text, [(von, bis)], kategorie="SCHMALBANDIGER_DAUERTRAEGER",
                           kennzahlen={"linien": [kennzahl(x) for x in xs], "anzahl": len(xs), "relevant": relevant,
-                                      **({"baender": baender} if relevant else {}),
+                                      **({"baender": baender} if relevant else {}), **({"kaemme": verweise} if verweise else {}),
                                       "frequenzliste": {"geprueft": bool(liste), "zulaessig": zul, "auffaellig": len(auff),
                                                         "ohne_eintrag": len(ohne)},
                                       "bereiche": [{"von_mhz": kennzahl(x)["von_mhz"], "bis_mhz": kennzahl(x)["bis_mhz"]}
@@ -226,15 +263,19 @@ def pruefe(k, **parameter):
                                       mm.punkt(f"{z(x['hub_db'])} dB über dem Rauschboden, in {round(x['anteil'] * 100)} % der Messungen"),
                                       mm.punkt(einordnung(x) + zusatz)])
 
-    out, rest = [], []
+    out, rest, auf_kamm = [], [], []
     for name, (lo, hi) in k.cfg.get("bands_khz", {}).items():
         im_band = sorted((x for x in linien if lo <= x["f_hz"] / 1e3 <= hi), key=lambda x: -x["hub_db"])
-        kandidaten = [x for x in im_band if not nutzsignal(x)]
+        auf_kamm += [dict(x, im_band=name) for x in im_band if x["kamm"] and not nutzsignal(x)]
+        kandidaten = [x for x in im_band if not x["kamm"] and not nutzsignal(x)]
         for x in kandidaten[:p["max_per_band"]]:
             out.append(einzelmerkmal(name, x))
         out += [einzelmerkmal(name, x, relevant=False) for x in im_band if nutzsignal(x)]
         rest += [dict(x, im_band=name) for x in kandidaten[p["max_per_band"]:]]
         linien = [x for x in linien if not lo <= x["f_hz"] / 1e3 <= hi]
+    for c in kaemme:
+        if gruppe := [x for x in auf_kamm if x["kamm"] is c]:
+            out.append(kammmerkmal(c, gruppe))
     # Sammelmerkmale: übrige Linien in Amateurfunkbändern (über max_per_band) und, ab 0.3.0 getrennt davon, Linien
     # außerhalb der Amateurfunkbänder (Kennzahl relevant = False, wie beim Helfer raster: kein Störer, kein Störbild)
     for gruppe, relevant in ((rest, True), (linien, False)):

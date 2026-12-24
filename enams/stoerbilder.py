@@ -2,7 +2,8 @@
 
 Verfahren (deterministisch, ohne KI):
 1. Je Störer-Merkmal (Art „stoerer“ im Wissenskatalog, ab 0.2.0 ohne Merkmale mit Kennzahl relevant = False, z. B.
-   Rasterstörer außerhalb der Amateurfunkbänder) eine Aktivitätsreihe auf den vorhandenen Messzeitpunkten:
+   Rasterstörer außerhalb der Amateurfunkbänder, ab 0.3.0 auch ohne Merkmale mit eigenstaendig = False, die nur einen
+   schon gemeldeten Störer beschreiben, z. B. Dauerträger auf den Linien eines Kamms) eine Aktivitätsreihe auf den vorhandenen Messzeitpunkten:
    1 = Messzeitpunkt liegt in einem Zeitbereich des Merkmals, sonst 0. Zeitpunkte ohne Messung zählen nicht.
 2. Paarweise Korrelation dieser Reihen (Pearson; bei 0/1-Reihen der Phi-Koeffizient).
 3. Gruppierung mit vollständiger Verknüpfung (complete linkage): Merkmale bilden nur dann ein gemeinsames Störbild,
@@ -37,7 +38,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from .merkmale import Merkmal
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
 FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
 RUHE_MIN = 6                               # Ruhemessungen, ohne die kein Ruhepegel bestimmt wird
@@ -102,9 +103,11 @@ def kennung(n: int) -> str:
 
 def ist_stoerer(f: Merkmal, katalog: dict) -> bool:
     """Merkmal einer Störer-Kategorie, das nicht als irrelevant gekennzeichnet ist (Kennzahl relevant = False, z. B.
-    ein Rasterstörer außerhalb der Amateurfunkbänder)."""
+    ein Rasterstörer außerhalb der Amateurfunkbänder) und nicht nur einen schon gemeldeten Störer beschreibt (Kennzahl
+    eigenstaendig = False, z. B. Dauerträger, die Linien eines Kamms sind)."""
     k = katalog.get(f.kategorie)
-    return k is not None and k.art == "stoerer" and f.kennzahlen.get("relevant", True) is not False
+    return (k is not None and k.art == "stoerer" and f.kennzahlen.get("relevant", True) is not False
+            and f.kennzahlen.get("eigenstaendig", True) is not False)
 
 
 def aktivitaet(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:

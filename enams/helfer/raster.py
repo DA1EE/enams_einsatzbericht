@@ -656,6 +656,29 @@ def bekannte_quelle(linien_hz: np.ndarray, quellen: list[dict], p: dict) -> dict
     return beste[1] if beste else None
 
 
+KAMM_TOLERANZ_HZ = 700.0                # Abstand einer Linie zu einer beobachteten Kammlinie, bis zu dem sie dazugehört …
+KAMM_TOLERANZ_ANTEIL = 0.05             # … höchstens dieser Anteil des Rasterabstands (enge Kämme träfen sonst zufällig)
+
+
+def kaemme(k) -> list[dict]:
+    """Combs (RASTERSTOERER) of the context with their observed lines (linien_hz, all ranges, lines seen in at least
+    reference_min_fraction of the measurements), for other helpers. Runs the comb search if it has not run yet."""
+    if getattr(k, "raster_kaemme", None) is None:
+        pruefe(k)
+    return k.raster_kaemme
+
+
+def auf_kamm(f_hz, kamm: dict) -> np.ndarray:
+    """Which frequencies lie on an observed line of the comb? The tolerance covers double lines of two clocks, whose
+    observed line is their middle; for narrow combs it shrinks with the spacing to keep chance hits rare."""
+    f, linien = np.atleast_1d(np.asarray(f_hz, float)), np.sort(np.asarray(kamm["linien_hz"], float))
+    if not linien.size:
+        return np.zeros(f.size, bool)
+    i = np.clip(np.searchsorted(linien, f), 1, max(1, linien.size - 1))
+    naechste = np.minimum(np.abs(f - linien[i - 1]), np.abs(f - linien[np.minimum(i, linien.size - 1)]))
+    return naechste <= min(KAMM_TOLERANZ_HZ, KAMM_TOLERANZ_ANTEIL * kamm["abstand_khz"] * 1e3)
+
+
 def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict, min_messungen: int) -> dict[str, int]:
     """Amateurfunkbänder, in denen der Kamm in mindestens min_messungen Messungen eine Linie hat: Band -> Messungen."""
     zahl: dict[str, int] = {}
@@ -667,7 +690,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
@@ -676,7 +699,7 @@ def pruefe(k, **parameter):
     schritt = dt.timedelta(minutes=k.raster_min)
     treffer = _alle_treffer(k, p, bekannte)
     baender = k.cfg.get("bands_khz")
-    out = []
+    out, gefunden = [], []
     for schluessel, g in gruppiere(treffer, p["tolerance_spacing"], int(p.get("max_divisor") or 1),
                                    (p.get("max_gap_khz") or 0.0) / 1e3):
         g = _je_messung(g)
@@ -731,6 +754,7 @@ def pruefe(k, **parameter):
             # Version 0.7.0: absolute Lage des Kamms und Abgleich mit bekannten Störquellen (Linien aller Bereiche)
             mindestens = max(p["min_measurements"], int(np.ceil(p["reference_min_fraction"] * len(g))))
             alle = np.array(beobachtete_linien(g, mindestens)) * 1e6
+            gefunden.append({**mm.kamm_verweis(kz, spans), "messungen": kz["messungen"], "linien_hz": alle})
             kz.update(bezugslinie(alle, kz["abstand_khz"] * 1e3, p) or {})
             quelle = bekannte_quelle(alle, cfg.get("sources", []), p)
             if quelle:
@@ -764,4 +788,5 @@ def pruefe(k, **parameter):
                                   f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
                                   f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}{'; ' + passt if passt else ''}",
                                   spans, kategorie="RASTERSTOERER", kennzahlen=kz, gliederung=gliederung))
+    k.raster_kaemme = gefunden
     return out

@@ -12,6 +12,9 @@ beschreibung: >-
 merkmale:
   - Pegeländerung von mindestens 3 dB zwischen 30 Minuten vor und 30 Minuten nach dem Schaltzeitpunkt
   - Rückschalten (Ende des Eingriffs) kehrt die Änderung um
+  - >-
+    Störer aus einzelnen Linien ändern den Rauschpegel kaum. Ob ein solcher Störer mit dem Gerät verschwindet und
+    wiederkehrt, zeigen die zeitgleichen Merkmale in der Tabelle der Eingriffe, nicht diese Kategorie
 ursachen:
   - das geschaltete Gerät ist Störquelle oder Teil der Störquelle
   - zufällige zeitliche Überlagerung mit einer anderen Änderung (Ausbreitung, anderer Störer)
@@ -19,14 +22,17 @@ abgrenzung:
   - kategorie: GESCHALTETER_BREITBANDSTOERER
     unterschied: dort ist kein Eingriff protokolliert, die Quelle ist unbekannt
 massnahmen:
+  - Gerät aus- und wieder einschalten und jeden Zustand mindestens 30 Minuten halten, besser länger (kürzere Unterbrechungen
+    überbrücken manche Helfer)
   - Schaltvorgang wiederholen, um Zufall auszuschließen
   - Gerät und Wirkung im Bericht nennen; bei Bestätigung Vorkommen in der Wissensdatenbank bestätigen
 erkennung:
   funktion: enams.erkenner.eingriff_wirkung
   helfer: eingriffe
   status: umgesetzt
-  parameter: [eingriffe.window_min, eingriffe.threshold_db, eingriffe.min_measurements]
+  parameter: [eingriffe.window_min, eingriffe.threshold_db, eingriffe.min_measurements,
+              eingriffe.max_chance_single, eingriffe.max_chance_pair]
   liefert: [Eingriff (Buchstabe), Schaltvorgang, Differenz in dB, Pegel vorher und nachher, Frequenzbereich]
 beispiele: []
-version: 2
-geaendert: 2026-12-05
+version: 3
+geaendert: 2026-12-24

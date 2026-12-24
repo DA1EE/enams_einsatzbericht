@@ -41,7 +41,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.0"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.1"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 

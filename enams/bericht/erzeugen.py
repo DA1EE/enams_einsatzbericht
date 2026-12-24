@@ -31,6 +31,7 @@ from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import geraetebuch as gb_mod, kp_index as kp_mod, wetter as wetter_mod
+from ..helfer.eingriffe import zeitbezug
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, parallel
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
@@ -295,11 +296,12 @@ def _ortszeit(t: dt.datetime | None, zone: str) -> str:
     return f"{o:%d.%m.} {o:%H:%M} {kuerzel}" if o.date() != t.astimezone(UTC).date() else f"{o:%H:%M} {kuerzel}"
 
 
-def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict) -> list[dict]:
+def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict, zeitgleich: dict | None = None) -> list[dict]:
     """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
     aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine Änderung ab der Schwelle,
     oder nicht messbar, wenn vor oder nach dem Schaltzeitpunkt zu wenige Messungen liegen. vorhanden: Messzeitpunkte
-    ohne die mit eigenem Funkbetrieb gesperrten."""
+    ohne die mit eigenem Funkbetrieb gesperrten. zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden
+    (helfer.eingriffe.zeitbezug)."""
     from ..helfer.eingriffe import STANDARD as WIRKUNG
     from ..zeitreihen import bandname
     p = {**WIRKUNG, **cfg.get("eingriffe", {})}
@@ -319,6 +321,7 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict)
         zeiten = [e.beginn_utc] + ([e.ende_utc] if e.ende_utc else [])
         zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
                        "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "wirkung": wirkung,
+                       "zeitgleich": (zeitgleich or {}).get(e.buchstabe, []),
                        "funkbetrieb": bool(getattr(e, "funkbetrieb", False)),
                        "messbar": any(messbar(t) for t in zeiten), "schwelle_db": p["threshold_db"],
                        "fenster_min": p["window_min"]})
@@ -501,6 +504,7 @@ class Analyse:
     stoerbilder: list
     kennzeichen: list                            # Merkmale und Störbilder für die Diagramme (stoerbilder.fuer_diagramme)
     nicht_geprueft: dict = field(default_factory=dict)   # Kategorie → Grund (erkenner.nicht_pruefbar)
+    zeitbezug: dict = field(default_factory=dict)        # Eingriff → zeitgleiche Störer-Merkmale (eingriffe.zeitbezug)
 
 
 def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Analyse:
@@ -519,7 +523,9 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> 
     ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden, d.funkbetrieb)
     sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
     kz.stoerbilder = len(stoerbilder)
-    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder), nicht_pruefbar(k))
+    zeitgleich = zeitbezug(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, d.raster_min, cfg,
+                           lambda f: sb_mod.ist_stoerer(f, katalog))
+    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder), nicht_pruefbar(k), zeitgleich)
 
 
 def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, stoerbilder: list, katalog: dict, standort: dict,
@@ -626,7 +632,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                {(h.name, h.version) for h in helfer.values()
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
-    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, cfg)
+    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, cfg, an.zeitbezug)
     fenster = schaltfenster(d.eingriffe)
     stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog, fenster, d.raster_min)
     merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"), fenster, d.raster_min)
@@ -738,7 +744,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                    **({"berichtsdatei": dateien["wetter"].name} if "wetter" in dateien else {})},
         "kp_index": {**kp_mod.protokoll(kp, kp_fehler), **({"berichtsdatei": dateien["kp"].name} if "kp" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
-        "nicht_geprueft": an.nicht_geprueft,
+        "nicht_geprueft": an.nicht_geprueft, "eingriffe_zeitgleich": an.zeitbezug,
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),

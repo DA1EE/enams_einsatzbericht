@@ -77,7 +77,9 @@
   "eingriffe": {
     "window_min": 30,
     "threshold_db": 3.0,
-    "min_measurements": 2
+    "min_measurements": 2,
+    "max_chance_single": 0.025,
+    "max_chance_pair": 0.001
   },
   "dcf77": {
     "location": "Süddeutschland",
@@ -337,6 +339,7 @@
     "max_width_bins": 3,
     "max_per_band": 5,
     "comb_min_lines": 3,
+    "comb_min_presence": 0.5,
     "tolerance_bins": 1.5,
     "list_tolerance_khz": 0.5
   },
