@@ -16,8 +16,8 @@
 #
 # Pflege: neue Frequenz aus einem Bericht recherchieren, Eintrag ergänzen, version erhöhen, changed setzen.
 
-version: 1
-changed: 2026-12-14
+version: 2
+changed: 2026-12-24
 
 entries:
   # ---------- Seefunk ----------
@@ -134,3 +134,57 @@ entries:
     assessment: allowed
     source: FreqV
     observed_khz: [24998.8]
+
+  # ---------- Amateurfunk: Abschnitte mit Dauersendungen laut Bandplan ----------
+  # Aufgenommen: die reinen Bakenabschnitte und der eine Abschnitt für Datenstationen, in dem eine nachgewiesen ist.
+  # Bewusst nicht aufgenommen: Abschnitte für alle Betriebsarten (z. B. 28225–28300 kHz „All modes, Beacons“) und die
+  # übrigen Abschnitte für Datenstationen. Ein Eintrag stuft jeden Dauerträger darin als Nutzsignal ein; bei 14091,0 und
+  # 28123,2 kHz lagen dort sehr wahrscheinlich technische Störer (Prüfung V03, docs/architektur.md 8a).
+
+  - from_khz: 3590
+    to_khz: 3600
+    label: Datenstationen
+    service: "Amateurfunk 80 m: Digimodes, automatisch gesteuerte Datenstationen (unbemannt), höchstens 500 Hz"
+    assessment: allowed
+    note: >-
+      Laut Bandplan sollen unbemannte Stationen nur unter Kontrolle eines Funkamateurs aktiviert werden. Ein Dauerträger
+      ohne Digitalsignal ist hier trotzdem ein Störer-Kandidat; Gegenprobe mit einem WebSDR.
+    source: IARU Region 1 HF Band Plan, gültig ab 16.10.2020 (www.iaru-r1.org, hf_r1_bandplan.pdf)
+    observed_khz: [3594.6]
+
+  - from_khz: 14099
+    to_khz: 14101
+    label: Baken
+    service: "Amateurfunk 20 m: International Beacon Project, ausschließlich Baken"
+    assessment: allowed
+    source: IARU Region 1 HF Band Plan, gültig ab 16.10.2020 (www.iaru-r1.org, hf_r1_bandplan.pdf)
+
+  - from_khz: 18109
+    to_khz: 18111
+    label: Baken
+    service: "Amateurfunk 17 m: International Beacon Project, ausschließlich Baken"
+    assessment: allowed
+    source: IARU Region 1 HF Band Plan, gültig ab 16.10.2020 (www.iaru-r1.org, hf_r1_bandplan.pdf)
+
+  - from_khz: 21149
+    to_khz: 21151
+    label: Baken
+    service: "Amateurfunk 15 m: International Beacon Project, ausschließlich Baken"
+    assessment: allowed
+    source: IARU Region 1 HF Band Plan, gültig ab 16.10.2020 (www.iaru-r1.org, hf_r1_bandplan.pdf)
+
+  - from_khz: 24929
+    to_khz: 24931
+    label: Baken
+    service: "Amateurfunk 12 m: International Beacon Project, ausschließlich Baken"
+    assessment: allowed
+    source: IARU Region 1 HF Band Plan, gültig ab 16.10.2020 (www.iaru-r1.org, hf_r1_bandplan.pdf)
+
+  - from_khz: 28190
+    to_khz: 28225
+    label: Baken
+    service: "Amateurfunk 10 m: International Beacon Project, ausschließlich Baken"
+    assessment: allowed
+    note: >-
+      28190–28199 kHz regionale und 28199–28201 kHz weltweite Baken im Zeitmultiplex, 28201–28225 kHz Baken im Dauerbetrieb.
+    source: IARU Region 1 HF Band Plan, gültig ab 16.10.2020 (www.iaru-r1.org, hf_r1_bandplan.pdf)

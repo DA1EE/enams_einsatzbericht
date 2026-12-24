@@ -387,6 +387,65 @@ def test_dauertraeger_frequenzliste_auffaellig_und_ohne_eintrag(cfg, tmp_path):
     assert "1 auffällig (7929,9 kHz), 1 ohne Eintrag (7470,0 kHz) – Nutzsignal oder Störer" in rest.text
 
 
+
+def test_dauertraeger_nutzsignal_im_amateurfunkband_ohne_stoerbild(cfg, tmp_path):
+    """Ab 0.4.0: zulässige Nutzung laut Frequenzliste (z. B. Datenstation) im Amateurfunkband ist kein Störer (relevant =
+    False, kein Störbild) und belegt keinen Platz je Band; ein auffälliger Eintrag bleibt Störer-Kandidat."""
+    import copy, types
+    from enams.helfer import dauertraeger
+    from enams.modell import Spektren
+    from enams.stoerbilder import ist_stoerer
+    liste = tmp_path / "frequenzliste.yaml"
+    liste.write_text("entries:\n"
+                     "  - {from_khz: 7047, to_khz: 7050, label: Datenstationen, service: Amateurfunk, assessment: allowed}\n"
+                     "  - {from_khz: 7170, to_khz: 7190, label: Pirat, service: Piratensender, assessment: suspicious}\n",
+                     encoding="utf-8")
+    c = copy.deepcopy(cfg)
+    c["knowledge"]["frequency_list"] = str(liste)
+    rng = np.random.default_rng(5)
+    f = 7.0e6 + BIN * np.arange(int(0.2e6 / BIN))                                    # 40 m
+    zt = [dt.datetime(2026, 11, 23, h, tzinfo=UTC) for h in range(24)]
+    w = rng.normal(0, 1, (f.size, len(zt)))
+    for fl, hub in ((7048.5e3, 20), (7123.4e3, 12), (7180.2e3, 10)):                  # Nutzsignal am stärksten
+        w[np.argmin(np.abs(f - fl))] += hub
+    k = _kontext(c, [zt[0]], traeger=[dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), c)])
+    k.raster_min = 60
+    m = dauertraeger.pruefe(k, max_per_band=1)
+    katalog = {"SCHMALBANDIGER_DAUERTRAEGER": types.SimpleNamespace(art="stoerer")}
+    nutz = [x for x in m if int(x.kennzahlen.get("frequenz_khz", 0)) == 7048]
+    assert len(nutz) == 1 and nutz[0].kennzahlen["relevant"] is False and not ist_stoerer(nutz[0], katalog)
+    assert nutz[0].text.endswith("laut Frequenzliste Datenstationen (Amateurfunk), zulässig; Nutzsignal, nicht relevant")
+    einzeln = [x for x in m if "band" in x.kennzahlen and x.kennzahlen.get("relevant") is not False]
+    assert [round(x.kennzahlen["frequenz_khz"]) for x in einzeln] == [7123]          # der eine Platz: stärkster Kandidat
+    rest = [x for x in m if "linien" in x.kennzahlen]
+    assert len(rest) == 1 and [round(x["frequenz_khz"]) for x in rest[0].kennzahlen["linien"]] == [7180]
+    assert rest[0].kennzahlen["relevant"] is True and ist_stoerer(rest[0], katalog)  # auffällig: Störer-Kandidat
+
+
+def test_dauertraeger_breites_signal_ist_kein_traeger(cfg):
+    """Ab 0.4.0: Ein breites Signal, von dem nur die Spitze min_fraction erreicht (wie 1859 kHz, 10 Bins, 68-81 %), ist kein
+    Träger; ein einzelner Träger und eng benachbarte Träger (4 Bins, wie 14335 kHz) bleiben erhalten."""
+    from enams.helfer import dauertraeger
+    from enams.modell import Spektren
+    rng = np.random.default_rng(11)
+    f = 1.8e6 + BIN * np.arange(int(0.2e6 / BIN))                                    # 160 m
+    zt = [dt.datetime(2026, 11, 23, tzinfo=UTC) + dt.timedelta(minutes=30 * i) for i in range(48)]
+    w = rng.normal(0, 1, (f.size, len(zt)))
+    breit, einzel, gruppe = (int(np.argmin(np.abs(f - x))) for x in (1859.7e3, 1875e3, 1935.2e3))
+    w[breit - 4:breit + 6, :36] += 22                                                # 10 Bins, 75 % der Messungen
+    w[breit - 1:breit + 1, 36:40] += 22                                              # nur die Spitze: 83 %
+    w[einzel] += 12
+    w[gruppe:gruppe + 2] += 14                                                       # Spitze, 2 Bins über 80 %
+    w[gruppe + 2:gruppe + 4, :34] += 12                                              # Nachbarn, 71 %
+    k = _kontext(cfg, [zt[0]], traeger=[dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg)])
+    k.raster_min = 30
+
+    def frequenzen(**p):
+        return sorted(int(x.kennzahlen["frequenz_khz"]) for x in dauertraeger.pruefe(k, **p) if "band" in x.kennzahlen)
+    assert frequenzen() == [int(f[einzel] / 1e3), int(f[gruppe] / 1e3)]
+    assert int(f[breit] / 1e3) in frequenzen(max_signal_width_bins=99)               # ohne die Prüfung: Fehlalarm wie bis 0.3.0
+
+
 def test_frequenzliste_zuordnung():
     from enams.frequenzliste import lade, zuordnen
     from enams.konfig import WURZEL
@@ -398,6 +457,19 @@ def test_frequenzliste_zuordnung():
     assert zuordnen(27158.8, liste)[1].bezeichnung == "CB-Funk"
     assert zuordnen(6933.2, liste)[0].auffaellig and zuordnen(3807.3, liste) == []
 
+
+
+def test_frequenzliste_bandplan_nur_dauersendungen():
+    """Bandplan IARU R1: Baken und der Abschnitt mit der nachgewiesenen Datenstation (80 m) sind zulässig; die übrigen
+    Abschnitte für Datenstationen und für alle Betriebsarten nicht, damit örtliche Störer Kandidaten bleiben (Prüfung V03, Station 332, 14.–23.12.2026)."""
+    from enams.frequenzliste import lade, zuordnen
+    from enams.konfig import WURZEL
+    liste = lade(WURZEL / "wissen" / "frequenzliste.yaml")
+    assert [e.bezeichnung for e in zuordnen(3594.63, liste, 0.5)] == ["Datenstationen"]      # Digitalsignal, auch in Twente
+    assert zuordnen(14100.0, liste)[0].bezeichnung == zuordnen(28210.0, liste)[0].bezeichnung == "Baken"
+    for oertlich in (1874.98, 14335.18, 24960.38, 24961.29, 28288.29, 14091.0, 28123.2):     # örtliche Kandidaten aus V03
+        assert zuordnen(oertlich, liste, 0.5) == []
+    assert zuordnen(3610.0, liste) == [] and zuordnen(28260.0, liste) == []                  # alle Betriebsarten: kein Eintrag
 
 def test_frequenzliste_fehlerhafter_eintrag(tmp_path):
     from enams.frequenzliste import lade

@@ -5,7 +5,12 @@ Rauschboden je Messung als Median von block_bins benachbarten Bins; ein Bin ist 
 liegt. Behalten werden Bins, die an diesem Tag in mindestens der Hälfte der Messungen aktiv sind (Anteil, Median-Hub).
 
 Auswertung über den Zeitraum: Anteil je Bin = Mittel der Tagesanteile (fehlender Tag = 0). Dauerträger sind Gruppen
-benachbarter Bins mit Anteil ≥ min_anteil und höchstens max_breite_bins Breite (breitere Signale sind keine Träger).
+benachbarter Bins mit Anteil ≥ min_fraction und höchstens max_width_bins Breite (breitere Signale sind keine Träger).
+Gesamtbreite (0.4.0): zusätzlich, nach der Kammsuche, alle an die Spitze angrenzenden Bins mit mindestens width_fraction
+ihres Anteils (auch unter min_fraction) und höchstens width_drop_db weniger Hub; mehr als max_signal_width_bins sind ein
+breites Signal (z. B. Datenübertragung in einem SSB-Kanal), kein Träger. Bis 0.3.0 galt ein solches Signal als Träger,
+wenn nur seine Spitze min_fraction erreichte. Die Grenze liegt über max_width_bins, weil eng benachbarte Träger und
+Übersprechen in Nachbar-Bins bis zu 5 Bins belegen.
 Ausgenommen: Rundfunkbänder, FT8-Bereiche, bekannte Sender (linien.known_khz) und Linien eines Kamms (mindestens
 drei Linien im gleichen Abstand von 2–200 kHz; die meldet der Helfer raster). In einem Amateurfunkband entsteht je Linie
 ein Merkmal, höchstens max_per_band; die übrigen Linien in Amateurfunkbändern fasst ein Merkmal zusammen.
@@ -13,6 +18,9 @@ Linien außerhalb der Amateurfunkbänder (bands_khz) fasst ab 0.3.0 ein eigenes 
 zusammen: Für den Amateurfunk sind sie keine Störer und bilden deshalb kein Störbild (wie beim Helfer raster);
 bis 0.2.0 standen sie mit den übrigen Linien in Amateurfunkbändern in einem Merkmal.
 Gliederung (0.3.0): Die Merkmale liefern ihre Beschreibung zusätzlich als Punkte für die Störbild-Tabelle.
+Nutzsignale (0.4.0): Eine Linie in einem Amateurfunkband, deren Eintrag in der Frequenzliste eine zulässige Nutzung ist
+(z. B. Bake, Datenstation laut Bandplan) und kein auffälliger, ist ein Nutzsignal: eigenes Merkmal mit Kennzahl
+relevant = False und Zusatz „Nutzsignal, nicht relevant“, kein Störbild; sie belegt keinen der max_per_band Plätze.
 
 Frequenzliste (0.2.0): Jede Linie wird gegen die zentrale Frequenzliste (knowledge.frequency_list,
 wissen/frequenzliste.yaml) geprüft, mit list_tolerance_khz Toleranz. Der Text nennt den passenden Eintrag (der schmalste,
@@ -27,7 +35,7 @@ from ..zeitreihen import RUNDFUNK_KHZ, z
 from . import helfer
 
 STANDARD = {"threshold_db": 6.0, "block_bins": 64, "min_fraction": 0.8, "max_width_bins": 3, "max_per_band": 5,
-            "comb_min_lines": 3, "tolerance_bins": 1.5, "list_tolerance_khz": 0.5}
+            "max_signal_width_bins": 5, "width_fraction": 0.5, "width_drop_db": 6.0, "comb_min_lines": 3, "tolerance_bins": 1.5, "list_tolerance_khz": 0.5}
 
 
 def tageslinien(sp, cfg: dict) -> dict | None:
@@ -80,6 +88,18 @@ def kammlinien(f: np.ndarray, tol_hz: float, min_linien: int) -> set[int]:
     return out
 
 
+def gesamtbreite(f: float, summe: dict[float, float], hub: dict[float, list[float]], bw: float, p: dict) -> int:
+    """Width of the whole signal around the peak f: contiguous bins with enough presence and level relative to the peak."""
+    hub_min = np.median(hub[f]) - p["width_drop_db"]
+    belegt = np.array(sorted(x for x, s in summe.items()
+                             if s >= p["width_fraction"] * summe[f] and np.median(hub[x]) >= hub_min))
+    i = int(np.searchsorted(belegt, f))
+    luecken = np.where(np.diff(belegt) > 1.5 * bw)[0]                        # gap between belegt[j] and belegt[j + 1]
+    links = max((int(j) + 1 for j in luecken if j < i), default=0)
+    rechts = min((int(j) for j in luecken if j >= i), default=belegt.size - 1)
+    return rechts - links + 1
+
+
 def _in(f_khz: float, bereiche) -> bool:
     return any(a <= f_khz <= b for a, b in bereiche)
 
@@ -89,7 +109,7 @@ def _haupt(treffer: list[fl.Eintrag]) -> fl.Eintrag | None:
     return next((e for e in treffer if e.auffaellig), treffer[0] if treffer else None)
 
 
-@helfer("dauertraeger", "0.3.0", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender, Kämme), "
+@helfer("dauertraeger", "0.4.0", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender, Kämme), "
         "geprüft gegen die Frequenzliste", ("SCHMALBANDIGER_DAUERTRAEGER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("dauertraeger", {}).items() if x in STANDARD}, **parameter}
@@ -126,7 +146,8 @@ def pruefe(k, **parameter):
     linien = [x for x in linien if not _in(x["f_hz"] / 1e3, rundfunk) and not _in(x["f_hz"] / 1e3, ft8)
               and not any(abs(x["f_hz"] / 1e3 - b) <= 1.0 for b in bekannt)]
     kamm = kammlinien(np.array([x["f_hz"] for x in linien]), p["tolerance_bins"] * bw, p["comb_min_lines"])
-    linien = [x for i, x in enumerate(linien) if i not in kamm]
+    linien = [x for i, x in enumerate(linien) if i not in kamm
+              and gesamtbreite(round(x["f_hz"], 1), summe, hub, bw, p) <= p["max_signal_width_bins"]]
     liste = fl.aus_konfig(k.cfg)
     for x in linien:
         x["liste"] = fl.zuordnen(x["f_hz"] / 1e3, liste, p["list_tolerance_khz"])
@@ -189,18 +210,30 @@ def pruefe(k, **parameter):
                                                    for x in xs[:10]]},
                           gliederung=gliederung)
 
+    def nutzsignal(x) -> bool:
+        """Zulässige Nutzung laut Frequenzliste (kein auffälliger Eintrag): kein Störer (0.4.0)."""
+        e = _haupt(x["liste"])
+        return e is not None and not e.auffaellig
+
+    def einzelmerkmal(name: str, x: dict, relevant: bool = True) -> mm.Merkmal:
+        zusatz = "" if relevant else "; Nutzsignal, nicht relevant"
+        return mm.Merkmal("Schmalbandiger Dauerträger", "info",
+                          f"{name}: Dauerträger auf {z(x['f_hz'] / 1e3, 2)} kHz, {z(x['hub_db'])} dB über dem Rauschboden, "
+                          f"in {round(x['anteil'] * 100)} % der Messungen – {einordnung(x)}{zusatz}",
+                          spans(x), kategorie="SCHMALBANDIGER_DAUERTRAEGER",
+                          kennzahlen={"band": name, **kennzahl(x), **({} if relevant else {"relevant": False})},
+                          gliederung=[mm.punkt(f"{name}: {z(x['f_hz'] / 1e3, 2)} kHz"),
+                                      mm.punkt(f"{z(x['hub_db'])} dB über dem Rauschboden, in {round(x['anteil'] * 100)} % der Messungen"),
+                                      mm.punkt(einordnung(x) + zusatz)])
+
     out, rest = [], []
     for name, (lo, hi) in k.cfg.get("bands_khz", {}).items():
         im_band = sorted((x for x in linien if lo <= x["f_hz"] / 1e3 <= hi), key=lambda x: -x["hub_db"])
-        for x in im_band[:p["max_per_band"]]:
-            out.append(mm.Merkmal("Schmalbandiger Dauerträger", "info",
-                                  f"{name}: Dauerträger auf {z(x['f_hz'] / 1e3, 2)} kHz, {z(x['hub_db'])} dB über dem Rauschboden, "
-                                  f"in {round(x['anteil'] * 100)} % der Messungen – {einordnung(x)}",
-                                  spans(x), kategorie="SCHMALBANDIGER_DAUERTRAEGER", kennzahlen={"band": name, **kennzahl(x)},
-                                  gliederung=[mm.punkt(f"{name}: {z(x['f_hz'] / 1e3, 2)} kHz"),
-                                              mm.punkt(f"{z(x['hub_db'])} dB über dem Rauschboden, in {round(x['anteil'] * 100)} % der Messungen"),
-                                              mm.punkt(einordnung(x))]))
-        rest += [dict(x, im_band=name) for x in im_band[p["max_per_band"]:]]
+        kandidaten = [x for x in im_band if not nutzsignal(x)]
+        for x in kandidaten[:p["max_per_band"]]:
+            out.append(einzelmerkmal(name, x))
+        out += [einzelmerkmal(name, x, relevant=False) for x in im_band if nutzsignal(x)]
+        rest += [dict(x, im_band=name) for x in kandidaten[p["max_per_band"]:]]
         linien = [x for x in linien if not lo <= x["f_hz"] / 1e3 <= hi]
     # Sammelmerkmale: übrige Linien in Amateurfunkbändern (über max_per_band) und, ab 0.3.0 getrennt davon, Linien
     # außerhalb der Amateurfunkbänder (Kennzahl relevant = False, wie beim Helfer raster: kein Störer, kein Störbild)
