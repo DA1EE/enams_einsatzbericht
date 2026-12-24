@@ -99,12 +99,24 @@
     "smoothing_khz": 2.7,
     "threshold_wide_db": 3.0,
     "weight_cap": 10.0,
-    "fundamental_min_share": 0.75,
-    "max_divisor": 10,
+    "fundamental_advantage": 100.0,
+    "max_divisor": 15,
+    "max_gap_khz": 1000.0,
     "max_chance_probability": 0.0001,
+    "reference_min_fraction": 0.05,
     "window_khz": 2000.0,
     "window_step_khz": 1000.0,
     "workers": 0,
+    "sources": [
+      {
+        "name": "100-Mbit-Ethernet",
+        "spacing_khz": 30.53249,
+        "offset_khz": 15.266243,
+        "tolerance_khz": 0.5,
+        "tolerance_ppm": 60.0,
+        "min_share": 0.75
+      }
+    ],
     "known": [
       {
         "name": "Rundfunk Mittelwelle",
@@ -217,6 +229,13 @@
         "offset_khz": 0.0,
         "from_khz": 25670,
         "to_khz": 26100
+      },
+      {
+        "name": "CB-Funk",
+        "spacing_khz": 10.0,
+        "offset_khz": 5.0,
+        "from_khz": 26560,
+        "to_khz": 27410
       }
     ]
   },

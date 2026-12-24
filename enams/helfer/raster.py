@@ -22,10 +22,13 @@ Verfahren je Messzeitpunkt und Suchfenster:
    (Binomialverteilung, je Spitze 2·Toleranz/Abstand), darf höchstens max_chance_probability sein.
 4a. Grundraster (ab 0.4.0): Starke Spitzen neben dem Raster drücken die Kohärenz des wahren Abstands, dann gewinnt
    in Schritt 3 ein Bruchteil d/m (Beispiel Kronach, 14.11.2026, 10 m: ein Kamm mit 86,03 kHz wurde je Messung als
-   86, 43, 28,7, 12,3 oder 9,6 kHz erkannt). Darum wird jedes Vielfache m·d neu eingepasst; trägt es mit der
-   Toleranz des gefundenen Rasters noch fundamental_min_share der belegten Plätze, ist es das Grundraster
-   (das größte solche Vielfache gilt, Kennzahl grundraster_faktor = m).
-0. Vorab: Spitzen auf bekannten Kanalrastern (z. B. Mittelwellen-Rundfunk 9 kHz) zählen und aus der Suche nehmen.
+   86, 43, 28,7, 12,3 oder 9,6 kHz erkannt). Darum wird jedes Vielfache m·d neu eingepasst.
+   Auswahl (ab 0.7.0): Grundraster ist das Vielfache mit der kleinsten Zufallswahrscheinlichkeit (wie in Schritt 4),
+   wenn sie mindestens um den Faktor fundamental_advantage kleiner ist als die des gefundenen Rasters (Kennzahl
+   grundraster_faktor = m). Bis 0.6.1 galt das größte Vielfache, das 75 % der belegten Plätze trug: Bei kleinem Abstand
+   treffen aber viele fremde Spitzen zufällig einen Platz, das wahre Raster verfehlte dann die 75 % (Beispiel DR4W,
+   17.12.2026, 10 m: ein Kamm mit 100 kHz wurde als 9,09 und 25 kHz gemeldet).
+0. Vorab: Spitzen auf bekannten Kanalrastern (z. B. Mittelwellen-Rundfunk 9 kHz, ab 0.7.0 CB-Funk 10 kHz) zählen und aus der Suche nehmen.
 4b. Breite Linien: Findet der Durchlauf für schmale Linien kein Raster, folgt ein zweiter Durchlauf auf dem über
    glatt_khz geglätteten Spektrum (Leistungsmittel) mit der niedrigeren Schwelle schwelle_breit_db. So ergibt
    eine breite, flache Linie (z. B. 3–4 kHz breit, nur 3–6 dB über dem Boden) genau eine Spitze. Weil die Glättung
@@ -45,6 +48,8 @@ Verfahren je Messzeitpunkt und Suchfenster:
    kohaerenz_median und besetzung_median (belegte Plätze / Plätze von der ersten bis zur letzten Linie).
    Bezug einer Gruppe ist ein fester Grundabstand (Median von Abstand / Stufe), damit sich verschiedene Raster nicht
    über Ketten von Vielfachen verbinden; Gruppen desselben Rasters, die getrennt entstanden sind, werden vereint.
+   Ab 0.7.0 dürfen die Frequenzbereiche bis max_gap_khz auseinanderliegen (sonst zerfällt ein Kamm mit einzelnen
+   Lücken in mehrere Merkmale), und max_divisor ist 15 statt 10 (z. B. 5,088 kHz = 61,05/12).
    Treffer mehrerer Suchfenster zur selben Messung werden zusammengefasst (Linien und Plätze aus allen Fenstern).
 6. Relevanz (ab 0.4.0, wenn bands_khz konfiguriert ist): Amateurfunkbänder, in denen der Kamm in mindestens
    min_measurements Messungen eine Linie hat (Kennzahl baender, Frequenzbereiche = Schnitt mit diesen Bändern).
@@ -59,6 +64,16 @@ Quelltext dieses Helfers und der Einleseroutine, Parameter und bekannte Raster; 
    wenn sie in mindestens min_measurements Messungen vorkommt, ihr Wert ist der Median. Bei einem Kamm in
    Amateurfunkbändern nur die Linien in diesen Bändern. Aus Abstand und Versatz berechnete Linien wären bei hohen
    Frequenzen ungenau (z. B. ±0,1 kHz Abstand × Ordnung 230 bei 14 MHz = ±23 kHz).
+8. Absolute Lage (ab 0.7.0): Der Versatz gilt bei 0 Hz und ist dorthin extrapoliert, bei hohen Frequenzen also
+   beliebig. Darum wird f = f_ref + n·d an die beobachteten Linien aller Bereiche angepasst (nur Linien, die in
+   mindestens reference_min_fraction der Messungen vorkommen); bezugslinie_khz ist die
+   angepasste Linie in deren Mitte, bezugslinie_streuung_khz die Streuung der Linien um das Raster (Effektivwert),
+   abstand_genau_khz der Abstand daraus. Die Kennzahlen fehlen, wenn die Linien über den Zeitraum kein festes Raster
+   bilden (driftende Quelle) oder der Zufallstest aus Schritt 4 nicht erfüllt ist.
+9. Bekannte Störquellen (ab 0.7.0, raster.sources): Liegen genug beobachtete Linien auf dem festen Raster einer
+   Quelle (z. B. 100-Mbit-Ethernet, ungerade Vielfache von 125 MHz/2047/4 = 15,266 kHz), nennt das Merkmal sie als
+   Hinweis (Kennzahl quelle). Geprüft wird die absolute Lage, der Abstand allein genügt nicht. Ein Hinweis auf die Art
+   der Quelle, kein Nachweis eines Geräts.
 
 Geprüft: Mittelwelle 0,45–1,75 MHz, Station 332, 30.11.2026 nachts → 9,000 kHz, Versatz 0 (europäisches
 Kanalraster), mittags kein Raster (Dämpfung der Raumwelle). Breite Linien: 160 m, 29.11.2026 10:50–12:40 UTC
@@ -83,9 +98,11 @@ STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db":
             "min_coherence": 0.6, "tolerance_spacing": 0.005, "min_measurements": 2,
             "smoothing_khz": 2.7, "threshold_wide_db": 3.0,
             "weight_cap": 10.0,                 # Gewicht einer Spitze höchstens dieses Vielfache des Medians (0 = aus)
-            "fundamental_min_share": 0.75,      # Vielfaches m·d ist Grundraster, wenn es diesen Anteil der Plätze hält (0 = aus)
-            "max_divisor": 10,                  # Treffer mit Abstand d/k (k ≤ max_divisor) gehören zum selben Raster (1 = aus)
+            "fundamental_advantage": 100.0,     # Vielfaches m·d ist Grundraster, wenn Zufall um diesen Faktor unwahrscheinlicher ist (0 = aus)
+            "max_divisor": 15,                  # Treffer mit Abstand d/k (k ≤ max_divisor) gehören zum selben Raster (1 = aus)
+            "max_gap_khz": 1000.0,              # Lücke zwischen Frequenzbereichen desselben Rasters, die noch überbrückt wird
             "max_chance_probability": 1e-4,     # höchstens so wahrscheinlich als Zufall (Binomialtest, ab 0.4.0; 1 = aus)
+            "reference_min_fraction": 0.05,     # Linien für Bezugslinie und Quellenabgleich: in diesem Anteil der Messungen beobachtet
             "window_khz": 2000.0,               # Suchfenster über den Messbereich (ab 0.4.0); kürzere Bereiche: ein Fenster
             "window_step_khz": 1000.0,          # Versatz der Suchfenster
             "workers": 0}                       # Prozesse für die Tagesdateien (0 = Anzahl Prozessorkerne)
@@ -212,20 +229,25 @@ def raster_suche(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict) -> dict | 
     if len(np.unique(n[auf])) < p["min_teeth"]:
         return None
     # Grundraster (Version 0.4.0): Starke Spitzen neben dem Raster können die Kohärenz des wahren Abstands drücken,
-    # dann ist ein Bruchteil d/m kohärenter. Ein Vielfaches m·d ist das Grundraster, wenn es (mit der Toleranz des
-    # gefundenen Rasters, ungewichtet gezählt) noch fundamental_min_share der belegten Plätze trägt; das größte gilt.
+    # dann ist ein Bruchteil d/m kohärenter. Ab 0.7.0 gewinnt das Vielfache m·d, das am wenigsten durch Zufall zu erklären
+    # ist (ungewichtet gezählt, mit der Toleranz des gefundenen Rasters), sofern der Vorsprung groß genug ist.
     faktor = 1
-    anteil = p.get("fundamental_min_share") or 0
-    if anteil > 0:
+    vorsprung = p.get("fundamental_advantage") or 0
+    if vorsprung > 0:
+        def log_zufall(plaetze: int, d: float) -> float:
+            return float(binom.logsf(plaetze - 1, len(fk), min(1.0, 2 * tol / d)))
         n0, auf0 = _plaetze(fk, delta, f0, tol)
-        basis = len(np.unique(n0[auf0]))
-        for m in range(int(p["max_khz"] * 1e3 // delta), 1, -1):
+        grenze, beste = log_zufall(len(np.unique(n0[auf0])), delta) - float(np.log(vorsprung)), None
+        for m in range(2, int(p["max_khz"] * 1e3 // delta) + 1):
             r = _raster_nahe(fk, m * delta, tol, span)
-            if r and r[2] >= p["min_teeth"] and r[2] >= anteil * basis:
-                delta, f0, faktor = r[0], r[1], m
-                tol = max(1.5 * bw, 0.05 * delta)
-                n, auf = _plaetze(fk, delta, f0, tol)
-                break
+            if r and r[2] >= p["min_teeth"]:
+                lz = log_zufall(r[2], r[0])
+                if lz < grenze:
+                    grenze, beste = lz, (r[0], r[1], m)
+        if beste:
+            delta, f0, faktor = beste
+            tol = max(1.5 * bw, 0.05 * delta)
+            n, auf = _plaetze(fk, delta, f0, tol)
     # Zufallstest (Version 0.4.0): Wahrscheinlichkeit, dass von len(fk) zufällig verteilten Spitzen mindestens so viele
     # Plätze getroffen werden; je Spitze ist die Trefferwahrscheinlichkeit 2·tol/d. Ohne diesen Test ergibt ein breites
     # Suchfenster mit vielen Spitzen leicht 8 belegte Plätze (bei 2 kHz Abstand trifft fast jede zweite Spitze).
@@ -454,7 +476,7 @@ def _stufe(a: float, basis: float, max_teiler: int) -> tuple[Fraction, float] | 
 
 
 def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float,
-              max_teiler: int = 1) -> list[tuple[str, list[tuple[dt.datetime, dict, Fraction]]]]:
+              max_teiler: int = 1, luecke_mhz: float = 0.0) -> list[tuple[str, list[tuple[dt.datetime, dict, Fraction]]]]:
     """Treffer (Schlüssel, Zeit, Kennzahlen) zu Rastern gruppieren: gleicher Schlüssel, überlappender Frequenzbereich
     und Abstand innerhalb der Toleranz um den Grundabstand der Gruppe. Ab Version 0.4.0 gehört bei unbekannten Rastern
     auch ein ganzzahliger Teiler oder ein Vielfaches (bis max_teiler) dazu: Derselbe Kamm wird je nach Messung mit d,
@@ -462,15 +484,16 @@ def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float,
     behält seine Stufe m (Abstand ≈ Grundabstand · m); Grundabstand ist der Abstand der häufigsten Stufe (Median von
     Abstand / m), er wandert also nicht mit einzelnen Vielfachen (sonst reihten sich Gruppen über Ketten von
     Vielfachen aneinander).
+    Frequenzbereiche unbekannter Raster gelten bis zu einer Lücke von luecke_mhz als überlappend (Version 0.7.0).
     Zuletzt werden Gruppen vereint, deren Grundabstände nach derselben Regel zusammenpassen: Eine Gruppe entsteht
     neu, wenn der erste Treffer keine bestehende Gruppe im Frequenzbereich überlappt; spätere Treffer überbrücken die
     Bereiche, ohne die Gruppen zu vereinen. Rückgabe je Gruppe: (Schlüssel, [(Zeit, Kennzahlen, Stufe)])."""
     gruppen: list[dict] = []
     for schluessel, t, e in sorted(treffer, key=lambda x: x[1]):
-        mt = max_teiler if schluessel == "unbekannt" else 1
+        mt, lk = (max_teiler, luecke_mhz) if schluessel == "unbekannt" else (1, 0.0)
         beste = None
         for g in gruppen:
-            if g["schluessel"] != schluessel or e["von_mhz"] > g["bis"] or e["bis_mhz"] < g["von"]:
+            if g["schluessel"] != schluessel or e["von_mhz"] > g["bis"] + lk or e["bis_mhz"] < g["von"] - lk:
                 continue
             v = _stufe(e["abstand_khz"], g["basis"], mt)
             if v and v[1] <= max(toleranz, e.get("toleranz_rel", 0.0), g["toleranz"]):
@@ -488,9 +511,9 @@ def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float,
     while vereint:
         vereint = False
         for i, a in enumerate(gruppen):
-            mt = max_teiler if a["schluessel"] == "unbekannt" else 1
+            mt, lk = (max_teiler, luecke_mhz) if a["schluessel"] == "unbekannt" else (1, 0.0)
             for b in gruppen[i + 1:]:
-                if b["schluessel"] != a["schluessel"] or b["von"] > a["bis"] or b["bis"] < a["von"]:
+                if b["schluessel"] != a["schluessel"] or b["von"] > a["bis"] + lk or b["bis"] < a["von"] - lk:
                     continue
                 v = _stufe(b["basis"], a["basis"], mt)
                 if not v or v[1] > max(toleranz, a["toleranz"], b["toleranz"]):
@@ -588,6 +611,51 @@ def beobachtete_linien(g: list[tuple[dt.datetime, dict, Fraction]], min_messunge
     return out
 
 
+def bezugslinie(linien_hz: np.ndarray, abstand_hz: float, p: dict) -> dict | None:
+    """Fit f = f_ref + n·d to the observed lines; f_ref is the fitted line in the middle of them (step 8).
+    None if the lines do not form one fixed comb (drifting source, too few lines, chance)."""
+    f = np.asarray(linien_hz, float)
+    if len(f) < p["min_teeth"]:
+        return None
+    mitte, span = float(np.median(f)), float(f.max() - f.min())
+    x, tol = f - mitte, min(LINIEN_HAEUFUNG_HZ, 0.1 * abstand_hz)
+    breite = p["tolerance_spacing"] * abstand_hz
+    ds = np.arange(abstand_hz - breite, abstand_hz + breite, abstand_hz ** 2 / (40 * span))
+    gewicht = np.full(len(f), 1.0 / len(f))
+    d = float(ds[int(np.argmax(_kohaerenz(ds, x, gewicht)))])
+    f0 = float(np.angle(np.exp(2j * np.pi * x / d).sum()) / (2 * np.pi) * d)
+    for _ in range(3):
+        n, auf = _plaetze(x, d, f0, tol)
+        if len(np.unique(n[auf])) < p["min_teeth"]:
+            return None
+        d, f0 = (float(y) for y in np.polyfit(n[auf], x[auf], 1))
+    n, auf = _plaetze(x, d, f0, tol)
+    zufall = float(binom.sf(int(auf.sum()) - 1, len(f), min(1.0, 2 * tol / d)))
+    if len(np.unique(n[auf])) < p["min_teeth"] or zufall > p.get("max_chance_probability", 1.0):
+        return None
+    streuung = float(np.sqrt(np.mean((x[auf] - f0 - n[auf] * d) ** 2)))
+    return {"bezugslinie_khz": round((mitte + f0 + round(float(np.median(n[auf]))) * d) / 1e3, 2),
+            "bezugslinie_streuung_khz": round(streuung / 1e3, 2), "abstand_genau_khz": round(d / 1e3, 5)}
+
+
+def bekannte_quelle(linien_hz: np.ndarray, quellen: list[dict], p: dict) -> dict | None:
+    """Known interference source whose fixed comb carries the observed lines (step 9): the one with the largest share,
+    if that reaches min_share and is not explained by chance. The tolerance grows with the frequency (clock deviation)."""
+    f, beste = np.asarray(linien_hz, float), None
+    if len(f) < p["min_teeth"]:
+        return None
+    for q in quellen:
+        d = q["spacing_khz"] * 1e3
+        tol = q.get("tolerance_khz", 0.5) * 1e3 + f * q.get("tolerance_ppm", 0.0) * 1e-6
+        _, auf = _plaetze(f, d, q.get("offset_khz", 0.0) * 1e3, tol)
+        anteil = float(auf.mean())
+        zufall = float(binom.sf(int(auf.sum()) - 1, len(f), min(1.0, float(np.mean(2 * tol / d)))))
+        if anteil >= q.get("min_share", 0.75) and zufall <= p.get("max_chance_probability", 1.0) \
+                and (beste is None or anteil > beste[0]):
+            beste = anteil, {"name": q["name"], "linien_passend": int(auf.sum()), "linien": len(f)}
+    return beste[1] if beste else None
+
+
 def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict, min_messungen: int) -> dict[str, int]:
     """Amateurfunkbänder, in denen der Kamm in mindestens min_messungen Messungen eine Linie hat: Band -> Messungen."""
     zahl: dict[str, int] = {}
@@ -599,7 +667,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.6.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
@@ -609,7 +677,8 @@ def pruefe(k, **parameter):
     treffer = _alle_treffer(k, p, bekannte)
     baender = k.cfg.get("bands_khz")
     out = []
-    for schluessel, g in gruppiere(treffer, p["tolerance_spacing"], int(p.get("max_divisor") or 1)):
+    for schluessel, g in gruppiere(treffer, p["tolerance_spacing"], int(p.get("max_divisor") or 1),
+                                   (p.get("max_gap_khz") or 0.0) / 1e3):
         g = _je_messung(g)
         bereiche = _zeitbereiche([t for t, _, _ in g], schritt)
         if schluessel == "unbekannt":
@@ -659,6 +728,13 @@ def pruefe(k, **parameter):
                 kz["linien_mhz"] = beobachtete_linien(
                     g, p["min_measurements"],
                     [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in kz["bereiche"]] if kz.get("bereiche") else None)
+            # Version 0.7.0: absolute Lage des Kamms und Abgleich mit bekannten Störquellen (Linien aller Bereiche)
+            mindestens = max(p["min_measurements"], int(np.ceil(p["reference_min_fraction"] * len(g))))
+            alle = np.array(beobachtete_linien(g, mindestens)) * 1e6
+            kz.update(bezugslinie(alle, kz["abstand_khz"] * 1e3, p) or {})
+            quelle = bekannte_quelle(alle, cfg.get("sources", []), p)
+            if quelle:
+                kz["quelle"] = quelle
         bereich = f"{_z(kz['von_mhz'], 3)}–{_z(kz['bis_mhz'], 3)} MHz"
         abstand = _z(kz["abstand_khz"], 3) + " kHz"
         if kz["abstand_max_khz"] - kz["abstand_min_khz"] >= 0.001:
@@ -677,13 +753,15 @@ def pruefe(k, **parameter):
             else:
                 schwere = "warnung"
                 wo = f"; Amateurfunkbänder {', '.join(b['band'] for b in kz['bereiche'])}" if kz.get("bereiche") else ""
+            q = kz.get("quelle")
+            passt = f"passt zu {q['name']} ({q['linien_passend']} von {q['linien']} Linien)" if q else ""
             messungen = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}"
             # Version 0.5.1: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereiche)
             gliederung = [mm.punkt(f"Linien im Abstand {abstand}"), mm.punkt(f"{kz['zaehne_median']}{breit} Linien, {bereich}"),
                           mm.punkt(f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden"), mm.punkt(messungen, teils[2:])] \
-                + ([mm.punkt(wo[2:])] if wo else [])
+                + ([mm.punkt(wo[2:])] if wo else []) + ([mm.punkt(passt)] if passt else [])
             out.append(mm.Merkmal("Rasterstörer", schwere,
                                   f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
-                                  f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}",
+                                  f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}{'; ' + passt if passt else ''}",
                                   spans, kategorie="RASTERSTOERER", kennzahlen=kz, gliederung=gliederung))
     return out

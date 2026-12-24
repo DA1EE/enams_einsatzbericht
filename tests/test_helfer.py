@@ -41,7 +41,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.6.1"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.0"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -419,6 +419,83 @@ def test_raster_suchfenster():
     assert fw[0] == (0.0, 2e6) and fw[1] == (1e6, 3e6) and fw[-1][1] > f[-1] and len(fw) == 9
     band = np.arange(28e6, 29.7e6, 305.173)
     assert fenster(band, STANDARD) == [(band[0], band[-1] + 1.0)]
+
+
+def test_raster_grundraster_trotz_fremder_spitzen():
+    """Ab 0.7.0: Ein Kamm mit 100 kHz neben vielen fremden Spitzen wird mit seinem Abstand gemeldet, nicht mit einem Teiler
+    (z. B. 9,09 kHz, DR4W 17.12.2026); ein Kamm mit 20 kHz bleibt bei 20 kHz und wird nicht zu einem Vielfachen."""
+    from enams.helfer.raster import raster_suche, STANDARD
+    for seed in (2, 6):                                                              # bis 0.6.1: 5,882 und 3,226 kHz
+        fremd = np.random.default_rng(seed).uniform(28.05e6, 29.95e6, 20)
+        fk = np.concatenate([28.1e6 + 100e3 * np.arange(19), fremd])
+        erh = np.concatenate([np.full(19, 10.0), np.full(20, 13.0)])                 # fremde Spitzen stärker als der Kamm
+        i = np.argsort(fk)
+        e = raster_suche(fk[i], erh[i], 305.173, STANDARD)
+        assert e["abstand_khz"] == pytest.approx(100.0, abs=0.05) and e["grundraster_faktor"] > 1, seed
+    kamm = 3.507e6 + 20e3 * np.arange(15)
+    e = raster_suche(kamm, np.full(kamm.size, 10.0), 305.173, STANDARD)
+    assert e["abstand_khz"] == pytest.approx(20.0, abs=0.01) and e["grundraster_faktor"] == 1
+
+
+def test_raster_gruppen_ueber_luecke_und_teiler():
+    """Ab 0.7.0: Treffer desselben Rasters gehören bis zu einer Lücke von max_gap_khz und bis zum Teiler 15 zusammen."""
+    from enams.helfer.raster import gruppiere, STANDARD
+    t0 = dt.datetime(2026, 11, 20, tzinfo=UTC)
+
+    def treffer(i, d, von, bis):
+        return ("unbekannt", t0 + dt.timedelta(minutes=10 * i), {"abstand_khz": d, "von_mhz": von, "bis_mhz": bis})
+    luecke, teiler = STANDARD["max_gap_khz"] / 1e3, STANDARD["max_divisor"]
+    nah = [treffer(0, 61.055, 10.1, 13.0), treffer(1, 61.055, 13.4, 31.1), treffer(2, 61.055 / 12, 25.9, 28.0)]
+    assert [len(g) for _, g in gruppiere(nah, 0.005, teiler, luecke)] == [3]
+    fern = [treffer(0, 61.055, 1.0, 3.0), treffer(1, 61.055, 13.4, 31.1)]
+    assert [len(g) for _, g in gruppiere(fern, 0.005, teiler, luecke)] == [1, 1]
+
+
+def test_raster_bezugslinie_und_ethernet(cfg):
+    """Ab 0.7.0: Das Merkmal nennt die absolute Lage (Bezugslinie). Nur ein Kamm auf ungeraden Vielfachen von 15,266 kHz
+    passt zu 100-Mbit-Ethernet, derselbe Abstand an anderer Lage nicht."""
+    from enams.helfer import raster
+    from enams.pruefansicht.ansichten import ansicht
+    b = 125e6 / 2047 / 4
+    konfig = {"raster": cfg["raster"], "bands_khz": cfg["bands_khz"]}
+    for versatz, passt in ((0.0, True), (8e3, False)):
+        spalten = [_kamm_breitbandig(27.9e6, 29.8e6, 2 * b, 1833 * b + versatz, 29.75e6, s) for s in range(3)]
+        f = [x for x in raster.pruefe(_kontext_breitbandig(spalten, konfig)) if x.kategorie == "RASTERSTOERER"]
+        assert len(f) == 1
+        kz = f[0].kennzahlen
+        assert kz["abstand_genau_khz"] == pytest.approx(2 * b / 1e3, abs=0.005)
+        platz = (kz["bezugslinie_khz"] * 1e3 - versatz - b) / (2 * b)
+        assert abs(platz - round(platz)) * 2 * b < 300 and kz["bezugslinie_streuung_khz"] < 0.3
+        assert ("quelle" in kz) is passt and ("passt zu 100-Mbit-Ethernet" in f[0].text) is passt
+        kz["bereiche"] = [{"band": "10 m", "von_mhz": 28.0, "bis_mhz": 28.6}]        # wider windows get no markers (MAX_MARKEN)
+        fenster, _ = ansicht(f[0], cfg["review"])
+        marken = np.concatenate([w.marken_hz for w in fenster])                      # markers of the review view on the real lines
+        platz = (marken - versatz - b) / (2 * b)
+        assert marken.size and (np.abs(platz - np.round(platz)) * 2 * b < 500).all()
+
+
+def test_raster_bezugslinie_nur_bei_festem_raster():
+    """Ab 0.7.0: Zufällige Linien ergeben weder eine Bezugslinie noch eine Quelle."""
+    from enams.helfer.raster import bekannte_quelle, bezugslinie, STANDARD
+    zufall = np.sort(np.random.default_rng(1).uniform(20e6, 30e6, 60))
+    assert bezugslinie(zufall, 30.53e3, STANDARD) is None
+    quelle = {"name": "x", "spacing_khz": 30.53249, "offset_khz": 15.266243, "tolerance_khz": 0.5, "tolerance_ppm": 60.0}
+    assert bekannte_quelle(zufall, [quelle], STANDARD) is None
+
+
+def test_raster_cb_funk_ist_nutzsignal(cfg):
+    """Ab 0.7.0: Träger auf CB-Kanälen (10 kHz, Versatz 5 kHz) sind ein bekanntes Raster, kein Rasterstörer."""
+    from enams.helfer import raster
+    spalten = []
+    for s in range(3):
+        rng = np.random.default_rng(s)
+        f = 26.4e6 + 305.173 * np.arange(int(1.6e6 / 305.173))
+        v = rng.normal(0, 1.5, f.size)
+        for kanal in range(26965, 27406, 20):
+            v[np.argmin(np.abs(f - kanal * 1e3))] += 20
+        spalten.append((f, v))
+    f = raster.pruefe(_kontext_breitbandig(spalten, {"raster": cfg["raster"], "bands_khz": cfg["bands_khz"]}))
+    assert [x.kategorie for x in f] == ["RUNDFUNK_RASTER"] and f[0].text.startswith("CB-Funk: Raster 10,000 kHz")
 
 
 def test_raster_kamm_ueber_schmales_band():

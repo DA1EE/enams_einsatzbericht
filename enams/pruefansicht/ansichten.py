@@ -59,8 +59,13 @@ def ansicht(f: Merkmal, p: dict) -> tuple[list[Frequenzfenster], int]:
     fenster, ohne = frequenzfenster(bereiche, p)
     for w in fenster:
         if f.kategorie == "RASTERSTOERER" and kz.get("abstand_khz"):
-            w.marken_hz = _kamm(w.lo_hz, w.hi_hz, kz["abstand_khz"] * 1e3, kz.get("versatz_khz", 0.0) * 1e3)
-            w.marken_text = f"Kamm: Abstand {_z(kz['abstand_khz'], 3)} kHz, Versatz {_z(kz.get('versatz_khz', 0.0))} kHz"
+            if kz.get("bezugslinie_khz"):        # raster 0.7.0: the offset is extrapolated to 0 Hz and too inaccurate
+                d = kz["abstand_genau_khz"] * 1e3
+                w.marken_hz = _kamm(w.lo_hz, w.hi_hz, d, kz["bezugslinie_khz"] * 1e3 % d)
+                w.marken_text = f"Kamm: Abstand {_z(kz['abstand_genau_khz'], 3)} kHz, Bezugslinie {_z(kz['bezugslinie_khz'])} kHz"
+            else:
+                w.marken_hz = _kamm(w.lo_hz, w.hi_hz, kz["abstand_khz"] * 1e3, kz.get("versatz_khz", 0.0) * 1e3)
+                w.marken_text = f"Kamm: Abstand {_z(kz['abstand_khz'], 3)} kHz, Versatz {_z(kz.get('versatz_khz', 0.0))} kHz"
             # ab raster 0.4.0: Güte der Erkennung, damit Grenzfälle und als Teiler erkannte Messungen auffallen
             if kz.get("besetzung_median") is not None:
                 w.marken_text += f", Besetzung {kz['besetzung_median'] * 100:.0f} %"

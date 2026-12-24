@@ -223,7 +223,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
     die Nummern der Merkmale; deren Text und Zeit stehen einmal in „merkmale“ (hält die Eingabe für lokale Modelle klein).
     ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können.
     nicht_geprueft: Prüfungen, denen Daten fehlten oder der Zeitraum zu kurz war, mit Grund (wissen.ki_nicht_geprueft); kein negatives Ergebnis.
-    Merkmale mit nur_anhang (z. B. Rundfunk im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
+    Merkmale mit nur_anhang (z. B. Funkdienst im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
     Anhang B, Verweise auf ihre Nummern sind daher nicht möglich.
     kp_index: alle 3-Stunden-Werte des Kp und Ap je Tag (quellen.kp_index.ki_eingabe); None = nicht abgerufen, fehlt dann."""
     ref = dcf_cfg.get("reference_bandwidth")
