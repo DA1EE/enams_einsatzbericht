@@ -30,6 +30,7 @@ class Kontext:
     lf: list = field(default_factory=list)               # Spektren je Tag im LF-Bereich 66–200 kHz (Helfer linien)
     uebersicht: list = field(default_factory=list)       # je Tag gesamter Messbereich, verdichtet (Helfer breitband, kanten)
     traeger: list = field(default_factory=list)          # je Tag Kandidaten für Dauerträger (dauertraeger.tageslinien)
+    nachbarn: list = field(default_factory=list)         # je Tag Rauschen neben jedem Bereich (aenderung.nachbarpegel)
     wetter: object | None = None                         # Wetterdaten am Einsatzort (quellen.wetter.Wetter) oder None
     tageszips: dict = field(default_factory=dict)        # Tag -> Tagesdatei; Helfer raster liest daraus den ganzen Messbereich
     raster_treffer: object | None = None                 # vom Helfer raster gemerkte Einzeltreffer (Parameter, Treffer)

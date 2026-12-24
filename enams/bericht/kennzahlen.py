@@ -60,6 +60,7 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, 
     k.lf = [maskiert(sp, g) for sp in daten.ausschnitt(*LF_BEREICH_HZ) if sp.frequenzen_hz.size]
     k.uebersicht = [maskiert(daten.uebersicht[t], g) for t in sorted(daten.uebersicht)]
     k.traeger = [daten.traeger[t] for t in sorted(daten.traeger)]
+    k.nachbarn = [daten.nachbarn[t] for t in sorted(daten.nachbarn)]
     k.wetter = wetter
     k.meta, k.kalibrier_paare = list(daten.zeitversatz), list(daten.kalibrier_paare)
     return k

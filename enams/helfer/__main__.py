@@ -54,7 +54,13 @@ def baue_kontext(helfer_name: str, ordner: Path, tage: list[dt.date], bereiche: 
             kz = kennzahlen(sp)
             zeilen += [(t, kz["traeger"][j], kz["rauschen"][j], kz["1.52 kHz"][j], kz["9.15 kHz"][j]) for j, t in enumerate(sp.zeiten_utc)]
         k.dcf = pd.DataFrame(zeilen, columns=["zeit", "traeger", "rauschen", "l152", "l915"])
-    if helfer_name in BAND_HELFER:
+    if helfer_name == "aenderung":                                      # ranges and the noise beside them in one pass
+        from .aenderung import nachbarpegel
+        for z in zips.values():
+            voll = lese_tageszip(z, "RMS")
+            k.spektren += [voll.band(lo * 1e6, hi * 1e6) for lo, hi in bereiche]
+            k.nachbarn.append(nachbarpegel(voll, [(lo * 1e6, hi * 1e6) for lo, hi in bereiche], cfg))
+    elif helfer_name in BAND_HELFER:
         k.spektren = [lese_tageszip(z, "RMS", [(lo * 1e6, hi * 1e6)]) for lo, hi in bereiche for z in zips.values()]
     if helfer_name in ("breitband", "kanten", "dauertraeger"):          # volles Spektrum je Tag
         from ..bericht.daten import verdichten

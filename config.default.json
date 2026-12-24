@@ -252,7 +252,12 @@
     "min_plateau": 0.8,
     "tolerance_steps": 2,
     "open_floor_quantile": 0.1,
-    "min_period_r": 0.4
+    "min_period_r": 0.4,
+    "min_period_prominence": 0.2,
+    "beside_min_fraction": 0.25,
+    "beside_gap_khz": 10.0,
+    "beside_width_khz": 150.0,
+    "beside_block_khz": 10.0
   },
   "linien": {
     "threshold_db": 10.0,

@@ -45,6 +45,7 @@ class Berichtsdaten:
     protokollstand: str | None = None
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
     traeger: dict[dt.date, dict] = field(default_factory=dict)          # je Tag Kandidaten für Dauerträger
+    nachbarn: dict[dt.date, dict] = field(default_factory=dict)         # je Tag Rauschen neben den Bändern (aenderung)
     ergaenzungen: dict[dt.date, Path] = field(default_factory=dict)     # Ergänzungen aus der Gerätedatenbank (Gerätedatei + …)
     funkbetrieb: list = field(default_factory=list)                     # Sperrzeiten (protokoll.Sperrzeit)
     gesperrt: set[dt.datetime] = field(default_factory=set)             # Messzeitpunkte in einer Sperrzeit
@@ -170,13 +171,14 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     bd = band_bereiche(cfg, baender)
     bereiche = [LF_BEREICH_HZ, *bd.values()]
     block_hz = cfg.get("report", {}).get("overview_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
+    from ..helfer.aenderung import nachbarpegel
     from ..helfer.dauertraeger import tageslinien
     from ..protokoll import gesperrte_messungen
     eingriffe, sperren, protokollstand = [], [], None
     if protokoll_pfad and Path(protokoll_pfad).exists():          # vor den Messdaten: Sperrzeiten für die Dauerträger
         zip_station = int(ZIP_MUSTER.match(next(iter(zips.values())).name)["station"])
         eingriffe, sperren, protokollstand = lade_eingriffe(Path(protokoll_pfad), zip_station, tage, cfg)
-    rms, uebersicht, traeger, gesperrt = {}, {}, {}, set()
+    rms, uebersicht, traeger, nachbarn, gesperrt = {}, {}, {}, {}, set()
     stichproben, paare = (gegenprobe or {}).get("stichproben", {}), []
     for t, z in sorted(zips.items()):
         voll = lese_tageszip(z, "RMS")
@@ -184,7 +186,10 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
         rms[t], uebersicht[t] = auswahl(voll, bereiche), verdichten(voll, block_hz)
         with warnings.catch_warnings():                           # gesperrte Messungen: Spalten nur aus NaN
             warnings.simplefilter("ignore", RuntimeWarning)
-            traeger[t] = tageslinien(maskiert(voll, gesperrt), cfg)
+            sichtbar = maskiert(voll, gesperrt)
+            traeger[t] = tageslinien(sichtbar, cfg)
+            nachbarn[t] = nachbarpegel(sichtbar, list(bd.values()), cfg)
+            del sichtbar
         if t in stichproben and (paar := kalibrier_paar(voll, stichproben[t])):
             paare.append((t, *paar))
         del voll
@@ -202,6 +207,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
 
     daten = Berichtsdaten(station=station_nr, tage=tage, zips=zips, rms=rms, baender=bd,
                           dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger,
+                          nachbarn=nachbarn,
                           ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()},
                           eingriffe=eingriffe, protokollstand=protokollstand, funkbetrieb=sperren, gesperrt=gesperrt,
                           zeitversatz=(gegenprobe or {}).get("zeitversatz", []), kalibrier_paare=paare)
