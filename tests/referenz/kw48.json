@@ -48,13 +48,13 @@
   "zeitbezug": {},
   "merkmale": {
     "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz": {
-      "text": "Rauschboden 29.11. 15:20–16:30 UTC über bis zu 75 % des Messbereichs angehoben (Median +9,1 dB, 29,4 MHz breit), Ereignisform scharf – Schaltvorgang?, Neigung −15,8 dB/Dekade",
+      "text": "Rauschboden 29.11. 15:20–16:30 UTC über bis zu 75 % des Messbereichs angehoben (Median +9,3 dB, 29,4 MHz breit), Ereignisform scharf – Schaltvorgang?, Neigung −15,8 dB/Dekade",
       "spans": ["2026-11-29 15:20–16:30"],
-      "kennzahlen": {"anteil_max": 0.75, "hub_db": 9.1, "breite_mhz": 29.4, "messungen": 7, "ereignisform": "scharf", "gewitterstunden": 0, "neigung_db_dekade": -15.8, "von_mhz": 1.5, "bis_mhz": 31.065},
+      "kennzahlen": {"anteil_max": 0.75, "hub_db": 9.3, "breite_mhz": 29.4, "messungen": 7, "ereignisform": "scharf", "gewitterstunden": 0, "neigung_db_dekade": -15.8, "von_mhz": 1.5, "bis_mhz": 31.065},
       "typ": "Breitbandiges Ereignis",
       "schwere": "info",
       "helfer": "breitband",
-      "gliederung": [{"text": "Rauschboden über bis zu 75 % des Messbereichs angehoben", "unter": []}, {"text": "Median +9,1 dB, 29,4 MHz breit", "unter": []}, {"text": "Ereignisform scharf – Schaltvorgang?", "unter": []}, {"text": "Neigung −15,8 dB/Dekade", "unter": []}]
+      "gliederung": [{"text": "Rauschboden über bis zu 75 % des Messbereichs angehoben", "unter": []}, {"text": "Median +9,3 dB, 29,4 MHz breit", "unter": []}, {"text": "Ereignisform scharf – Schaltvorgang?", "unter": []}, {"text": "Neigung −15,8 dB/Dekade", "unter": []}]
     },
     "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz": {
       "text": "DCF77 bei 9,15 kHz > 3 dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster (13:50–14:10 UTC)",

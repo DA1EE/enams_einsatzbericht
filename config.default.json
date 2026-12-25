@@ -314,7 +314,6 @@
   },
   "breitband": {
     "start_khz": 1500.0,
-    "occupied_db": 6.0,
     "factor_mad": 3.0,
     "min_swing_db": 1.5,
     "min_fraction": 0.5,

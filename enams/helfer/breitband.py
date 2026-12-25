@@ -1,7 +1,8 @@
 """Helfer 'breitband': Breitbandanteil, Ereignisform und Neigung über den gesamten Messbereich (Muster M1, M7; F1, F2).
 
-Grundlage ist die verdichtete Übersicht (Median je Block, also der Rauschboden) in dB über Rural, ab ab_khz, ohne
-Rundfunkbänder und ohne dauerhaft belegte Blöcke (zeitreihen.uebersicht).
+Grundlage ist die verdichtete Übersicht (Median je Block, also der Rauschboden) in dB über Rural, ab ab_khz und ohne
+Rundfunkbänder (zeitreihen.uebersicht). Sender außerhalb der Rundfunkbänder bleiben drin: Dauernd belegte Blöcke heben
+sich im Residuum auf, zeitweise belegte sind zu wenige für min_anteil.
 - Neigung (F2): Regressionsgerade dB über Rural gegen log10 f je Messung, in dB je Dekade. 0 = Verlauf wie die
   Rural-Kurve nach ITU-R P.372; negativ = fällt zu hohen Frequenzen stärker ab (Schaltnetzteile, LED, Stromleitung,
   Gewitter). Liegt der Tagesmedian unter neigung_schwelle_db und der Rauschboden mindestens neigung_min_niveau_db über
@@ -13,6 +14,8 @@ Rundfunkbänder und ohne dauerhaft belegte Blöcke (zeitreihen.uebersicht).
   Median des Zeitraums); mindestens ereignis_min_messungen in Folge mit Anteil über min_anteil: BREITBAND_EREIGNIS.
   Ebenso Folgen gegen die Nachbarn, die länger als ein Impuls und höchstens nachbarn Messungen lang sind. Impulse
   innerhalb eines Ereignisses werden nicht gesondert gemeldet.
+  Grenze: Die Schwelle (MAD) wächst mit der Dauer des Ereignisses. Eine Anhebung um 10 dB wird bis etwa 30 % des
+  Zeitraums vollständig gefunden; ab der Hälfte wäre sie selbst die Basislinie.
   Ereignisform (M7): scharf, wenn der Breitbandpegel (Median des Residuums über alle Blöcke) an Beginn und Ende in
   einem Messschritt mindestens min_steilheit der Anhebung zurücklegt (Schaltvorgang), sonst allmählich (Wetter,
   Ausbreitung). Gesucht wird die Kante im Bereich ± ereignis_min_messungen Messungen um Beginn und Ende der Folge. Gewitterstunden laut Wetterdienst im
@@ -25,7 +28,7 @@ from .. import merkmale as mm
 from ..zeitreihen import Uebersicht, mad, nanmedian, uebersicht, z
 from . import helfer
 
-STANDARD = {"start_khz": 1500.0, "occupied_db": 6.0, "factor_mad": 3.0, "min_swing_db": 1.5, "min_fraction": 0.5, "min_width_mhz": 3.0,
+STANDARD = {"start_khz": 1500.0, "factor_mad": 3.0, "min_swing_db": 1.5, "min_fraction": 0.5, "min_width_mhz": 3.0,
             "neighbors": 6, "impulse_max_measurements": 2, "event_min_measurements": 3, "min_steepness": 0.5, "slope_threshold_db": -6.0,
             "slope_min_level_db": 5.3}
 
@@ -105,11 +108,11 @@ def _gewitter(wetter, von: dt.datetime, bis: dt.datetime) -> int:
     return sum(1 for s in wetter.stunden if s.get("gewitter") and von - dt.timedelta(hours=1) < s["zeit"] < bis)
 
 
-@helfer("breitband", "0.1.2", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.2.0", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
-    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], p["occupied_db"], k.cfg.get("broadcast_khz"))
+    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], k.cfg.get("broadcast_khz"))
     if u is None or u.werte.shape[0] < 20 or u.werte.shape[1] < 2 * p["neighbors"]:
         return []
     schritt = dt.timedelta(minutes=k.raster_min)
@@ -162,7 +165,8 @@ def pruefe(k, **parameter):
               "ereignisform": "scharf" if scharf else "allmählich", "gewitterstunden": gewitter,
               "neigung_db_dekade": None if np.isnan(steig[a:b + 1]).all() else round(float(nanmedian(steig[a:b + 1])), 1),
               "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}
-        text = (f"Rauschboden {von:%d.%m. %H:%M}–{bis:%H:%M} UTC über bis zu {round(kz['anteil_max'] * 100)} % des Messbereichs "
+        bis_text = f"{bis:{'%H:%M' if bis.date() == von.date() else '%d.%m. %H:%M'}}"
+        text = (f"Rauschboden {von:%d.%m. %H:%M}–{bis_text} UTC über bis zu {round(kz['anteil_max'] * 100)} % des Messbereichs "
                 f"angehoben (Median +{z(kz['hub_db'])} dB, {z(kz['breite_mhz'])} MHz breit), Ereignisform {kz['ereignisform']}"
                 + (" – Schaltvorgang?" if scharf else ""))
         if kz["neigung_db_dekade"] is not None:

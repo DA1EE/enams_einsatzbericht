@@ -77,7 +77,7 @@ UMBENANNT = {
     "_hinweis": "_note", "_ausgeschlossen": "_excluded", "ab_khz": "start_khz", "abstand_khz": "spacing_khz",
     "aktiv": "enabled", "anbieter": "provider", "auswahl": "default", "baender": "bands",
     "bandbreiten_schwelle_db": "bandwidth_threshold_db", "bekannte": "known", "bekannte_khz": "known_khz",
-    "belegt_db": "occupied_db", "benutzer": "user", "bis_khz": "to_khz", "boden_khz": "floor_khz",
+    "benutzer": "user", "bis_khz": "to_khz", "boden_khz": "floor_khz",
     "daemmerung_toleranz_min": "twilight_tolerance_min", "denken": "think",
     "ereignis_min_messungen": "event_min_measurements", "erwartung_dbuvm": "expected_dbuvm", "faktor": "factor",
     "faktor_mad": "factor_mad", "fenster": "window", "fenster_bloecke": "window_blocks", "fenster_min": "window_min",

@@ -299,12 +299,32 @@ def test_breitband_impuls_ereignis_und_neigung(cfg):
     e = kat["BREITBAND_EREIGNIS"]
     assert e.spans == [(e0, e1)] and e.kennzahlen["ereignisform"] == "scharf" and e.kennzahlen["neigung_db_dekade"] < -3
 
-    # dauerhaft steil abfallender, hoher Rauschboden (an einzelnen Tagen würde die Übersicht ihn als belegt ausblenden)
+    # dauerhaft steil abfallender, hoher Rauschboden
     steil = lambda f, t: 18 - 10 * np.log10(f / 1.5e6)  # noqa: E731
     f = breitband.pruefe(_kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, steil)))
     n = [x for x in f if x.kategorie == "BREITBAND_NEIGUNG"]
     assert len(n) == 1 and n[0].kennzahlen["tage"] == 3 and n[0].kennzahlen["neigung_db_dekade"] == pytest.approx(-10, abs=1)
     assert not [x for x in breitband.pruefe(_kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten))) if x.kategorie == "BREITBAND_NEIGUNG"]
+
+
+@pytest.mark.parametrize("tage", [2, 3, 10])
+def test_breitband_langes_ereignis_blendet_sich_nicht_selbst_aus(cfg, tage):
+    """The same 12-hour event is reported in every period, whether it takes 25, 17 or 5 % of it. Up to 0.1.2 the overview
+    dropped all blocks that changed during more than a tenth of the period, and the event with them."""
+    from enams.helfer import breitband
+    zeiten = _zeiten(dt.date(2026, 11, 23), tage)
+    e0, e1 = dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC), dt.datetime(2026, 11, 24, 6, 0, tzinfo=UTC)
+
+    def extra(f, t):
+        x = np.where((f >= 12.2e6) & (f < 13.4e6), 25.0, 0.0)                         # permanently occupied blocks
+        if t.hour % 2:
+            x[(f >= 18.1e6) & (f < 18.7e6)] += 25                                     # transmitter on every other hour
+        return x + (8 if e0 <= t < e1 else 0)
+    f = breitband.pruefe(_kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, extra)))
+    assert [x.kategorie for x in f] == ["BREITBAND_EREIGNIS"]
+    assert f[0].spans == [(e0, e1)] and f[0].kennzahlen["messungen"] == 72 and f[0].kennzahlen["ereignisform"] == "scharf"
+    assert f[0].kennzahlen["hub_db"] == pytest.approx(8, abs=0.5)                     # the event raises the median a little
+    assert "Rauschboden 23.11. 18:00–24.11. 06:00 UTC" in f[0].text                   # end with its date after midnight
 
 
 def test_kanten_plateau_und_notches(cfg):

@@ -25,12 +25,13 @@ erkennung:
   helfer: breitband
   status: umgesetzt
   verfahren: >-
-    Übersicht ab 1,5 MHz ohne Rundfunkbänder und belegte Blöcke; Residuum gegen den Median je Block und Tageszeit (ab 5
-    Tagen, sonst gegen den Median des Zeitraums). Anteil der Blöcke über 3 · MAD (mindestens 1,5 dB) über 50 % für
-    mindestens drei Messungen in Folge. Ereignisform aus der Steilheit des Breitbandpegels an Beginn und Ende, Neigung aus der
-    Regression gegen log f, Gewitterstunden aus den Wetterdaten.
+    Übersicht ab 1,5 MHz ohne Rundfunkbänder; Residuum gegen den Median je Block und Tageszeit (ab 5 Tagen, sonst gegen
+    den Median des Zeitraums). Anteil der Blöcke über 3 · MAD (mindestens 1,5 dB) über 50 % für mindestens drei
+    Messungen in Folge. Ereignisform aus der Steilheit des Breitbandpegels an Beginn und Ende, Neigung aus der
+    Regression gegen log f, Gewitterstunden aus den Wetterdaten. Grenze: Dauert eine Anhebung länger als etwa 30 % des
+    Zeitraums, kann sie unerkannt bleiben, weil sie dann selbst den üblichen Wert und die Schwelle anhebt.
   parameter: [breitband.factor_mad, breitband.min_fraction, breitband.min_width_mhz, breitband.event_min_measurements]
   liefert: [Zeitbereich, Anteil und Breite, Anhebung in dB, Ereignisform, Neigung, Gewitterstunden]
 beispiele: []
-version: 2
-geaendert: 2026-12-05
+version: 3
+geaendert: 2026-12-25

@@ -23,11 +23,10 @@ erkennung:
   helfer: breitband
   status: umgesetzt
   verfahren: >-
-    Je Messung Regressionsgerade dB über Rural gegen log10 f (ab 1,5 MHz, ohne Rundfunkbänder und belegte Blöcke);
-    Merkmal für Tage mit Median der Steigung ≤ −6 dB/Dekade und Niveau ≥ 5,3 dB über Rural, aufeinanderfolgende Tage
-    zusammengefasst.
+    Je Messung Regressionsgerade dB über Rural gegen log10 f (ab 1,5 MHz, ohne Rundfunkbänder); Merkmal für Tage mit
+    Median der Steigung ≤ −6 dB/Dekade und Niveau ≥ 5,3 dB über Rural, aufeinanderfolgende Tage zusammengefasst.
   parameter: [breitband.slope_threshold_db, breitband.slope_min_level_db, rundfunk_khz]
   liefert: [Neigung in dB je Dekade, Niveau über Rural, Tage]
 beispiele: []
-version: 2
-geaendert: 2026-12-05
+version: 3
+geaendert: 2026-12-25

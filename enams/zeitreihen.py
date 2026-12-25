@@ -2,8 +2,8 @@
 
 - bandpegel(): Pegel je Band und Messung als Median über die Bins (Rauschboden, robust gegen einzelne Signale).
 - basislinie(): Median je Tageszeit über alle Tage; Residuum = Pegel − Basislinie (Tagesgang herausgerechnet).
-- uebersicht(): gesamter Messbereich (verdichtete Blöcke) in dB über Rural, Rundfunkbänder, Frequenzen unter
-  ab_khz und dauerhaft belegte Blöcke (Sender) ausgeblendet.
+- uebersicht(): gesamter Messbereich (verdichtete Blöcke) in dB über Rural, Rundfunkbänder und Frequenzen unter
+  ab_khz ausgeblendet.
 - robuste Kennwerte (MAD) und Zeitbereiche aus aufeinanderfolgenden Messungen.
 
 Nur Messdaten, keine KI. Änderungen hier wirken auf mehrere Helfer: deren Versionen gemeinsam prüfen.
@@ -101,7 +101,7 @@ def zeitbereiche(zeiten: list[dt.datetime], schritt: dt.timedelta, max_luecke: i
 
 @dataclass
 class Uebersicht:
-    f_hz: np.ndarray              # Blockmitten, nur ausgewertete Blöcke
+    f_hz: np.ndarray              # Blockmitten ab ab_khz ohne Rundfunkbänder (ausgewertete Blöcke)
     zeiten: list[dt.datetime]
     werte: np.ndarray             # dB über Rural bei Bin-Bandbreite (Blöcke x Messungen)
     alle_f_hz: np.ndarray         # alle Blöcke ab ab_khz (für Kanten), mit Rundfunk
@@ -109,9 +109,10 @@ class Uebersicht:
     rundfunk: np.ndarray          # Maske über alle_f_hz: Block liegt in einem Rundfunkband
 
 
-def uebersicht(spektren: list, ab_khz: float = 1500.0, belegt_db: float = 6.0, rundfunk_khz=None) -> Uebersicht | None:
-    """Verdichtete Spektren je Tag zu einer Matrix verbinden. Ausgeblendet werden Blöcke unter ab_khz, in Rundfunkbändern
-    und dauerhaft belegte Blöcke (90-%-Quantil über die Zeit mehr als belegt_db über dem Median: Sender)."""
+def uebersicht(spektren: list, ab_khz: float = 1500.0, rundfunk_khz=None) -> Uebersicht | None:
+    """Verdichtete Spektren je Tag zu einer Matrix verbinden. Ausgeblendet werden Blöcke unter ab_khz und in
+    Rundfunkbändern. Die Auswahl hängt nur von der Frequenz ab, nicht von den Messwerten: Eine Auswahl nach der
+    Schwankung über die Zeit blendete längere Störungen samt ihren Blöcken aus (breitband bis 0.1.2)."""
     teile = [sp for sp in spektren if sp.frequenzen_hz.size and sp.zeiten_utc]
     if not teile:
         return None
@@ -124,8 +125,5 @@ def uebersicht(spektren: list, ab_khz: float = 1500.0, belegt_db: float = 6.0, r
     rf = np.zeros(f.size, bool)
     for a, b in (rundfunk_khz or RUNDFUNK_KHZ):
         rf |= (f >= a * 1e3) & (f <= b * 1e3)
-    with np.errstate(all="ignore"), warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        belegt = np.nanpercentile(w, 90, axis=1) - np.nanmedian(w, axis=1) > belegt_db
-    m = ab & ~rf & ~belegt
+    m = ab & ~rf
     return Uebersicht(f[m], zeiten, w[m], f[ab], w[ab], rf[ab])
