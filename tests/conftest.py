@@ -26,6 +26,11 @@ TESTDATEN = _ohne_ergaenzungen(TESTDATEN_ORDNER)
 KW48 = [dt.date(2026, 11, 23) + dt.timedelta(days=i) for i in range(7)]
 
 
+def pytest_addoption(parser):
+    parser.addoption("--update-reference", action="store_true",
+                     help="Ergebnisvergleich: tests/referenz/*.json mit den aktuellen Ergebnissen neu schreiben (make referenz)")
+
+
 def pytest_collection_modifyitems(config, items):
     if not TESTDATEN.exists():
         skip = pytest.mark.skip(reason=f"Testdaten fehlen: {TESTDATEN}")
@@ -54,6 +59,7 @@ def cfg():
     c["weather"]["enabled"] = False                     # Tests rufen nie einen Wetterdienst im Internet ab
     c["kp_index"]["enabled"] = False                    # … nie den Kp-Index beim GFZ
     c["language_model"]["enabled"] = False               # … und nie ein Sprachmodell
+    c["cache"]["directory"] = "daten/cache/tests"        # Tagesdateien ohne Ergänzung: Treffer nicht mit denen des Programms mischen
     return c
 
 

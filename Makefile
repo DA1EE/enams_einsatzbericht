@@ -11,7 +11,7 @@ PANDOC := pandoc $(DOC) --from=markdown --resource-path=docs:. --lua-filter=$(FI
 -include .env
 export
 
-.PHONY: docs bilder test test-parallel clean hooks geheimnisse
+.PHONY: docs bilder test test-parallel referenz clean hooks geheimnisse
 
 docs: $(BUILD)/architektur.html $(BUILD)/architektur.pdf
 
@@ -36,12 +36,12 @@ test:
 	python3 -m pytest -q
 
 # Alle Tests in fünf Gruppen gleichzeitig; Gruppen nach gemessener Dauer ausgewogen. Gruppe 3 liest Datenbankauszug und
-# KW 48 gemeinsam. Neue Testdateien kommen von selbst in Gruppe 5. Die Ausgabe je Gruppe erscheint am Stück; schlägt
-# eine Gruppe fehl, laufen die anderen zu Ende.
+# KW 48 gemeinsam, Gruppe 4 ist der Ergebnisvergleich. Neue Testdateien kommen von selbst in Gruppe 5. Die Ausgabe je
+# Gruppe erscheint am Stück; schlägt eine Gruppe fehl, laufen die anderen zu Ende.
 TEST_1 := tests/test_bericht.py
 TEST_2 := tests/test_helfer.py tests/test_muster.py
 TEST_3 := tests/test_abruf.py tests/test_geraetedaten.py tests/test_regression_332.py tests/test_wissen.py
-TEST_4 := tests/test_ausgabeformat.py tests/test_gegenprobe.py tests/test_ki.py tests/test_kp_index.py tests/test_parallel.py
+TEST_4 := tests/test_ergebnisvergleich.py
 TEST_5 := $(filter-out $(TEST_1) $(TEST_2) $(TEST_3) $(TEST_4),$(sort $(wildcard tests/test_*.py)))
 TESTGRUPPEN := $(addprefix testgruppe-,1 2 3 4 5)
 
@@ -52,6 +52,11 @@ test-parallel:
 $(TESTGRUPPEN): testgruppe-%:
 	@echo "Testgruppe $*: $(notdir $(TEST_$*))"
 	@$(PYTHON) -m pytest -q -p no:cacheprovider $(TEST_$*)
+
+# Ergebnisvergleich: Referenz (tests/referenz) nach einer beabsichtigten Änderung neu schreiben. Sie gehört in denselben
+# Commit wie die Änderung; ihr Diff zeigt, welche Ergebnisse sich geändert haben.
+referenz:
+	$(PYTHON) -m pytest -q -p no:cacheprovider $(TEST_4) --update-reference
 
 clean:
 	rm -rf $(BUILD)

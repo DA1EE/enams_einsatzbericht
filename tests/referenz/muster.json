@@ -1,0 +1,427 @@
+{
+  "kennzahlen": {
+    "abdeckung": 1.0,
+    "messungen": 1440,
+    "erwartet": 1440,
+    "merkmale_je_schwere": {
+      "fehler": 1,
+      "warnung": 11,
+      "info": 11
+    },
+    "dcf": {
+      "gueltig_von": 57.0,
+      "gueltig_bis": 69.0,
+      "standort": "Süddeutschland",
+      "1.52 kHz": {"median": 60.0, "anteil_gueltig": 1.0, "anteil_darunter": 0.0, "anteil_darueber": 0.0},
+      "2.75 kHz": {"median": 60.0, "anteil_gueltig": 1.0, "anteil_darunter": 0.0, "anteil_darueber": 0.0},
+      "9.15 kHz": {"median": 60.0, "anteil_gueltig": 1.0, "anteil_darunter": 0.0, "anteil_darueber": 0.0},
+      "differenz_915_152": {"median": 0.0, "p95": 0.0}
+    },
+    "dcf_plausibel": true,
+    "baender": {
+      "160 m": {"band": "160 m", "median_tag": 20.24939, "median_nacht": 15.46973, "median_gesamt": 15.59994, "messungen_tag": 471, "messungen_nacht": 825},
+      "80 m": {"band": "80 m", "median_tag": 21.64784, "median_nacht": 17.64314, "median_gesamt": 17.8536, "messungen_tag": 471, "messungen_nacht": 825},
+      "60 m": {"band": "60 m", "median_tag": 19.06959, "median_nacht": 25.06188, "median_gesamt": 24.81324, "messungen_tag": 471, "messungen_nacht": 825},
+      "40 m": {"band": "40 m", "median_tag": 19.9655, "median_nacht": 20.16307, "median_gesamt": 20.06656, "messungen_tag": 471, "messungen_nacht": 825},
+      "30 m": {"band": "30 m", "median_tag": 21.18821, "median_nacht": 21.19067, "median_gesamt": 21.18982, "messungen_tag": 471, "messungen_nacht": 825},
+      "20 m": {"band": "20 m", "median_tag": 27.11851, "median_nacht": 27.13887, "median_gesamt": 27.13212, "messungen_tag": 471, "messungen_nacht": 825},
+      "17 m": {"band": "17 m", "median_tag": 27.93767, "median_nacht": 27.96973, "median_gesamt": 27.95903, "messungen_tag": 471, "messungen_nacht": 825},
+      "15 m": {"band": "15 m", "median_tag": 24.18526, "median_nacht": 23.62849, "median_gesamt": 23.8495, "messungen_tag": 471, "messungen_nacht": 825},
+      "12 m": {"band": "12 m", "median_tag": 24.24419, "median_nacht": 24.25735, "median_gesamt": 24.25231, "messungen_tag": 471, "messungen_nacht": 825},
+      "10 m": {"band": "10 m", "median_tag": 24.61884, "median_nacht": 24.61225, "median_gesamt": 24.61487, "messungen_tag": 471, "messungen_nacht": 825}
+    },
+    "kategorie_gemessen": "city",
+    "kategorie_median": 24.05091,
+    "einordnung_geraetebuch": null,
+    "stoerer": 19,
+    "ungueltig": [{"grund": "Kalibrierung", "merkmale": ["KALIBRIERABWEICHUNG 2026-11-28 00:00"], "messungen": 144, "zeitbereiche": ["2026-11-28 00:00–2026-11-29 00:00"]}],
+    "stoerbilder": 14,
+    "unvollstaendige_tage": []
+  },
+  "nicht_geprueft": {},
+  "zeitbezug": {
+    "a₁": [{"nr": "GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz", "typ": "Geschalteter Breitbandstörer", "wechsel": "beginnt", "paar": "a₁–a₂", "zufall": 7.2e-06}],
+    "a₂": [{"nr": "GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz", "typ": "Geschalteter Breitbandstörer", "wechsel": "endet", "paar": "a₁–a₂", "zufall": 7.2e-06}],
+    "a₃": [{"nr": "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz", "typ": "Geschalteter Breitbandstörer", "wechsel": "beginnt", "paar": "a₃–a₄", "zufall": 4.3e-06}],
+    "a₄": [{"nr": "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz", "typ": "Geschalteter Breitbandstörer", "wechsel": "endet", "paar": "a₃–a₄", "zufall": 4.3e-06}]
+  },
+  "merkmale": {
+    "BREITBAND_NEIGUNG 2026-11-20 00:00 1,500–30,970 MHz": {
+      "text": "Rauschboden 20.11.–22.11. 7,4 dB über Rural und fällt zu hohen Frequenzen um 10,0 dB je Dekade stärker ab als die Rural-Kurve (Schaltnetzteile, LED, Stromleitung?)",
+      "spans": ["2026-11-20 00:00–2026-11-23 00:00"],
+      "kennzahlen": {"neigung_db_dekade": -10.0, "niveau_db": 7.4, "tage": 3, "von_mhz": 1.5, "bis_mhz": 30.97},
+      "typ": "Breitband mit Abfall nach oben",
+      "schwere": "info",
+      "helfer": "breitband",
+      "gliederung": [{"text": "Rauschboden 7,4 dB über Rural", "unter": []}, {"text": "fällt zu hohen Frequenzen um 10,0 dB je Dekade stärker ab als die Rural-Kurve", "unter": []}, {"text": "mögliche Quellen: Schaltnetzteile, LED, Stromleitung", "unter": []}]
+    },
+    "DAEMMERUNGSSTOERER 2026-11-20 15:25 5,351–5,360 MHz": {
+      "text": "5,35–5,36 MHz: Pegel nachts 6,0 dB über tagsüber; Anstieg als scharfe Kante etwa +13 min nach Sonnenuntergang an 10 von 10 Tagen (Beleuchtung mit Dämmerungsschalter?)",
+      "spans": ["2026-11-20 15:25–2026-11-21 06:34", "2026-11-21 15:24–2026-11-22 06:36", "2026-11-22 15:23–2026-11-23 06:37", "2026-11-23 15:22–2026-11-24 06:39", "2026-11-24 15:21–2026-11-25 06:40", "2026-11-25 15:20–2026-11-26 06:42", "2026-11-26 15:20–2026-11-27 06:43", "2026-11-27 15:19–2026-11-28 06:45", "2026-11-28 15:18–2026-11-29 06:46", "2026-11-29 15:17–2026-11-30 06:48"],
+      "kennzahlen": {"band": "5,35–5,36 MHz", "von_mhz": 5.351, "bis_mhz": 5.36, "nacht_minus_tag_db": 6.0, "tage_mit_kante": 10, "tage": 10, "beginn_nach_sonnenuntergang_min": 13},
+      "typ": "Tagesgang Dämmerung",
+      "schwere": "warnung",
+      "helfer": "tagesgang",
+      "gliederung": [{"text": "5,35–5,36 MHz: Pegel nachts 6,0 dB über tagsüber", "unter": []}, {"text": "Anstieg als scharfe Kante etwa +13 min nach Sonnenuntergang", "unter": ["an 10 von 10 Tagen"]}, {"text": "Beleuchtung mit Dämmerungsschalter?", "unter": []}]
+    },
+    "EINGRIFF_WIRKUNG 2026-11-25 09:30 28,000–28,009 MHz": {
+      "text": "Eingriff a₁ (Testgerät eingeschaltet, Schalten): Rauschpegel 28,00–28,01 MHz steigt um 5,9 dB",
+      "spans": ["2026-11-25 09:30–10:30"],
+      "kennzahlen": {"eingriff": "a₁", "schaltvorgang": "Schalten", "differenz_db": 5.9, "vorher_db": 9.9, "nachher_db": 15.9, "messungen_vorher": 3, "messungen_nachher": 3, "von_mhz": 28.0, "bis_mhz": 28.009},
+      "typ": "Wirkung Eingriff",
+      "schwere": "info",
+      "helfer": "eingriffe",
+      "gliederung": []
+    },
+    "EINGRIFF_WIRKUNG 2026-11-25 13:30 28,000–28,009 MHz": {
+      "text": "Eingriff a₂ (Testgerät ausgeschaltet, Schalten): Rauschpegel 28,00–28,01 MHz sinkt um 5,9 dB",
+      "spans": ["2026-11-25 13:30–14:30"],
+      "kennzahlen": {"eingriff": "a₂", "schaltvorgang": "Schalten", "differenz_db": -5.9, "vorher_db": 16.0, "nachher_db": 10.0, "messungen_vorher": 3, "messungen_nachher": 3, "von_mhz": 28.0, "bis_mhz": 28.009},
+      "typ": "Wirkung Eingriff",
+      "schwere": "info",
+      "helfer": "eingriffe",
+      "gliederung": []
+    },
+    "EINGRIFF_WIRKUNG 2026-11-26 03:30 24,890–24,899 MHz": {
+      "text": "Eingriff a₄ (Testgerät ausgeschaltet, Schalten): Rauschpegel 24,89–24,90 MHz sinkt um 5,0 dB",
+      "spans": ["2026-11-26 03:30–04:30"],
+      "kennzahlen": {"eingriff": "a₄", "schaltvorgang": "Schalten", "differenz_db": -5.0, "vorher_db": 15.0, "nachher_db": 10.0, "messungen_vorher": 3, "messungen_nachher": 3, "von_mhz": 24.89, "bis_mhz": 24.899},
+      "typ": "Wirkung Eingriff",
+      "schwere": "info",
+      "helfer": "eingriffe",
+      "gliederung": []
+    },
+    "EINGRIFF_WIRKUNG 2026-11-26 03:30 28,000–28,009 MHz": {
+      "text": "Eingriff a₄ (Testgerät ausgeschaltet, Schalten): Rauschpegel 28,00–28,01 MHz sinkt um 5,9 dB",
+      "spans": ["2026-11-26 03:30–04:30"],
+      "kennzahlen": {"eingriff": "a₄", "schaltvorgang": "Schalten", "differenz_db": -5.9, "vorher_db": 16.0, "nachher_db": 10.0, "messungen_vorher": 3, "messungen_nachher": 3, "von_mhz": 28.0, "bis_mhz": 28.009},
+      "typ": "Wirkung Eingriff",
+      "schwere": "info",
+      "helfer": "eingriffe",
+      "gliederung": []
+    },
+    "ERHOEHTE_STREUUNG 2026-11-24 00:00 10,100–10,109 MHz": {
+      "text": "Pegel schwankt am 24.11. stark von Messung zu Messung (10,10–10,11 MHz 3,1 dB statt 0,1 dB) – Impuls- oder Lastquelle?",
+      "spans": ["2026-11-24 00:00–2026-11-25 00:00"],
+      "kennzahlen": {"bereiche": [{"band": "10,10–10,11 MHz", "von_mhz": 10.1, "bis_mhz": 10.109, "streuung_db": 3.06, "typisch_db": 0.07}], "von_mhz": 10.1, "bis_mhz": 10.109},
+      "typ": "Erhöhte Streuung",
+      "schwere": "info",
+      "helfer": "streuung",
+      "gliederung": [{"text": "Pegel schwankt stark von Messung zu Messung (Streuung statt typisch):", "unter": ["10,10–10,11 MHz 3,1 dB statt 0,1 dB"]}, {"text": "Impuls- oder Lastquelle?", "unter": []}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 6,1 dB und fällt wieder ab (Mi 25.11. 10:10–14:00 UTC, 1 Bereich: 28,00–28,01 MHz +6,1 dB)",
+      "spans": ["2026-11-25 10:10–14:00"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 28.0, "bis_mhz": 28.009, "anstieg_db": 6.1, "daneben_db": 6.0}], "anstieg_max_db": 6.1, "von_mhz": 28.0, "bis_mhz": 28.009, "dauer_min": 230, "wochentag": "Mi", "messungen": 23},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 6,1 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["28,00–28,01 MHz +6,1 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 6,0 dB und fällt wieder ab (Do 26.11. 00:00–04:00 UTC, 1 Bereich: 28,00–28,01 MHz +6,0 dB)",
+      "spans": ["2026-11-26 00:00–04:00"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 28.0, "bis_mhz": 28.009, "anstieg_db": 6.0, "daneben_db": 6.0}], "anstieg_max_db": 6.0, "von_mhz": 28.0, "bis_mhz": 28.009, "dauer_min": 240, "wochentag": "Do", "messungen": 24},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 6,0 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["28,00–28,01 MHz +6,0 dB"]}]
+    },
+    "KALIBRIERABWEICHUNG 2026-11-28 00:00": {
+      "text": "CSV und Datenbank weichen um bis zu 0.50 dB ab",
+      "spans": ["2026-11-28 00:00–2026-11-29 00:00"],
+      "kennzahlen": {},
+      "typ": "Kalibrierung",
+      "schwere": "fehler",
+      "helfer": "kalibrierung",
+      "gliederung": []
+    },
+    "KURZER_BREITBANDIMPULS 2026-11-21 09:20 1,500–30,970 MHz": {
+      "text": "Spektrum am 21.11. für höchstens 2 Messungen breitbandig angehoben: 09:20 (+8,0 dB, 100 %) UTC (Anteil der Frequenzblöcke)",
+      "spans": ["2026-11-21 09:20–09:30"],
+      "kennzahlen": {"impulse": [{"von": "2026-11-21T09:20:00+00:00", "bis": "2026-11-21T09:30:00+00:00", "anteil": 1.0, "hub_db": 8.0, "breite_mhz": 29.3, "neigung_db_dekade": -9.9}], "von_mhz": 1.5, "bis_mhz": 30.97},
+      "typ": "Kurzer Breitbandimpuls",
+      "schwere": "info",
+      "helfer": "breitband",
+      "gliederung": [{"text": "Spektrum für höchstens 2 Messungen breitbandig angehoben", "unter": []}, {"text": "Impulse (UTC, Anhebung, Anteil der Frequenzblöcke):", "unter": ["21.11. 09:20 +8,0 dB, 100 %"]}]
+    },
+    "PEGELSPRUNG_DAUERHAFT 2026-11-22 11:50 14,000–14,009 MHz": {
+      "text": "14,00–14,01 MHz: Pegel steigt ab 22.11. 11:50 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage) – neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?",
+      "spans": ["2026-11-22 11:50–12:00"],
+      "kennzahlen": {"band": "14,00–14,01 MHz", "von_mhz": 14.0, "bis_mhz": 14.009, "stufe_db": 5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-22T11:50:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
+      "typ": "Dauerhafter Pegelsprung",
+      "schwere": "warnung",
+      "helfer": "sprung",
+      "gliederung": [{"text": "14,00–14,01 MHz: Pegel steigt um 5,0 dB", "unter": []}, {"text": "ab 22.11. 11:50 UTC, bleibt so bis zum Ende des Zeitraums", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?", "unter": []}]
+    },
+    "PEGELSPRUNG_DAUERHAFT 2026-11-26 05:50 18,068–18,077 MHz": {
+      "text": "18,07–18,08 MHz: Pegel sinkt ab 26.11. 05:50 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage) – neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?",
+      "spans": ["2026-11-26 05:50–06:00"],
+      "kennzahlen": {"band": "18,07–18,08 MHz", "von_mhz": 18.068, "bis_mhz": 18.077, "stufe_db": -5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-26T05:50:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
+      "typ": "Dauerhafter Pegelsprung",
+      "schwere": "warnung",
+      "helfer": "sprung",
+      "gliederung": [{"text": "18,07–18,08 MHz: Pegel sinkt um 5,0 dB", "unter": []}, {"text": "ab 26.11. 05:50 UTC, bleibt so bis zum Ende des Zeitraums", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?", "unter": []}]
+    },
+    "PEGELSPRUNG_DAUERHAFT 2026-11-28 06:00 1,810–1,819 MHz": {
+      "text": "1,81–1,82 MHz: Pegel sinkt ab 28.11. 06:00 UTC um 4,9 dB und bleibt so bis 29.11. 15:50 UTC, danach wieder auf dem Pegel davor (an 100 % der 2 Tage) – neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?",
+      "spans": ["2026-11-28 06:00–06:10"],
+      "kennzahlen": {"band": "1,81–1,82 MHz", "von_mhz": 1.81, "bis_mhz": 1.819, "stufe_db": -4.9, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-28T06:00:00+00:00", "bis": "2026-11-29T15:50:00+00:00", "rueckkehr": true},
+      "typ": "Dauerhafter Pegelsprung",
+      "schwere": "warnung",
+      "helfer": "sprung",
+      "gliederung": [{"text": "1,81–1,82 MHz: Pegel sinkt um 4,9 dB", "unter": []}, {"text": "ab 28.11. 06:00 UTC, bleibt so bis 29.11. 15:50 UTC, danach wieder auf dem Pegel davor", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?", "unter": []}]
+    },
+    "REFERENZSENDER_AUS 2026-11-22 04:00": {
+      "text": "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet (04:00–05:00 UTC)",
+      "spans": ["2026-11-22 04:00–05:00"],
+      "kennzahlen": {},
+      "typ": "Referenzsender aus",
+      "schwere": "info",
+      "helfer": "dcf77",
+      "gliederung": []
+    },
+    "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz": {
+      "text": "3,50–3,51 MHz: Pegel tagsüber 4,7 dB über nachts und folgt dem Sonnenstand (r = 0,96); an sonnigen Tagen stärker (r = 0,99 mit der Sonnenscheindauer) – Hinweis auf Photovoltaik",
+      "spans": ["2026-11-20 06:33–15:25", "2026-11-21 06:34–15:24", "2026-11-22 06:36–15:23", "2026-11-23 06:37–15:22", "2026-11-24 06:39–15:21", "2026-11-25 06:40–15:20", "2026-11-26 06:42–15:20", "2026-11-27 06:43–15:19", "2026-11-28 06:45–15:18", "2026-11-29 06:46–15:17"],
+      "kennzahlen": {"band": "3,50–3,51 MHz", "von_mhz": 3.5, "bis_mhz": 3.509, "tag_minus_nacht_db": 4.7, "r_sonne": 0.96, "r_sonnenschein": 0.99, "tage": 10, "tage_mit_anstieg": ["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"]},
+      "typ": "Tagesgang Sonne",
+      "schwere": "warnung",
+      "helfer": "tagesgang",
+      "gliederung": [{"text": "3,50–3,51 MHz: Pegel tagsüber 4,7 dB über nachts", "unter": []}, {"text": "folgt dem Sonnenstand (r = 0,96)", "unter": []}, {"text": "an sonnigen Tagen stärker (r = 0,99 mit der Sonnenscheindauer)", "unter": ["Hinweis auf Photovoltaik"]}]
+    },
+    "STANDORT_UNBEKANNT 2026-11-20 00:00": {
+      "text": "Keine Standortdaten – Sonnenstand und Wetter für Ersatzstandort Test",
+      "spans": ["2026-11-20 00:00–2026-11-30 00:00"],
+      "kennzahlen": {},
+      "typ": "Standort unbekannt",
+      "schwere": "warnung",
+      "helfer": "standort",
+      "gliederung": []
+    },
+    "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {
+      "text": "21,00–21,01 MHz: Pegel hängt mit dem Wetter zusammen – Luftfeuchte r = 1,00 (240 h, q < 0,001) (Wetter am Einsatzort geschätzt)",
+      "spans": ["2026-11-20 00:00–2026-11-30 00:00"],
+      "kennzahlen": {"band": "21,00–21,01 MHz", "von_mhz": 21.0, "bis_mhz": 21.009, "befunde": [{"groesse": "Luftfeuchte", "r": 1.0, "stunden": 240, "n_eff": 90.5, "p": 0.0, "q": 0.0}], "tests": 20},
+      "typ": "Wetterbezug",
+      "schwere": "info",
+      "helfer": "wetterbezug",
+      "gliederung": [{"text": "21,00–21,01 MHz: Pegel hängt mit dem Wetter zusammen:", "unter": ["Luftfeuchte r = 1,00 (240 h, q < 0,001)"]}, {"text": "Wetter am Einsatzort geschätzt", "unter": []}]
+    },
+    "WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz": {
+      "text": "24,89–24,90 MHz: Pegel hängt mit dem Wetter zusammen – bei Regen 5,0 dB höher (27 h Regen, q = 0,001) (Wetter am Einsatzort geschätzt)",
+      "spans": ["2026-11-20 00:00–2026-11-30 00:00"],
+      "kennzahlen": {"band": "24,89–24,90 MHz", "von_mhz": 24.89, "bis_mhz": 24.899, "befunde": [{"groesse": "Niederschlag", "differenz_db": 5.0, "stunden": 27, "n_eff": 152.9, "p": 0.0001, "q": 0.0012}], "tests": 20},
+      "typ": "Wetterbezug",
+      "schwere": "info",
+      "helfer": "wetterbezug",
+      "gliederung": [{"text": "24,89–24,90 MHz: Pegel hängt mit dem Wetter zusammen:", "unter": ["bei Regen 5,0 dB höher (27 h Regen, q = 0,001)"]}, {"text": "Wetter am Einsatzort geschätzt", "unter": []}]
+    },
+    "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz": {
+      "text": "1,81–1,82 MHz: täglich 07:00–17:00 Uhr Ortszeit um 4,9 dB über dem Tagesmedian, an mindestens 60 % von 10 Tagen, mit scharfen Kanten",
+      "spans": ["2026-11-20 06:00–16:00", "2026-11-21 06:00–16:00", "2026-11-22 06:00–16:00", "2026-11-23 06:00–16:00", "2026-11-24 06:00–16:00", "2026-11-25 06:00–16:00", "2026-11-26 06:00–16:00", "2026-11-27 06:00–16:00", "2026-11-28 06:00–16:00", "2026-11-29 06:00–16:00"],
+      "kennzahlen": {"band": "1,81–1,82 MHz", "von_mhz": 1.81, "bis_mhz": 1.819, "von": "07:00", "bis": "17:00", "anstieg_db": 4.9, "anteil_tage": 0.6, "tage": 10, "zeitzone": "Europe/Berlin"},
+      "typ": "Wiederkehrend zu festen Uhrzeiten",
+      "schwere": "warnung",
+      "helfer": "tagesgang",
+      "gliederung": [{"text": "1,81–1,82 MHz: täglich 07:00–17:00 Uhr Ortszeit", "unter": []}, {"text": "4,9 dB über dem Tagesmedian, mit scharfen Kanten", "unter": []}, {"text": "an mindestens 60 % von 10 Tagen", "unter": []}]
+    },
+    "WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz": {
+      "text": "7,00–7,01 MHz: täglich 18:00–20:00 Uhr Ortszeit um 6,0 dB über dem Tagesmedian, an mindestens 100 % von 10 Tagen, mit scharfen Kanten",
+      "spans": ["2026-11-20 17:00–19:00", "2026-11-21 17:00–19:00", "2026-11-22 17:00–19:00", "2026-11-23 17:00–19:00", "2026-11-24 17:00–19:00", "2026-11-25 17:00–19:00", "2026-11-26 17:00–19:00", "2026-11-27 17:00–19:00", "2026-11-28 17:00–19:00", "2026-11-29 17:00–19:00"],
+      "kennzahlen": {"band": "7,00–7,01 MHz", "von_mhz": 7.0, "bis_mhz": 7.009, "von": "18:00", "bis": "20:00", "anstieg_db": 6.0, "anteil_tage": 1.0, "tage": 10, "zeitzone": "Europe/Berlin"},
+      "typ": "Wiederkehrend zu festen Uhrzeiten",
+      "schwere": "warnung",
+      "helfer": "tagesgang",
+      "gliederung": [{"text": "7,00–7,01 MHz: täglich 18:00–20:00 Uhr Ortszeit", "unter": []}, {"text": "6,0 dB über dem Tagesmedian, mit scharfen Kanten", "unter": []}, {"text": "an mindestens 100 % von 10 Tagen", "unter": []}]
+    },
+    "WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz": {
+      "text": "1,81–1,82 MHz: werktags 06–18 Uhr Ortszeit um 5,0 dB höher als am Wochenende (7 Werktage, 4 Tage am Wochenende, 2 Wochen gleichsinnig) – Hinweis auf Gewerbe oder Arbeitszeiten",
+      "spans": ["2026-11-20 05:00–17:00", "2026-11-23 05:00–17:00", "2026-11-24 05:00–17:00", "2026-11-25 05:00–17:00", "2026-11-26 05:00–17:00", "2026-11-27 05:00–17:00", "2026-11-30 05:00–17:00"],
+      "kennzahlen": {"band": "1,81–1,82 MHz", "von_mhz": 1.81, "bis_mhz": 1.819, "werktag_minus_wochenende_db": 5.0, "anteil_stunden": 0.92, "je_woche_db": {"2026-W47": 5.0, "2026-W48": 5.0}, "werktage": 7, "wochenendtage": 4, "stunden": "06–18"},
+      "typ": "Wochenmuster",
+      "schwere": "info",
+      "helfer": "wochengang",
+      "gliederung": [{"text": "1,81–1,82 MHz: werktags 06–18 Uhr Ortszeit um 5,0 dB höher als am Wochenende", "unter": []}, {"text": "7 Werktage, 4 Tage am Wochenende, 2 Wochen gleichsinnig", "unter": []}, {"text": "Hinweis auf Gewerbe oder Arbeitszeiten", "unter": []}]
+    },
+    "ZEITVERSATZ_MSTART 2026-11-26 22:40": {
+      "text": "Versatz M_Start springt auf 0 min",
+      "spans": ["2026-11-26 22:40–22:40"],
+      "kennzahlen": {},
+      "typ": "Zeitversatz",
+      "schwere": "warnung",
+      "helfer": "zeitversatz",
+      "gliederung": []
+    }
+  },
+  "stoerbilder": {
+    "BREITBAND_NEIGUNG 2026-11-20 00:00 1,500–30,970 MHz": {
+      "merkmale": ["BREITBAND_NEIGUNG 2026-11-20 00:00 1,500–30,970 MHz"],
+      "hauptkategorie": "BREITBAND_NEIGUNG",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 432,
+      "dauer_h": 72.0,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null
+    },
+    "DAEMMERUNGSSTOERER 2026-11-20 15:25 5,351–5,360 MHz": {
+      "merkmale": ["DAEMMERUNGSSTOERER 2026-11-20 15:25 5,351–5,360 MHz"],
+      "hauptkategorie": "DAEMMERUNGSSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 878,
+      "dauer_h": 130.83,
+      "erhoehung_db": 6.0,
+      "erhoehung_roh_db": 6.0,
+      "prioritaet_dbh": 785
+    },
+    "EINGRIFF_WIRKUNG 2026-11-25 09:30 28,000–28,009 MHz": {
+      "merkmale": ["EINGRIFF_WIRKUNG 2026-11-25 09:30 28,000–28,009 MHz", "EINGRIFF_WIRKUNG 2026-11-25 13:30 28,000–28,009 MHz", "EINGRIFF_WIRKUNG 2026-11-26 03:30 24,890–24,899 MHz", "EINGRIFF_WIRKUNG 2026-11-26 03:30 28,000–28,009 MHz"],
+      "hauptkategorie": "EINGRIFF_WIRKUNG",
+      "korrelation_min": 1.0,
+      "gleichzeitig": [["EINGRIFF_WIRKUNG 2026-11-26 03:30 24,890–24,899 MHz", "EINGRIFF_WIRKUNG 2026-11-26 03:30 28,000–28,009 MHz"]],
+      "wiederkehrend": [{"kategorie": "EINGRIFF_WIRKUNG", "merkmale": ["EINGRIFF_WIRKUNG 2026-11-25 09:30 28,000–28,009 MHz", "EINGRIFF_WIRKUNG 2026-11-25 13:30 28,000–28,009 MHz", "EINGRIFF_WIRKUNG 2026-11-26 03:30 28,000–28,009 MHz"], "tage": 2}],
+      "aktive_messungen": 18,
+      "dauer_h": 3.0,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": -0.0,
+      "prioritaet_dbh": 0
+    },
+    "ERHOEHTE_STREUUNG 2026-11-24 00:00 10,100–10,109 MHz": {
+      "merkmale": ["ERHOEHTE_STREUUNG 2026-11-24 00:00 10,100–10,109 MHz"],
+      "hauptkategorie": "ERHOEHTE_STREUUNG",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 144,
+      "dauer_h": 24.0,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": -0.1,
+      "prioritaet_dbh": 0
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz": {
+      "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz"],
+      "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [{"kategorie": "GESCHALTETER_BREITBANDSTOERER", "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz"], "tage": 2}],
+      "aktive_messungen": 47,
+      "dauer_h": 7.83,
+      "erhoehung_db": 6.0,
+      "erhoehung_roh_db": 6.0,
+      "prioritaet_dbh": 47
+    },
+    "KURZER_BREITBANDIMPULS 2026-11-21 09:20 1,500–30,970 MHz": {
+      "merkmale": ["KURZER_BREITBANDIMPULS 2026-11-21 09:20 1,500–30,970 MHz"],
+      "hauptkategorie": "KURZER_BREITBANDIMPULS",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 1,
+      "dauer_h": 0.17,
+      "erhoehung_db": 8.0,
+      "erhoehung_roh_db": 8.0,
+      "prioritaet_dbh": 1
+    },
+    "PEGELSPRUNG_DAUERHAFT 2026-11-22 11:50 14,000–14,009 MHz": {
+      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-22 11:50 14,000–14,009 MHz"],
+      "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 1,
+      "dauer_h": 0.17,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": -0.1,
+      "prioritaet_dbh": 0
+    },
+    "PEGELSPRUNG_DAUERHAFT 2026-11-26 05:50 18,068–18,077 MHz": {
+      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-26 05:50 18,068–18,077 MHz"],
+      "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 1,
+      "dauer_h": 0.17,
+      "erhoehung_db": 0.1,
+      "erhoehung_roh_db": 0.1,
+      "prioritaet_dbh": 0
+    },
+    "PEGELSPRUNG_DAUERHAFT 2026-11-28 06:00 1,810–1,819 MHz": {
+      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-28 06:00 1,810–1,819 MHz"],
+      "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 1,
+      "dauer_h": 0.0,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null
+    },
+    "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {
+      "merkmale": ["WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz"],
+      "hauptkategorie": "WETTERBEZUG",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 1440,
+      "dauer_h": 216.0,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null
+    },
+    "WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz": {
+      "merkmale": ["WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz"],
+      "hauptkategorie": "WETTERBEZUG",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 1440,
+      "dauer_h": 216.0,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null
+    },
+    "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz": {
+      "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz", "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz"],
+      "hauptkategorie": "WIEDERKEHRENDER_STOERER",
+      "korrelation_min": 0.892,
+      "gleichzeitig": [["WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz", "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz"]],
+      "wiederkehrend": [],
+      "aktive_messungen": 600,
+      "dauer_h": 90.0,
+      "erhoehung_db": 5.0,
+      "erhoehung_roh_db": 5.0,
+      "prioritaet_dbh": 450
+    },
+    "WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz": {
+      "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz"],
+      "hauptkategorie": "WIEDERKEHRENDER_STOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 120,
+      "dauer_h": 18.0,
+      "erhoehung_db": 6.0,
+      "erhoehung_roh_db": 6.0,
+      "prioritaet_dbh": 108
+    },
+    "WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz": {
+      "merkmale": ["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz"],
+      "hauptkategorie": "WOCHENMUSTER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 432,
+      "dauer_h": 72.0,
+      "erhoehung_db": 5.0,
+      "erhoehung_roh_db": 5.0,
+      "prioritaet_dbh": 360
+    }
+  }
+}

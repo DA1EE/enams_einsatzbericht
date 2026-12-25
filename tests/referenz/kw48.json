@@ -1,0 +1,944 @@
+{
+  "kennzahlen": {
+    "abdeckung": 0.8859127,
+    "messungen": 893,
+    "erwartet": 1008,
+    "merkmale_je_schwere": {
+      "fehler": 1,
+      "warnung": 48,
+      "info": 26
+    },
+    "dcf": {
+      "gueltig_von": 57.0,
+      "gueltig_bis": 69.0,
+      "standort": "Süddeutschland",
+      "1.52 kHz": {"median": 60.39053, "anteil_gueltig": 0.9988764, "anteil_darunter": 0.001123596, "anteil_darueber": 0.0},
+      "2.75 kHz": {"median": 60.41742, "anteil_gueltig": 0.9988764, "anteil_darunter": 0.001123596, "anteil_darueber": 0.0},
+      "9.15 kHz": {"median": 60.67342, "anteil_gueltig": 1.0, "anteil_darunter": 0.0, "anteil_darueber": 0.0},
+      "differenz_915_152": {"median": 0.1178883, "p95": 0.959309}
+    },
+    "dcf_plausibel": true,
+    "baender": {
+      "160 m": {"band": "160 m", "median_tag": 12.45015, "median_nacht": 12.33607, "median_gesamt": 12.37651, "messungen_tag": 287, "messungen_nacht": 603},
+      "80 m": {"band": "80 m", "median_tag": 10.37342, "median_nacht": 13.48745, "median_gesamt": 11.98705, "messungen_tag": 287, "messungen_nacht": 603},
+      "60 m": {"band": "60 m", "median_tag": 10.12625, "median_nacht": 12.58069, "median_gesamt": 11.89395, "messungen_tag": 287, "messungen_nacht": 603},
+      "40 m": {"band": "40 m", "median_tag": 10.09243, "median_nacht": 9.157892, "median_gesamt": 9.426645, "messungen_tag": 287, "messungen_nacht": 603},
+      "30 m": {"band": "30 m", "median_tag": 11.19038, "median_nacht": 12.34947, "median_gesamt": 12.08028, "messungen_tag": 287, "messungen_nacht": 603},
+      "20 m": {"band": "20 m", "median_tag": 12.7961, "median_nacht": 11.33696, "median_gesamt": 11.66801, "messungen_tag": 287, "messungen_nacht": 603},
+      "17 m": {"band": "17 m", "median_tag": 9.01335, "median_nacht": 8.776444, "median_gesamt": 8.854898, "messungen_tag": 287, "messungen_nacht": 603},
+      "15 m": {"band": "15 m", "median_tag": 5.693175, "median_nacht": 5.755908, "median_gesamt": 5.738169, "messungen_tag": 287, "messungen_nacht": 603},
+      "12 m": {"band": "12 m", "median_tag": 8.730094, "median_nacht": 8.618839, "median_gesamt": 8.649551, "messungen_tag": 287, "messungen_nacht": 603},
+      "10 m": {"band": "10 m", "median_tag": 6.568609, "median_nacht": 5.565513, "median_gesamt": 5.851571, "messungen_tag": 287, "messungen_nacht": 603}
+    },
+    "kategorie_gemessen": "city",
+    "kategorie_median": 10.54733,
+    "einordnung_geraetebuch": null,
+    "stoerer": 48,
+    "ungueltig": [{"grund": "Gerätefehler", "merkmale": ["GERAETEFEHLER_PEGELEINBRUCH 2026-11-27 07:10"], "messungen": 3, "zeitbereiche": ["2026-11-27 07:10–07:40"]}],
+    "stoerbilder": 18,
+    "unvollstaendige_tage": []
+  },
+  "nicht_geprueft": {
+    "WOCHENMUSTER": "zu kurzer Zeitraum: Wochen mit Werktagen und Wochenende 1, nötig 2",
+    "ZEITVERSATZ_MSTART": "keine Zeitangaben aus der Gerätedatenbank",
+    "KALIBRIERABWEICHUNG": "keine Vergleichswerte aus der Gerätedatenbank zu Tagesdateien des Geräts",
+    "WETTERBEZUG": "keine Wetterdaten",
+    "EINGRIFF_WIRKUNG": "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
+  },
+  "zeitbezug": {},
+  "merkmale": {
+    "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz": {
+      "text": "Rauschboden 29.11. 15:20–16:30 UTC über bis zu 75 % des Messbereichs angehoben (Median +9,1 dB, 29,4 MHz breit), Ereignisform scharf – Schaltvorgang?, Neigung −15,8 dB/Dekade",
+      "spans": ["2026-11-29 15:20–16:30"],
+      "kennzahlen": {"anteil_max": 0.75, "hub_db": 9.1, "breite_mhz": 29.4, "messungen": 7, "ereignisform": "scharf", "gewitterstunden": 0, "neigung_db_dekade": -15.8, "von_mhz": 1.5, "bis_mhz": 31.065},
+      "typ": "Breitbandiges Ereignis",
+      "schwere": "info",
+      "helfer": "breitband",
+      "gliederung": [{"text": "Rauschboden über bis zu 75 % des Messbereichs angehoben", "unter": []}, {"text": "Median +9,1 dB, 29,4 MHz breit", "unter": []}, {"text": "Ereignisform scharf – Schaltvorgang?", "unter": []}, {"text": "Neigung −15,8 dB/Dekade", "unter": []}]
+    },
+    "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz": {
+      "text": "DCF77 bei 9,15 kHz > 3 dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster (13:50–14:10 UTC)",
+      "spans": ["2026-11-26 13:50–14:10"],
+      "kennzahlen": {"von_mhz": 0.072922, "bis_mhz": 0.082078},
+      "typ": "DCF77 Bandbreitenabweichung",
+      "schwere": "warnung",
+      "helfer": "dcf77",
+      "gliederung": []
+    },
+    "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz": {
+      "text": "DCF77 bei 9,15 kHz > 3 dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster (12:50–13:00, 13:20–13:40 UTC)",
+      "spans": ["2026-11-29 12:50–13:00", "2026-11-29 13:20–13:40"],
+      "kennzahlen": {"von_mhz": 0.072922, "bis_mhz": 0.082078},
+      "typ": "DCF77 Bandbreitenabweichung",
+      "schwere": "warnung",
+      "helfer": "dcf77",
+      "gliederung": []
+    },
+    "GERAETEFEHLER_PEGELEINBRUCH 2026-11-27 07:10": {
+      "text": "DCF77-Träger und Rauschen gemeinsam eingebrochen → Antenne/Empfänger gestört, ungültig (07:10–07:40 UTC)",
+      "spans": ["2026-11-27 07:10–07:40"],
+      "kennzahlen": {},
+      "typ": "Gerätefehler",
+      "schwere": "fehler",
+      "helfer": "dcf77",
+      "gliederung": []
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 4,1 dB und fällt wieder ab (Mo 23.11. 17:50–21:30 UTC, 1 Bereich: 3,50–3,80 MHz +4,1 dB)",
+      "spans": ["2026-11-23 17:50–21:30"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 3.5, "bis_mhz": 3.8, "anstieg_db": 4.1, "daneben_db": 2.7}], "anstieg_max_db": 4.1, "von_mhz": 3.5, "bis_mhz": 3.8, "dauer_min": 220, "wochentag": "Mo", "messungen": 22},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 4,1 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["3,50–3,80 MHz +4,1 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-24 18:20 3,500–3,800 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 4,8 dB und fällt wieder ab (Di 24.11. 18:20–21:10 UTC, 1 Bereich: 3,50–3,80 MHz +4,8 dB)",
+      "spans": ["2026-11-24 18:20–21:10"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 3.5, "bis_mhz": 3.8, "anstieg_db": 4.8, "daneben_db": 4.1}], "anstieg_max_db": 4.8, "von_mhz": 3.5, "bis_mhz": 3.8, "dauer_min": 170, "wochentag": "Di", "messungen": 17},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 4,8 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["3,50–3,80 MHz +4,8 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-24 19:10 7,000–7,200 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 3,3 dB und fällt wieder ab (Di 24.11. 19:10–21:10 UTC, 1 Bereich: 7,00–7,20 MHz +3,3 dB)",
+      "spans": ["2026-11-24 19:10–21:10"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2, "anstieg_db": 3.3, "daneben_db": 3.2}], "anstieg_max_db": 3.3, "von_mhz": 7.0, "bis_mhz": 7.2, "dauer_min": 120, "wochentag": "Di", "messungen": 12},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 3,3 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["7,00–7,20 MHz +3,3 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-25 00:00 5,352–5,366 MHz": {
+      "text": "Pegel fällt schlagartig um bis zu 3,6 dB, ein Anstieg davor ist nicht beobachtet (Mi 25.11. 00:00 UTC, davor Datenlücke, bis 06:40 UTC; 1 Bereich: 5,35–5,37 MHz +3,6 dB)",
+      "spans": ["2026-11-25 00:00–06:40"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 5.352, "bis_mhz": 5.366, "anstieg_db": 3.6, "daneben_db": 4.2}], "anstieg_max_db": 3.6, "von_mhz": 5.352, "bis_mhz": 5.366, "dauer_min": 400, "wochentag": "Mi", "messungen": 40, "beginn_offen": true, "beginn_grund": "datenluecke"},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel fällt schlagartig um bis zu 3,6 dB", "unter": []}, {"text": "ein Anstieg davor ist nicht beobachtet (davor Datenlücke)", "unter": []}, {"text": "1 Bereich:", "unter": ["5,35–5,37 MHz +3,6 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:00 3,500–3,800 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 5,1 dB und fällt wieder ab (Mi 25.11. 16:00–17:10 UTC, 1 Bereich: 3,50–3,80 MHz +5,1 dB)",
+      "spans": ["2026-11-25 16:00–17:10"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 3.5, "bis_mhz": 3.8, "anstieg_db": 5.1, "daneben_db": 1.8}], "anstieg_max_db": 5.1, "von_mhz": 3.5, "bis_mhz": 3.8, "dauer_min": 70, "wochentag": "Mi", "messungen": 7},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 5,1 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["3,50–3,80 MHz +5,1 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:20 7,000–7,200 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 3,9 dB und fällt wieder ab (Mi 25.11. 16:20–17:40 UTC, 1 Bereich: 7,00–7,20 MHz +3,9 dB)",
+      "spans": ["2026-11-25 16:20–17:40"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2, "anstieg_db": 3.9, "daneben_db": 3.9}], "anstieg_max_db": 3.9, "von_mhz": 7.0, "bis_mhz": 7.2, "dauer_min": 80, "wochentag": "Mi", "messungen": 8},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 3,9 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["7,00–7,20 MHz +3,9 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-25 18:10 3,500–3,800 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 3,2 dB und fällt wieder ab (Mi 25.11. 18:10–20:10 UTC, 1 Bereich: 3,50–3,80 MHz +3,2 dB)",
+      "spans": ["2026-11-25 18:10–20:10"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 3.5, "bis_mhz": 3.8, "anstieg_db": 3.2, "daneben_db": 0.9}], "anstieg_max_db": 3.2, "von_mhz": 3.5, "bis_mhz": 3.8, "dauer_min": 120, "wochentag": "Mi", "messungen": 12},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 3,2 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["3,50–3,80 MHz +3,2 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-26 10:20 3,500–3,800 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 5,8 dB und fällt wieder ab (Do 26.11. 10:20–11:30 UTC, 1 Bereich: 3,50–3,80 MHz +5,8 dB)",
+      "spans": ["2026-11-26 10:20–11:30"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 3.5, "bis_mhz": 3.8, "anstieg_db": 5.8, "daneben_db": 3.3}], "anstieg_max_db": 5.8, "von_mhz": 3.5, "bis_mhz": 3.8, "dauer_min": 70, "wochentag": "Do", "messungen": 7},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 5,8 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["3,50–3,80 MHz +5,8 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-26 19:00 3,500–3,800 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 4,4 dB und fällt wieder ab (Do 26.11. 19:00–21:20 UTC, 1 Bereich: 3,50–3,80 MHz +4,4 dB)",
+      "spans": ["2026-11-26 19:00–21:20"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 3.5, "bis_mhz": 3.8, "anstieg_db": 4.4, "daneben_db": 2.7}], "anstieg_max_db": 4.4, "von_mhz": 3.5, "bis_mhz": 3.8, "dauer_min": 140, "wochentag": "Do", "messungen": 14},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 4,4 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["3,50–3,80 MHz +4,4 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-26 20:30 7,000–7,200 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 5,0 dB und fällt wieder ab (Do 26.11. 20:30–21:00 UTC, 1 Bereich: 7,00–7,20 MHz +5,0 dB)",
+      "spans": ["2026-11-26 20:30–21:00"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2, "anstieg_db": 5.0, "daneben_db": 4.6}], "anstieg_max_db": 5.0, "von_mhz": 7.0, "bis_mhz": 7.2, "dauer_min": 30, "wochentag": "Do", "messungen": 3},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 5,0 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["7,00–7,20 MHz +5,0 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-28 22:30 7,000–7,200 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 5,5 dB, ein Abfall ist nicht beobachtet (Sa 28.11. 22:30 UTC bis mindestens 23:00 UTC, danach Datenlücke; 1 Bereich: 7,00–7,20 MHz +5,5 dB)",
+      "spans": ["2026-11-28 22:30–23:00"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2, "anstieg_db": 5.5, "daneben_db": 5.0}], "anstieg_max_db": 5.5, "von_mhz": 7.0, "bis_mhz": 7.2, "dauer_min": 30, "wochentag": "Sa", "messungen": 3, "ende_offen": true, "ende_grund": "datenluecke"},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 5,5 dB", "unter": []}, {"text": "ein Abfall ist nicht beobachtet (danach Datenlücke)", "unter": []}, {"text": "1 Bereich:", "unter": ["7,00–7,20 MHz +5,5 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-29 14:50 1,810–21,450 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 19,1 dB und fällt wieder ab (So 29.11. 14:50–16:30 UTC, 6 Bereiche: 1,81–2,00 MHz +19,1 dB, 3,50–3,80 MHz +16,0 dB, 5,35–5,37 MHz +5,6 dB, 10,10–10,15 MHz +10,2 dB, 18,07–18,17 MHz +8,2 dB, 21,00–21,45 MHz +5,2 dB)",
+      "spans": ["2026-11-29 14:50–16:30"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 1.81, "bis_mhz": 2.0, "anstieg_db": 19.1, "daneben_db": 16.3}, {"von_mhz": 3.5, "bis_mhz": 3.8, "anstieg_db": 16.0, "daneben_db": 14.7}, {"von_mhz": 5.352, "bis_mhz": 5.366, "anstieg_db": 5.6, "daneben_db": 6.4}, {"von_mhz": 10.1, "bis_mhz": 10.15, "anstieg_db": 10.2, "daneben_db": 11.3}, {"von_mhz": 18.068, "bis_mhz": 18.168, "anstieg_db": 8.2, "daneben_db": 8.0}, {"von_mhz": 21.0, "bis_mhz": 21.45, "anstieg_db": 5.2, "daneben_db": 4.0}], "anstieg_max_db": 19.1, "von_mhz": 1.81, "bis_mhz": 21.45, "dauer_min": 100, "wochentag": "So", "messungen": 10},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 19,1 dB und fällt wieder ab", "unter": []}, {"text": "6 Bereiche:", "unter": ["1,81–2,00 MHz +19,1 dB", "3,50–3,80 MHz +16,0 dB", "5,35–5,37 MHz +5,6 dB", "10,10–10,15 MHz +10,2 dB", "18,07–18,17 MHz +8,2 dB", "21,00–21,45 MHz +5,2 dB"]}]
+    },
+    "KEINE_MESSDATEN 2026-11-25 07:50": {
+      "text": "Keine Messungen 07:50–15:00 UTC (Ausfall)",
+      "spans": ["2026-11-25 07:50–15:00"],
+      "kennzahlen": {},
+      "typ": "Datenlücke",
+      "schwere": "warnung",
+      "helfer": "luecken",
+      "gliederung": []
+    },
+    "KEINE_MESSDATEN 2026-11-27 07:40": {
+      "text": "Keine Messungen 07:40–12:40 UTC (Ausfall)",
+      "spans": ["2026-11-27 07:40–12:40"],
+      "kennzahlen": {},
+      "typ": "Datenlücke",
+      "schwere": "warnung",
+      "helfer": "luecken",
+      "gliederung": []
+    },
+    "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:20 0,090–0,120 MHz": {
+      "text": "Oberwellen einer Taktfrequenz von 30,00 kHz schalten gemeinsam (3. 90,0 kHz +30 dB, 4. 119,9 kHz +14 dB; 23.11. 08:20–15:20 UTC)",
+      "spans": ["2026-11-23 08:20–15:20"],
+      "kennzahlen": {"grundfrequenz_khz": 29.996, "grundfrequenz_min_khz": 29.996, "grundfrequenz_max_khz": 29.996, "linien": [{"f_khz": 90.03, "ordnung": 3, "anhebung_db": 30.5}, {"f_khz": 119.93, "ordnung": 4, "anhebung_db": 14.3}], "baender_nachgewiesen": [], "messungen": 42, "tage": 1, "zeitbereiche": 1, "von_mhz": 0.09, "bis_mhz": 0.1199},
+      "typ": "Geschaltete Oberwellen",
+      "schwere": "warnung",
+      "helfer": "linien",
+      "gliederung": [{"text": "Oberwellen einer Taktfrequenz von 30,00 kHz schalten gemeinsam", "unter": []}, {"text": "Oberwellen (Ordnung, Frequenz, Anhebung):", "unter": ["3. 90,0 kHz +30 dB", "4. 119,9 kHz +14 dB"]}]
+    },
+    "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:40 0,085–0,197 MHz": {
+      "text": "Oberwellen einer Taktfrequenz von 5,31 kHz (5,31–5,32) schalten gemeinsam (16. 84,8–85,1 kHz +14 dB, 20. 106,2 kHz +10 dB, 28. 148,6–149,2 kHz +14 dB, 31. 164,8–165,1 kHz +11 dB, 36. 191,7 kHz +9 dB, 37. 196,5–197,1 kHz +13 dB; 23.11. 08:40–09:40, 24.11. 08:30–09:20 UTC)",
+      "spans": ["2026-11-23 08:40–09:40", "2026-11-24 08:30–09:20"],
+      "kennzahlen": {"grundfrequenz_khz": 5.312, "grundfrequenz_min_khz": 5.311, "grundfrequenz_max_khz": 5.325, "linien": [{"f_khz": 84.84, "ordnung": 16, "anhebung_db": 10.9}, {"f_khz": 85.14, "ordnung": 16, "anhebung_db": 14.1}, {"f_khz": 106.2, "ordnung": 20, "anhebung_db": 10.4}, {"f_khz": 148.62, "ordnung": 28, "anhebung_db": 11.5}, {"f_khz": 149.23, "ordnung": 28, "anhebung_db": 14.5}, {"f_khz": 164.79, "ordnung": 31, "anhebung_db": 9.8}, {"f_khz": 165.1, "ordnung": 31, "anhebung_db": 10.6}, {"f_khz": 191.65, "ordnung": 36, "anhebung_db": 8.9}, {"f_khz": 196.53, "ordnung": 37, "anhebung_db": 12.3}, {"f_khz": 196.84, "ordnung": 37, "anhebung_db": 10.6}, {"f_khz": 197.14, "ordnung": 37, "anhebung_db": 13.1}], "baender_nachgewiesen": [], "messungen": 11, "tage": 2, "zeitbereiche": 2, "von_mhz": 0.0848, "bis_mhz": 0.1971},
+      "typ": "Geschaltete Oberwellen",
+      "schwere": "warnung",
+      "helfer": "linien",
+      "gliederung": [{"text": "Oberwellen einer Taktfrequenz von 5,31 kHz (5,31–5,32) schalten gemeinsam", "unter": []}, {"text": "Oberwellen (Ordnung, Frequenz, Anhebung):", "unter": ["16. 84,8–85,1 kHz +14 dB", "20. 106,2 kHz +10 dB", "28. 148,6–149,2 kHz +14 dB", "31. 164,8–165,1 kHz +11 dB", "36. 191,7 kHz +9 dB", "37. 196,5–197,1 kHz +13 dB"]}]
+    },
+    "OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz": {
+      "text": "Oberwellen einer Taktfrequenz von 16,04 kHz (15,98–16,09) schalten gemeinsam (5. 80,0–80,6 kHz +17 dB, 6. 95,8–96,4 kHz +15 dB; 25.11. 15:50–16:40, 26.11. 11:10–14:10, 29.11. 10:50–13:40, 29.11. 14:20–17:10 UTC); Kamm auch nachweisbar in 1,81–2,00 MHz (26.11. 11:10–14:10, 29.11. 10:50–13:40)",
+      "spans": ["2026-11-25 15:50–16:40", "2026-11-26 11:10–14:10", "2026-11-29 10:50–13:40", "2026-11-29 14:20–17:10"],
+      "kennzahlen": {"grundfrequenz_khz": 16.037, "grundfrequenz_min_khz": 15.981, "grundfrequenz_max_khz": 16.093, "linien": [{"f_khz": 79.95, "ordnung": 5, "anhebung_db": 17.1}, {"f_khz": 80.57, "ordnung": 5, "anhebung_db": 10.3}, {"f_khz": 95.82, "ordnung": 6, "anhebung_db": 15.3}, {"f_khz": 96.43, "ordnung": 6, "anhebung_db": 12.4}], "baender_nachgewiesen": [{"von_mhz": 1.81, "bis_mhz": 2.0, "r": 1.19, "anhebung_db": 1.9, "zeitbereiche": ["26.11. 11:10–14:10", "29.11. 10:50–13:40"], "gleichlauf_zeitbereiche": []}], "messungen": 57, "tage": 3, "zeitbereiche": 4, "von_mhz": 0.08, "bis_mhz": 2.0},
+      "typ": "Geschaltete Oberwellen",
+      "schwere": "warnung",
+      "helfer": "linien",
+      "gliederung": [{"text": "Oberwellen einer Taktfrequenz von 16,04 kHz (15,98–16,09) schalten gemeinsam", "unter": []}, {"text": "Oberwellen (Ordnung, Frequenz, Anhebung):", "unter": ["5. 80,0–80,6 kHz +17 dB", "6. 95,8–96,4 kHz +15 dB"]}, {"text": "Kamm auch nachweisbar in:", "unter": ["1,81–2,00 MHz (26.11. 11:10–14:10, 29.11. 10:50–13:40)"]}]
+    },
+    "PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz": {
+      "text": "Rauschboden mit scharfen Strukturen: Kanten bei 20,90 MHz (−6,6 dB); Notches in 10 m (−3,0 dB) – technische Quelle?",
+      "spans": ["2026-11-23 00:00–2026-11-30 00:00"],
+      "kennzahlen": {"kanten": [{"mhz": 20.896, "db": -6.6, "tage": 5}], "plateaus": [], "notches": [{"band": "10 m", "tiefe_db": 3.0, "von_mhz": 28.0, "bis_mhz": 29.7}], "tage": 7, "bereiche": [{"von_mhz": 20.8, "bis_mhz": 21.0}, {"von_mhz": 28.0, "bis_mhz": 29.7}]},
+      "typ": "Kanten im Rauschboden",
+      "schwere": "warnung",
+      "helfer": "kanten",
+      "gliederung": [{"text": "Rauschboden mit scharfen Strukturen", "unter": []}, {"text": "Kanten bei 20,90 MHz (−6,6 dB)", "unter": []}, {"text": "Notches in 10 m (−3,0 dB)", "unter": []}, {"text": "technische Quelle?", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 00:00 0,472–3,800 MHz": {
+      "text": "Linien im Abstand 76,690 kHz (76,361–76,990), 25 Linien, 0,076–4,056 MHz, 11,1 dB über Rauschboden (138 Messungen an 4 Tagen; 13 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 08:50 UTC; in 3 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 630 m, 160 m, 80 m",
+      "spans": ["2026-11-23 00:00–03:30", "2026-11-23 05:40–08:20", "2026-11-23 10:10–10:30", "2026-11-23 11:50–12:20", "2026-11-23 13:50–17:00", "2026-11-23 22:10–22:40", "2026-11-24 02:50–03:10", "2026-11-24 05:50–15:40", "2026-11-24 16:10–17:10", "2026-11-24 21:50–23:00", "2026-11-25 02:40–03:40", "2026-11-25 04:30–07:50", "2026-11-29 08:10–08:50"],
+      "kennzahlen": {"abstand_khz": 76.69, "abstand_min_khz": 76.361, "abstand_max_khz": 76.99, "versatz_khz": 0.12, "zaehne_median": 25, "von_mhz": 0.0757, "bis_mhz": 4.0564, "anhebung_db": 11.1, "messungen": 138, "tage": 4, "zeitbereiche": 13, "linienform": "schmal", "kohaerenz_median": 0.538, "besetzung_median": 0.92, "zufall_median": 7.6e-07, "teiler": {"1": 135, "9": 3}, "grundraster_korrigiert": 113, "baender": {"160 m": 136, "80 m": 6, "630 m": 3}, "relevant": true, "bereiche": [{"band": "630 m", "von_mhz": 0.472, "bis_mhz": 0.479}, {"band": "160 m", "von_mhz": 1.81, "bis_mhz": 2.0}, {"band": "80 m", "von_mhz": 3.5, "bis_mhz": 3.8}], "linien_mhz": [0.47821, 1.83312, 1.83475, 1.84111, 1.91089, 1.91252, 1.9174, 1.98652, 1.9943, 3.52017, 3.52169, 3.52383, 3.59707, 3.60012, 3.67672, 3.7495], "bezugslinie_khz": 1534.0, "bezugslinie_streuung_khz": 0.44, "abstand_genau_khz": 76.67285},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 76,690 kHz (76,361–76,990)", "unter": []}, {"text": "25 Linien, 0,076–4,056 MHz", "unter": []}, {"text": "11,1 dB über Rauschboden", "unter": []}, {"text": "138 Messungen an 4 Tagen", "unter": ["in 3 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 630 m, 160 m, 80 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz": {
+      "text": "Linien im Abstand 119,535 kHz (119,097–120,244), 9 breite Linien, 20,125–31,081 MHz, 4,3 dB über Rauschboden (294 Messungen an 7 Tagen; 46 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 22:50 UTC; in 139 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 15 m, 12 m, 10 m",
+      "spans": ["2026-11-23 00:00–00:20", "2026-11-23 02:10–02:40", "2026-11-23 03:50–09:00", "2026-11-23 09:40–11:50", "2026-11-23 12:20–13:40", "2026-11-23 15:30–18:50", "2026-11-23 19:20–21:40", "2026-11-23 22:10–22:50", "2026-11-24 00:00–01:10", "2026-11-24 08:00–08:20", "2026-11-24 09:00–15:00", "2026-11-24 15:30–19:10", "2026-11-24 20:30–21:20", "2026-11-25 00:30–03:00", "2026-11-25 03:30–05:30", "2026-11-25 06:20–06:50", "2026-11-25 15:00–16:00", "2026-11-25 17:50–19:00", "2026-11-25 20:50–22:40", "2026-11-26 01:00–01:20", "2026-11-26 02:10–02:50", "2026-11-26 04:20–05:50", "2026-11-26 06:20–10:00", "2026-11-26 11:00–12:50", "2026-11-26 19:00–19:30", "2026-11-26 21:50–22:40", "2026-11-27 00:20–01:00", "2026-11-27 02:40–03:50", "2026-11-27 05:10–07:10", "2026-11-27 15:50–17:10", "2026-11-27 18:40–19:50", "2026-11-27 22:10–22:40", "2026-11-28 02:40–07:40", "2026-11-28 08:40–11:10", "2026-11-28 12:10–13:10", "2026-11-28 13:40–16:30", "2026-11-28 21:50–22:40", "2026-11-29 00:40–01:30", "2026-11-29 09:20–09:50", "2026-11-29 10:50–11:10", "2026-11-29 11:50–12:10", "2026-11-29 14:00–14:20", "2026-11-29 16:20–17:20", "2026-11-29 18:00–19:10", "2026-11-29 19:50–20:10", "2026-11-29 21:00–22:50"],
+      "kennzahlen": {"abstand_khz": 119.535, "abstand_min_khz": 119.097, "abstand_max_khz": 120.244, "versatz_khz": 0.42, "zaehne_median": 9, "von_mhz": 20.1252, "bis_mhz": 31.0806, "anhebung_db": 4.3, "messungen": 294, "tage": 7, "zeitbereiche": 46, "linienform": "breit", "kohaerenz_median": 0.601, "besetzung_median": 0.56, "zufall_median": 5.9e-06, "teiler": {"1": 155, "3/2": 1, "2": 99, "3": 6, "4": 11, "5": 8, "6": 3, "7": 1, "8": 4, "10": 5, "16": 1}, "grundraster_korrigiert": 115, "baender": {"10 m": 118, "15 m": 8, "12 m": 2}, "relevant": true, "bereiche": [{"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.45}, {"band": "12 m", "von_mhz": 24.89, "bis_mhz": 24.99}, {"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.7}], "linien_mhz": [21.03845, 21.11307, 21.2774, 28.03133, 28.21047, 28.44118, 28.44405, 28.44942, 28.50221, 28.56294, 28.62428, 28.68761, 28.74635, 28.80899, 28.86873, 28.92747, 29.11256, 29.16688, 29.283, 29.40583, 29.58802, 29.64478], "bezugslinie_khz": 27851.91, "bezugslinie_streuung_khz": 0.16, "abstand_genau_khz": 119.5413},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 119,535 kHz (119,097–120,244)", "unter": []}, {"text": "9 breite Linien, 20,125–31,081 MHz", "unter": []}, {"text": "4,3 dB über Rauschboden", "unter": []}, {"text": "294 Messungen an 7 Tagen", "unter": ["in 139 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 15 m, 12 m, 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)": {
+      "text": "Linien im Abstand 61,048 kHz (60,744–61,149), 21 Linien, 17,572–31,078 MHz, 8,6 dB über Rauschboden (761 Messungen an 7 Tagen; 18 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 23:00 UTC; in 89 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 15 m, 12 m, 10 m; passt zu 100-Mbit-Ethernet (70 von 74 Linien)",
+      "spans": ["2026-11-23 00:00–03:40", "2026-11-23 04:10–04:30", "2026-11-23 05:00–06:20", "2026-11-23 07:30–15:10", "2026-11-23 15:40–23:00", "2026-11-24 00:00–13:50", "2026-11-24 14:40–23:00", "2026-11-25 00:00–06:50", "2026-11-25 15:00–23:00", "2026-11-26 00:00–19:20", "2026-11-26 20:50–21:10", "2026-11-26 21:50–23:00", "2026-11-27 00:00–07:40", "2026-11-27 12:40–19:50", "2026-11-27 21:50–23:00", "2026-11-28 00:00–17:30", "2026-11-28 21:50–23:00", "2026-11-29 00:00–23:00"],
+      "kennzahlen": {"abstand_khz": 61.048, "abstand_min_khz": 60.744, "abstand_max_khz": 61.149, "versatz_khz": -4.62, "zaehne_median": 21, "von_mhz": 17.5715, "bis_mhz": 31.0782, "anhebung_db": 8.6, "messungen": 761, "tage": 7, "zeitbereiche": 18, "linienform": "schmal", "kohaerenz_median": 0.596, "besetzung_median": 0.51, "zufall_median": 2.1e-08, "teiler": {"1": 672, "2": 79, "6": 1, "8": 3, "9": 1, "11": 2, "12": 1, "13": 2}, "grundraster_korrigiert": 109, "baender": {"10 m": 747, "15 m": 84, "12 m": 34}, "relevant": true, "bereiche": [{"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.45}, {"band": "12 m", "von_mhz": 24.89, "bis_mhz": 24.99}, {"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.7}], "linien_mhz": [21.03769, 21.05234, 21.07584, 21.11337, 21.17441, 21.27664, 21.41763, 24.89934, 24.96038, 28.01195, 28.01363, 28.07558, 28.16652, 28.20009, 28.28859, 28.31911, 28.34963, 28.38014, 28.44118, 28.50221, 28.56325, 28.59376, 28.62428, 28.68552, 28.71553, 28.74635, 28.77626, 28.80739, 28.86873, 28.89924, 28.92823, 28.99079, 29.05213, 29.08235, 29.11286, 29.14338, 29.16795, 29.1739, 29.20442, 29.23493, 29.29749, 29.357, 29.47938, 29.59946, 29.63105, 29.66248, 29.693], "bezugslinie_khz": 27403.01, "bezugslinie_streuung_khz": 0.2, "abstand_genau_khz": 61.06406, "quelle": {"name": "100-Mbit-Ethernet", "linien_passend": 70, "linien": 74}},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 61,048 kHz (60,744–61,149)", "unter": []}, {"text": "21 Linien, 17,572–31,078 MHz", "unter": []}, {"text": "8,6 dB über Rauschboden", "unter": []}, {"text": "761 Messungen an 7 Tagen", "unter": ["in 89 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 15 m, 12 m, 10 m", "unter": []}, {"text": "passt zu 100-Mbit-Ethernet (70 von 74 Linien)", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 00:10 29,143–29,700 MHz": {
+      "text": "Linien im Abstand 21,739 kHz (21,728–21,752), 12 breite Linien, 29,143–30,905 MHz, 4,8 dB über Rauschboden (13 Messungen an 4 Tagen; 5 Zeitbereiche zwischen 23.11. 00:10 und 26.11. 04:40 UTC); Amateurfunkbänder 10 m",
+      "spans": ["2026-11-23 00:10–01:30", "2026-11-24 03:10–03:40", "2026-11-24 18:20–18:40", "2026-11-25 22:00–22:40", "2026-11-26 04:20–04:40"],
+      "kennzahlen": {"abstand_khz": 21.739, "abstand_min_khz": 21.728, "abstand_max_khz": 21.752, "versatz_khz": 4.02, "zaehne_median": 12, "von_mhz": 29.1431, "bis_mhz": 30.9051, "anhebung_db": 4.8, "messungen": 13, "tage": 4, "zeitbereiche": 5, "linienform": "breit", "kohaerenz_median": 0.71, "besetzung_median": 0.16, "zufall_median": 1.2e-05, "teiler": {"1": 13}, "grundraster_korrigiert": 0, "baender": {"10 m": 12}, "relevant": true, "bereiche": [{"band": "10 m", "von_mhz": 29.1431, "bis_mhz": 29.7}], "linien_mhz": [29.16627, 29.25324, 29.40552, 29.64447], "bezugslinie_khz": 30296.79, "bezugslinie_streuung_khz": 0.25, "abstand_genau_khz": 21.73955},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 21,739 kHz (21,728–21,752)", "unter": []}, {"text": "12 breite Linien, 29,143–30,905 MHz", "unter": []}, {"text": "4,8 dB über Rauschboden", "unter": []}, {"text": "13 Messungen an 4 Tagen", "unter": []}, {"text": "Amateurfunkbänder 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 00:30 28,000–29,700 MHz": {
+      "text": "Linien im Abstand 79,679 kHz (79,526–79,883), 10 breite Linien, 24,863–30,945 MHz, 6,2 dB über Rauschboden (224 Messungen an 7 Tagen; 36 Zeitbereiche zwischen 23.11. 00:30 und 29.11. 23:00 UTC; in 28 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 10 m",
+      "spans": ["2026-11-23 00:30–02:20", "2026-11-23 03:10–03:30", "2026-11-23 04:00–07:30", "2026-11-23 08:50–09:40", "2026-11-23 12:00–13:50", "2026-11-23 14:40–16:00", "2026-11-23 16:40–17:20", "2026-11-23 17:50–18:20", "2026-11-23 18:50–22:50", "2026-11-24 00:00–04:40", "2026-11-24 05:10–06:30", "2026-11-24 08:50–09:40", "2026-11-24 11:10–11:40", "2026-11-24 15:10–18:30", "2026-11-24 19:00–19:30", "2026-11-25 15:20–15:40", "2026-11-25 16:10–16:40", "2026-11-25 18:40–20:10", "2026-11-25 21:20–22:50", "2026-11-26 00:20–02:30", "2026-11-26 05:30–06:40", "2026-11-26 10:40–11:20", "2026-11-26 16:20–17:30", "2026-11-26 18:00–18:20", "2026-11-26 21:50–22:20", "2026-11-27 05:30–06:20", "2026-11-27 15:50–17:10", "2026-11-27 18:40–19:00", "2026-11-28 00:40–01:30", "2026-11-28 02:00–04:40", "2026-11-28 08:50–09:30", "2026-11-28 15:20–16:40", "2026-11-28 22:10–23:00", "2026-11-29 00:50–03:40", "2026-11-29 16:00–16:30", "2026-11-29 17:00–23:00"],
+      "kennzahlen": {"abstand_khz": 79.679, "abstand_min_khz": 79.526, "abstand_max_khz": 79.883, "versatz_khz": 4.5, "zaehne_median": 10, "von_mhz": 24.8627, "bis_mhz": 30.9448, "anhebung_db": 6.2, "messungen": 224, "tage": 7, "zeitbereiche": 36, "linienform": "breit", "kohaerenz_median": 0.771, "besetzung_median": 0.41, "zufall_median": 1.1e-05, "teiler": {"1": 196, "2": 1, "3": 10, "4": 2, "5": 3, "7": 1, "9": 6, "10": 1, "13": 3, "15": 1}, "grundraster_korrigiert": 26, "baender": {"10 m": 83}, "relevant": true, "bereiche": [{"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.7}], "linien_mhz": [28.04812, 28.18316, 28.21047, 28.28844, 28.44972, 28.50191, 28.68745, 28.76863, 28.84416, 28.9277, 29.11286, 29.16734, 29.23493, 29.40629, 29.48502, 29.64539], "bezugslinie_khz": 27413.63, "bezugslinie_streuung_khz": 0.26, "abstand_genau_khz": 79.69786},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 79,679 kHz (79,526–79,883)", "unter": []}, {"text": "10 breite Linien, 24,863–30,945 MHz", "unter": []}, {"text": "6,2 dB über Rauschboden", "unter": []}, {"text": "224 Messungen an 7 Tagen", "unter": ["in 28 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 06:00 21,000–21,450 MHz": {
+      "text": "Linien im Abstand 47,949 kHz (47,872–48,074), 8 breite Linien, 20,125–21,996 MHz, 4,0 dB über Rauschboden (10 Messungen an 3 Tagen; 23.11. 06:00–06:40, 26.11. 00:00–01:40, 27.11. 06:20–06:40 UTC); Amateurfunkbänder 15 m",
+      "spans": ["2026-11-23 06:00–06:40", "2026-11-26 00:00–01:40", "2026-11-27 06:20–06:40"],
+      "kennzahlen": {"abstand_khz": 47.949, "abstand_min_khz": 47.872, "abstand_max_khz": 48.074, "versatz_khz": -2.57, "zaehne_median": 8, "von_mhz": 20.1249, "bis_mhz": 21.9959, "anhebung_db": 4.0, "messungen": 10, "tage": 3, "zeitbereiche": 3, "linienform": "breit", "kohaerenz_median": 0.819, "besetzung_median": 0.26, "zufall_median": 1.2e-06, "teiler": {"1": 10}, "grundraster_korrigiert": 0, "baender": {"15 m": 10}, "relevant": true, "bereiche": [{"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.45}], "linien_mhz": [21.03845, 21.2774]},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 47,949 kHz (47,872–48,074)", "unter": []}, {"text": "8 breite Linien, 20,125–21,996 MHz", "unter": []}, {"text": "4,0 dB über Rauschboden", "unter": []}, {"text": "10 Messungen an 3 Tagen", "unter": []}, {"text": "Amateurfunkbänder 15 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 06:50 28,000–29,700 MHz": {
+      "text": "Linien im Abstand 47,832 kHz (47,757–47,894), 10 breite Linien, 24,863–30,884 MHz, 4,3 dB über Rauschboden (76 Messungen an 5 Tagen; 21 Zeitbereiche zwischen 23.11. 06:50 und 29.11. 17:20 UTC; in 21 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 10 m",
+      "spans": ["2026-11-23 06:50–07:20", "2026-11-23 10:30–12:30", "2026-11-23 15:10–16:10", "2026-11-23 18:10–18:30", "2026-11-23 22:20–22:40", "2026-11-24 02:30–03:20", "2026-11-24 04:40–05:00", "2026-11-24 07:40–08:30", "2026-11-24 11:50–12:20", "2026-11-24 16:00–17:20", "2026-11-27 12:50–13:30", "2026-11-27 22:20–23:00", "2026-11-28 00:00–01:10", "2026-11-28 01:50–03:50", "2026-11-28 04:40–06:50", "2026-11-28 10:10–10:30", "2026-11-28 12:10–12:40", "2026-11-28 14:10–14:30", "2026-11-28 15:10–16:40", "2026-11-29 03:30–04:10", "2026-11-29 16:20–17:20"],
+      "kennzahlen": {"abstand_khz": 47.832, "abstand_min_khz": 47.757, "abstand_max_khz": 47.894, "versatz_khz": -7.96, "zaehne_median": 10, "von_mhz": 24.863, "bis_mhz": 30.8844, "anhebung_db": 4.3, "messungen": 76, "tage": 5, "zeitbereiche": 21, "linienform": "breit", "kohaerenz_median": 0.781, "besetzung_median": 0.27, "zufall_median": 4.5e-07, "teiler": {"1": 55, "2": 11, "3": 3, "4": 4, "5": 1, "6": 1, "12": 1}, "grundraster_korrigiert": 11, "baender": {"10 m": 12}, "relevant": true, "bereiche": [{"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.7}], "linien_mhz": [28.02096, 28.21047, 28.2892, 28.43324, 28.44942, 28.62459, 28.65602, 28.68806, 28.76817, 28.87986, 28.92762, 28.9914], "bezugslinie_khz": 26919.13, "bezugslinie_streuung_khz": 0.33, "abstand_genau_khz": 47.82461},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 47,832 kHz (47,757–47,894)", "unter": []}, {"text": "10 breite Linien, 24,863–30,884 MHz", "unter": []}, {"text": "4,3 dB über Rauschboden", "unter": []}, {"text": "76 Messungen an 5 Tagen", "unter": ["in 21 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 07:10 28,000–29,700 MHz": {
+      "text": "Linien im Abstand 34,166 kHz (34,135–34,217), 10 breite Linien, 24,319–30,842 MHz, 8,5 dB über Rauschboden (9 Messungen an 3 Tagen; 4 Zeitbereiche zwischen 23.11. 07:10 und 26.11. 20:30 UTC); Amateurfunkbänder 10 m",
+      "spans": ["2026-11-23 07:10–07:40", "2026-11-24 18:40–19:10", "2026-11-26 02:40–03:10", "2026-11-26 19:50–20:30"],
+      "kennzahlen": {"abstand_khz": 34.166, "abstand_min_khz": 34.135, "abstand_max_khz": 34.217, "versatz_khz": 0.67, "zaehne_median": 10, "von_mhz": 24.3192, "bis_mhz": 30.842, "anhebung_db": 8.5, "messungen": 9, "tage": 3, "zeitbereiche": 4, "linienform": "breit", "kohaerenz_median": 0.712, "besetzung_median": 0.2, "zufall_median": 6.5e-06, "teiler": {"1": 9}, "grundraster_korrigiert": 1, "baender": {"10 m": 7}, "relevant": true, "bereiche": [{"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.7}], "linien_mhz": [28.21047, 28.44957, 28.68867, 28.92762, 29.16749, 29.23524, 29.37249, 29.40675, 29.44169, 29.6457], "bezugslinie_khz": 29372.23, "bezugslinie_streuung_khz": 0.28, "abstand_genau_khz": 34.1684},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 34,166 kHz (34,135–34,217)", "unter": []}, {"text": "10 breite Linien, 24,319–30,842 MHz", "unter": []}, {"text": "8,5 dB über Rauschboden", "unter": []}, {"text": "9 Messungen an 3 Tagen", "unter": []}, {"text": "Amateurfunkbänder 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 08:00 14,000–29,700 MHz": {
+      "text": "Linien im Abstand 7,708 kHz (7,662–7,729), 11 Linien, 10,177–31,100 MHz, 8,4 dB über Rauschboden (52 Messungen an 6 Tagen; 14 Zeitbereiche zwischen 23.11. 08:00 und 28.11. 19:40 UTC; in 29 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 20 m, 17 m, 15 m, 12 m, 10 m",
+      "spans": ["2026-11-23 08:00–08:50", "2026-11-23 11:40–12:00", "2026-11-23 16:10–16:30", "2026-11-24 06:40–08:00", "2026-11-24 08:40–09:50", "2026-11-24 13:30–15:10", "2026-11-24 20:40–21:10", "2026-11-25 00:50–02:10", "2026-11-25 15:50–17:10", "2026-11-26 01:00–01:20", "2026-11-26 04:10–04:50", "2026-11-26 22:10–22:40", "2026-11-27 01:40–02:10", "2026-11-28 19:10–19:40"],
+      "kennzahlen": {"abstand_khz": 7.708, "abstand_min_khz": 7.662, "abstand_max_khz": 7.729, "versatz_khz": 1.06, "zaehne_median": 11, "von_mhz": 10.1766, "bis_mhz": 31.1001, "anhebung_db": 8.4, "messungen": 52, "tage": 6, "zeitbereiche": 14, "linienform": "schmal", "kohaerenz_median": 0.769, "besetzung_median": 0.06, "zufall_median": 8.1e-07, "teiler": {"1/13": 18, "2/13": 6, "1/4": 2, "10/13": 1, "1": 23, "20/13": 1, "2": 1}, "grundraster_korrigiert": 22, "baender": {"10 m": 29, "15 m": 6, "17 m": 6, "12 m": 13, "20 m": 2}, "relevant": true, "bereiche": [{"band": "20 m", "von_mhz": 14.0, "bis_mhz": 14.35}, {"band": "17 m", "von_mhz": 18.068, "bis_mhz": 18.168}, {"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.45}, {"band": "12 m", "von_mhz": 24.89, "bis_mhz": 24.99}, {"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.7}], "linien_mhz": [14.0001, 14.1002, 14.2003, 14.30009, 18.10089, 18.15015, 21.00015, 21.09994, 21.20004, 21.30014, 21.39993, 24.96038, 28.0002, 28.1, 28.20009, 28.29988, 28.39998, 28.50115, 28.50221, 28.59987, 28.69997, 28.80006, 28.89955, 28.99995, 29.10005, 29.11286, 29.14338, 29.16627, 29.1739, 29.19831, 29.20014, 29.23493, 29.29993, 29.40217, 29.40537, 29.50013, 29.59992, 29.64447], "bezugslinie_khz": 21600.1, "bezugslinie_streuung_khz": 0.17, "abstand_genau_khz": 7.69221},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 7,708 kHz (7,662–7,729)", "unter": []}, {"text": "11 Linien, 10,177–31,100 MHz", "unter": []}, {"text": "8,4 dB über Rauschboden", "unter": []}, {"text": "52 Messungen an 6 Tagen", "unter": ["in 29 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 20 m, 17 m, 15 m, 12 m, 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-23 19:00 18,068–21,450 MHz": {
+      "text": "Linien im Abstand 68,396 kHz (68,375–68,446), 11 Linien, 16,386–21,995 MHz, 9,4 dB über Rauschboden (21 Messungen an 5 Tagen; 5 Zeitbereiche zwischen 23.11. 19:00 und 29.11. 22:30 UTC; in 6 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 17 m, 15 m",
+      "spans": ["2026-11-23 19:00–20:00", "2026-11-24 22:20–23:00", "2026-11-25 21:40–22:20", "2026-11-26 22:40–23:00", "2026-11-29 21:30–22:30"],
+      "kennzahlen": {"abstand_khz": 68.396, "abstand_min_khz": 68.375, "abstand_max_khz": 68.446, "versatz_khz": 0.93, "zaehne_median": 11, "von_mhz": 16.3859, "bis_mhz": 21.9953, "anhebung_db": 9.4, "messungen": 21, "tage": 5, "zeitbereiche": 5, "linienform": "schmal", "kohaerenz_median": 0.617, "besetzung_median": 0.54, "zufall_median": 5.5e-09, "teiler": {"1": 15, "2": 4, "5": 1, "13": 1}, "grundraster_korrigiert": 16, "baender": {"17 m": 21, "15 m": 2}, "relevant": true, "bereiche": [{"band": "17 m", "von_mhz": 18.068, "bis_mhz": 18.168}, {"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.45}], "linien_mhz": [18.12573], "bezugslinie_khz": 18330.86, "bezugslinie_streuung_khz": 0.08, "abstand_genau_khz": 68.39676},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 68,396 kHz (68,375–68,446)", "unter": []}, {"text": "11 Linien, 16,386–21,995 MHz", "unter": []}, {"text": "9,4 dB über Rauschboden", "unter": []}, {"text": "21 Messungen an 5 Tagen", "unter": ["in 6 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 17 m, 15 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-24 00:20 24,890–24,990 MHz": {
+      "text": "Linien im Abstand 24,432 kHz (24,335–24,513), 9 breite Linien, 18,503–27,025 MHz, 3,5 dB über Rauschboden (28 Messungen an 3 Tagen; 10 Zeitbereiche zwischen 24.11. 00:20 und 26.11. 10:20 UTC; in 12 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 12 m",
+      "spans": ["2026-11-24 00:20–01:00", "2026-11-24 17:00–17:40", "2026-11-25 03:50–04:20", "2026-11-25 15:40–16:10", "2026-11-25 17:20–18:00", "2026-11-25 20:30–21:20", "2026-11-25 21:50–22:30", "2026-11-26 02:40–03:00", "2026-11-26 03:30–04:40", "2026-11-26 09:10–10:20"],
+      "kennzahlen": {"abstand_khz": 24.432, "abstand_min_khz": 24.335, "abstand_max_khz": 24.513, "versatz_khz": -2.77, "zaehne_median": 9, "von_mhz": 18.5029, "bis_mhz": 27.0252, "anhebung_db": 3.5, "messungen": 28, "tage": 3, "zeitbereiche": 10, "linienform": "breit", "kohaerenz_median": 0.721, "besetzung_median": 0.16, "zufall_median": 1.9e-05, "teiler": {"1/2": 1, "12/13": 1, "1": 16, "2": 1, "12/5": 1, "3": 1, "12": 7}, "grundraster_korrigiert": 1, "baender": {"12 m": 4}, "relevant": true, "bereiche": [{"band": "12 m", "von_mhz": 24.89, "bis_mhz": 24.99}], "linien_mhz": [24.89934, 24.96038], "bezugslinie_khz": 20238.78, "bezugslinie_streuung_khz": 0.51, "abstand_genau_khz": 24.42225},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 24,432 kHz (24,335–24,513)", "unter": []}, {"text": "9 breite Linien, 18,503–27,025 MHz", "unter": []}, {"text": "3,5 dB über Rauschboden", "unter": []}, {"text": "28 Messungen an 3 Tagen", "unter": ["in 12 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 12 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-24 09:20 24,890–24,990 MHz": {
+      "text": "Linien im Abstand 3,831 kHz (3,815–3,841), 11 Linien, 23,067–28,991 MHz, 7,5 dB über Rauschboden (72 Messungen an 4 Tagen; 14 Zeitbereiche zwischen 24.11. 09:20 und 27.11. 01:20 UTC; in 2 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 12 m",
+      "spans": ["2026-11-24 09:20–09:40", "2026-11-24 10:10–10:40", "2026-11-24 17:50–18:40", "2026-11-24 19:10–21:00", "2026-11-24 22:10–23:00", "2026-11-25 03:10–03:40", "2026-11-25 16:10–17:10", "2026-11-25 17:50–22:00", "2026-11-25 22:40–23:00", "2026-11-26 00:00–00:20", "2026-11-26 00:50–02:20", "2026-11-26 03:10–08:20", "2026-11-26 13:40–14:20", "2026-11-27 00:40–01:20"],
+      "kennzahlen": {"abstand_khz": 3.831, "abstand_min_khz": 3.815, "abstand_max_khz": 3.841, "versatz_khz": 0.98, "zaehne_median": 11, "von_mhz": 23.0674, "bis_mhz": 28.9908, "anhebung_db": 7.5, "messungen": 72, "tage": 4, "zeitbereiche": 14, "linienform": "schmal", "kohaerenz_median": 0.904, "besetzung_median": 0.04, "zufall_median": 1.4e-06, "teiler": {"1/8": 1, "1/2": 1, "1": 70}, "grundraster_korrigiert": 1, "baender": {"12 m": 71}, "relevant": true, "bereiche": [{"band": "12 m", "von_mhz": 24.89, "bis_mhz": 24.99}], "linien_mhz": [24.89934, 24.96038], "bezugslinie_khz": 25175.09, "bezugslinie_streuung_khz": 0.2, "abstand_genau_khz": 3.83103},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 3,831 kHz (3,815–3,841)", "unter": []}, {"text": "11 Linien, 23,067–28,991 MHz", "unter": []}, {"text": "7,5 dB über Rauschboden", "unter": []}, {"text": "72 Messungen an 4 Tagen", "unter": ["in 2 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 12 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-24 11:40 3,500–3,800 MHz": {
+      "text": "Linien im Abstand 71,410 kHz (71,342–71,410), 12 Linien, 3,067–5,000 MHz, 12,2 dB über Rauschboden (3 Messungen an 1 Tag; 24.11. 11:40–12:30 UTC; in 1 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 80 m",
+      "spans": ["2026-11-24 11:40–12:30"],
+      "kennzahlen": {"abstand_khz": 71.41, "abstand_min_khz": 71.342, "abstand_max_khz": 71.41, "versatz_khz": -0.42, "zaehne_median": 12, "von_mhz": 3.0667, "bis_mhz": 4.9996, "anhebung_db": 12.2, "messungen": 3, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.46, "besetzung_median": 0.46, "zufall_median": 6.3e-05, "teiler": {"1": 2, "5": 1}, "grundraster_korrigiert": 2, "baender": {"80 m": 3}, "relevant": true, "bereiche": [{"band": "80 m", "von_mhz": 3.5, "bis_mhz": 3.8}], "linien_mhz": [3.64117]},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 71,410 kHz (71,342–71,410)", "unter": []}, {"text": "12 Linien, 3,067–5,000 MHz", "unter": []}, {"text": "12,2 dB über Rauschboden", "unter": []}, {"text": "3 Messungen an 1 Tag", "unter": ["in 1 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 80 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-24 16:30 26,297–27,970 MHz": {
+      "text": "Linien im Abstand 18,393 kHz (18,391–18,395), 9 Linien, 26,297–27,970 MHz, 9,1 dB über Rauschboden (2 Messungen an 1 Tag; 24.11. 16:30–16:50 UTC); außerhalb der Amateurfunkbänder, nicht relevant",
+      "spans": ["2026-11-24 16:30–16:50"],
+      "kennzahlen": {"abstand_khz": 18.393, "abstand_min_khz": 18.391, "abstand_max_khz": 18.395, "versatz_khz": -5.66, "zaehne_median": 9, "von_mhz": 26.2967, "bis_mhz": 27.9703, "anhebung_db": 9.1, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.756, "besetzung_median": 0.1, "zufall_median": 1.4e-05, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false, "bezugslinie_khz": 27253.07, "bezugslinie_streuung_khz": 0.35, "abstand_genau_khz": 18.39284},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 18,393 kHz (18,391–18,395)", "unter": []}, {"text": "9 Linien, 26,297–27,970 MHz", "unter": []}, {"text": "9,1 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-24 19:10 14,000–14,350 MHz": {
+      "text": "Linien im Abstand 61,061 kHz (60,726–61,374), 16 Linien, 9,264–15,783 MHz, 7,7 dB über Rauschboden (74 Messungen an 6 Tagen; 9 Zeitbereiche zwischen 24.11. 19:10 und 29.11. 03:50 UTC; in 37 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 20 m; passt zu 100-Mbit-Ethernet (31 von 39 Linien)",
+      "spans": ["2026-11-24 19:10–23:00", "2026-11-25 00:00–01:10", "2026-11-25 01:40–05:50", "2026-11-26 00:30–01:10", "2026-11-27 00:20–01:10", "2026-11-27 01:40–03:50", "2026-11-27 07:10–07:40", "2026-11-28 03:40–04:50", "2026-11-29 03:30–03:50"],
+      "kennzahlen": {"abstand_khz": 61.061, "abstand_min_khz": 60.726, "abstand_max_khz": 61.374, "versatz_khz": -14.09, "zaehne_median": 16, "von_mhz": 9.2644, "bis_mhz": 15.7826, "anhebung_db": 7.7, "messungen": 74, "tage": 6, "zeitbereiche": 9, "linienform": "schmal", "kohaerenz_median": 0.686, "besetzung_median": 0.36, "zufall_median": 1.7e-07, "teiler": {"1": 37, "2": 20, "3": 3, "4": 3, "60/11": 1, "6": 2, "9": 1, "10": 6, "18": 1}, "grundraster_korrigiert": 41, "baender": {"20 m": 48}, "relevant": true, "bereiche": [{"band": "20 m", "von_mhz": 14.0, "bis_mhz": 14.35}], "linien_mhz": [14.03001, 14.09059, 14.15208, 14.21311, 14.27415, 14.33518], "bezugslinie_khz": 12197.87, "bezugslinie_streuung_khz": 0.18, "abstand_genau_khz": 61.06806, "quelle": {"name": "100-Mbit-Ethernet", "linien_passend": 31, "linien": 39}},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 61,061 kHz (60,726–61,374)", "unter": []}, {"text": "16 Linien, 9,264–15,783 MHz", "unter": []}, {"text": "7,7 dB über Rauschboden", "unter": []}, {"text": "74 Messungen an 6 Tagen", "unter": ["in 37 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 20 m", "unter": []}, {"text": "passt zu 100-Mbit-Ethernet (31 von 39 Linien)", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-24 19:20 30,300–31,070 MHz": {
+      "text": "Linien im Abstand 30,683 kHz (30,609–30,814), 9 breite Linien, 30,300–31,070 MHz, 5,4 dB über Rauschboden (19 Messungen an 2 Tagen; 4 Zeitbereiche zwischen 24.11. 19:20 und 25.11. 06:40 UTC); außerhalb der Amateurfunkbänder, nicht relevant; passt zu 100-Mbit-Ethernet (9 von 12 Linien)",
+      "spans": ["2026-11-24 19:20–20:00", "2026-11-24 20:30–22:10", "2026-11-25 00:40–01:30", "2026-11-25 04:20–06:40"],
+      "kennzahlen": {"abstand_khz": 30.683, "abstand_min_khz": 30.609, "abstand_max_khz": 30.814, "versatz_khz": -2.27, "zaehne_median": 9, "von_mhz": 30.3, "bis_mhz": 31.0705, "anhebung_db": 5.4, "messungen": 19, "tage": 2, "zeitbereiche": 4, "linienform": "breit", "kohaerenz_median": 0.788, "besetzung_median": 0.4, "zufall_median": 7.2e-06, "teiler": {"1": 19}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false, "bezugslinie_khz": 30761.88, "bezugslinie_streuung_khz": 0.65, "abstand_genau_khz": 30.7165, "quelle": {"name": "100-Mbit-Ethernet", "linien_passend": 9, "linien": 12}},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 30,683 kHz (30,609–30,814)", "unter": []}, {"text": "9 breite Linien, 30,300–31,070 MHz", "unter": []}, {"text": "5,4 dB über Rauschboden", "unter": []}, {"text": "19 Messungen an 2 Tagen", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}, {"text": "passt zu 100-Mbit-Ethernet (9 von 12 Linien)", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-25 03:50 7,074–7,200 MHz": {
+      "text": "Linien im Abstand 47,895 kHz (47,887–47,903), 12 Linien, 7,074–8,703 MHz, 11,8 dB über Rauschboden (2 Messungen an 1 Tag; 25.11. 03:50–04:30 UTC); Amateurfunkbänder 40 m",
+      "spans": ["2026-11-25 03:50–04:30"],
+      "kennzahlen": {"abstand_khz": 47.895, "abstand_min_khz": 47.887, "abstand_max_khz": 47.903, "versatz_khz": -12.87, "zaehne_median": 12, "von_mhz": 7.0745, "bis_mhz": 8.7026, "anhebung_db": 11.8, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.701, "besetzung_median": 0.37, "zufall_median": 2.3e-05, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {"40 m": 2}, "relevant": true, "bereiche": [{"band": "40 m", "von_mhz": 7.0745, "bis_mhz": 7.2}], "linien_mhz": [7.07558, 7.17202]},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 47,895 kHz (47,887–47,903)", "unter": []}, {"text": "12 Linien, 7,074–8,703 MHz", "unter": []}, {"text": "11,8 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "Amateurfunkbänder 40 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-25 07:10 1,810–2,000 MHz": {
+      "text": "Linien im Abstand 2,064 kHz, 107 Linien, 1,067–3,061 MHz, 11,5 dB über Rauschboden (2 Messungen an 1 Tag; 25.11. 07:10–07:40 UTC); Amateurfunkbänder 160 m",
+      "spans": ["2026-11-25 07:10–07:40"],
+      "kennzahlen": {"abstand_khz": 2.064, "abstand_min_khz": 2.064, "abstand_max_khz": 2.065, "versatz_khz": -0.01, "zaehne_median": 107, "von_mhz": 1.0672, "bis_mhz": 3.0606, "anhebung_db": 11.5, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.775, "besetzung_median": 0.11, "zufall_median": 2.5e-25, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {"160 m": 2}, "relevant": true, "bereiche": [{"band": "160 m", "von_mhz": 1.81, "bis_mhz": 2.0}], "linien_mhz": [1.83241, 1.83439, 1.90885, 1.91069, 1.91267, 1.98515, 1.98713, 1.98912], "bezugslinie_khz": 2443.46, "bezugslinie_streuung_khz": 0.09, "abstand_genau_khz": 2.06454},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 2,064 kHz", "unter": []}, {"text": "107 Linien, 1,067–3,061 MHz", "unter": []}, {"text": "11,5 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "Amateurfunkbänder 160 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 02:10 10,880–11,954 MHz": {
+      "text": "Linien im Abstand 30,716 kHz (30,705–30,727), 8 Linien, 10,880–11,954 MHz, 6,8 dB über Rauschboden (2 Messungen an 1 Tag; 26.11. 02:10–02:30 UTC); außerhalb der Amateurfunkbänder, nicht relevant; passt zu 100-Mbit-Ethernet (6 von 8 Linien)",
+      "spans": ["2026-11-26 02:10–02:30"],
+      "kennzahlen": {"abstand_khz": 30.716, "abstand_min_khz": 30.705, "abstand_max_khz": 30.727, "versatz_khz": 6.3, "zaehne_median": 8, "von_mhz": 10.8797, "bis_mhz": 11.9536, "anhebung_db": 6.8, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.81, "besetzung_median": 0.22, "zufall_median": 8.5e-06, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false, "quelle": {"name": "100-Mbit-Ethernet", "linien_passend": 6, "linien": 8}},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 30,716 kHz (30,705–30,727)", "unter": []}, {"text": "8 Linien, 10,880–11,954 MHz", "unter": []}, {"text": "6,8 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}, {"text": "passt zu 100-Mbit-Ethernet (6 von 8 Linien)", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 09:40 1,810–3,800 MHz": {
+      "text": "Linien im Abstand 106,822 kHz (106,748–107,096), 10 Linien, 1,390–4,916 MHz, 18,1 dB über Rauschboden (45 Messungen an 4 Tagen; 7 Zeitbereiche zwischen 26.11. 09:40 und 29.11. 12:50 UTC; in 3 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 160 m, 80 m",
+      "spans": ["2026-11-26 09:40–11:10", "2026-11-26 12:10–13:40", "2026-11-26 15:00–15:20", "2026-11-27 12:40–13:50", "2026-11-28 10:10–14:00", "2026-11-29 11:00–11:40", "2026-11-29 12:10–12:50"],
+      "kennzahlen": {"abstand_khz": 106.822, "abstand_min_khz": 106.748, "abstand_max_khz": 107.096, "versatz_khz": -0.26, "zaehne_median": 10, "von_mhz": 1.3901, "bis_mhz": 4.9157, "anhebung_db": 18.1, "messungen": 45, "tage": 4, "zeitbereiche": 7, "linienform": "schmal", "kohaerenz_median": 0.904, "besetzung_median": 0.53, "zufall_median": 4.7e-05, "teiler": {"1": 42, "2": 1, "3": 2}, "grundraster_korrigiert": 2, "baender": {"80 m": 43, "160 m": 2}, "relevant": true, "bereiche": [{"band": "160 m", "von_mhz": 1.81, "bis_mhz": 2.0}, {"band": "80 m", "von_mhz": 3.5, "bis_mhz": 3.8}], "linien_mhz": [1.85392, 3.63293, 3.63608], "bezugslinie_khz": 2991.74, "bezugslinie_streuung_khz": 0.12, "abstand_genau_khz": 106.8479},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 106,822 kHz (106,748–107,096)", "unter": []}, {"text": "10 Linien, 1,390–4,916 MHz", "unter": []}, {"text": "18,1 dB über Rauschboden", "unter": []}, {"text": "45 Messungen an 4 Tagen", "unter": ["in 3 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 160 m, 80 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 10:20 1,068–2,993 MHz": {
+      "text": "Linien im Abstand 30,526 kHz (30,514–30,566), 9 Linien, 1,068–2,993 MHz, 20,9 dB über Rauschboden (6 Messungen an 2 Tagen; 26.11. 10:20–10:40, 28.11. 10:40–12:00 UTC); außerhalb der Amateurfunkbänder, nicht relevant",
+      "spans": ["2026-11-26 10:20–10:40", "2026-11-28 10:40–12:00"],
+      "kennzahlen": {"abstand_khz": 30.526, "abstand_min_khz": 30.514, "abstand_max_khz": 30.566, "versatz_khz": -1.02, "zaehne_median": 9, "von_mhz": 1.0678, "bis_mhz": 2.9928, "anhebung_db": 20.9, "messungen": 6, "tage": 2, "zeitbereiche": 2, "linienform": "schmal", "kohaerenz_median": 0.855, "besetzung_median": 0.15, "zufall_median": 2.1e-05, "teiler": {"1": 6}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 30,526 kHz (30,514–30,566)", "unter": []}, {"text": "9 Linien, 1,068–2,993 MHz", "unter": []}, {"text": "20,9 dB über Rauschboden", "unter": []}, {"text": "6 Messungen an 2 Tagen", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 13:40 1,810–2,000 MHz": {
+      "text": "Linien im Abstand 15,973 kHz (15,972–15,973), 39 Linien, 1,533–3,050 MHz, 8,8 dB über Rauschboden (2 Messungen an 1 Tag; 26.11. 13:40–14:10 UTC); Amateurfunkbänder 160 m",
+      "spans": ["2026-11-26 13:40–14:10"],
+      "kennzahlen": {"abstand_khz": 15.973, "abstand_min_khz": 15.972, "abstand_max_khz": 15.973, "versatz_khz": -0.12, "zaehne_median": 39, "von_mhz": 1.5332, "bis_mhz": 3.0505, "anhebung_db": 8.8, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.531, "besetzung_median": 0.45, "zufall_median": 6e-19, "teiler": {"1": 2}, "grundraster_korrigiert": 1, "baender": {"160 m": 2}, "relevant": true, "bereiche": [{"band": "160 m", "von_mhz": 1.81, "bis_mhz": 2.0}], "linien_mhz": [1.90062, 1.93266, 1.94853, 1.98057], "bezugslinie_khz": 2108.23, "bezugslinie_streuung_khz": 0.1, "abstand_genau_khz": 15.96893},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 15,973 kHz (15,972–15,973)", "unter": []}, {"text": "39 Linien, 1,533–3,050 MHz", "unter": []}, {"text": "8,8 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "Amateurfunkbänder 160 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz": {
+      "text": "Linien im Abstand 2,647 kHz (2,643–2,647), 93 Linien, 24,095–30,603 MHz, 8,6 dB über Rauschboden (34 Messungen an 3 Tagen; 5 Zeitbereiche zwischen 26.11. 14:20 und 28.11. 19:50 UTC; in 2 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 12 m, 10 m",
+      "spans": ["2026-11-26 14:20–14:50", "2026-11-26 19:10–21:50", "2026-11-27 19:50–21:10", "2026-11-27 21:40–22:10", "2026-11-28 17:30–19:50"],
+      "kennzahlen": {"abstand_khz": 2.647, "abstand_min_khz": 2.643, "abstand_max_khz": 2.647, "versatz_khz": 0.2, "zaehne_median": 93, "von_mhz": 24.0949, "bis_mhz": 30.603, "anhebung_db": 8.6, "messungen": 34, "tage": 3, "zeitbereiche": 5, "linienform": "schmal", "kohaerenz_median": 0.671, "besetzung_median": 0.11, "zufall_median": 2.6e-22, "teiler": {"2/3": 2, "1": 32}, "grundraster_korrigiert": 0, "baender": {"12 m": 2, "10 m": 31}, "relevant": true, "bereiche": [{"band": "12 m", "von_mhz": 24.89, "bis_mhz": 24.99}, {"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.7}], "linien_mhz": [24.89934, 28.0176, 28.02279, 28.05208, 28.0707, 28.07589, 28.08107, 28.09694, 28.09969, 28.12868, 28.13387, 28.15249, 28.15798, 28.16317, 28.18697, 28.20559, 28.21077, 28.21596, 28.23458, 28.25838, 28.26387, 28.26906, 28.28768, 28.29286, 28.29805, 28.31911, 28.32186, 28.34047, 28.35115, 28.36977, 28.38014, 28.39357, 28.39876, 28.40395, 28.42256, 28.43294, 28.44118, 28.44911, 28.45125, 28.45705, 28.47536, 28.48604, 28.50221, 28.50465, 28.52846, 28.53365, 28.53883, 28.54463, 28.55745, 28.56294, 28.56813, 28.59193, 28.61055, 28.62093, 28.63954, 28.66853, 28.67403, 28.68745, 28.68989, 28.69264, 28.69783, 28.70302, 28.72682, 28.74544, 28.75612, 28.77443, 28.80372, 28.80891, 28.82753, 28.83272, 28.8379, 28.86171, 28.88032, 28.891, 28.90962, 28.92793, 28.93861, 28.9438, 28.96241, 28.9676, 28.9969, 29.01551, 29.02589, 29.04451, 29.0735, 29.07899, 29.0973, 29.10279, 29.10798, 29.11286, 29.1504, 29.16078, 29.16627, 29.16886, 29.1739, 29.17939, 29.20869, 29.21388, 29.21632, 29.23249, 29.23493, 29.23768, 29.28529, 29.29597, 29.34357, 29.34876, 29.357, 29.36738, 29.37257, 29.37806, 29.40461, 29.4069, 29.42048, 29.43085, 29.47846, 29.48365, 29.50776, 29.52607, 29.53675, 29.61365, 29.63746, 29.64264, 29.64539, 29.64768, 29.69025], "bezugslinie_khz": 28515.16, "bezugslinie_streuung_khz": 0.1, "abstand_genau_khz": 2.64664},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 2,647 kHz (2,643–2,647)", "unter": []}, {"text": "93 Linien, 24,095–30,603 MHz", "unter": []}, {"text": "8,6 dB über Rauschboden", "unter": []}, {"text": "34 Messungen an 3 Tagen", "unter": ["in 2 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 12 m, 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 19:10 18,068–21,450 MHz": {
+      "text": "Linien im Abstand 5,870 kHz (5,868–5,874), 51 Linien, 17,923–23,128 MHz, 8,6 dB über Rauschboden (56 Messungen an 3 Tagen; 26.11. 19:10–21:50, 27.11. 19:50–22:10, 28.11. 17:30–21:50 UTC); Amateurfunkbänder 17 m, 15 m",
+      "spans": ["2026-11-26 19:10–21:50", "2026-11-27 19:50–22:10", "2026-11-28 17:30–21:50"],
+      "kennzahlen": {"abstand_khz": 5.87, "abstand_min_khz": 5.868, "abstand_max_khz": 5.874, "versatz_khz": 0.24, "zaehne_median": 51, "von_mhz": 17.9234, "bis_mhz": 23.1284, "anhebung_db": 8.6, "messungen": 56, "tage": 3, "zeitbereiche": 3, "linienform": "schmal", "kohaerenz_median": 0.867, "besetzung_median": 0.11, "zufall_median": 4.4e-19, "teiler": {"1": 56}, "grundraster_korrigiert": 0, "baender": {"17 m": 11, "15 m": 56}, "relevant": true, "bereiche": [{"band": "17 m", "von_mhz": 18.068, "bis_mhz": 18.168}, {"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.45}], "linien_mhz": [18.08728, 21.02792, 21.03311, 21.03922, 21.05173, 21.05692, 21.08072, 21.08591, 21.1152, 21.13382, 21.16281, 21.168, 21.1918, 21.2156, 21.2211, 21.25009, 21.2687, 21.2977, 21.30319, 21.32699, 21.3508, 21.35598, 21.38498, 21.43289, 21.43808], "bezugslinie_khz": 21033.47, "bezugslinie_streuung_khz": 0.3, "abstand_genau_khz": 5.86874},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 5,870 kHz (5,868–5,874)", "unter": []}, {"text": "51 Linien, 17,923–23,128 MHz", "unter": []}, {"text": "8,6 dB über Rauschboden", "unter": []}, {"text": "56 Messungen an 3 Tagen", "unter": []}, {"text": "Amateurfunkbänder 17 m, 15 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 19:10 24,895–29,044 MHz": {
+      "text": "Linien im Abstand 5,871 kHz (5,870–5,875), 73 Linien, 24,895–29,044 MHz, 8,7 dB über Rauschboden (50 Messungen an 3 Tagen; 26.11. 19:10–21:50, 27.11. 19:50–22:00, 28.11. 17:30–21:50 UTC); Amateurfunkbänder 12 m, 10 m",
+      "spans": ["2026-11-26 19:10–21:50", "2026-11-27 19:50–22:00", "2026-11-28 17:30–21:50"],
+      "kennzahlen": {"abstand_khz": 5.871, "abstand_min_khz": 5.87, "abstand_max_khz": 5.875, "versatz_khz": -0.44, "zaehne_median": 73, "von_mhz": 24.8945, "bis_mhz": 29.0445, "anhebung_db": 8.7, "messungen": 50, "tage": 3, "zeitbereiche": 3, "linienform": "schmal", "kohaerenz_median": 0.652, "besetzung_median": 0.16, "zufall_median": 8.8e-16, "teiler": {"1": 50}, "grundraster_korrigiert": 0, "baender": {"10 m": 49, "12 m": 4}, "relevant": true, "bereiche": [{"band": "12 m", "von_mhz": 24.8945, "bis_mhz": 24.99}, {"band": "10 m", "von_mhz": 28.0, "bis_mhz": 29.0445}], "linien_mhz": [24.94756, 28.0176, 28.02279, 28.05208, 28.07589, 28.09969, 28.12868, 28.13417, 28.15249, 28.15798, 28.18697, 28.21077, 28.23458, 28.26387, 28.28768, 28.29286, 28.34047, 28.36977, 28.39876, 28.42256, 28.45155, 28.45705, 28.47536, 28.50465, 28.52846, 28.53365, 28.55745, 28.56294, 28.61055, 28.63954, 28.66853, 28.69264, 28.69783, 28.74544, 28.76863, 28.77443, 28.80372, 28.82753, 28.86873, 28.88032, 28.90962, 28.92732, 28.93861, 28.96241, 28.96791, 29.01551], "bezugslinie_khz": 27330.63, "bezugslinie_streuung_khz": 0.31, "abstand_genau_khz": 5.86951},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 5,871 kHz (5,870–5,875)", "unter": []}, {"text": "73 Linien, 24,895–29,044 MHz", "unter": []}, {"text": "8,7 dB über Rauschboden", "unter": []}, {"text": "50 Messungen an 3 Tagen", "unter": []}, {"text": "Amateurfunkbänder 12 m, 10 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 19:20 18,068–18,168 MHz": {
+      "text": "Linien im Abstand 54,067 kHz (53,962–54,218), 13 Linien, 17,715–19,977 MHz, 6,9 dB über Rauschboden (20 Messungen an 3 Tagen; 4 Zeitbereiche zwischen 26.11. 19:20 und 28.11. 20:50 UTC); Amateurfunkbänder 17 m",
+      "spans": ["2026-11-26 19:20–21:30", "2026-11-27 21:40–22:10", "2026-11-28 18:00–19:10", "2026-11-28 20:00–20:50"],
+      "kennzahlen": {"abstand_khz": 54.067, "abstand_min_khz": 53.962, "abstand_max_khz": 54.218, "versatz_khz": 3.4, "zaehne_median": 13, "von_mhz": 17.7153, "bis_mhz": 19.9772, "anhebung_db": 6.9, "messungen": 20, "tage": 3, "zeitbereiche": 4, "linienform": "schmal", "kohaerenz_median": 0.903, "besetzung_median": 0.5, "zufall_median": 2.7e-09, "teiler": {"1": 20}, "grundraster_korrigiert": 0, "baender": {"17 m": 15}, "relevant": true, "bereiche": [{"band": "17 m", "von_mhz": 18.068, "bis_mhz": 18.168}], "linien_mhz": [18.08728], "bezugslinie_khz": 18735.23, "bezugslinie_streuung_khz": 0.16, "abstand_genau_khz": 53.99979},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 54,067 kHz (53,962–54,218)", "unter": []}, {"text": "13 Linien, 17,715–19,977 MHz", "unter": []}, {"text": "6,9 dB über Rauschboden", "unter": []}, {"text": "20 Messungen an 3 Tagen", "unter": []}, {"text": "Amateurfunkbänder 17 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 21:00 18,068–18,168 MHz": {
+      "text": "Linien im Abstand 2,647 kHz, 24 Linien, 16,362–19,061 MHz, 7,2 dB über Rauschboden (20 Messungen an 3 Tagen; 26.11. 21:00–21:50, 27.11. 19:50–22:00, 28.11. 20:30–21:30 UTC); Amateurfunkbänder 17 m",
+      "spans": ["2026-11-26 21:00–21:50", "2026-11-27 19:50–22:00", "2026-11-28 20:30–21:30"],
+      "kennzahlen": {"abstand_khz": 2.647, "abstand_min_khz": 2.646, "abstand_max_khz": 2.647, "versatz_khz": -0.06, "zaehne_median": 24, "von_mhz": 16.3618, "bis_mhz": 19.0614, "anhebung_db": 7.2, "messungen": 20, "tage": 3, "zeitbereiche": 3, "linienform": "schmal", "kohaerenz_median": 0.974, "besetzung_median": 0.05, "zufall_median": 8.6e-12, "teiler": {"1": 20}, "grundraster_korrigiert": 0, "baender": {"17 m": 12}, "relevant": true, "bereiche": [{"band": "17 m", "von_mhz": 18.068, "bis_mhz": 18.168}], "linien_mhz": [18.08728], "bezugslinie_khz": 18465.87, "bezugslinie_streuung_khz": 0.09, "abstand_genau_khz": 2.64647},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 2,647 kHz", "unter": []}, {"text": "24 Linien, 16,362–19,061 MHz", "unter": []}, {"text": "7,2 dB über Rauschboden", "unter": []}, {"text": "20 Messungen an 3 Tagen", "unter": []}, {"text": "Amateurfunkbänder 17 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 21:10 10,071–11,661 MHz": {
+      "text": "Linien im Abstand 27,004 kHz (26,969–27,039), 11 Linien, 10,071–11,661 MHz, 6,8 dB über Rauschboden (2 Messungen an 1 Tag; 26.11. 21:10–21:50 UTC); außerhalb der Amateurfunkbänder, nicht relevant",
+      "spans": ["2026-11-26 21:10–21:50"],
+      "kennzahlen": {"abstand_khz": 27.004, "abstand_min_khz": 26.969, "abstand_max_khz": 27.039, "versatz_khz": 11.08, "zaehne_median": 11, "von_mhz": 10.0707, "bis_mhz": 11.6613, "anhebung_db": 6.8, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.835, "besetzung_median": 0.2, "zufall_median": 3.6e-06, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 27,004 kHz (26,969–27,039)", "unter": []}, {"text": "11 Linien, 10,071–11,661 MHz", "unter": []}, {"text": "6,8 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-26 21:20 14,000–14,350 MHz": {
+      "text": "Linien im Abstand 4,821 kHz (4,820–4,823), 18 Linien, 10,071–14,467 MHz, 6,8 dB über Rauschboden (12 Messungen an 3 Tagen; 4 Zeitbereiche zwischen 26.11. 21:20 und 28.11. 21:30 UTC; in 2 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 20 m",
+      "spans": ["2026-11-26 21:20–21:50", "2026-11-27 21:00–21:20", "2026-11-28 18:00–18:30", "2026-11-28 20:10–21:30"],
+      "kennzahlen": {"abstand_khz": 4.821, "abstand_min_khz": 4.82, "abstand_max_khz": 4.823, "versatz_khz": -0.86, "zaehne_median": 18, "von_mhz": 10.0707, "bis_mhz": 14.4673, "anhebung_db": 6.8, "messungen": 12, "tage": 3, "zeitbereiche": 4, "linienform": "schmal", "kohaerenz_median": 0.859, "besetzung_median": 0.08, "zufall_median": 2.5e-10, "teiler": {"1/2": 1, "1": 10, "2": 1}, "grundraster_korrigiert": 1, "baender": {"20 m": 9}, "relevant": true, "bereiche": [{"band": "20 m", "von_mhz": 14.0, "bis_mhz": 14.35}], "linien_mhz": [14.00895, 14.09104], "bezugslinie_khz": 13551.15, "bezugslinie_streuung_khz": 0.16, "abstand_genau_khz": 4.82057},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 4,821 kHz (4,820–4,823)", "unter": []}, {"text": "18 Linien, 10,071–14,467 MHz", "unter": []}, {"text": "6,8 dB über Rauschboden", "unter": []}, {"text": "12 Messungen an 3 Tagen", "unter": ["in 2 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 20 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-27 07:20 25,204–26,609 MHz": {
+      "text": "Linien im Abstand 8,616 kHz, 8 Linien, 25,204–26,609 MHz, 9,2 dB über Rauschboden (2 Messungen an 1 Tag; 27.11. 07:20–07:40 UTC); außerhalb der Amateurfunkbänder, nicht relevant",
+      "spans": ["2026-11-27 07:20–07:40"],
+      "kennzahlen": {"abstand_khz": 8.616, "abstand_min_khz": 8.616, "abstand_max_khz": 8.616, "versatz_khz": 4.13, "zaehne_median": 8, "von_mhz": 25.2045, "bis_mhz": 26.6092, "anhebung_db": 9.2, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.802, "besetzung_median": 0.05, "zufall_median": 1.3e-05, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false, "bezugslinie_khz": 25893.78, "bezugslinie_streuung_khz": 0.3, "abstand_genau_khz": 8.61552},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 8,616 kHz", "unter": []}, {"text": "8 Linien, 25,204–26,609 MHz", "unter": []}, {"text": "9,2 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-27 20:50 21,000–21,052 MHz": {
+      "text": "Linien im Abstand 5,908 kHz, 10 Linien, 19,167–21,052 MHz, 11,2 dB über Rauschboden (4 Messungen an 1 Tag; 27.11. 20:50–22:10 UTC); Amateurfunkbänder 15 m",
+      "spans": ["2026-11-27 20:50–22:10"],
+      "kennzahlen": {"abstand_khz": 5.908, "abstand_min_khz": 5.908, "abstand_max_khz": 5.908, "versatz_khz": 0.36, "zaehne_median": 10, "von_mhz": 19.1673, "bis_mhz": 21.0517, "anhebung_db": 11.2, "messungen": 4, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.801, "besetzung_median": 0.03, "zufall_median": 1.8e-05, "teiler": {"1": 4}, "grundraster_korrigiert": 0, "baender": {"15 m": 4}, "relevant": true, "bereiche": [{"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.0517}], "linien_mhz": [21.02792], "bezugslinie_khz": 20933.78, "bezugslinie_streuung_khz": 0.2, "abstand_genau_khz": 5.88849},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 5,908 kHz", "unter": []}, {"text": "10 Linien, 19,167–21,052 MHz", "unter": []}, {"text": "11,2 dB über Rauschboden", "unter": []}, {"text": "4 Messungen an 1 Tag", "unter": []}, {"text": "Amateurfunkbänder 15 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-28 18:50 18,068–18,168 MHz": {
+      "text": "Linien im Abstand 4,822 kHz (4,821–4,822), 18 Linien, 17,923–19,167 MHz, 6,5 dB über Rauschboden (2 Messungen an 1 Tag; 28.11. 18:50–19:30 UTC); Amateurfunkbänder 17 m",
+      "spans": ["2026-11-28 18:50–19:30"],
+      "kennzahlen": {"abstand_khz": 4.822, "abstand_min_khz": 4.821, "abstand_max_khz": 4.822, "versatz_khz": 0.42, "zaehne_median": 18, "von_mhz": 17.9234, "bis_mhz": 19.1673, "anhebung_db": 6.5, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "schmal", "kohaerenz_median": 0.889, "besetzung_median": 0.08, "zufall_median": 1e-10, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {"17 m": 2}, "relevant": true, "bereiche": [{"band": "17 m", "von_mhz": 18.068, "bis_mhz": 18.168}], "linien_mhz": [18.08728], "bezugslinie_khz": 18357.39, "bezugslinie_streuung_khz": 0.19, "abstand_genau_khz": 4.82124},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 4,822 kHz (4,821–4,822)", "unter": []}, {"text": "18 Linien, 17,923–19,167 MHz", "unter": []}, {"text": "6,5 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "Amateurfunkbänder 17 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-29 00:20 18,068–21,450 MHz": {
+      "text": "Linien im Abstand 86,988 kHz (86,827–87,040), 16 breite Linien, 15,225–21,757 MHz, 3,6 dB über Rauschboden (29 Messungen an 1 Tag; 29.11. 00:20–06:00, 29.11. 22:30–23:00 UTC; in 5 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt); Amateurfunkbänder 17 m, 15 m",
+      "spans": ["2026-11-29 00:20–06:00", "2026-11-29 22:30–23:00"],
+      "kennzahlen": {"abstand_khz": 86.988, "abstand_min_khz": 86.827, "abstand_max_khz": 87.04, "versatz_khz": 0.72, "zaehne_median": 16, "von_mhz": 15.2245, "bis_mhz": 21.7567, "anhebung_db": 3.6, "messungen": 29, "tage": 1, "zeitbereiche": 2, "linienform": "breit", "kohaerenz_median": 0.733, "besetzung_median": 0.58, "zufall_median": 2.5e-11, "teiler": {"1": 24, "2": 2, "4": 1, "5": 1, "9": 1}, "grundraster_korrigiert": 22, "baender": {"15 m": 2, "17 m": 15}, "relevant": true, "bereiche": [{"band": "17 m", "von_mhz": 18.068, "bis_mhz": 18.168}, {"band": "15 m", "von_mhz": 21.0, "bis_mhz": 21.45}], "linien_mhz": [18.0946, 21.03906, 21.27801], "bezugslinie_khz": 17137.58, "bezugslinie_streuung_khz": 0.16, "abstand_genau_khz": 86.99925},
+      "typ": "Rasterstörer",
+      "schwere": "warnung",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 86,988 kHz (86,827–87,040)", "unter": []}, {"text": "16 breite Linien, 15,225–21,757 MHz", "unter": []}, {"text": "3,6 dB über Rauschboden", "unter": []}, {"text": "29 Messungen an 1 Tag", "unter": ["in 5 Messungen nur ein Teiler oder Vielfaches des Abstands erkannt"]}, {"text": "Amateurfunkbänder 17 m, 15 m", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-29 12:20 24,917–27,015 MHz": {
+      "text": "Linien im Abstand 14,072 kHz (14,056–14,088), 9 breite Linien, 24,917–27,015 MHz, 4,2 dB über Rauschboden (2 Messungen an 1 Tag; 29.11. 12:20–12:50 UTC); außerhalb der Amateurfunkbänder, nicht relevant",
+      "spans": ["2026-11-29 12:20–12:50"],
+      "kennzahlen": {"abstand_khz": 14.072, "abstand_min_khz": 14.056, "abstand_max_khz": 14.088, "versatz_khz": -3.03, "zaehne_median": 9, "von_mhz": 24.9173, "bis_mhz": 27.0145, "anhebung_db": 4.2, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "breit", "kohaerenz_median": 0.717, "besetzung_median": 0.09, "zufall_median": 9.1e-06, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 14,072 kHz (14,056–14,088)", "unter": []}, {"text": "9 breite Linien, 24,917–27,015 MHz", "unter": []}, {"text": "4,2 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}]
+    },
+    "RASTERSTOERER 2026-11-29 18:10 26,298–27,973 MHz": {
+      "text": "Linien im Abstand 21,747 kHz (21,739–21,754), 9 breite Linien, 26,298–27,973 MHz, 4,8 dB über Rauschboden (2 Messungen an 1 Tag; 29.11. 18:10–18:40 UTC); außerhalb der Amateurfunkbänder, nicht relevant",
+      "spans": ["2026-11-29 18:10–18:40"],
+      "kennzahlen": {"abstand_khz": 21.747, "abstand_min_khz": 21.739, "abstand_max_khz": 21.754, "versatz_khz": -3.67, "zaehne_median": 9, "von_mhz": 26.2983, "bis_mhz": 27.973, "anhebung_db": 4.8, "messungen": 2, "tage": 1, "zeitbereiche": 1, "linienform": "breit", "kohaerenz_median": 0.838, "besetzung_median": 0.12, "zufall_median": 3.2e-06, "teiler": {"1": 2}, "grundraster_korrigiert": 0, "baender": {}, "relevant": false},
+      "typ": "Rasterstörer",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": [{"text": "Linien im Abstand 21,747 kHz (21,739–21,754)", "unter": []}, {"text": "9 breite Linien, 26,298–27,973 MHz", "unter": []}, {"text": "4,8 dB über Rauschboden", "unter": []}, {"text": "2 Messungen an 1 Tag", "unter": []}, {"text": "außerhalb der Amateurfunkbänder, nicht relevant", "unter": []}]
+    },
+    "RUNDFUNK_RASTER 2026-11-23 00:00 0,531–1,611 MHz": {
+      "text": "Rundfunk Mittelwelle: Raster 9,000 kHz, 74 Linien, 0,531–1,611 MHz (835 Messungen an 7 Tagen; 14 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 23:00 UTC)",
+      "spans": ["2026-11-23 00:00–23:00", "2026-11-24 00:00–12:10", "2026-11-24 13:00–23:00", "2026-11-25 00:00–07:50", "2026-11-25 15:00–23:00", "2026-11-26 00:00–10:10", "2026-11-26 11:10–23:00", "2026-11-27 00:00–07:10", "2026-11-27 12:40–23:00", "2026-11-28 00:00–09:40", "2026-11-28 10:30–10:40", "2026-11-28 12:10–23:00", "2026-11-29 00:00–09:00", "2026-11-29 12:20–23:00"],
+      "kennzahlen": {"abstand_khz": 9.0, "abstand_min_khz": 9.0, "abstand_max_khz": 9.0, "versatz_khz": 0.0, "zaehne_median": 74, "von_mhz": 0.531, "bis_mhz": 1.6107, "anhebung_db": 15.6, "messungen": 835, "tage": 7, "zeitbereiche": 14, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 00:00 4,750–5,060 MHz": {
+      "text": "Rundfunk Kurzwelle 60 m: Raster 5,000 kHz, 9 Linien, 4,750–5,060 MHz (148 Messungen an 7 Tagen; 22 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 16:50 UTC)",
+      "spans": ["2026-11-23 00:00–03:10", "2026-11-23 14:30–14:50", "2026-11-23 16:00–16:10", "2026-11-23 16:50–17:00", "2026-11-24 00:00–02:00", "2026-11-24 02:30–03:10", "2026-11-24 15:50–16:00", "2026-11-25 00:00–03:10", "2026-11-25 15:50–16:00", "2026-11-25 16:30–16:40", "2026-11-26 00:00–02:20", "2026-11-26 14:10–16:50", "2026-11-27 00:00–02:20", "2026-11-27 03:00–03:10", "2026-11-27 14:40–15:10", "2026-11-27 16:00–17:00", "2026-11-28 00:00–02:30", "2026-11-28 03:00–03:10", "2026-11-28 16:50–17:00", "2026-11-29 00:00–03:30", "2026-11-29 04:20–04:30", "2026-11-29 16:40–16:50"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 9, "von_mhz": 4.75, "bis_mhz": 5.0598, "anhebung_db": 15.1, "messungen": 148, "tage": 7, "zeitbereiche": 22, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 00:00 5,905–6,200 MHz": {
+      "text": "Rundfunk Kurzwelle 49 m: Raster 5,000 kHz, 19 Linien, 5,905–6,200 MHz (809 Messungen an 7 Tagen; 15 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 23:00 UTC)",
+      "spans": ["2026-11-23 00:00–08:40", "2026-11-23 12:20–23:00", "2026-11-24 00:00–10:20", "2026-11-24 11:00–23:00", "2026-11-25 00:00–06:40", "2026-11-25 07:10–07:30", "2026-11-25 15:00–23:00", "2026-11-26 00:00–05:00", "2026-11-26 05:30–23:00", "2026-11-27 00:00–05:10", "2026-11-27 06:00–06:10", "2026-11-27 06:50–07:00", "2026-11-27 12:40–23:00", "2026-11-28 00:00–23:00", "2026-11-29 00:00–23:00"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 19, "von_mhz": 5.9048, "bis_mhz": 6.1999, "anhebung_db": 18.0, "messungen": 809, "tage": 7, "zeitbereiche": 15, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 00:00 7,200–7,450 MHz": {
+      "text": "Rundfunk Kurzwelle 41 m: Raster 5,000 kHz, 20 Linien, 7,200–7,450 MHz (702 Messungen an 7 Tagen; 18 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 23:00 UTC)",
+      "spans": ["2026-11-23 00:00–07:00", "2026-11-23 12:20–23:00", "2026-11-24 00:00–05:20", "2026-11-24 06:10–06:30", "2026-11-24 12:00–23:00", "2026-11-25 00:00–04:30", "2026-11-25 05:30–06:30", "2026-11-25 15:00–23:00", "2026-11-26 00:00–07:00", "2026-11-26 10:10–10:20", "2026-11-26 11:10–23:00", "2026-11-27 00:00–05:50", "2026-11-27 12:40–23:00", "2026-11-28 00:00–06:30", "2026-11-28 10:20–23:00", "2026-11-29 00:00–04:00", "2026-11-29 05:00–06:30", "2026-11-29 11:00–23:00"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 20, "von_mhz": 7.2002, "bis_mhz": 7.4499, "anhebung_db": 21.6, "messungen": 702, "tage": 7, "zeitbereiche": 18, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 00:00 9,400–9,895 MHz": {
+      "text": "Rundfunk Kurzwelle 31 m: Raster 5,000 kHz, 16 Linien, 9,400–9,895 MHz (603 Messungen an 7 Tagen; 28 Zeitbereiche zwischen 23.11. 00:00 und 29.11. 23:00 UTC)",
+      "spans": ["2026-11-23 00:00–01:00", "2026-11-23 02:50–03:40", "2026-11-23 07:50–08:00", "2026-11-23 10:30–23:00", "2026-11-24 00:00–04:10", "2026-11-24 09:00–09:10", "2026-11-24 10:00–16:30", "2026-11-24 17:00–17:10", "2026-11-24 17:50–18:20", "2026-11-24 18:50–23:00", "2026-11-25 00:00–03:00", "2026-11-25 07:40–07:50", "2026-11-25 15:00–23:00", "2026-11-26 00:00–03:00", "2026-11-26 05:00–05:10", "2026-11-26 07:10–08:20", "2026-11-26 08:50–23:00", "2026-11-27 00:00–02:50", "2026-11-27 05:10–05:20", "2026-11-27 12:40–23:00", "2026-11-28 00:00–01:00", "2026-11-28 05:10–06:00", "2026-11-28 07:20–23:00", "2026-11-29 00:00–03:40", "2026-11-29 07:50–08:30", "2026-11-29 09:00–09:20", "2026-11-29 10:00–20:00", "2026-11-29 20:30–23:00"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 16, "von_mhz": 9.4002, "bis_mhz": 9.8946, "anhebung_db": 15.4, "messungen": 603, "tage": 7, "zeitbereiche": 28, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 05:50 15,100–15,790 MHz": {
+      "text": "Rundfunk Kurzwelle 19 m: Raster 5,000 kHz, 19 Linien, 15,100–15,790 MHz (295 Messungen an 7 Tagen; 13 Zeitbereiche zwischen 23.11. 05:50 und 29.11. 14:50 UTC)",
+      "spans": ["2026-11-23 05:50–14:00", "2026-11-23 14:30–14:50", "2026-11-23 15:30–15:50", "2026-11-24 05:50–14:00", "2026-11-25 05:50–07:50", "2026-11-25 15:50–16:00", "2026-11-26 05:40–16:10", "2026-11-26 17:00–17:10", "2026-11-27 06:00–07:40", "2026-11-27 12:40–13:50", "2026-11-28 05:30–14:50", "2026-11-28 16:00–16:10", "2026-11-29 06:00–14:50"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 19, "von_mhz": 15.1002, "bis_mhz": 15.7902, "anhebung_db": 20.0, "messungen": 295, "tage": 7, "zeitbereiche": 13, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 06:00 17,485–17,895 MHz": {
+      "text": "Rundfunk Kurzwelle 16 m: Raster 5,000 kHz, 15 Linien, 17,485–17,895 MHz (233 Messungen an 7 Tagen; 11 Zeitbereiche zwischen 23.11. 06:00 und 29.11. 16:40 UTC)",
+      "spans": ["2026-11-23 06:00–12:30", "2026-11-24 06:00–13:00", "2026-11-25 06:00–07:50", "2026-11-25 15:50–16:40", "2026-11-26 06:00–12:40", "2026-11-27 06:00–07:40", "2026-11-27 12:50–13:00", "2026-11-28 05:40–13:00", "2026-11-28 14:40–15:50", "2026-11-29 05:50–12:30", "2026-11-29 16:30–16:40"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 15, "von_mhz": 17.4849, "bis_mhz": 17.895, "anhebung_db": 23.3, "messungen": 233, "tage": 7, "zeitbereiche": 11, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 06:20 11,600–12,100 MHz": {
+      "text": "Rundfunk Kurzwelle 25 m: Raster 5,000 kHz, 14 Linien, 11,600–12,100 MHz (355 Messungen an 7 Tagen; 18 Zeitbereiche zwischen 23.11. 06:20 und 29.11. 17:30 UTC)",
+      "spans": ["2026-11-23 06:20–17:20", "2026-11-23 18:00–18:10", "2026-11-24 00:10–00:50", "2026-11-24 06:30–15:10", "2026-11-25 06:40–07:50", "2026-11-25 15:00–16:40", "2026-11-26 06:10–17:30", "2026-11-26 18:00–18:10", "2026-11-27 03:10–03:20", "2026-11-27 06:10–07:10", "2026-11-27 12:40–15:10", "2026-11-27 16:00–16:10", "2026-11-28 06:00–17:10", "2026-11-28 20:10–20:40", "2026-11-29 00:00–02:10", "2026-11-29 05:40–05:50", "2026-11-29 06:50–15:30", "2026-11-29 16:10–17:30"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 14, "von_mhz": 11.6002, "bis_mhz": 12.0998, "anhebung_db": 14.3, "messungen": 355, "tage": 7, "zeitbereiche": 18, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 06:20 13,570–13,860 MHz": {
+      "text": "Rundfunk Kurzwelle 22 m: Raster 5,000 kHz, 9 Linien, 13,570–13,860 MHz (170 Messungen an 7 Tagen; 20 Zeitbereiche zwischen 23.11. 06:20 und 29.11. 14:10 UTC)",
+      "spans": ["2026-11-23 06:20–11:30", "2026-11-23 12:00–12:10", "2026-11-23 13:00–14:00", "2026-11-23 14:40–14:50", "2026-11-24 07:20–07:50", "2026-11-24 09:00–11:30", "2026-11-24 12:00–12:30", "2026-11-24 13:00–14:00", "2026-11-25 06:40–07:50", "2026-11-25 15:50–16:00", "2026-11-26 07:10–09:10", "2026-11-26 09:50–12:10", "2026-11-26 13:00–14:00", "2026-11-27 06:30–07:00", "2026-11-27 13:00–14:10", "2026-11-28 06:10–14:10", "2026-11-29 06:40–08:00", "2026-11-29 08:40–11:30", "2026-11-29 12:00–12:30", "2026-11-29 13:00–14:10"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 9, "von_mhz": 13.5701, "bis_mhz": 13.86, "anhebung_db": 17.1, "messungen": 170, "tage": 7, "zeitbereiche": 20, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-23 12:00 21,470–21,820 MHz": {
+      "text": "Rundfunk Kurzwelle 13 m: Raster 5,000 kHz, 8 Linien, 21,470–21,820 MHz (11 Messungen an 4 Tagen; 5 Zeitbereiche zwischen 23.11. 12:00 und 29.11. 12:30 UTC)",
+      "spans": ["2026-11-23 12:00–12:30", "2026-11-24 12:10–12:20", "2026-11-28 12:00–12:40", "2026-11-29 09:40–09:50", "2026-11-29 12:00–12:30"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 8, "von_mhz": 21.4701, "bis_mhz": 21.8202, "anhebung_db": 20.8, "messungen": 11, "tage": 4, "zeitbereiche": 5, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-24 00:40 3,220–3,385 MHz": {
+      "text": "Rundfunk Kurzwelle 90 m: Raster 5,000 kHz, 8 Linien, 3,220–3,385 MHz (1 Messungen an 1 Tag; 24.11. 00:40–00:50 UTC)",
+      "spans": ["2026-11-24 00:40–00:50"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 8, "von_mhz": 3.2202, "bis_mhz": 3.3853, "anhebung_db": 11.5, "messungen": 1, "tage": 1, "zeitbereiche": 1, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-28 11:20 26,775–27,405 MHz": {
+      "text": "CB-Funk: Raster 10,000 kHz, 8 Linien, 26,775–27,405 MHz (5 Messungen an 1 Tag; 28.11. 11:20–12:00, 28.11. 12:30–12:40, 28.11. 14:40–14:50 UTC)",
+      "spans": ["2026-11-28 11:20–12:00", "2026-11-28 12:30–12:40", "2026-11-28 14:40–14:50"],
+      "kennzahlen": {"abstand_khz": 10.0, "abstand_min_khz": 10.0, "abstand_max_khz": 10.0, "versatz_khz": 5.0, "zaehne_median": 8, "von_mhz": 26.7752, "bis_mhz": 27.4051, "anhebung_db": 9.1, "messungen": 5, "tage": 1, "zeitbereiche": 3, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "RUNDFUNK_RASTER 2026-11-28 14:50 3,920–3,995 MHz": {
+      "text": "Rundfunk Kurzwelle 75 m: Raster 5,000 kHz, 8 Linien, 3,920–3,995 MHz (3 Messungen an 2 Tagen; 28.11. 14:50–15:00, 29.11. 14:10–14:50 UTC)",
+      "spans": ["2026-11-28 14:50–15:00", "2026-11-29 14:10–14:50"],
+      "kennzahlen": {"abstand_khz": 5.0, "abstand_min_khz": 5.0, "abstand_max_khz": 5.0, "versatz_khz": 0.0, "zaehne_median": 8, "von_mhz": 3.9199, "bis_mhz": 3.995, "anhebung_db": 14.7, "messungen": 3, "tage": 2, "zeitbereiche": 2, "linienform": "schmal"},
+      "typ": "Bekanntes Raster",
+      "schwere": "info",
+      "helfer": "raster",
+      "gliederung": []
+    },
+    "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 0,064–27,161 MHz": {
+      "text": "16 Dauerträger außerhalb der Amateurfunk- und Rundfunkbänder, die stärksten: 5215,7 kHz (+28,5 dB), 6888,1 kHz (+21,9 dB, Fester Funkdienst), 7459,9 kHz (+20,5 dB, Fester Funkdienst), 66,2 kHz (+16,0 dB), 27158,8 kHz (+11,7 dB, ISM 27,12 MHz), 24998,8 kHz (+11,4 dB, Zeitzeichen), 6454,7 kHz (+11,2 dB, Seefunk), 6215,8 kHz (+10,9 dB, Seefunk Notfrequenz), 6932,9 kHz (+10,8 dB, Piratensender), 2151,8 kHz (+10,7 dB) … – Frequenzliste: 11 zulässiger Nutzung zugeordnet, 1 auffällig (6932,9 kHz), 4 ohne Eintrag (5215,7, 66,2, 2151,8, 23128,4 kHz) – Nutzsignal oder Störer; 3 davon auf dem Kamm mit 61,048 kHz Abstand; nicht relevant",
+      "spans": ["2026-11-23 00:00–2026-11-29 23:00"],
+      "kennzahlen": {"linien": [{"frequenz_khz": 5215.71, "anteil": 0.96, "hub_db": 28.5, "breite_bins": 2, "von_mhz": 5.2137, "bis_mhz": 5.2177, "frequenzliste": []}, {"frequenz_khz": 6888.05, "anteil": 0.88, "hub_db": 21.9, "breite_bins": 2, "von_mhz": 6.8861, "bis_mhz": 6.8901, "frequenzliste": [{"bezeichnung": "Fester Funkdienst", "dienst": "Fester Funkdienst und Mobilfunkdienst", "bewertung": "zulässig", "von_khz": 6765.0, "bis_khz": 7000.0}]}, {"frequenz_khz": 7459.95, "anteil": 0.84, "hub_db": 20.5, "breite_bins": 2, "von_mhz": 7.4579, "bis_mhz": 7.4619, "frequenzliste": [{"bezeichnung": "Fester Funkdienst", "dienst": "Fester Funkdienst und mobiler Landfunkdienst", "bewertung": "zulässig", "von_khz": 7450.0, "bis_khz": 8100.0}]}, {"frequenz_khz": 66.22, "anteil": 0.98, "hub_db": 16.0, "breite_bins": 2, "von_mhz": 0.0642, "bis_mhz": 0.0682, "frequenzliste": []}, {"frequenz_khz": 27158.84, "anteil": 0.99, "hub_db": 11.7, "breite_bins": 2, "von_mhz": 27.1568, "bis_mhz": 27.1608, "frequenzliste": [{"bezeichnung": "ISM 27,12 MHz", "dienst": "ISM (Industrie, Wissenschaft, Medizin), 27,12 MHz ± 163 kHz", "bewertung": "zulässig", "von_khz": 26957.0, "bis_khz": 27283.0}, {"bezeichnung": "CB-Funk", "dienst": "CB-Funk, 80 Kanäle im 10-kHz-Raster (26565–27405 kHz)", "bewertung": "zulässig", "von_khz": 26560.0, "bis_khz": 27410.0}]}, {"frequenz_khz": 24998.83, "anteil": 0.99, "hub_db": 11.4, "breite_bins": 1, "von_mhz": 24.9968, "bis_mhz": 25.0008, "frequenzliste": [{"bezeichnung": "Zeitzeichen", "dienst": "Normalfrequenz- und Zeitzeichenfunkdienst", "bewertung": "zulässig", "von_khz": 24990.0, "bis_khz": 25005.0}]}, {"frequenz_khz": 6454.71, "anteil": 0.81, "hub_db": 11.2, "breite_bins": 1, "von_mhz": 6.4527, "bis_mhz": 6.4567, "frequenzliste": [{"bezeichnung": "Seefunk", "dienst": "Mobiler Seefunkdienst", "bewertung": "zulässig", "von_khz": 6200.0, "bis_khz": 6525.0}]}, {"frequenz_khz": 6215.76, "anteil": 0.95, "hub_db": 10.9, "breite_bins": 2, "von_mhz": 6.2138, "bis_mhz": 6.2178, "frequenzliste": [{"bezeichnung": "Seefunk Notfrequenz", "dienst": "Mobiler Seefunkdienst, Kanal 606 (Träger 6215 kHz, Sprache im oberen Seitenband)", "bewertung": "zulässig", "von_khz": 6215.0, "bis_khz": 6218.0}, {"bezeichnung": "Seefunk", "dienst": "Mobiler Seefunkdienst", "bewertung": "zulässig", "von_khz": 6200.0, "bis_khz": 6525.0}]}, {"frequenz_khz": 6932.91, "anteil": 0.94, "hub_db": 10.8, "breite_bins": 2, "von_mhz": 6.9309, "bis_mhz": 6.9349, "frequenzliste": [{"bezeichnung": "Piratensender", "dienst": "Fester Funkdienst und Mobilfunkdienst (zugewiesen); bekannter Bereich für Piratensender", "bewertung": "auffällig", "von_khz": 6925.0, "bis_khz": 6950.0}, {"bezeichnung": "Fester Funkdienst", "dienst": "Fester Funkdienst und Mobilfunkdienst", "bewertung": "zulässig", "von_khz": 6765.0, "bis_khz": 7000.0}]}, {"frequenz_khz": 2151.77, "anteil": 0.97, "hub_db": 10.7, "breite_bins": 2, "von_mhz": 2.1498, "bis_mhz": 2.1538, "frequenzliste": []}, {"frequenz_khz": 7889.63, "anteil": 0.93, "hub_db": 10.5, "breite_bins": 2, "von_mhz": 7.8876, "bis_mhz": 7.8916, "frequenzliste": [{"bezeichnung": "Fester Funkdienst", "dienst": "Fester Funkdienst und mobiler Landfunkdienst", "bewertung": "zulässig", "von_khz": 7450.0, "bis_khz": 8100.0}]}, {"frequenz_khz": 8128.58, "anteil": 0.91, "hub_db": 10.2, "breite_bins": 2, "von_mhz": 8.1266, "bis_mhz": 8.1306, "frequenzliste": [{"bezeichnung": "Fester Funkdienst/Seefunk", "dienst": "Fester Funkdienst und mobiler Seefunkdienst", "bewertung": "zulässig", "von_khz": 8100.0, "bis_khz": 8195.0}]}, {"frequenz_khz": 5498.6, "anteil": 0.96, "hub_db": 10.0, "breite_bins": 1, "von_mhz": 5.4966, "bis_mhz": 5.5006, "frequenzliste": [{"bezeichnung": "Flugfunk", "dienst": "Mobiler Flugfunkdienst (R)", "bewertung": "zulässig", "von_khz": 5480.0, "bis_khz": 5680.0}]}, {"frequenz_khz": 13560.35, "anteil": 0.97, "hub_db": 9.3, "breite_bins": 2, "von_mhz": 13.5583, "bis_mhz": 13.5623, "frequenzliste": [{"bezeichnung": "ISM 13,56 MHz", "dienst": "ISM (Industrie, Wissenschaft, Medizin), 13,56 MHz ± 7 kHz", "bewertung": "zulässig", "von_khz": 13553.0, "bis_khz": 13567.0}]}, {"frequenz_khz": 26609.23, "anteil": 0.82, "hub_db": 7.9, "breite_bins": 1, "von_mhz": 26.6072, "bis_mhz": 26.6112, "frequenzliste": [{"bezeichnung": "CB-Funk", "dienst": "CB-Funk, 80 Kanäle im 10-kHz-Raster (26565–27405 kHz)", "bewertung": "zulässig", "von_khz": 26560.0, "bis_khz": 27410.0}]}, {"frequenz_khz": 23128.43, "anteil": 0.82, "hub_db": 7.4, "breite_bins": 1, "von_mhz": 23.1264, "bis_mhz": 23.1304, "frequenzliste": []}], "anzahl": 16, "relevant": false, "kaemme": [{"abstand_khz": 61.048, "von_mhz": 17.5715, "bis_mhz": 31.0782, "beginn_utc": "2026-11-23T00:00:00+00:00", "linien": 3, "merkmal": "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)"}], "frequenzliste": {"geprueft": true, "zulaessig": 11, "auffaellig": 1, "ohne_eintrag": 4}, "bereiche": [{"von_mhz": 5.2137, "bis_mhz": 5.2177}, {"von_mhz": 6.8861, "bis_mhz": 6.8901}, {"von_mhz": 7.4579, "bis_mhz": 7.4619}, {"von_mhz": 0.0642, "bis_mhz": 0.0682}, {"von_mhz": 27.1568, "bis_mhz": 27.1608}, {"von_mhz": 24.9968, "bis_mhz": 25.0008}, {"von_mhz": 6.4527, "bis_mhz": 6.4567}, {"von_mhz": 6.2138, "bis_mhz": 6.2178}, {"von_mhz": 6.9309, "bis_mhz": 6.9349}, {"von_mhz": 2.1498, "bis_mhz": 2.1538}]},
+      "typ": "Schmalbandige Dauerträger",
+      "schwere": "info",
+      "helfer": "dauertraeger",
+      "gliederung": [{"text": "16 Dauerträger außerhalb der Amateurfunk- und Rundfunkbänder, nicht relevant", "unter": []}, {"text": "die stärksten:", "unter": ["5215,7 kHz (+28,5 dB)", "6888,1 kHz (+21,9 dB, Fester Funkdienst)", "7459,9 kHz (+20,5 dB, Fester Funkdienst)", "66,2 kHz (+16,0 dB)", "27158,8 kHz (+11,7 dB, ISM 27,12 MHz)", "24998,8 kHz (+11,4 dB, Zeitzeichen)", "6454,7 kHz (+11,2 dB, Seefunk)", "6215,8 kHz (+10,9 dB, Seefunk Notfrequenz)", "6932,9 kHz (+10,8 dB, Piratensender)", "2151,8 kHz (+10,7 dB)", "…"]}, {"text": "Frequenzliste:", "unter": ["11 zulässiger Nutzung zugeordnet", "1 auffällig (6932,9 kHz)", "4 ohne Eintrag (5215,7, 66,2, 2151,8, 23128,4 kHz)"]}, {"text": "3 davon auf dem Kamm mit 61,048 kHz Abstand", "unter": []}]
+    },
+    "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 1,911–1,915 MHz": {
+      "text": "160 m: Dauerträger auf 1912,52 kHz, 13,2 dB über dem Rauschboden, in 98 % der Messungen – nicht in der Frequenzliste, Störer-Kandidat",
+      "spans": ["2026-11-23 00:00–23:00", "2026-11-24 00:00–23:00", "2026-11-25 00:00–23:00", "2026-11-26 00:00–23:00", "2026-11-27 00:00–23:00", "2026-11-28 00:00–23:00", "2026-11-29 00:00–23:00"],
+      "kennzahlen": {"band": "160 m", "frequenz_khz": 1912.52, "anteil": 0.98, "hub_db": 13.2, "breite_bins": 2, "von_mhz": 1.9105, "bis_mhz": 1.9145, "frequenzliste": []},
+      "typ": "Schmalbandiger Dauerträger",
+      "schwere": "info",
+      "helfer": "dauertraeger",
+      "gliederung": [{"text": "160 m: 1912,52 kHz", "unter": []}, {"text": "13,2 dB über dem Rauschboden, in 98 % der Messungen", "unter": []}, {"text": "nicht in der Frequenzliste, Störer-Kandidat", "unter": []}]
+    },
+    "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 28,287–29,145 MHz": {
+      "text": "2 Dauerträger in Amateurfunkbändern (10 m) sind Linien des Kamms mit 61,048 kHz Abstand: 28288,6 kHz (+8,7 dB), 29143,4 kHz (+7,3 dB) – kein eigener Störer",
+      "spans": ["2026-11-23 00:00–2026-11-29 23:00"],
+      "kennzahlen": {"linien": [{"frequenz_khz": 28288.59, "anteil": 0.93, "hub_db": 8.7, "breite_bins": 1, "von_mhz": 28.2866, "bis_mhz": 28.2906, "frequenzliste": []}, {"frequenz_khz": 29143.38, "anteil": 0.87, "hub_db": 7.3, "breite_bins": 1, "von_mhz": 29.1414, "bis_mhz": 29.1454, "frequenzliste": []}], "anzahl": 2, "baender": ["10 m"], "kaemme": [{"abstand_khz": 61.048, "von_mhz": 17.5715, "bis_mhz": 31.0782, "beginn_utc": "2026-11-23T00:00:00+00:00", "linien": 2, "merkmal": "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)"}], "eigenstaendig": false, "bereiche": [{"von_mhz": 28.2866, "bis_mhz": 28.2906}, {"von_mhz": 29.1414, "bis_mhz": 29.1454}]},
+      "typ": "Dauerträger auf Kammlinien",
+      "schwere": "info",
+      "helfer": "dauertraeger",
+      "gliederung": [{"text": "2 Dauerträger in Amateurfunkbändern (10 m) sind Linien des Kamms mit 61,048 kHz Abstand:", "unter": ["28288,6 kHz (+8,7 dB)", "29143,4 kHz (+7,3 dB)"]}, {"text": "kein eigener Störer", "unter": []}]
+    },
+    "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 7,170–7,174 MHz": {
+      "text": "40 m: Dauerträger auf 7172,17 kHz, 13,0 dB über dem Rauschboden, in 94 % der Messungen – nicht in der Frequenzliste, Störer-Kandidat",
+      "spans": ["2026-11-23 00:00–23:00", "2026-11-24 00:00–23:00", "2026-11-25 00:00–23:00", "2026-11-26 00:00–23:00", "2026-11-27 00:00–23:00", "2026-11-28 00:00–23:00", "2026-11-29 00:00–23:00"],
+      "kennzahlen": {"band": "40 m", "frequenz_khz": 7172.17, "anteil": 0.94, "hub_db": 13.0, "breite_bins": 3, "von_mhz": 7.1702, "bis_mhz": 7.1742, "frequenzliste": []},
+      "typ": "Schmalbandiger Dauerträger",
+      "schwere": "info",
+      "helfer": "dauertraeger",
+      "gliederung": [{"text": "40 m: 7172,17 kHz", "unter": []}, {"text": "13,0 dB über dem Rauschboden, in 94 % der Messungen", "unter": []}, {"text": "nicht in der Frequenzliste, Störer-Kandidat", "unter": []}]
+    },
+    "SYSTEMATISCHE_LUECKE 2026-11-23 23:00": {
+      "text": "Systematische Lücke 23:00–00:00 UTC an 7 von 7 Tagen",
+      "spans": ["2026-11-23 23:00–2026-11-24 00:00", "2026-11-24 23:00–2026-11-25 00:00", "2026-11-25 23:00–2026-11-26 00:00", "2026-11-26 23:00–2026-11-27 00:00", "2026-11-27 23:00–2026-11-28 00:00", "2026-11-28 23:00–2026-11-29 00:00", "2026-11-29 23:00–2026-11-30 00:00"],
+      "kennzahlen": {},
+      "typ": "Datenlücke",
+      "schwere": "warnung",
+      "helfer": "luecken",
+      "gliederung": []
+    }
+  },
+  "stoerbilder": {
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz": {
+      "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 18:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 19:10 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:20 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 18:10 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 10:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 19:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 20:30 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-28 22:30 7,000–7,200 MHz"],
+      "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",
+      "korrelation_min": 0.838,
+      "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-24 18:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 19:10 7,000–7,200 MHz"]],
+      "wiederkehrend": [{"kategorie": "GESCHALTETER_BREITBANDSTOERER", "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 18:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 19:10 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:20 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 18:10 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 10:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 19:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 20:30 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-28 22:30 7,000–7,200 MHz"], "tage": 5}],
+      "aktive_messungen": 85,
+      "dauer_h": 14.17,
+      "erhoehung_db": 4.0,
+      "erhoehung_roh_db": 4.0,
+      "prioritaet_dbh": 57
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-25 00:00 5,352–5,366 MHz": {
+      "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-25 00:00 5,352–5,366 MHz"],
+      "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 40,
+      "dauer_h": 6.67,
+      "erhoehung_db": 1.6,
+      "erhoehung_roh_db": 1.6,
+      "prioritaet_dbh": 11
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-29 14:50 1,810–21,450 MHz": {
+      "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-29 14:50 1,810–21,450 MHz", "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz"],
+      "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",
+      "korrelation_min": 0.835,
+      "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-29 14:50 1,810–21,450 MHz", "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz"]],
+      "wiederkehrend": [],
+      "aktive_messungen": 10,
+      "dauer_h": 1.67,
+      "erhoehung_db": 19.6,
+      "erhoehung_roh_db": 19.6,
+      "prioritaet_dbh": 33
+    },
+    "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:20 0,090–0,120 MHz": {
+      "merkmale": ["OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:20 0,090–0,120 MHz"],
+      "hauptkategorie": "OBERWELLEN_TAKTFREQUENZ",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 42,
+      "dauer_h": 7.0,
+      "erhoehung_db": 1.6,
+      "erhoehung_roh_db": 1.6,
+      "prioritaet_dbh": 11
+    },
+    "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:40 0,085–0,197 MHz": {
+      "merkmale": ["OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:40 0,085–0,197 MHz"],
+      "hauptkategorie": "OBERWELLEN_TAKTFREQUENZ",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 11,
+      "dauer_h": 1.83,
+      "erhoehung_db": 1.5,
+      "erhoehung_roh_db": 1.5,
+      "prioritaet_dbh": 3
+    },
+    "OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz": {
+      "merkmale": ["OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz"],
+      "hauptkategorie": "OBERWELLEN_TAKTFREQUENZ",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 57,
+      "dauer_h": 9.5,
+      "erhoehung_db": 0.1,
+      "erhoehung_roh_db": 0.1,
+      "prioritaet_dbh": 1
+    },
+    "PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz": {
+      "merkmale": ["PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz"],
+      "hauptkategorie": "PLATEAU_KANTEN",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 893,
+      "dauer_h": 148.33,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null
+    },
+    "RASTERSTOERER 2026-11-23 00:00 0,472–3,800 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-23 00:00 0,472–3,800 MHz", "RASTERSTOERER 2026-11-24 11:40 3,500–3,800 MHz", "RASTERSTOERER 2026-11-26 09:40 1,810–3,800 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [{"kategorie": "RASTERSTOERER", "merkmale": ["RASTERSTOERER 2026-11-23 00:00 0,472–3,800 MHz", "RASTERSTOERER 2026-11-24 11:40 3,500–3,800 MHz", "RASTERSTOERER 2026-11-26 09:40 1,810–3,800 MHz"], "tage": 7}],
+      "aktive_messungen": 226,
+      "dauer_h": 37.67,
+      "erhoehung_db": 0.3,
+      "erhoehung_roh_db": 0.3,
+      "prioritaet_dbh": 11
+    },
+    "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz", "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)", "RASTERSTOERER 2026-11-23 00:30 28,000–29,700 MHz", "RASTERSTOERER 2026-11-23 06:00 21,000–21,450 MHz", "RASTERSTOERER 2026-11-23 06:50 28,000–29,700 MHz", "RASTERSTOERER 2026-11-23 07:10 28,000–29,700 MHz", "RASTERSTOERER 2026-11-23 08:00 14,000–29,700 MHz", "RASTERSTOERER 2026-11-23 19:00 18,068–21,450 MHz", "RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz", "RASTERSTOERER 2026-11-26 19:10 18,068–21,450 MHz", "RASTERSTOERER 2026-11-26 19:10 24,895–29,044 MHz", "RASTERSTOERER 2026-11-29 00:20 18,068–21,450 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": 0.803,
+      "gleichzeitig": [["RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz", "RASTERSTOERER 2026-11-26 19:10 18,068–21,450 MHz", "RASTERSTOERER 2026-11-26 19:10 24,895–29,044 MHz"]],
+      "wiederkehrend": [{"kategorie": "RASTERSTOERER", "merkmale": ["RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz", "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)", "RASTERSTOERER 2026-11-23 00:30 28,000–29,700 MHz", "RASTERSTOERER 2026-11-23 06:00 21,000–21,450 MHz", "RASTERSTOERER 2026-11-23 06:50 28,000–29,700 MHz", "RASTERSTOERER 2026-11-23 07:10 28,000–29,700 MHz", "RASTERSTOERER 2026-11-23 08:00 14,000–29,700 MHz", "RASTERSTOERER 2026-11-23 19:00 18,068–21,450 MHz", "RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz", "RASTERSTOERER 2026-11-26 19:10 18,068–21,450 MHz", "RASTERSTOERER 2026-11-26 19:10 24,895–29,044 MHz", "RASTERSTOERER 2026-11-29 00:20 18,068–21,450 MHz"], "tage": 7}],
+      "aktive_messungen": 886,
+      "dauer_h": 147.17,
+      "erhoehung_db": 2.5,
+      "erhoehung_roh_db": 2.5,
+      "prioritaet_dbh": 368
+    },
+    "RASTERSTOERER 2026-11-23 00:10 29,143–29,700 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-23 00:10 29,143–29,700 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 19,
+      "dauer_h": 3.17,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": -0.5,
+      "prioritaet_dbh": 0
+    },
+    "RASTERSTOERER 2026-11-24 00:20 24,890–24,990 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-24 00:20 24,890–24,990 MHz", "RASTERSTOERER 2026-11-24 09:20 24,890–24,990 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [{"kategorie": "RASTERSTOERER", "merkmale": ["RASTERSTOERER 2026-11-24 00:20 24,890–24,990 MHz", "RASTERSTOERER 2026-11-24 09:20 24,890–24,990 MHz"], "tage": 4}],
+      "aktive_messungen": 141,
+      "dauer_h": 23.5,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": 0.0,
+      "prioritaet_dbh": 0
+    },
+    "RASTERSTOERER 2026-11-24 19:10 14,000–14,350 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-24 19:10 14,000–14,350 MHz", "RASTERSTOERER 2026-11-26 21:20 14,000–14,350 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [{"kategorie": "RASTERSTOERER", "merkmale": ["RASTERSTOERER 2026-11-24 19:10 14,000–14,350 MHz", "RASTERSTOERER 2026-11-26 21:20 14,000–14,350 MHz"], "tage": 6}],
+      "aktive_messungen": 105,
+      "dauer_h": 17.0,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": -0.0,
+      "prioritaet_dbh": 0
+    },
+    "RASTERSTOERER 2026-11-25 03:50 7,074–7,200 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-25 03:50 7,074–7,200 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 4,
+      "dauer_h": 0.67,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": -0.2,
+      "prioritaet_dbh": 0
+    },
+    "RASTERSTOERER 2026-11-25 07:10 1,810–2,000 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-25 07:10 1,810–2,000 MHz", "RASTERSTOERER 2026-11-26 13:40 1,810–2,000 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": 0.816,
+      "gleichzeitig": [["RASTERSTOERER 2026-11-26 13:40 1,810–2,000 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz"]],
+      "wiederkehrend": [{"kategorie": "RASTERSTOERER", "merkmale": ["RASTERSTOERER 2026-11-25 07:10 1,810–2,000 MHz", "RASTERSTOERER 2026-11-26 13:40 1,810–2,000 MHz"], "tage": 2}, {"kategorie": "DCF77_BANDBREITENABWEICHUNG", "merkmale": ["DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz"], "tage": 2}],
+      "aktive_messungen": 9,
+      "dauer_h": 1.5,
+      "erhoehung_db": 1.7,
+      "erhoehung_roh_db": 1.7,
+      "prioritaet_dbh": 3
+    },
+    "RASTERSTOERER 2026-11-26 19:20 18,068–18,168 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-26 19:20 18,068–18,168 MHz", "RASTERSTOERER 2026-11-26 21:00 18,068–18,168 MHz", "RASTERSTOERER 2026-11-28 18:50 18,068–18,168 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [{"kategorie": "RASTERSTOERER", "merkmale": ["RASTERSTOERER 2026-11-26 19:20 18,068–18,168 MHz", "RASTERSTOERER 2026-11-26 21:00 18,068–18,168 MHz", "RASTERSTOERER 2026-11-28 18:50 18,068–18,168 MHz"], "tage": 3}],
+      "aktive_messungen": 47,
+      "dauer_h": 7.83,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": 0.0,
+      "prioritaet_dbh": 0
+    },
+    "RASTERSTOERER 2026-11-27 20:50 21,000–21,052 MHz": {
+      "merkmale": ["RASTERSTOERER 2026-11-27 20:50 21,000–21,052 MHz"],
+      "hauptkategorie": "RASTERSTOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 8,
+      "dauer_h": 1.33,
+      "erhoehung_db": 0.0,
+      "erhoehung_roh_db": 0.0,
+      "prioritaet_dbh": 0
+    },
+    "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 1,911–1,915 MHz": {
+      "merkmale": ["SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 1,911–1,915 MHz"],
+      "hauptkategorie": "SCHMALBANDIGER_DAUERTRAEGER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 893,
+      "dauer_h": 148.33,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null
+    },
+    "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 7,170–7,174 MHz": {
+      "merkmale": ["SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 7,170–7,174 MHz"],
+      "hauptkategorie": "SCHMALBANDIGER_DAUERTRAEGER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 893,
+      "dauer_h": 148.33,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null
+    }
+  }
+}
