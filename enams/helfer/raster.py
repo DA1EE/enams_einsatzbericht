@@ -56,8 +56,9 @@ Verfahren je Messzeitpunkt und Suchfenster:
    Ohne ein solches Band: Schweregrad info, Kennzahl relevant = False, Zusatz „außerhalb der Amateurfunkbänder,
    nicht relevant“; solche Merkmale gehen in kein Störbild ein.
 Zwischenspeicher (ab 0.5.0): Die Treffer je Tagesdatei (Schritte 1–4a über den ganzen Messbereich, der teuerste Teil)
-landen in daten/cache/raster (enams.zwischenspeicher, Konfiguration cache). Schlüssel: Inhalt der Tagesdatei,
-Quelltext dieses Helfers und der Einleseroutine, Parameter und bekannte Raster; nur fehlende Tage werden gerechnet.
+landen in daten/cache/raster (enams.zwischenspeicher, Konfiguration cache). Schlüssel: Inhalt der Tagesdatei und ab
+0.7.2 ihrer Ergänzung (letzte Stunde aus der Gerätedatenbank, kommt oft erst später dazu), Quelltext dieses Helfers und
+der Einleseroutine, Parameter und bekannte Raster; nur fehlende Tage werden gerechnet.
 
 7. Linien (ab 0.5.0): Kennzahl linien_mhz mit den beobachteten Linien des Kamms, für die Diagramme (Marker je
    Linie). Die Linien aller Treffer werden gehäuft (Lücke über LINIEN_HAEUFUNG_HZ trennt); eine Häufung zählt,
@@ -417,7 +418,7 @@ def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.dateti
             code = zs.quelltext_hash(__file__, csv_dateien.__file__)
             parameter = {"p": {x: y for x, y in p.items() if x != "workers"}, "bekannte": bekannte}
             for z in zips:
-                dateien[z] = zs.pfad(ort, z, zs.schluessel(z, code, parameter))
+                dateien[z] = zs.pfad(ort, z, zs.schluessel(csv_dateien.eingabedateien(z), code, parameter))
                 inhalt = zs.lade(dateien[z])
                 if inhalt is not None:
                     teile[z] = _aus_speicher(inhalt)
@@ -690,7 +691,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.2", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})

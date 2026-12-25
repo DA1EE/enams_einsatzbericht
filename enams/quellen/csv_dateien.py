@@ -55,6 +55,12 @@ def ergaenzung_pfad(zip_pfad) -> Path:
     return p.with_name(f"{p.stem}_ergaenzung.zip")
 
 
+def eingabedateien(zip_pfad) -> list[Path]:
+    """All files lese_tageszip reads for a day: the day file and, if present, its supplement."""
+    erg = ergaenzung_pfad(zip_pfad)
+    return [Path(zip_pfad)] + ([erg] if erg.exists() else [])
+
+
 def _lese_einzeln(zip_pfad, art: str, bereiche_hz) -> Spektren:
     praefix = "RSFS" if art == "RMS" else "PSFS"
     with zipfile.ZipFile(zip_pfad) as z:

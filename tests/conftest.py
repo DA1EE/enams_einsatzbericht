@@ -59,7 +59,7 @@ def cfg():
     c["weather"]["enabled"] = False                     # Tests rufen nie einen Wetterdienst im Internet ab
     c["kp_index"]["enabled"] = False                    # … nie den Kp-Index beim GFZ
     c["language_model"]["enabled"] = False               # … und nie ein Sprachmodell
-    c["cache"]["directory"] = "daten/cache/tests"        # Tagesdateien ohne Ergänzung: Treffer nicht mit denen des Programms mischen
+    c["cache"]["directory"] = "daten/cache/tests"        # eigener Ordner: sonst verdrängen sich die Einträge von Tests und Programm
     return c
 
 

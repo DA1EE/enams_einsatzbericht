@@ -1,9 +1,10 @@
 """Zwischenspeicher für aufwendige Zwischenergebnisse je Eingabedatei (ab Programmversion 0.21.0, Architektur 7i).
 
 Ein Eintrag gilt für genau eine Eingabedatei (z. B. eine Tagesdatei) mit genau diesem Inhalt und genau diesem
-Rechenweg: Der Schlüssel enthält die SHA-256 der Eingabedatei, die SHA-256 der Quelltexte, die das Ergebnis
-bestimmen (z. B. Helfer und Einleseroutine), und die Parameter. Ändert sich eines davon, auch ohne neue
-Versionsnummer, passt der Schlüssel nicht mehr und das Ergebnis wird neu berechnet.
+Rechenweg: Der Schlüssel enthält die SHA-256 der Eingabedatei und aller Dateien, die mit ihr gelesen werden (z. B.
+der Ergänzung einer Tagesdatei), die SHA-256 der Quelltexte, die das Ergebnis bestimmen (z. B. Helfer und
+Einleseroutine), und die Parameter. Ändert sich eines davon, auch ohne neue Versionsnummer, passt der Schlüssel
+nicht mehr und das Ergebnis wird neu berechnet.
 
 Ablage: <cache.directory>/<Bereich>/<Name der Eingabedatei>_<Schlüssel>.json.gz (gzip-komprimiertes JSON),
 Default daten/cache relativ zum Projektordner (im Container /app/daten/cache). Beim Schreiben entfallen ältere
@@ -12,6 +13,7 @@ gelöscht werden.
 """
 from __future__ import annotations
 import gzip, hashlib, json, os, tempfile
+from collections.abc import Iterable
 from pathlib import Path
 from .bericht_id import sha256
 from .konfig import WURZEL
@@ -36,9 +38,9 @@ def quelltext_hash(*dateien: str | Path) -> str:
     return h.hexdigest()
 
 
-def schluessel(eingabe: str | Path, code: str, parameter: object) -> str:
-    """Schlüssel aus Inhalt der Eingabedatei, Quelltext-Hash und Parametern (als JSON, sortiert)."""
-    teile = [sha256(str(eingabe)), code, json.dumps(parameter, sort_keys=True, default=str, ensure_ascii=False)]
+def schluessel(eingaben: Iterable[str | Path], code: str, parameter: object) -> str:
+    """Schlüssel aus Inhalt aller gelesenen Dateien, Quelltext-Hash und Parametern (als JSON, sortiert)."""
+    teile = [*(sha256(str(e)) for e in eingaben), code, json.dumps(parameter, sort_keys=True, default=str, ensure_ascii=False)]
     return hashlib.sha256("\n".join(teile).encode()).hexdigest()[:32]
 
 
