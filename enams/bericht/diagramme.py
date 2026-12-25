@@ -13,6 +13,8 @@ zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchs
 Wochenvergleichen je Band stehen rechts als zweite Frequenzachse die Störbilder mit
 Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren Linien (Kamm, Oberwellen, Dauerträger, Kanten),
 Klammern über Frequenzbereichen ohne einzelne Linien, je Störbild eine Spalte mit seinem Großbuchstaben.
+Nächtliche Unruhe (naechtliche_unruhe) steht nur im Anhang: Ihre Nummer erscheint in den Wochen-Spektren (Anhang D), nicht
+im Wochenvergleich.
 Die Diagrammfunktionen erhalten dazu die Kennzeichen aus stoerbilder.fuer_diagramme().
 """
 from __future__ import annotations
@@ -118,6 +120,12 @@ def betrifft(f: Merkmal, lo_hz: float, hi_hz: float) -> bool:
     die diesen Bereich zeigen; Merkmale ohne Frequenzbezug (Lücken, Gerätefehler) gehören in alle."""
     bereiche = frequenzbereiche(f)
     return bereiche is None or any(a <= hi_hz and b >= lo_hz for a, b in bereiche)
+
+
+def naechtliche_unruhe(f: Merkmal) -> bool:
+    """Level that is restless almost only in the dark (helper streuung, relevant = False). It may have natural causes, so only
+    the appendix mentions it: neither the weekly comparison nor the language model."""
+    return f.kategorie == "ERHOEHTE_STREUUNG" and f.kennzahlen.get("relevant") is False
 
 
 def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list, list | None, str, str | None]]:
@@ -403,6 +411,7 @@ def _stunden(tag: dt.date):
 
 
 def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list, standort: dict) -> bytes:
+    merkmale = [e for e in merkmale if isinstance(e, Stoerbild) or not naechtliche_unruhe(e)]     # sie steht nur im Anhang
     lo, hi = daten.baender[band]
     fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
     bild, rechts = None, []

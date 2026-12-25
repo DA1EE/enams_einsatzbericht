@@ -29,7 +29,7 @@
     <tr><th>Bericht-ID</th><td class="mono">{{ bericht_id }}</td></tr>
     <tr><th>Version</th><td>{{ version }}</td></tr>
     <tr><th>Erstellt</th><td>{{ erzeugt | utc }}</td></tr>
-    <tr><th>Berichtszeitraum</th><td>{{ zeitraum.von | datum }} 00:00 – {{ zeitraum.bis | datum }} 24:00 UTC ({{ zeitraum.tage }} Tage)</td></tr>
+    <tr><th>Berichtszeitraum</th><td>{{ zeitraum.genau }} ({{ zeitraum.tage }} Tage{% if zeitraum.grenze %}, {{ zeitraum.grenze }}{% endif %})</td></tr>
     <tr><th>Station</th><td>ENAMS {{ station.id }}{% if station.name %} „{{ station.name }}“{% endif %}</td></tr>
     <tr><th>Bericht</th><td class="mono"><a href="{{ bericht_href }}">{{ bericht_href }}</a></td></tr>
   </table>
@@ -68,7 +68,9 @@
 <section class="kapitel" id="merkmalsverzeichnis">
   <h1>Anhang B: Verzeichnis aller Merkmale</h1>
   <p class="klein grau" data-herkunft="system">Alle Merkmale, chronologisch nach erstem Auftreten nummeriert. Dieselben Nummern stehen in allen Diagrammen;
-    Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Spalte Störbild).</p>
+    Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Spalte Störbild). Schwankt der Pegel
+    auf 160 bis 40 m fast nur bei Dunkelheit stark, gilt dieses Merkmal nicht als Störer; seine Nummer steht nur in den Wochen-Spektren
+    (Anhang D).</p>
   {% if merkmale %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Störbild</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
@@ -97,7 +99,7 @@
   <h1>Anhang C: Tages-Wasserfälle</h1>
   <p class="klein grau" data-herkunft="system">Je Tag der gesamte Messbereich 66 kHz bis 31 MHz in dB über Rural (feste Skala −5 bis 40 dB).
     Je {{ uebersicht_block_khz | zahl(0) }} kHz ist der Median der Bins dargestellt, also der Rauschboden; einzelne schmale Träger fallen dabei heraus.
-    Grau = keine Daten; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
+    Grau = keine Daten{% if zeitraum.grenze %} oder außerhalb des Einsatzes{% endif %}; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
     rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
     Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (6.2).
     Störbilder sind hier nicht eingetragen, damit der Tagesverlauf die volle Breite behält; ihre Frequenzen zeigen die

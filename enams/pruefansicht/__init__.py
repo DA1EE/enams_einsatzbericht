@@ -51,18 +51,12 @@ class Protokoll:
     version: int
     programm: str
     zeitraum: tuple[dt.date, dt.date]
+    von_utc: dt.datetime                       # ausgewertete Zeit [von, bis): ganze Tage oder begrenzt durch den Einsatz
+    bis_utc: dt.datetime
     merkmale: list[Merkmal]
     stoerbild_von: dict[int, str]              # Merkmalsnummer -> Kennung des Störbilds
     stoerbild_farbe: dict[str, str]            # Kennung -> Farbe
     eingaben: list[dict]                       # Datei, SHA-256, Ergänzung
-
-    @property
-    def von_utc(self) -> dt.datetime:
-        return dt.datetime.combine(self.zeitraum[0], dt.time(), UTC)
-
-    @property
-    def bis_utc(self) -> dt.datetime:
-        return dt.datetime.combine(self.zeitraum[1] + dt.timedelta(days=1), dt.time(), UTC)
 
     def merkmal(self, nr: int) -> Merkmal | None:
         return next((f for f in self.merkmale if f.nr == nr), None)
@@ -93,9 +87,11 @@ def lade_protokoll(pfad: str | Path) -> Protokoll:
             zuordnung[int(m["nr"])] = m["stoerbild"]
     sb = d.get("stoerbilder") or {}
     farben = {x["kennung"]: x.get("farbe", "") for x in (sb.get("liste", []) if isinstance(sb, dict) else [])}
+    erster, letzter = (dt.date.fromisoformat(x) for x in d["zeitraum"])
+    grenzen = d.get("zeitraum_utc") or [erster.isoformat(), (letzter + dt.timedelta(days=1)).isoformat()]   # fehlt vor 0.38.0
     return Protokoll(pfad=pfad, station=int(d["station"]), bericht_id=str(d["bericht_id"]), version=int(d.get("version", 1)),
                      programm=d.get("programm", ""),
-                     zeitraum=(dt.date.fromisoformat(d["zeitraum"][0]), dt.date.fromisoformat(d["zeitraum"][1])),
+                     zeitraum=(erster, letzter), von_utc=_zeit(grenzen[0]), bis_utc=_zeit(grenzen[1]),
                      merkmale=merkmale, stoerbild_von=zuordnung, stoerbild_farbe=farben, eingaben=d.get("eingaben", []))
 
 

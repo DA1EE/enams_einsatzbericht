@@ -243,6 +243,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
     return {
         "methode": METHODE,
         "bericht": {"zeitraum": zeitraum["lesbar"], "erster_tag": zeitraum["von"].isoformat(), "letzter_tag": zeitraum["bis"].isoformat(),
+                    **({"ausgewertet": f"{zeitraum['genau']}, {zeitraum['grenze']}"} if zeitraum.get("grenze") else {}),
                     "tage": zeitraum["tage"], "tage_mit_daten": zeitraum["tage_mit_daten"], "raster_min": raster_min,
                     "baender": baender, "standort_unbekannt_ersatzstandort": standort_ist_default,
                     **({"umfeld_laut_geraetebuch": umfeld_text} if umfeld_text else {})},

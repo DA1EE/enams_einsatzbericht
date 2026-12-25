@@ -161,3 +161,25 @@ def test_bericht_fuer_wochen(aufruf, capsys):
     assert "KW 48–49" in capsys.readouterr().out
     rc, auftraege = aufruf("--weeks", "--from", "2026-11-23")
     assert rc == 2 and auftraege == []
+
+
+def test_hinweis_nennt_die_grenzen_am_tag_des_wechsels(aufruf, capsys):
+    aufruf("--from", "2026-11-29", "--to", "2026-12-01")
+    err = capsys.readouterr().err
+    assert "Der 30.11.2026 gehört zu den Berichten Bayreuth und Kassel (Wechsel des Einsatzes)" in err
+    assert "Bayreuth bis 06:00 UTC, Kassel ab 06:00 UTC" in err
+    aufruf("--deployment", "Kassel")
+    err = capsys.readouterr().err
+    assert "Am 30.11.2026 deckt der Einsatz Kassel nur einen Teil des Tages ab" in err and "nur Messungen ab 06:00 UTC" in err
+
+
+def test_datenbank_nur_fuer_den_einsatz(aufruf, monkeypatch):
+    """Gerätedaten und Gegenprobe erhalten den Einsatz und lassen damit Messungen vom anderen Standort weg."""
+    from enams import abruf
+    rufe = []
+    monkeypatch.setattr(abruf, "abgleichen", lambda cfg, ordner, tage, station: 332)
+    monkeypatch.setattr(abruf, "geraetedaten", lambda cfg, station, von, bis, einsatz: rufe.append((von, bis, einsatz["standort"])))
+    monkeypatch.setattr(abruf, "gegenprobe", lambda cfg, station, von, bis, ordner, einsatz: rufe.append((von, bis, einsatz["standort"])))
+    rc, _ = aufruf("--from-database", "--from", "2026-11-30", "--to", "2026-11-30")
+    tag = _t(30).date()
+    assert rc == 0 and rufe == [(tag, tag, "Bayreuth")] * 2 + [(tag, tag, "Kassel")] * 2

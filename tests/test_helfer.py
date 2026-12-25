@@ -387,9 +387,9 @@ def test_kommandozeile_json():
     r = subprocess.run([sys.executable, "-m", "enams.helfer", "luecken", "--day-zips", str(TESTDATEN),
                         "--from", "2026-11-23", "--to", "2026-11-29", "--json"], cwd=WURZEL, capture_output=True, text=True, check=True)
     d = json.loads(r.stdout)
-    assert d["helfer"] == "luecken" and d["version"] == "0.1.1" and len(d["eingaben"]) == 7
+    assert d["helfer"] == "luecken" and d["version"] == "0.1.2" and len(d["eingaben"]) == 7
     assert [f["kategorie"] for f in d["merkmale"]] == ["SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN", "KEINE_MESSDATEN"]
-    assert all(f["helfer_version"] == "0.1.1" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])
+    assert all(f["helfer_version"] == "0.1.2" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])
 
 
 def _kamm_breitbandig(von_hz, bis_hz, abstand_hz, linien_von_hz, linien_bis_hz, seed):

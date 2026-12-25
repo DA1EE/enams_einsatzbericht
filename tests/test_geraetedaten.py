@@ -92,6 +92,19 @@ def test_abruf_geraetedaten(cfg, monkeypatch):
         abruf.geraetedaten(cfg, 332, dt.date(2026, 11, 30), dt.date(2026, 11, 30))
 
 
+def test_abruf_geraetedaten_nur_im_einsatz(cfg, monkeypatch):
+    from enams import abruf
+    from enams.quellen import datenbank as db
+    zeitraum = []
+    monkeypatch.setattr(db, "verbinde", lambda c: Verbindung([], kalibrierung=()))
+    monkeypatch.setattr(db, "pruefe_schema", lambda *a: [])
+    monkeypatch.setattr(db, "lese_geraetedaten", lambda conn, cfg, station, von, bis: zeitraum.append((von, bis)) or [])
+    monkeypatch.setattr(db, "lese_kalibrierdatum", lambda *a: {"vorhanden": False, "datum": None})
+    tag, ende = dt.date(2026, 11, 30), dt.datetime(2026, 11, 30, 13, tzinfo=UTC)
+    abruf.geraetedaten(cfg, 332, tag, tag, {"von": dt.datetime(2026, 11, 16, tzinfo=UTC), "bis": ende, "standort": "A"})
+    assert zeitraum == [(dt.datetime(2026, 11, 30, tzinfo=UTC), ende)]
+
+
 @pytest.mark.testdaten
 def test_geraetedaten_aus_dump(dump_zeilen):
     from enams.quellen.sqldump import lese_tabelle

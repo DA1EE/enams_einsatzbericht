@@ -294,7 +294,9 @@
     "factor": 2.5,
     "min_db": 1.0,
     "min_days": 3,
-    "min_pairs": 36
+    "min_pairs": 36,
+    "section_hours": 8,
+    "section_factor": 3.0
   },
   "sprung": {
     "threshold_db": 3.0,

@@ -113,6 +113,23 @@ def zeitraum_text(tage: list[dt.date]) -> tuple[str, str]:
     return f"{a.isoformat()}-bis-{b.isoformat()}", f"{a:%d.%m.%Y}–{b:%d.%m.%Y}"
 
 
+def genauer_zeitraum(d: daten_mod.Berichtsdaten) -> tuple[str, str]:
+    """(begin and end to the minute, what limits them). Example: deployment begins on the first day ->
+    „12.12.2026 14:40 – 18.12.2026 24:00 UTC“, „ab Beginn des Einsatzes“; whole days -> second text empty."""
+    von, bis = d.zeitraum_utc
+    ende = f"{bis:%d.%m.%Y %H:%M}" if bis.time() != dt.time() else f"{bis - dt.timedelta(days=1):%d.%m.%Y} 24:00"
+    grenze = ("von Beginn bis Ende des Einsatzes" if d.von_utc and d.bis_utc else "ab Beginn des Einsatzes" if d.von_utc
+              else "bis Ende des Einsatzes" if d.bis_utc else "")
+    return f"{von:%d.%m.%Y %H:%M} – {ende} UTC", grenze
+
+
+def _ausserhalb_text(d: daten_mod.Berichtsdaten) -> str:
+    """Progress message on the measurements left out; those that belong to no deployment are named separately (G.7)."""
+    ohne = sum(gb_mod.einsatz_fuer(d.geraetebuch, t) is None for t in d.ausserhalb) if d.geraetebuch else 0
+    return (f"Nicht ausgewertet: {len(d.ausserhalb)} Messungen außerhalb des Einsatzes {d.einsatz.get('standort') or '?'}"
+            + (f", davon {ohne} in keinem Einsatz" if ohne else ""))
+
+
 def ohne_geheimnisse(cfg: dict) -> dict:
     """Konfiguration für Bericht und Rohdaten-ZIP: Zugangsdaten werden geleert, nie weitergegeben."""
     out = copy.deepcopy(cfg)
@@ -570,6 +587,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
 
     fortschritt(f"Lese Tagesdateien {tage[0]} bis {tage[-1]} …")
     d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll, a.einsatz, a.gegenprobe)
+    if d.ausserhalb:
+        fortschritt(_ausserhalb_text(d))
     standort, ist_default = standort_bestimmen(d.einsatz, cfg)
 
     wetter, wetter_fehler = None, None
@@ -600,6 +619,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     bilder, spektren_pdf = _zeichne_bilder(d, baender, tage, kennzeichen, stoerbilder, katalog, standort, kp, cfg, a)
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
+    genau, grenze = genauer_zeitraum(d)
+    zeitraum = {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "genau": genau, "grenze": grenze, "tage": len(tage),
+                "tage_mit_daten": len(d.zips), "ausserhalb": len(d.ausserhalb)}
     name = lambda inhalt, endung: dateiname(erzeugt, d.station, zeitraum_datei, bericht_id, a.version, inhalt, endung)  # noqa: E731
     a.ausgabe.mkdir(parents=True, exist_ok=True)
     dateien: dict[str, Path] = {}
@@ -636,7 +658,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     fenster = schaltfenster(d.eingriffe)
     stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog, fenster, d.raster_min)
     merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"), fenster, d.raster_min)
-    ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
+    ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
                             ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt, kp, an.nicht_geprueft)
 
     glossar = lade_glossar()
@@ -651,8 +673,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                      for e in historie],
         "station": {"id": d.station, "name": station_info.get("name"), "seriennummer": station_info.get("seriennummer")},
         "einsatz": d.einsatz, "umfeld": d.umfeld, "standort": standort, "standort_ist_default": ist_default,
-        "zeitraum": {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "tage": len(tage),
-                     "tage_mit_daten": len(d.zips)},
+        "zeitraum": zeitraum,
         "unvollstaendig": {"tage": {e["tag"]: e for e in kz.unvollstaendige_tage},
                            "messungen": sum(e["messungen"] for e in kz.unvollstaendige_tage),
                            "erwartet": sum(e["erwartet"] for e in kz.unvollstaendige_tage),
@@ -735,7 +756,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     protokoll = {
         "programm": f"ENAMS-Auswertung {__version__}", "vorlage": f"{VORLAGE_NAME} {VORLAGE_VERSION}",
         "bericht_id": str(bericht_id), "version": a.version, "erzeugt_utc": erzeugt.isoformat(),
-        "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()], "baender": baender,
+        "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()],
+        "zeitraum_utc": [t.isoformat() for t in d.zeitraum_utc], "messungen_ausserhalb_einsatz": len(d.ausserhalb), "baender": baender,
         "historie": historie, "bildformat": a.bildformat,
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "geraetebuch": gb_mod.protokoll(d.geraetebuch),
@@ -780,29 +802,32 @@ def kp_holen(a: Auftrag, tage: list[dt.date], fortschritt=lambda text: None):
         return None, str(e)
 
 
-def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum_lesbar,
+def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
                        ist_default, stoerbilder_abschnitt, fortschritt, kp=None, nicht_geprueft=None) -> ki_mod.Interpretation:
-    """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen und Merkmale); bei Ausfall ohne KI-Texte."""
+    """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen und Merkmale); bei Ausfall ohne KI-Texte.
+    Nächtliche Unruhe erhält es nicht, weil sie nur im Anhang steht; die Prüfung gilt trotzdem nicht als ohne Befund."""
     if not a.ki:
         return ki_mod.Interpretation(False, "ohne KI-Interpretation erzeugt (--no-ai)",
                                      protokoll={"verfuegbar": False, "grund": "ohne KI-Interpretation erzeugt (--no-ai)"})
     cfg = a.cfg
     if not ki_mod.aktiv(cfg):
         return ki_mod.interpretiere({}, cfg, {})
+    im_bericht = [f for f in merkmale if not diagramme.naechtliche_unruhe(f)]
+    nummern = {f.nr for f in im_bericht}
     conn = None
     try:
         conn = oeffne_lesend(WURZEL / cfg["knowledge"]["database"]) if cfg.get("knowledge", {}).get("database") else None
-        wissen = ki_eintraege(katalog, merkmale, conn, d.station)
+        wissen = ki_eintraege(katalog, im_bericht, conn, d.station)
     except Exception as e:                                   # Historie ist eine Ergänzung, kein Grund zum Abbruch
         fortschritt(f"Historie der Wissensdatenbank nicht lesbar: {e}")
-        wissen = ki_eintraege(katalog, merkmale, None, d.station)
+        wissen = ki_eintraege(katalog, im_bericht, None, d.station)
     finally:
         if conn is not None:
             conn.close()
     liste = ki_mod.abschnitte(stoerbilder_abschnitt)
     daten = ki_mod.eingabe(
-        zeitraum={"lesbar": zeitraum_lesbar, "von": tage[0], "bis": tage[-1], "tage": len(tage), "tage_mit_daten": len(d.zips)},
-        raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz, merkmale=merkmal_zeilen,
+        zeitraum=zeitraum, raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz,
+        merkmale=[m for m in merkmal_zeilen if m["nr"] in nummern],
         stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
         umfeld=d.umfeld, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
         ohne_befund=ki_ohne_befund(katalog, merkmale, set(nicht_geprueft or {})),
@@ -817,7 +842,7 @@ def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, sto
 def _ergaenzte_messungen(d) -> int:
     """Messungen, die aus den Ergänzungsdateien (Gerätedatenbank) statt aus den Tagesdateien des Geräts stammen."""
     from ..quellen.csv_dateien import zeiten_aus_tageszip
-    return sum(len(set(zeiten_aus_tageszip(d.zips[t])) - set(zeiten_aus_tageszip(d.zips[t], mit_ergaenzung=False)))
+    return sum(len(set(zeiten_aus_tageszip(d.zips[t])) - set(zeiten_aus_tageszip(d.zips[t], mit_ergaenzung=False)) - d.ausserhalb)
                for t in d.ergaenzungen)
 
 

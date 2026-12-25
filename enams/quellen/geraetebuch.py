@@ -112,6 +112,17 @@ def einsatz_ende(einsatz: dict) -> dt.datetime | None:
     return einsatz.get("bis")
 
 
+def einsatz_grenzen(einsatz: dict | None, von: dt.datetime, bis: dt.datetime) -> tuple[dt.datetime | None, dt.datetime | None]:
+    """Begin and end of the deployment where they limit the period [von, bis), otherwise None. An end at 23:59:59 UTC (pure
+    date in the app) counts as the end of the day."""
+    if not einsatz:
+        return None, None
+    beginn, ende = einsatz["von"], einsatz_ende(einsatz)
+    if ende is not None and ende.time() == dt.time(23, 59, 59):
+        ende += TAGESENDE
+    return beginn if beginn > von else None, ende if ende is not None and ende < bis else None
+
+
 def einsatz_fuer(geraetebuch: dict, zeitpunkt_utc: dt.datetime) -> dict | None:
     """Einsatz, zu dem ein Messzeitpunkt gehört (G.7); None = Messung außerhalb aller Einsätze (wird gemeldet)."""
     for e in geraetebuch["einsaetze"]:
@@ -125,9 +136,10 @@ def einsatz_abschnitte(geraetebuch: dict, tage: list[dt.date]) -> list[dict]:
     """Berichtszeitraum nach Einsätzen aufteilen (je Einsatz ein eigener Bericht).
 
     Ein Tag (UTC) gehört zu jedem Einsatz, der einen Teil von ihm abdeckt; am Tag eines Wechsels also zu beiden
-    Berichten. Tage ohne Einsatz bilden Abschnitte mit einsatz = None. teiltage nennt die Tage, die der Einsatz nur
-    teilweise abdeckt oder mit einem anderen Einsatz teilt (Auf- oder Abbau, Wechsel des Standorts); ein Ende um
-    23:59:59 UTC (reines Datum in der App) deckt den Tag ganz ab.
+    Berichten, die dort nur die Messungen ihres Einsatzes auswerten (einsatz_grenzen, bericht.daten.lade). Tage ohne
+    Einsatz bilden Abschnitte mit einsatz = None. teiltage nennt die Tage, die der Einsatz nur teilweise abdeckt oder mit
+    einem anderen Einsatz teilt (Auf- oder Abbau, Wechsel des Standorts); ein Ende um 23:59:59 UTC (reines Datum in der
+    App) deckt den Tag ganz ab.
     Rückgabe: [{"einsatz": dict | None, "tage": [date, …], "teiltage": [date, …]}, …], sortiert nach dem ersten Tag."""
     einsaetze = geraetebuch.get("einsaetze", [])
     je_tag: dict[dt.date, list[tuple[int, dt.timedelta]]] = {}

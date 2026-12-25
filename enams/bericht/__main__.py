@@ -27,8 +27,9 @@ Ausgabe nach --output, Default berichte/ (oder ENAMS_BERICHTE).
 Gerätebuch ist der Export der App „Eingriffsprotokoll und Gerätebuch“ (enams-logbook/1 oder Gesamtexport
 enams-full/1, JSON). Fehlt --equipment-log, gilt der neueste enams-logbook_*.json bzw. enams-full_*.json im Ordner der
 Tagesdateien. Umfasst der Zeitraum mehrere Einsätze, entsteht je Einsatz ein eigener Bericht mit Standort und Umfeld
-aus dem Gerätebuch; ein Tag mit Wechsel des Einsatzes gehört zu beiden Berichten.
-Tage ohne Einsatz werden nicht ausgewertet (Hinweis in der Ausgabe). Ohne Gerätebuch entsteht ein Bericht mit Ersatzstandort.
+aus dem Gerätebuch; ein Tag mit Wechsel des Einsatzes gehört zu beiden Berichten. Jeder Bericht wertet nur die Messungen
+von Beginn bis Ende seines Einsatzes aus. Tage ohne Einsatz werden nicht ausgewertet (Hinweis in der Ausgabe). Ohne
+Gerätebuch entsteht ein Bericht mit Ersatzstandort.
 """
 from __future__ import annotations
 import argparse, datetime as dt, os, sys, time, uuid
@@ -176,7 +177,7 @@ def main(argv=None) -> int:
         return 1
     if a.bericht_id and len(mit_einsatz) > 1:
         print("Fehler: Der Zeitraum umfasst mehrere Einsätze; eine neue Version gilt für genau einen Bericht. "
-              "Bitte --from/--to auf einen Einsatz begrenzen.", file=sys.stderr)
+              "Bitte den Einsatz mit --deployment und den Zeitraum mit --from/--to angeben.", file=sys.stderr)
         return 1
 
     station = a.station
@@ -201,13 +202,7 @@ def main(argv=None) -> int:
             print(f"  {_tage_text(x['tage'])}: " + (f"Einsatz {x['einsatz'].get('standort') or '?'} – eigener Bericht" if x["einsatz"]
                                                      else "kein Einsatz im Gerätebuch – nicht ausgewertet"))
     for tag in sorted({t for x in mit_einsatz for t in x["teiltage"]}):
-        orte = [x["einsatz"].get("standort") or "?" for x in mit_einsatz if tag in x["teiltage"]]
-        if len(orte) > 1:
-            print(f"Hinweis: Der {tag:%d.%m.%Y} gehört zu den Berichten {' und '.join(orte)} (Wechsel des Einsatzes); "
-                  "beide enthalten den ganzen Tag, also auch Messungen vom jeweils anderen Standort.", file=sys.stderr)
-        else:
-            print(f"Hinweis: Am {tag:%d.%m.%Y} deckt der Einsatz {orte[0]} nur einen Teil des Tages ab (Auf- oder Abbau); "
-                  "der Bericht enthält den ganzen Tag.", file=sys.stderr)
+        print(f"Hinweis: {_teiltag_text(tag, [x['einsatz'] for x in mit_einsatz if tag in x['teiltage']])}", file=sys.stderr)
     rc = 0
     for x in mit_einsatz:
         probe = None                                             # Zeitversatz und Kalibrier-Gegenprobe (nur mit Datenbank)
@@ -216,12 +211,12 @@ def main(argv=None) -> int:
             from ..abruf import geraetedaten, gegenprobe, AbrufFehler
             from ..geraetedaten import fehlt, NICHT_ERREICHBAR
             try:
-                geraet = geraetedaten(cfg, station, x["tage"][0], x["tage"][-1])
+                geraet = geraetedaten(cfg, station, x["tage"][0], x["tage"][-1], x["einsatz"])
             except AbrufFehler as e:
                 print(f"Hinweis: Gerätedaten (Kalibrierdatum, Software, Umweltdaten) nicht abgerufen: {e}", file=sys.stderr)
                 geraet = fehlt(NICHT_ERREICHBAR)
             try:
-                probe = gegenprobe(cfg, station, x["tage"][0], x["tage"][-1], tageszips)
+                probe = gegenprobe(cfg, station, x["tage"][0], x["tage"][-1], tageszips, x["einsatz"])
             except AbrufFehler as e:
                 print(f"Hinweis: Zeitversatz und Kalibrierung nicht gegen die Gerätedatenbank geprüft: {e}", file=sys.stderr)
         auftrag = Auftrag(tageszips=tageszips, von=x["tage"][0], bis=x["tage"][-1], ausgabe=a.ausgabe, cfg=cfg, baender=baender,
@@ -300,6 +295,24 @@ def _abschnitte(buch: dict | None, tage: list[dt.date]) -> list[dict]:
         return [{"einsatz": None, "tage": tage, "teiltage": []}]
     from ..quellen.geraetebuch import einsatz_abschnitte
     return einsatz_abschnitte(buch, tage)
+
+
+def _teiltag_text(tag: dt.date, einsaetze: list[dict]) -> str:
+    """Hint for a day that a deployment covers only in part: which measurements of the day its report contains. Deployments
+    never overlap (geraetebuch), so on the day of a change each of them has a begin or an end with a time."""
+    from ..quellen.geraetebuch import einsatz_grenzen
+    anfang = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
+    zeiten = []
+    for e in einsaetze:
+        beginn, ende = einsatz_grenzen(e, anfang, anfang + dt.timedelta(days=1))
+        teile = ([f"ab {beginn:%H:%M}"] if beginn else []) + ([f"bis {ende:%H:%M}"] if ende else [])
+        zeiten.append((e.get("standort") or "?", " ".join(teile) + " UTC"))
+    if len(zeiten) > 1:
+        return (f"Der {tag:%d.%m.%Y} gehört zu den Berichten {' und '.join(ort for ort, _ in zeiten)} (Wechsel des Einsatzes); "
+                f"ausgewertet wird {', '.join(f'{ort} {zeit}' for ort, zeit in zeiten)}.")
+    ort, zeit = zeiten[0]
+    return (f"Am {tag:%d.%m.%Y} deckt der Einsatz {ort} nur einen Teil des Tages ab (Auf- oder Abbau); "
+            f"der Bericht enthält nur Messungen {zeit}.")
 
 
 def _tage_text(tage: list[dt.date]) -> str:

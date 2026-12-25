@@ -95,6 +95,20 @@ def test_gegenprobe_nicht_gegen_selbst_erzeugte_tagesdatei(tmp_path, cfg, monkey
     assert "KALIBRIERABWEICHUNG" in nicht_pruefbar(k) and "ZEITVERSATZ_MSTART" not in nicht_pruefbar(k)
 
 
+def test_gegenprobe_nur_im_einsatz(tmp_path, cfg, monkeypatch):
+    """Am Tag eines Umzugs zählen nur Messungen des Einsatzes; auch die Stichproben verteilen sich nur über sie."""
+    from enams import abruf
+    from enams.quellen import datenbank as db
+    m = _messungen(n=144)
+    _geraetedatei(tmp_path, m, 138)
+    monkeypatch.setattr(db, "verbinde", lambda c: Verbindung(m))
+    monkeypatch.setattr(db, "pruefe_schema", lambda *a: [])
+    probe = abruf.gegenprobe(cfg, 332, TAG, TAG, tmp_path, {"von": m[90]["messzeit_utc"], "bis": None, "standort": "B"})
+    assert len(probe["zeitversatz"]) == 54 and probe["zeitversatz"][0]["messzeit_utc"] == m[90]["messzeit_utc"]
+    zeiten = sorted(probe["stichproben"][TAG])
+    assert len(zeiten) == 4 and (zeiten[0], zeiten[-1]) == (m[90]["messzeit_utc"], m[137]["messzeit_utc"])
+
+
 def test_gegenprobe_datenbankfehler(tmp_path, cfg, monkeypatch):
     from enams import abruf
     conn = Verbindung([])

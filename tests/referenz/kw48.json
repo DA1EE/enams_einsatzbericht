@@ -6,7 +6,7 @@
     "merkmale_je_schwere": {
       "fehler": 1,
       "warnung": 48,
-      "info": 26
+      "info": 29
     },
     "dcf": {
       "gueltig_von": 57.0,
@@ -73,6 +73,33 @@
       "schwere": "warnung",
       "helfer": "dcf77",
       "gliederung": []
+    },
+    "ERHOEHTE_STREUUNG 2026-11-25 18:00 1,810–2,000 MHz": {
+      "text": "Pegel schwankt etwa vom 25.11. 18:00 bis 26.11. 01:50 UTC stark von Messung zu Messung (160 m 1,6 dB statt 0,3 dB; Vergleich mit denselben Uhrzeiten anderer Tage) – Impuls- oder Lastquelle? Nachts sind auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet",
+      "spans": ["2026-11-25 18:00–2026-11-26 01:50"],
+      "kennzahlen": {"bereiche": [{"band": "160 m", "von_mhz": 1.81, "bis_mhz": 2.0, "streuung_db": 1.64, "typisch_db": 0.35}], "von_mhz": 1.81, "bis_mhz": 2.0, "relevant": false},
+      "typ": "Erhöhte Streuung",
+      "schwere": "info",
+      "helfer": "streuung",
+      "gliederung": [{"text": "Pegel schwankt stark von Messung zu Messung (Streuung statt typisch zu denselben Uhrzeiten):", "unter": ["160 m 1,6 dB statt 0,3 dB"]}, {"text": "Impuls- oder Lastquelle?", "unter": []}, {"text": "Nachts sind auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet", "unter": []}]
+    },
+    "ERHOEHTE_STREUUNG 2026-11-27 16:20 1,810–2,000 MHz": {
+      "text": "Pegel schwankt etwa vom 27.11. 16:20 bis 28.11. 03:10 UTC stark von Messung zu Messung (160 m 1,8 dB statt 0,3 dB; Vergleich mit denselben Uhrzeiten anderer Tage) – Impuls- oder Lastquelle? Nachts sind auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet",
+      "spans": ["2026-11-27 16:20–2026-11-28 03:10"],
+      "kennzahlen": {"bereiche": [{"band": "160 m", "von_mhz": 1.81, "bis_mhz": 2.0, "streuung_db": 1.82, "typisch_db": 0.35}], "von_mhz": 1.81, "bis_mhz": 2.0, "relevant": false},
+      "typ": "Erhöhte Streuung",
+      "schwere": "info",
+      "helfer": "streuung",
+      "gliederung": [{"text": "Pegel schwankt stark von Messung zu Messung (Streuung statt typisch zu denselben Uhrzeiten):", "unter": ["160 m 1,8 dB statt 0,3 dB"]}, {"text": "Impuls- oder Lastquelle?", "unter": []}, {"text": "Nachts sind auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet", "unter": []}]
+    },
+    "ERHOEHTE_STREUUNG 2026-11-27 18:30 3,500–3,800 MHz": {
+      "text": "Pegel schwankt etwa vom 27.11. 18:30 bis 28.11. 02:40 UTC stark von Messung zu Messung (80 m 1,9 dB statt 0,4 dB; Vergleich mit denselben Uhrzeiten anderer Tage) – Impuls- oder Lastquelle? Nachts sind auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet",
+      "spans": ["2026-11-27 18:30–2026-11-28 02:40"],
+      "kennzahlen": {"bereiche": [{"band": "80 m", "von_mhz": 3.5, "bis_mhz": 3.8, "streuung_db": 1.91, "typisch_db": 0.39}], "von_mhz": 3.5, "bis_mhz": 3.8, "relevant": false},
+      "typ": "Erhöhte Streuung",
+      "schwere": "info",
+      "helfer": "streuung",
+      "gliederung": [{"text": "Pegel schwankt stark von Messung zu Messung (Streuung statt typisch zu denselben Uhrzeiten):", "unter": ["80 m 1,9 dB statt 0,4 dB"]}, {"text": "Impuls- oder Lastquelle?", "unter": []}, {"text": "Nachts sind auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet", "unter": []}]
     },
     "GERAETEFEHLER_PEGELEINBRUCH 2026-11-27 07:10": {
       "text": "DCF77-Träger und Rauschen gemeinsam eingebrochen → Antenne/Empfänger gestört, ungültig (07:10–07:40 UTC)",

@@ -2,7 +2,6 @@
 „kein Befund“ (erkenner.nicht_pruefbar). Schwellen und Kennwerte stammen aus den Helfern selbst (STANDARD, Konfiguration);
 die Helfer brechen unter denselben Bedingungen ohne Merkmal ab."""
 from __future__ import annotations
-import datetime as dt
 from zoneinfo import ZoneInfo
 import numpy as np
 from .helfer import sprung, streuung, tagesgang, wetterbezug, wochengang
@@ -13,8 +12,8 @@ def _parameter(k, name: str, helfer) -> dict:
     return {**helfer.STANDARD, **{x: y for x, y in k.cfg.get(name, {}).items() if x in helfer.STANDARD}}
 
 
-def _tage(n: int, noetig: int) -> str | None:
-    return None if n >= noetig else f"zu kurzer Zeitraum: Tage mit genug Messwerten {n}, nötig {noetig}"
+def _tage(n: int, noetig: int, zusatz: str = "") -> str | None:
+    return None if n >= noetig else f"zu kurzer Zeitraum: Tage mit genug Messwerten{zusatz} {n}, nötig {noetig}"
 
 
 def _tagesgang(k, reihen: list) -> str | None:
@@ -23,8 +22,9 @@ def _tagesgang(k, reihen: list) -> str | None:
 
 
 def _streuung(k, reihen: list) -> str | None:
-    p, schritt = _parameter(k, "streuung", streuung), dt.timedelta(minutes=k.raster_min)
-    return _tage(max((len(streuung.kurzzeit(r.zeiten, r.pegel, schritt, p["min_pairs"])) for r in reihen), default=0), p["min_days"])
+    p = _parameter(k, "streuung", streuung)
+    return _tage(max((streuung.vergleichstage(r.zeiten, r.pegel, k.raster_min, p) for r in reihen), default=0), p["min_days"],
+                 " zu denselben Uhrzeiten")
 
 
 def _sprung(k, reihen: list) -> str | None:

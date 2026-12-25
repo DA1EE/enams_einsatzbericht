@@ -96,6 +96,19 @@ def _protokoll_json(pfad, merkmale, eingaben=()):
     return pfad
 
 
+def test_protokoll_mit_grenzen_des_einsatzes(tmp_path):
+    """Die Ausschnitte enden dort, wo der Bericht am Tag eines Umzugs endet; ältere Protokolle nennen nur Tage."""
+    from enams.pruefansicht import lade_protokoll
+    pfad = _protokoll_json(tmp_path / "x_Protokoll.json", [])
+    p = lade_protokoll(pfad)
+    assert (p.von_utc, p.bis_utc) == (T0, T0 + 24 * H)
+    d = json.loads(pfad.read_text(encoding="utf-8"))
+    d["zeitraum_utc"] = [(T0 + 11 * H).isoformat(), (T0 + 24 * H).isoformat()]
+    pfad.write_text(json.dumps(d), encoding="utf-8")
+    p = lade_protokoll(pfad)
+    assert (p.von_utc, p.bis_utc) == (T0 + 11 * H, T0 + 24 * H) and p.zeitraum == (T0.date(), T0.date())
+
+
 def test_protokoll_laden_und_auswahl(tmp_path):
     from enams.pruefansicht import auswaehlen, lade_protokoll
     merkmale = [_m(1, "KEINE_MESSDATEN", [(T0, T0 + H)], helfer="luecken"),

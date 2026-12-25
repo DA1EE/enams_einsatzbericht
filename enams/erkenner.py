@@ -35,8 +35,12 @@ class Kontext:
     tageszips: dict = field(default_factory=dict)        # Tag -> Tagesdatei; Helfer raster liest daraus den ganzen Messbereich
     raster_treffer: object | None = None                 # vom Helfer raster gemerkte Einzeltreffer (Parameter, Treffer)
     raster_kaemme: list | None = None                    # gefundene Kämme mit ihren Linien (raster.kaemme)
-    gesperrt: set = field(default_factory=set)           # Messzeitpunkte mit eigenem Funkbetrieb (in den Daten maskiert)
+    # Messzeitpunkte der Tagesdateien, die nicht ausgewertet werden: eigener Funkbetrieb (in den Daten maskiert) und Zeit
+    # außerhalb des Einsatzes (in den Daten nicht enthalten)
+    gesperrt: set = field(default_factory=set)
     funkbetrieb: list = field(default_factory=list)      # Sperrzeiten (protokoll.Sperrzeit)
+    von_utc: dt.datetime | None = None                   # Beginn und Ende des Einsatzes, wo sie den Zeitraum begrenzen;
+    bis_utc: dt.datetime | None = None                   # None = ganze Tage
 
 
 def nicht_pruefbar(k: Kontext) -> dict[str, str]:

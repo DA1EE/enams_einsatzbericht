@@ -17,6 +17,7 @@ from . import __version__
 from .konfig import lade, LOKAL_PFAD, DEFAULT_PFAD
 from .quellen import datenbank as db
 from .quellen.csv_dateien import zeiten_aus_tageszip
+from .quellen.geraetebuch import einsatz_grenzen
 from .quellen.tagesdateien import abgleich, herkunft
 
 UTC = dt.timezone.utc
@@ -74,9 +75,16 @@ def _verbinde(cfg: dict):
         raise AbrufFehler(f"Datenbank nicht erreichbar: {e}") from None
 
 
-def geraetedaten(cfg: dict, station: int, von: dt.date, bis: dt.date) -> dict:
+def _zeitraum(von: dt.date, bis: dt.date, einsatz: dict | None) -> tuple[dt.datetime, dt.datetime]:
+    """Days von..bis (inclusive) as UTC times [begin, end), limited to the deployment."""
+    anfang, ende = dt.datetime.combine(von, dt.time(), UTC), dt.datetime.combine(bis + dt.timedelta(days=1), dt.time(), UTC)
+    beginn, schluss = einsatz_grenzen(einsatz, anfang, ende)
+    return beginn or anfang, schluss or ende
+
+
+def geraetedaten(cfg: dict, station: int, von: dt.date, bis: dt.date, einsatz: dict | None = None) -> dict:
     """Kalibrierdatum, Gerätesoftware und Umweltdaten für die Tage von..bis (einschließlich) aus der Gerätedatenbank,
-    zusammengefasst für den Bericht (enams.geraetedaten). Fehler als AbrufFehler."""
+    begrenzt auf den Einsatz und zusammengefasst für den Bericht (enams.geraetedaten). Fehler als AbrufFehler."""
     from .geraetedaten import zusammenfassen
     conn = _verbinde(cfg)
     try:
@@ -84,9 +92,7 @@ def geraetedaten(cfg: dict, station: int, von: dt.date, bis: dt.date) -> dict:
         fehlend = db.pruefe_schema(conn, c["database"], c["table_measurements"], db.SPALTEN_GERAET)
         if fehlend:
             raise AbrufFehler(f"Tabelle {c['table_measurements']} ohne erwartete Spalten: {', '.join(fehlend)}")
-        anfang = dt.datetime.combine(von, dt.time(), UTC)
-        ende = dt.datetime.combine(bis + dt.timedelta(days=1), dt.time(), UTC)
-        return zusammenfassen(db.lese_geraetedaten(conn, cfg, station, anfang, ende),
+        return zusammenfassen(db.lese_geraetedaten(conn, cfg, station, *_zeitraum(von, bis, einsatz)),
                               db.lese_kalibrierdatum(conn, cfg, station))
     except AbrufFehler:
         raise
@@ -106,9 +112,9 @@ def _verteilt(werte: list, anzahl: int) -> list:
     return [werte[round(i * (len(werte) - 1) / max(n - 1, 1))] for i in range(n)]
 
 
-def gegenprobe(cfg: dict, station: int, von: dt.date, bis: dt.date, ordner: Path) -> dict:
-    """Angaben aus der Gerätedatenbank für die Helfer zeitversatz und kalibrierung, Tage von..bis (einschließlich):
-    {"zeitversatz": [je Messung], "stichproben": {Tag: {Messzeit: RMS-Spektrum in dBµV/m}}}.
+def gegenprobe(cfg: dict, station: int, von: dt.date, bis: dt.date, ordner: Path, einsatz: dict | None = None) -> dict:
+    """Angaben aus der Gerätedatenbank für die Helfer zeitversatz und kalibrierung, Tage von..bis (einschließlich),
+    begrenzt auf den Einsatz: {"zeitversatz": [je Messung], "stichproben": {Tag: {Messzeit: RMS-Spektrum in dBµV/m}}}.
 
     Stichproben gibt es nur zu Tagesdateien des Geräts: Vom Programm erzeugte stammen selbst aus der Datenbank, der
     Vergleich ergäbe immer Übereinstimmung. Je Tag findings.calibration_samples_per_day Messungen, über den Tag
@@ -119,8 +125,7 @@ def gegenprobe(cfg: dict, station: int, von: dt.date, bis: dt.date, ordner: Path
         fehlend = db.pruefe_schema(conn, c["database"], c["table_measurements"], ["M_Start", "M_Times", "Bin_Count", "PowerSpectrum_RMS"])
         if fehlend:
             raise AbrufFehler(f"Tabelle {c['table_measurements']} ohne erwartete Spalten: {', '.join(fehlend)}")
-        anfang = dt.datetime.combine(von, dt.time(), UTC)
-        zeilen = db.lese_zeitversatz(conn, cfg, station, anfang, dt.datetime.combine(bis + dt.timedelta(days=1), dt.time(), UTC))
+        zeilen = db.lese_zeitversatz(conn, cfg, station, *_zeitraum(von, bis, einsatz))
         schluessel = {z["messzeit_utc"]: z["M_Start"] for z in zeilen}
         anzahl, stichproben = int(cfg["findings"].get("calibration_samples_per_day", 4)), {}
         for i in range((bis - von).days + 1):

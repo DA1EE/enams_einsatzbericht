@@ -6,6 +6,7 @@ import numpy as np
 from ..dcf77 import bewertung as dcf_bewertung
 from ..erkenner import Kontext
 from ..merkmale import Merkmal
+from ..modell import sollzeiten
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc
 from ..quellen.geraetebuch import umfeld_wert
 from ..wissen import Kategorie, erkenne
@@ -45,10 +46,12 @@ class Kennzahlen:
 
 def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Kontext:
     """Eingaben der Helfer. Messungen mit eigenem Funkbetrieb (daten.gesperrt) sind darin maskiert: Pegel NaN, die
-    Messzeitpunkte bleiben in vorhanden, damit keine scheinbaren Lücken entstehen."""
+    Messzeitpunkte bleiben in vorhanden, damit keine scheinbaren Lücken entstehen. Messungen außerhalb des Einsatzes fehlen
+    schon in daten; in gesperrt stehen sie für Helfer, die Tagesdateien selbst lesen."""
     from .daten import LF_BEREICH_HZ, maskiert
     g = daten.gesperrt
-    k = Kontext(cfg=cfg, tage=daten.tage, raster_min=daten.raster_min, vorhanden=daten.vorhanden, gesperrt=set(g))
+    k = Kontext(cfg=cfg, tage=daten.tage, raster_min=daten.raster_min, vorhanden=daten.vorhanden, gesperrt=g | daten.ausserhalb,
+                von_utc=daten.von_utc, bis_utc=daten.bis_utc)
     k.dcf = daten.dcf[["zeit", "traeger", "rauschen", "l152", "l915"]].copy()
     if g:
         k.dcf.loc[k.dcf.zeit.isin(g), ["traeger", "rauschen", "l152", "l915"]] = np.nan
@@ -69,11 +72,16 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, 
 def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal]:
     """Alle umgesetzten Kategorien des Katalogs prüfen. Der Helfer eingriffe untersucht nur die ausgewählten Bänder
     des Berichts, der Helfer raster ab 0.4.0 den ganzen Messbereich der Tagesdateien. Maskierte Messungen (eigener
-    Funkbetrieb) ergeben Spalten nur aus NaN; die Warnungen von numpy dazu sind erwartet und werden nicht ausgegeben."""
+    Funkbetrieb) ergeben Spalten nur aus NaN; die Warnungen von numpy dazu sind erwartet und werden nicht ausgegeben.
+    Zeitbereiche enden an den Grenzen des Einsatzes, auch wenn ein Helfer ganze Tage oder feste Uhrzeiten meldet."""
     with warnings.catch_warnings():
         for text in ("All-NaN slice encountered", "Mean of empty slice", "Degrees of freedom <= 0"):
             warnings.filterwarnings("ignore", message=text, category=RuntimeWarning)
-        return erkenne(katalog, k)
+        merkmale = erkenne(katalog, k)
+    von, bis = k.von_utc or dt.datetime.min.replace(tzinfo=UTC), k.bis_utc or dt.datetime.max.replace(tzinfo=UTC)
+    for f in merkmale:
+        f.spans = [(max(a, von), min(b, bis)) for a, b in f.spans if a < bis and b > von]
+    return merkmale
 
 
 def ist_tag(t: dt.datetime, lat: float, lon: float) -> bool:
@@ -178,21 +186,27 @@ def _vereinigen(spans: list[tuple[dt.datetime, dt.datetime]]) -> list[tuple[dt.d
 VOLLSTAENDIG_MIN = 1.0                              # Default für report.complete_day_min_coverage
 
 
+def erwartete_messungen(daten: Berichtsdaten) -> dict[dt.date, int]:
+    """Measurements per day according to the grid; on the day a deployment begins or ends only those within it."""
+    von, bis = getattr(daten, "von_utc", None), getattr(daten, "bis_utc", None)
+    return {tag: len(sollzeiten(tag, daten.raster_min, von, bis)) for tag in daten.tage}
+
+
 def unvollstaendige_tage(daten: Berichtsdaten, erzeugt_utc: dt.datetime | None = None,
                          min_abdeckung: float = VOLLSTAENDIG_MIN) -> list[dict]:
-    """Tage des Zeitraums, an denen Messungen fehlen: Abdeckung (Messungen / Soll im Raster) unter min_abdeckung.
+    """Tage des Zeitraums, an denen Messungen fehlen: Abdeckung (Messungen / Soll im Raster) unter min_abdeckung. Am Tag,
+    an dem der Einsatz beginnt oder endet, zählt nur die Zeit im Einsatz.
 
     Je Tag: tag, messungen, erwartet, abdeckung, erste und letzte Messung (UTC, None ohne Daten) und laufend = der Tag
     war bei der Erzeugung noch nicht vorbei (spätere Messungen können noch folgen, eine neue Berichtsversion kann
     andere Ergebnisse liefern)."""
-    erwartet = 24 * 60 // daten.raster_min
     je_tag: dict[dt.date, list[dt.datetime]] = {}
     for t in daten.vorhanden:
         je_tag.setdefault(t.astimezone(UTC).date(), []).append(t)
     out = []
-    for tag in daten.tage:
+    for tag, erwartet in erwartete_messungen(daten).items():
         zs = sorted(je_tag.get(tag, []))
-        abdeckung = min(1.0, len(zs) / erwartet)
+        abdeckung = min(1.0, len(zs) / erwartet) if erwartet else 1.0
         if abdeckung >= min_abdeckung:
             continue
         ende = dt.datetime.combine(tag + dt.timedelta(days=1), dt.time(), UTC)
@@ -203,7 +217,7 @@ def unvollstaendige_tage(daten: Berichtsdaten, erzeugt_utc: dt.datetime | None =
 
 
 def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, Kategorie], cfg: dict, standort: dict) -> Kennzahlen:
-    erwartet = len(daten.tage) * 24 * 60 // daten.raster_min
+    erwartet = sum(erwartete_messungen(daten).values())
     ausgeschlossen, ungueltig = ungueltige_messungen(merkmale, daten.vorhanden, daten.funkbetrieb)
     dcf = daten.dcf[~daten.dcf.zeit.isin(ausgeschlossen)]
     dcf_res = dcf_bewertung({"1.52 kHz": dcf.l152.to_numpy(), "2.75 kHz": dcf.l275.to_numpy(),

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 from .dcf77 import FENSTER_BREIT_MHZ
+from .modell import sollzeiten
 
 
 @dataclass
@@ -79,13 +80,11 @@ def _bereiche(zeiten, raster: dt.timedelta, max_luecke: dt.timedelta = dt.timede
 def _hm(t): return t.strftime("%H:%M")
 
 
-def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict) -> list[Merkmal]:
+def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict, von: dt.datetime | None = None,
+            bis: dt.datetime | None = None) -> list[Merkmal]:
+    """Missing measurements of the days, only within the deployment [von, bis) (None = whole days)."""
     r = dt.timedelta(minutes=raster_min)
-    pro_tag = {}
-    for tag in tage:
-        start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
-        fehl = [start + r * i for i in range(24 * 60 // raster_min) if start + r * i not in vorhanden]
-        pro_tag[tag] = _bereiche(fehl, r)
+    pro_tag = {tag: _bereiche([t for t in sollzeiten(tag, raster_min, von, bis) if t not in vorhanden], r) for tag in tage}
     # systematisch: gleiches Uhrzeitfenster an mindestens N Tagen
     fenster = {}
     for tag, bs in pro_tag.items():

@@ -146,6 +146,286 @@ def test_streuung_zeitbereich_nur_mit_messungen(cfg):
     assert "(Messungen 14:10–24:00 UTC)" in f[0].text
 
 
+def _unruhig(zeiten, rng, stunden, db, sonst=0.2):
+    """Level that scatters by db at the given hours (UTC) of every day and by sonst during the rest of the day."""
+    return 10 + np.array([rng.normal(0, db if t.hour in stunden else sonst) for t in zeiten])
+
+
+def test_streuung_vergleicht_dieselben_uhrzeiten(cfg):
+    """A day measured from 14:50 on is compared with the evenings of the other days, not with whole days (from 0.3.0)."""
+    from enams.helfer import streuung
+    start = dt.datetime(2026, 12, 12, 14, 50, tzinfo=UTC)
+    zeiten = [t for t in _zeiten(start.date(), 6) if t >= start]
+    pegel = _unruhig(zeiten, np.random.default_rng(3), range(15, 24), 1.2)            # every evening is restless
+    erster, *ganze = streuung.tageswerte(zeiten, pegel, 10, 36)
+    assert erster.tag == start.date() and erster.vergleichstage == 6
+    assert erster.streuung >= 2.5 * np.median([w.streuung for w in ganze])            # against whole days it would stand out
+    assert streuung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel))) == []
+
+    abend = np.array([t.date() == start.date() for t in zeiten])
+    pegel[abend] = 10 + np.random.default_rng(4).normal(0, 4, abend.sum())            # clearly worse than the other evenings
+    k = _kontext(cfg, zeiten, _band(zeiten, pegel))
+    f = streuung.pruefe(k)
+    assert streuung.pruefe(k, min_days=7) == []                                       # only six evenings to compare
+    assert [x.spans for x in f] == [[(start, dt.datetime(2026, 12, 13, tzinfo=UTC))]]
+    band = f[0].kennzahlen["bereiche"][0]
+    assert band["streuung_db"] > 3 and 0.9 < band["typisch_db"] < 1.6                 # typical evening, whole days are at 0.3 dB
+    assert "(Messungen 14:50–24:00 UTC)" in f[0].text and "denselben Uhrzeiten anderer Tage" in f[0].text
+    assert "zu denselben Uhrzeiten" in f[0].gliederung[0]["text"]
+
+
+def test_streuung_in_ruhiger_tageszeit(cfg):
+    """The last day ends at 09:00: more scatter than in the other nights counts, even if every day is that restless later."""
+    from enams.helfer import streuung
+    ende = dt.datetime(2026, 12, 17, 9, tzinfo=UTC)
+    zeiten = [t for t in _zeiten(dt.date(2026, 12, 12), 6) if t < ende]
+    pegel = _unruhig(zeiten, np.random.default_rng(3), range(9, 24), 1.5)
+    nacht = np.array([t.date() == ende.date() for t in zeiten])
+    pegel[nacht] = 10 + np.random.default_rng(4).normal(0, 1.4, nacht.sum())
+    *ganze, letzter = streuung.tageswerte(zeiten, pegel, 10, 36)
+    assert letzter.streuung < 2.5 * np.median([w.streuung for w in ganze])            # against whole days it would be missed
+    f = streuung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert [x.spans for x in f] == [[(dt.datetime(2026, 12, 17, tzinfo=UTC), ende)]] and "(Messungen 00:00–09:00 UTC)" in f[0].text
+
+
+def test_streuung_bezug_nachgerechnet():
+    """Reference recalculated without the matrix: partial first and last day, gap during a day, one day with few values."""
+    from enams.helfer import streuung
+
+    def tag(n, stunde=0, minute=0):
+        return dt.datetime(2026, 11, 22 + n, stunde, minute, tzinfo=UTC)
+
+    fehlt = [(tag(1), tag(1, 14, 50)), (tag(3, 8), tag(3, 12)), (tag(4, 5), tag(4, 23)), (tag(6, 7), tag(7))]
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 6) if not any(a <= t < b for a, b in fehlt)]
+    pegel = np.random.default_rng(5).normal(10, 1, len(zeiten))
+    pegel[200] = np.nan
+    diffs = {}
+    for i in range(1, len(zeiten)):
+        if zeiten[i] - zeiten[i - 1] == dt.timedelta(minutes=10) and not np.isnan(pegel[i] - pegel[i - 1]):
+            diffs.setdefault(zeiten[i].date(), {})[zeiten[i].time()] = pegel[i] - pegel[i - 1]
+
+    def streuung_von(werte):
+        return 1.4826 * np.median(np.abs(np.array(werte) - np.median(werte))) / np.sqrt(2)
+
+    ergebnis = streuung.tageswerte(zeiten, pegel, 10, 36)
+    assert [w.tag for w in ergebnis] == [d for d, x in diffs.items() if len(x) >= 36] and len(ergebnis) == 5
+    for w in ergebnis:
+        gleiche = [[x for uhr, x in tageszeiten.items() if uhr in diffs[w.tag]] for tageszeiten in diffs.values()]
+        gleiche = [x for x in gleiche if len(x) >= 36]
+        assert w.vergleichstage == len(gleiche)
+        assert w.streuung == pytest.approx(streuung_von(list(diffs[w.tag].values())))
+        assert w.typisch == pytest.approx(np.median([streuung_von(x) for x in gleiche]))
+    assert (ergebnis[0].beginn, ergebnis[0].ende) == (tag(1, 14, 50), tag(2))
+    assert (ergebnis[1].beginn, ergebnis[1].ende) == (tag(2), tag(3))
+    assert (ergebnis[-1].beginn, ergebnis[-1].ende) == (tag(6), tag(6, 7))
+
+
+def test_streuung_mit_anderem_messraster():
+    """A step that does not divide the day (7 min) and a grid that does not start at 00:00: exact measuring times."""
+    from enams.helfer import streuung
+    rng = np.random.default_rng(5)
+    zeiten = _zeiten(dt.date(2026, 11, 23), 3, raster_min=7)                          # last measurements 23:55, 23:57, 23:52
+    w = streuung.tageswerte(zeiten, rng.normal(10, 1, len(zeiten)), 7, 36)
+    assert [x.vergleichstage for x in w] == [3, 3, 3]
+    assert [f"{x.ende:%d. %H:%M}" for x in w] == ["24. 00:00", "25. 00:00", "25. 23:59"]
+    versetzt = [t + dt.timedelta(minutes=5) for t in _zeiten(dt.date(2026, 11, 23), 3)[89:]]                # from 14:55 on
+    w = streuung.tageswerte(versetzt, rng.normal(10, 1, len(versetzt)), 10, 36)
+    assert [f"{x.beginn:%d. %H:%M}" for x in w] == ["23. 14:55", "24. 00:05", "25. 00:05"] and w[0].vergleichstage == 3
+
+
+def test_streuung_ohne_vergleichbare_tage(cfg):
+    """Three days without common times of day: neither a finding nor "no finding", the period counts as too short."""
+    from enams import mindestdauer
+    from enams.helfer import streuung
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 3) if (t.hour >= 14) == (t.day == 23)]                # evening, morning, morning
+    pegel = np.full(len(zeiten), 10.0)
+    abend = np.array([t.day == 23 for t in zeiten])
+    pegel[abend] += np.random.default_rng(3).normal(0, 5, abend.sum())
+    k = _kontext(cfg, zeiten, _band(zeiten, pegel))
+    assert streuung.pruefe(k) == []
+    grund = mindestdauer.zu_kurz(k)["ERHOEHTE_STREUUNG"]
+    assert grund == "zu kurzer Zeitraum: Tage mit genug Messwerten zu denselben Uhrzeiten 2, nötig 3"
+    ganz = _zeiten(dt.date(2026, 11, 23), 3)
+    assert "ERHOEHTE_STREUUNG" not in mindestdauer.zu_kurz(_kontext(cfg, ganz, _band(ganz, np.full(len(ganz), 10.0))))
+
+
+def _springend(zeiten, *stufen, sonst=0.0):
+    """Quiet level (scatter sonst) that jumps up and down with every measurement in the given parts (from, to, height in dB)."""
+    pegel = 10 + np.random.default_rng(3).normal(0, sonst, len(zeiten))
+    for von, bis, hub in stufen:
+        for i, t in enumerate(zeiten):
+            if von <= t < bis:
+                pegel[i] = 10 + hub * (-1) ** i
+    return pegel
+
+
+def _utc(tag, stunde=0, minute=0):
+    return dt.datetime(2026, 11, tag, stunde, minute, tzinfo=UTC)
+
+
+def test_streuung_unruhe_weniger_stunden(cfg):
+    """Six restless hours hardly change the value of the day; the check of sections finds them with begin and end (from 0.3.0)."""
+    from enams.helfer import streuung
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    pegel = _springend(zeiten, (_utc(25, 12), _utc(25, 18), 4))
+    assert max(w.streuung for w in streuung.tageswerte(zeiten, pegel, 10, 36)) < 0.1
+    k = _kontext(cfg, zeiten, _band(zeiten, pegel))
+    f = streuung.pruefe(k)
+    assert [(x.kategorie, x.spans) for x in f] == [("ERHOEHTE_STREUUNG", [(_utc(25, 12), _utc(25, 18))])]
+    band = f[0].kennzahlen["bereiche"][0]
+    assert band["streuung_db"] == pytest.approx(1.4826 * 8 / np.sqrt(2), abs=0.2) and band["typisch_db"] < 0.2    # jumps of 8 dB
+    assert "am 25.11. etwa von 12:00 bis 18:00 UTC" in f[0].text and "denselben Uhrzeiten anderer Tage" in f[0].text
+    assert "Gewitter" not in f[0].text                                                # 80 m, but most of it in daylight
+    for aus in ({"section_hours": 0}, {"section_factor": 999}, {"min_days": 6}, {"min_db": 9}):
+        assert streuung.pruefe(k, **aus) == []
+    assert [x.spans for x in streuung.pruefe(k, section_hours=0.3, min_pairs=1)] == [f[0].spans]      # sections of two measurements
+
+
+def test_streuung_unruhe_ueber_mitternacht(cfg):
+    """One finding across midnight; on low bands natural causes are possible at night, so it is not rated as a source."""
+    from enams.helfer import streuung
+    from enams.stoerbilder import ist_stoerer
+    from enams.wissen import lade_katalog
+    katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    pegel = _springend(zeiten, (_utc(25, 21), _utc(26, 3), 4))
+    gegenueber = {**STANDORT, "lon": STANDORT["lon"] - 180}                           # there it is daytime
+    for lo_hz, standort, nachts in ((3.5e6, STANDORT, True), (7.0e6, STANDORT, True), (10.1e6, STANDORT, False),
+                                    (18.1e6, STANDORT, False), (3.5e6, gegenueber, False), (3.5e6, None, False)):
+        f = streuung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel, lo_hz=lo_hz), standort=standort))
+        assert [x.spans for x in f] == [[(_utc(25, 21), _utc(26, 3))]]
+        assert "etwa vom 25.11. 21:00 bis 26.11. 03:00 UTC" in f[0].text
+        assert ("auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet"
+                in f[0].text) == nachts and len(f[0].gliederung) == 2 + nachts
+        assert f[0].kennzahlen.get("relevant") is (False if nachts else None) and ist_stoerer(f[0], katalog) != nachts
+
+
+def test_streuung_nur_nachts(cfg):
+    """Restless almost only in the dark: at most a quarter of the time by daylight (sun up from about 06:40 to 15:20 UTC), or
+    hardly restless there. The second rule is for whole days, which can stand out just because of their two nights."""
+    from enams.helfer import streuung
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+
+    def funde(*stufen, baender=(3.5e6,), zeiten=zeiten):
+        pegel = _springend(zeiten, *stufen, sonst=0.2)
+        f = streuung.pruefe(_kontext(cfg, zeiten, [s for lo in baender for s in _band(zeiten, pegel, lo_hz=lo)]))
+        return [(x.kennzahlen.get("relevant", True), x.spans[0], x.text) for x in f]
+
+    for von, bis, stoerer in ((14, 22, False), (12, 20, True), (25, 32, False), (26, 34, True)):          # until 08:00 and 10:00
+        (relevant, bereich, _), = funde(tuple(_utc(25) + dt.timedelta(hours=h) for h in (von, bis)) + (4,))
+        assert relevant is stoerer and bereich[1] - bereich[0] >= dt.timedelta(hours=bis - von, minutes=-10)
+
+    naechte, tag = ((_utc(25), _utc(25, 7), 4), (_utc(25, 16), _utc(26), 4)), (_utc(25), _utc(26))
+    (relevant, bereich, text), = funde(*naechte)
+    assert (relevant, bereich) == (False, tag) and "schwankt am 25.11. nachts stark" in text
+    for hub, stoerer in ((0.3, False), (1.5, True)):                                                      # and by day in between
+        (relevant, bereich, text), = funde(*naechte, (_utc(25, 7), _utc(25, 16), hub))
+        assert (relevant, bereich) == (stoerer, tag) and ("nachts" in text.lower()) is not stoerer
+
+    unten, oben = sorted(funde(*naechte, baender=(3.5e6, 7.0e6, 18.1e6)))                                 # one finding each
+    assert unten[:2] == (False, tag) and "(3,50–3,51 MHz" in unten[2] and ", 7,00–7,01 MHz" in unten[2] and "auf diesen Bändern" in unten[2]
+    assert oben[:2] == (True, tag) and "(18,10–18,11 MHz" in oben[2]
+
+    ab = [t for t in zeiten if t >= _utc(23, 14, 50)]                                                     # an evening is no whole day
+    (relevant, bereich, text), = funde((_utc(23, 14, 50), _utc(24), 4), zeiten=ab)
+    assert (relevant, bereich) == (False, (_utc(23, 14, 50), _utc(24))) and "(Messungen 14:50–24:00 UTC) nachts" in text
+
+
+def test_streuung_tag_und_abschnitt(cfg):
+    """A day that stands out as a whole is not reported again; other days of the band and other bands are still checked. Each
+    part of a band that is restless on its own is one finding."""
+    from enams.helfer import streuung
+    zeiten = _zeiten(dt.date(2026, 11, 23), 6)
+    pegel = _springend(zeiten, (_utc(27, 16), _utc(27, 22), 4))
+    tag = np.array([t.date() == dt.date(2026, 11, 25) for t in zeiten])
+    pegel[tag] = 10 + np.random.default_rng(3).normal(0, 3, tag.sum())
+    zweimal = _springend(zeiten, (_utc(25, 16), _utc(25, 22), 4), (_utc(27, 2), _utc(27, 8), 4))
+    k = _kontext(cfg, zeiten, _band(zeiten, pegel) + _band(zeiten, zweimal, lo_hz=18.1e6))
+    assert sorted((x.kennzahlen["von_mhz"], x.spans[0]) for x in streuung.pruefe(k)) == [
+        (3.5, (_utc(25), _utc(26))), (3.5, (_utc(27, 16), _utc(27, 22))),
+        (18.1, (_utc(25, 16), _utc(25, 22))), (18.1, (_utc(27, 2), _utc(27, 8)))]
+    assert [x.spans for x in streuung.pruefe(k, section_factor=999)] == [[(_utc(25), _utc(26))]]      # whole days have their own factor
+
+
+def test_streuung_beginn_und_ende(cfg):
+    """What counts as a large jump lies between the typical and the measured scatter: a weak prelude does not belong to the
+    range, a weaker end does. Next to a gap the range reaches to the last measurement."""
+    from enams.helfer import streuung
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    pegel = _springend(zeiten, (_utc(25, 12), _utc(25, 14), 0.5), (_utc(25, 14), _utc(25, 19), 4), (_utc(25, 19), _utc(25, 20), 1), sonst=0.3)
+    f = streuung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    assert [x.spans for x in f] == [[(_utc(25, 14), _utc(25, 19, 50))]]              # the last jump back is only 1 dB
+    for luecke in ((_utc(25, 8), _utc(25, 12)), (_utc(25, 18), _utc(25, 22))):
+        rest = [t for t in zeiten if not luecke[0] <= t < luecke[1]]
+        pegel = _springend(rest, (_utc(25, 12), _utc(25, 18), 4))
+        f = streuung.pruefe(_kontext(cfg, rest, _band(rest, pegel)))
+        assert [x.spans for x in f] == [[(_utc(25, 12), _utc(25, 18))]]
+
+
+def test_streuung_nur_nachts_gemessen(cfg):
+    """Three nights measured from 20:00 to 04:00: no day has enough values, but the nights can be compared with each other."""
+    from enams import mindestdauer
+    from enams.helfer import streuung
+    naechte = [t for t in _zeiten(dt.date(2026, 11, 23), 6) if any(_utc(d, 20) <= t < _utc(d + 1, 4) for d in (23, 25, 27))]
+    pegel = np.full(len(naechte), 10.0)
+    dritte = np.array([t >= _utc(27) for t in naechte])
+    pegel[dritte] += np.random.default_rng(3).normal(0, 4, dritte.sum())
+    assert streuung.tageswerte(naechte, pegel, 10, 36) == []
+    k = _kontext(cfg, naechte, _band(naechte, pegel))
+    f = streuung.pruefe(k)
+    assert len(f) == 1 and f[0].spans[0][0] >= _utc(27, 20) and f[0].spans[0][1] <= _utc(28, 4)
+    assert "ERHOEHTE_STREUUNG" not in mindestdauer.zu_kurz(k)
+    nur_tage, ganz = {**cfg, "streuung": {**cfg["streuung"], "section_hours": 0}}, _zeiten(dt.date(2026, 11, 23), 3)
+    assert "Uhrzeiten 0, nötig 3" in mindestdauer.zu_kurz(_kontext(nur_tage, naechte, _band(naechte, pegel)))["ERHOEHTE_STREUUNG"]
+    assert "ERHOEHTE_STREUUNG" not in mindestdauer.zu_kurz(_kontext(nur_tage, ganz, _band(ganz, np.full(len(ganz), 10.0))))
+    zwei = [t for t in naechte if t < _utc(27)]
+    k = _kontext(cfg, zwei, _band(zwei, pegel[:len(zwei)]))
+    assert streuung.pruefe(k) == [] and "Uhrzeiten 2, nötig 3" in mindestdauer.zu_kurz(k)["ERHOEHTE_STREUUNG"]
+
+
+def test_streuung_abschnitte_nachgerechnet():
+    """Sections recalculated without the matrix, with gaps and a step of 20 min: values, comparable days and places."""
+    from enams.helfer import streuung
+    fehlt = [(_utc(23), _utc(23, 14, 40)), (_utc(24, 22), _utc(25, 1)), (_utc(26, 7), _utc(26, 11)),
+             (_utc(24, 7), _utc(24, 8, 20)), (_utc(28, 9), _utc(28, 10, 20))]             # equally long, at different times
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 6, raster_min=20) if not any(a <= t < b for a, b in fehlt)]
+    pegel = np.random.default_rng(5).normal(10, 1, len(zeiten))
+    schritt = dt.timedelta(minutes=20)
+    diffs = {t: pegel[i] - pegel[i - 1] for i, t in enumerate(zeiten) if i and t - zeiten[i - 1] == schritt}
+
+    def streuung_von(werte):
+        return 1.4826 * np.median(np.abs(np.array(werte) - np.median(werte))) / np.sqrt(2)
+
+    erwartet = {}
+    for n in range(6 * 24 // 2):                                                      # every 2 h
+        beginn = _utc(23) + dt.timedelta(hours=2 * n)
+        da = [i for i in range(24) if beginn + i * schritt in diffs]
+        je_tag = [[diffs[t] for t in (beginn + dt.timedelta(days=d) + i * schritt for i in da) if t in diffs] for d in range(-6, 7)]
+        werte = [streuung_von(x) for x in je_tag if len(x) >= 18]
+        if len(da) >= 18:
+            erwartet[6 * n] = (streuung_von(je_tag[6]), np.median(werte), len(werte))
+    ergebnis = streuung.abschnitte(streuung.differenzen(zeiten, pegel, 20)[0], 24, 6, 18)
+    assert [a.von for a in ergebnis] == list(erwartet) and len(erwartet) > 50
+    for a in ergebnis:
+        assert (a.streuung, a.typisch, a.vergleichstage) == pytest.approx(erwartet[a.von])
+    pegel = _springend(zeiten, (_utc(27, 10), _utc(27, 16), 4), sonst=0.2)
+    f = streuung.unruhige_zeiten(zeiten, pegel, 20, {**streuung.STANDARD, "min_pairs": 18}, set())
+    assert [(w.beginn, w.ende) for w in f] == [(_utc(27, 10), _utc(27, 16))]
+
+
+def test_streuung_kern():
+    """Part in which the large values outnumber the others the most, compared with all possible parts."""
+    from enams.helfer import streuung
+    rng = np.random.default_rng(1)
+    for _ in range(300):
+        x = rng.choice([0.0, 2.0, np.nan], rng.integers(1, 12), p=[0.45, 0.45, 0.1])
+        x[rng.integers(0, len(x))] = 2.0
+        punkte = np.where(np.isnan(x), 0, np.where(x > 1, 1, -1))
+        i, j = streuung.kern(x, 1)
+        assert x[i] == x[j] == 2.0
+        assert punkte[i:j + 1].sum() == max(punkte[a:b].sum() for a in range(len(x)) for b in range(a + 1, len(x) + 1))
+
+
 # ---------- sprung (M11, F10) ----------
 
 def test_sprung_dauerhaft_aber_nicht_ereignis(cfg):
