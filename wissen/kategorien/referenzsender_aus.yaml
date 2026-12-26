@@ -19,8 +19,6 @@ abgrenzung:
 massnahmen:
   - keine am Standort; bei Häufung mit anderen Stationen vergleichen
 erkennung:
-  funktion: enams.erkenner.referenzsender_aus
-  helfer: dcf77
   status: umgesetzt
   parameter: [findings.transmitter_off_tolerance_db]
   liefert: [Zeitbereiche, Trägerpegel]

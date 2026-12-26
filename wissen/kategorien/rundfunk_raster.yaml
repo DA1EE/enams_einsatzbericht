@@ -22,8 +22,6 @@ abgrenzung:
 massnahmen:
   - keine; im Bericht als Nutzsignal nennen
 erkennung:
-  funktion: enams.erkenner.rundfunk_raster
-  helfer: raster
   status: umgesetzt
   parameter: [raster.known]
   liefert: [Abstand in kHz, Anzahl Linien, Frequenzbereich]

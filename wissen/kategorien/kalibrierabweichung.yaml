@@ -15,8 +15,6 @@ abgrenzung: []
 massnahmen:
   - CAL_DATE und Software-Versionen (R_VERS, P_VERS) im Zeitraum vergleichen
 erkennung:
-  funktion: enams.erkenner.kalibrierabweichung
-  helfer: kalibrierung
   status: umgesetzt
   verfahren: >-
     Nur mit Zugriff auf die Gerätedatenbank und nur für Tagesdateien, die das Gerät selbst exportiert hat: je Tag vier

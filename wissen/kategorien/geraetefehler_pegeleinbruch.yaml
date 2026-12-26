@@ -22,8 +22,6 @@ massnahmen:
   - V_Antenna und Umweltdaten des Zeitraums prüfen
   - Verkabelung und Antenne am Standort kontrollieren
 erkennung:
-  funktion: enams.erkenner.geraetefehler
-  helfer: dcf77
   status: umgesetzt
   parameter: [findings.device_fault_drop_db]
   liefert: [Zeitbereiche, Abfall Träger in dB, Abfall Rauschen in dB]

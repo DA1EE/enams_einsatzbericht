@@ -33,8 +33,6 @@ massnahmen:
   - denselben Zeitraum an einer anderen ENAMS-Station ansehen; ändert sich der Pegel dort ebenso, ist eine Quelle vor
     Ort unwahrscheinlich
 erkennung:
-  funktion: enams.erkenner.pegelsprung_dauerhaft
-  helfer: sprung
   status: umgesetzt
   verfahren: >-
     Je Band Residuum gegen den Median je Tageszeit; binäre Segmentierung mit Medianen (mindestens 24 h je Abschnitt).

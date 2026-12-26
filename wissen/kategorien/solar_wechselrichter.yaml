@@ -19,8 +19,6 @@ abgrenzung:
 massnahmen:
   - Tag/Nacht-Vergleich im Bericht; Abgleich mit Wetter und Gerätebuch-Merkmal Solaranlage
 erkennung:
-  funktion: enams.erkenner.solar_wechselrichter
-  helfer: tagesgang
   status: umgesetzt
   verfahren: >-
     Je Band Median tagsüber (Sonnenhöhe über 5°) minus nachts (unter −6°) und Korrelation des Pegels mit dem Sinus

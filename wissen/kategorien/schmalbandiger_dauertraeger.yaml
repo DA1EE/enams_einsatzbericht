@@ -26,8 +26,6 @@ massnahmen:
   - Frequenz notieren und mit Kategorien anderer Einsätze vergleichen
   - Linien ohne Eintrag recherchieren und in die Frequenzliste (wissen/frequenzliste.yaml) aufnehmen
 erkennung:
-  funktion: enams.erkenner.schmalbandiger_dauertraeger
-  helfer: dauertraeger
   status: umgesetzt
   verfahren: >-
     Je Tag Rauschboden als Median von 64 Bins, ein Bin ist aktiv bei 6 dB darüber; Anteil aktiver Messungen je Bin

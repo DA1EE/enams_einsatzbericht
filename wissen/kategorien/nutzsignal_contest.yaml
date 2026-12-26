@@ -17,7 +17,6 @@ abgrenzung:
 massnahmen:
   - Contest im Bericht nennen; Bewertung auf den Rauschboden stützen
 erkennung:
-  funktion: enams.erkenner.nutzsignal_contest
   status: geplant
   verfahren: >-
     Anzahl schmaler Spitzen je Band und Messzeitpunkt zählen und mit Werktagen vergleichen; mit einem

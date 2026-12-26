@@ -18,8 +18,6 @@ abgrenzung:
 massnahmen:
   - Häufigkeit über die Woche beobachten
 erkennung:
-  funktion: enams.erkenner.kurzer_breitbandimpuls
-  helfer: breitband
   status: umgesetzt
   verfahren: >-
     Übersicht des gesamten Messbereichs ab 1,5 MHz ohne Rundfunkbänder (Median je 30-kHz-Block); Residuum gegen den

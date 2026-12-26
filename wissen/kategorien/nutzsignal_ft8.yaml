@@ -17,7 +17,6 @@ abgrenzung:
 massnahmen:
   - keine; im Bericht als Nutzsignal kennzeichnen
 erkennung:
-  funktion: enams.erkenner.nutzsignal_ft8
   status: geplant
   verfahren: Pegel im FT8-Bereich gegen den Median des übrigen Bandes vergleichen.
   parameter: [ft8_khz]

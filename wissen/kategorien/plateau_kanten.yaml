@@ -22,8 +22,6 @@ abgrenzung:
 massnahmen:
   - Kanten gegen VDSL-Bandplan prüfen; Powerline-Adapter im eigenen Haus und in der Nachbarschaft abschalten lassen
 erkennung:
-  funktion: enams.erkenner.plateau_kanten
-  helfer: kanten
   status: umgesetzt
   verfahren: >-
     Je Tag Median der Übersicht (30-kHz-Blöcke, dB über Rural) ab 1,5 MHz; Kanten aus Median 3 Blöcke danach minus davor

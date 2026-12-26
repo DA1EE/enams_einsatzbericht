@@ -14,8 +14,6 @@ abgrenzung: []
 massnahmen:
   - Koordinaten und Land im Gerätebuch nachtragen
 erkennung:
-  funktion: enams.erkenner.standort_unbekannt
-  helfer: standort
   status: umgesetzt
   parameter: [standort_default]
   liefert: [Ersatzstandort]

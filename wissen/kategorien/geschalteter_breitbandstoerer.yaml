@@ -29,8 +29,6 @@ massnahmen:
   - Wochenvergleich auf Wiederholung nach Wochentag und Uhrzeit prüfen
   - Zeiten mit Anwohnern oder Betreibern abgleichen
 erkennung:
-  funktion: enams.erkenner.geschalteter_breitbandstoerer
-  helfer: aenderung
   status: umgesetzt
   verfahren: >-
     Je Band Median über die Bins je Messzeitpunkt bilden (Rauschboden); Sprünge größer als ein Schwellwert

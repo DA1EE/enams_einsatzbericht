@@ -22,8 +22,6 @@ abgrenzung:
 massnahmen:
   - Beginn mit der Dämmerungstabelle vergleichen; Leuchten in der Umgebung abschalten lassen (Netzbetreiber, Gemeinde)
 erkennung:
-  funktion: enams.erkenner.daemmerungsstoerer
-  helfer: tagesgang
   status: umgesetzt
   verfahren: >-
     Je Band Median nachts (Sonnenhöhe unter −6°) minus tagsüber (über 5°); ab 3 dB je Tag im Fenster um den

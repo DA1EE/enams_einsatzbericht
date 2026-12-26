@@ -39,8 +39,6 @@ massnahmen:
     Bei Verdacht auf Ethernet: Netzwerkgeräte einzeln für mindestens 30 Minuten abschalten und die Zeiten als Eingriff
     eintragen; Abhilfe mit Klappferriten an beiden Kabelenden oder geschirmten Kabeln versuchen
 erkennung:
-  funktion: enams.erkenner.rasterstoerer
-  helfer: raster
   status: umgesetzt
   parameter: [raster.min_khz, raster.max_khz, raster.threshold_db, raster.min_teeth, raster.min_coherence,
               raster.weight_cap, raster.fundamental_advantage, raster.max_divisor, raster.max_gap_khz, raster.max_chance_probability, raster.window_khz,

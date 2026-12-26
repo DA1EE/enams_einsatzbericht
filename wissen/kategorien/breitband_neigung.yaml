@@ -19,8 +19,6 @@ abgrenzung:
 massnahmen:
   - mit Tages- und Wochenmuster vergleichen; im eigenen Haus Sicherungen nacheinander abschalten
 erkennung:
-  funktion: enams.erkenner.breitband_neigung
-  helfer: breitband
   status: umgesetzt
   verfahren: >-
     Je Messung Regressionsgerade dB über Rural gegen log10 f (ab 1,5 MHz, ohne Rundfunkbänder); Merkmal für Tage mit

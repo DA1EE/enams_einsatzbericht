@@ -29,8 +29,6 @@ massnahmen:
   - dieselbe Zeit an einer anderen ENAMS-Station ansehen; ist es dort ebenso unruhig, ist eine Quelle vor Ort
     unwahrscheinlich
 erkennung:
-  funktion: enams.erkenner.erhoehte_streuung
-  helfer: streuung
   status: umgesetzt
   verfahren: >-
     Je Band und Tag MAD der Differenzen aufeinanderfolgender Messungen durch √2; Merkmal je Tag (alle auffälligen

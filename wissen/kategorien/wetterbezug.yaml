@@ -21,8 +21,6 @@ abgrenzung:
 massnahmen:
   - Zeitraum mit mehr Wetterwechseln auswerten; bei Regenbezug Netzbetreiber auf Leitungen hinweisen
 erkennung:
-  funktion: enams.erkenner.wetter_bezug
-  helfer: wetterbezug
   status: umgesetzt
   verfahren: >-
     Stundenwerte: Residuum des Bandpegels gegen den Median je Tageszeit, Residuum der Wettergröße gegen den Median je

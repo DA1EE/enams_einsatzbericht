@@ -22,8 +22,6 @@ abgrenzung:
 massnahmen:
   - Muster im Bericht mit Wochentagen und Uhrzeiten nennen
 erkennung:
-  funktion: enams.erkenner.wiederkehrender_stoerer
-  helfer: tagesgang
   status: umgesetzt
   verfahren: >-
     Je Band das mittlere Tagesprofil in Ortszeit, als Ring über Mitternacht hinweg: gesucht ist das Fenster, das sich

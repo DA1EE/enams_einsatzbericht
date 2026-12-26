@@ -4,12 +4,12 @@ import datetime as dt, warnings
 from dataclasses import dataclass, field
 import numpy as np
 from ..dcf77 import bewertung as dcf_bewertung
-from ..erkenner import Kontext
+from ..erkenner import Kontext, erkenne
 from ..merkmale import Merkmal
 from ..modell import sollzeiten
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc
 from ..quellen.geraetebuch import umfeld_wert
-from ..wissen import Kategorie, erkenne
+from ..wissen import Kategorie
 from ..stoerbilder import ist_doppelmeldung, ist_stoerer, verknuepfe_doppelmeldungen
 from ..zeitreihen import bandmedian, vereinigen
 from .daten import Berichtsdaten

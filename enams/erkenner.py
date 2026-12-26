@@ -1,16 +1,14 @@
-"""Erkennungsfunktionen je Kategorie des Wissenskatalogs.
+"""Erkennung: der Kontext mit den Messdaten eines Zeitraums und der Lauf aller Analyse-Helfer darüber.
 
-Jede Funktion gehört zu genau einer Kategorie und ruft den versionierten Analyse-Helfer auf, der sie
-analytisch prüft (enams/helfer). Der Katalogeintrag (wissen/kategorien/<schluessel>.yaml) nennt Funktion
-und Helfer. Name und Version des Helfers stehen an jedem Merkmal.
+Welcher Helfer welche Kategorie des Wissenskatalogs prüft, steht nur beim Helfer selbst (enams/helfer). Name und Version des
+Helfers stehen an jedem Merkmal.
 """
 from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 import pandas as pd
-from .helfer import luecken, dcf77_pruefung, zeitversatz as h_zeitversatz, kalibrierung, standort, raster, eingriffe, aenderung, linien
-from .helfer import tagesgang, wochengang, streuung, sprung, wetterbezug, breitband, kanten, dauertraeger
-from .wissen import erkenner
+from .helfer import je_kategorie
+from .merkmale import Merkmal, nummerieren
 
 
 @dataclass
@@ -46,130 +44,14 @@ class Kontext:
     verworfen: dict[str, list[dict]] = field(default_factory=dict)    # gefundene Änderungen, die kein Merkmal wurden, mit Grund
 
 
-def _nur(merkmale, schluessel):
-    return [f for f in merkmale if f.kategorie == schluessel]
-
-
-@erkenner("KEINE_MESSDATEN")
-def keine_messdaten(k: Kontext):
-    return _nur(luecken.pruefe(k), "KEINE_MESSDATEN")
-
-
-@erkenner("SYSTEMATISCHE_LUECKE")
-def systematische_luecke(k: Kontext):
-    return _nur(luecken.pruefe(k), "SYSTEMATISCHE_LUECKE")
-
-
-@erkenner("GERAETEFEHLER_PEGELEINBRUCH")
-def geraetefehler(k: Kontext):
-    return _nur(dcf77_pruefung.pruefe(k), "GERAETEFEHLER_PEGELEINBRUCH")
-
-
-@erkenner("REFERENZSENDER_AUS")
-def referenzsender_aus(k: Kontext):
-    return _nur(dcf77_pruefung.pruefe(k), "REFERENZSENDER_AUS")
-
-
-@erkenner("DCF77_BANDBREITENABWEICHUNG")
-def dcf77_bandbreitenabweichung(k: Kontext):
-    return _nur(dcf77_pruefung.pruefe(k), "DCF77_BANDBREITENABWEICHUNG")
-
-
-@erkenner("ZEITVERSATZ_MSTART")
-def zeitversatz(k: Kontext):
-    return h_zeitversatz.pruefe(k)
-
-
-@erkenner("KALIBRIERABWEICHUNG")
-def kalibrierabweichung(k: Kontext):
-    return kalibrierung.pruefe(k)
-
-
-@erkenner("STANDORT_UNBEKANNT")
-def standort_unbekannt(k: Kontext):
-    return standort.pruefe(k)
-
-
-@erkenner("RASTERSTOERER")
-def rasterstoerer(k: Kontext):
-    return _nur(raster.pruefe(k), "RASTERSTOERER")
-
-
-@erkenner("RUNDFUNK_RASTER")
-def rundfunk_raster(k: Kontext):
-    return _nur(raster.pruefe(k), "RUNDFUNK_RASTER")
-
-
-@erkenner("EINGRIFF_WIRKUNG")
-def eingriff_wirkung(k: Kontext):
-    return eingriffe.pruefe(k)
-
-
-@erkenner("GESCHALTETER_BREITBANDSTOERER")
-def geschalteter_breitbandstoerer(k: Kontext):
-    return aenderung.pruefe(k)
-
-
-@erkenner("OBERWELLEN_TAKTFREQUENZ")
-def oberwellen_taktfrequenz(k: Kontext):
-    return linien.pruefe(k)
-
-
-@erkenner("SOLAR_WECHSELRICHTER")
-def solar_wechselrichter(k: Kontext):
-    return _nur(tagesgang.pruefe(k), "SOLAR_WECHSELRICHTER")
-
-
-@erkenner("DAEMMERUNGSSTOERER")
-def daemmerungsstoerer(k: Kontext):
-    return _nur(tagesgang.pruefe(k), "DAEMMERUNGSSTOERER")
-
-
-@erkenner("WIEDERKEHRENDER_STOERER")
-def wiederkehrender_stoerer(k: Kontext):
-    return _nur(tagesgang.pruefe(k), "WIEDERKEHRENDER_STOERER")
-
-
-@erkenner("WOCHENMUSTER")
-def wochenmuster(k: Kontext):
-    return wochengang.pruefe(k)
-
-
-@erkenner("ERHOEHTE_STREUUNG")
-def erhoehte_streuung(k: Kontext):
-    return streuung.pruefe(k)
-
-
-@erkenner("PEGELSPRUNG_DAUERHAFT")
-def pegelsprung_dauerhaft(k: Kontext):
-    return sprung.pruefe(k)
-
-
-@erkenner("WETTERBEZUG")
-def wetter_bezug(k: Kontext):
-    return wetterbezug.pruefe(k)
-
-
-@erkenner("KURZER_BREITBANDIMPULS")
-def kurzer_breitbandimpuls(k: Kontext):
-    return _nur(breitband.pruefe(k), "KURZER_BREITBANDIMPULS")
-
-
-@erkenner("BREITBAND_EREIGNIS")
-def breitband_ereignis(k: Kontext):
-    return _nur(breitband.pruefe(k), "BREITBAND_EREIGNIS")
-
-
-@erkenner("BREITBAND_NEIGUNG")
-def breitband_neigung(k: Kontext):
-    return _nur(breitband.pruefe(k), "BREITBAND_NEIGUNG")
-
-
-@erkenner("PLATEAU_KANTEN")
-def plateau_kanten(k: Kontext):
-    return kanten.pruefe(k)
-
-
-@erkenner("SCHMALBANDIGER_DAUERTRAEGER")
-def schmalbandiger_dauertraeger(k: Kontext):
-    return dauertraeger.pruefe(k)
+def erkenne(katalog: dict, kontext: Kontext) -> list[Merkmal]:
+    """Alle umgesetzten Kategorien des Katalogs prüfen, jeder Helfer läuft einmal. Welche Kategorien nicht prüfbar waren, steht
+    danach mit Grund in kontext.nicht_geprueft."""
+    zustaendig = je_kategorie()
+    je = {s: [] for s, k in katalog.items() if k.status == "umgesetzt" and s in zustaendig}
+    # in the order of the catalogue: raster runs before dauertraeger, which otherwise would start the comb search itself
+    for h in {zustaendig[s].name: zustaendig[s] for s in je}.values():
+        for f in h.funktion(kontext):
+            if f.kategorie in je:
+                je[f.kategorie].append(f)
+    return nummerieren([f for merkmale in je.values() for f in merkmale])   # findings of the same start in the order of the catalogue

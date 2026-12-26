@@ -16,8 +16,6 @@ abgrenzung: []
 massnahmen:
   - Zeitzoneneinstellung des Geräts prüfen
 erkennung:
-  funktion: enams.erkenner.zeitversatz
-  helfer: zeitversatz
   status: umgesetzt
   verfahren: >-
     Nur mit Zugriff auf die Gerätedatenbank: Versatz je Messung, gemeldet wird jede Änderung gegenüber der Messung davor.

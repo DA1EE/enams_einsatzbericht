@@ -22,8 +22,6 @@ abgrenzung:
 massnahmen:
   - Zeitraum mit den Gewitterstunden im Bericht (Abschnitt 6) und mit Blitzdaten vergleichen
 erkennung:
-  funktion: enams.erkenner.breitband_ereignis
-  helfer: breitband
   status: umgesetzt
   verfahren: >-
     Übersicht ab 1,5 MHz ohne Rundfunkbänder; Residuum gegen den Median je Block und Tageszeit (ab 5 Tagen, sonst gegen

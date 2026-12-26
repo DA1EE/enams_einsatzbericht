@@ -19,8 +19,6 @@ massnahmen:
   - Datenbank als Quelle verwenden, sie war bei Station 332 vollständig
   - Exportzeitpunkt am Gerät prüfen
 erkennung:
-  funktion: enams.erkenner.systematische_luecke
-  helfer: luecken
   status: umgesetzt
   parameter: [findings.systematic_min_days]
   liefert: [Uhrzeitfenster, Anzahl Tage]

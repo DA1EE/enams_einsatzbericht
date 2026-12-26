@@ -35,8 +35,6 @@ massnahmen:
   - zur Peilung die stärkste Linie im Langwellenbereich verwenden
   - Wochenvergleich auf Wiederholung nach Wochentag und Uhrzeit prüfen
 erkennung:
-  funktion: enams.erkenner.oberwellen_taktfrequenz
-  helfer: linien
   status: umgesetzt
   parameter: [linien.threshold_db, linien.min_measurements, linien.min_sync, linien.known_khz,
               linien.max_chance_probability, linien.max_chance_possible, linien.min_band_r,

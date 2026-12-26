@@ -51,11 +51,12 @@ def _gegenprobe(monkeypatch, cfg, ordner, conn):
 def _pruefe(cfg, ordner, probe):
     """Wie im Bericht: Tagesdatei lesen, Paare bilden, beide Helfer laufen lassen."""
     from enams.bericht.daten import kalibrier_paar
-    from enams.erkenner import Kontext, kalibrierabweichung, zeitversatz
+    from enams.erkenner import Kontext
+    from enams.helfer import kalibrierung, zeitversatz
     from enams.quellen.csv_dateien import lese_tageszip
     paar = kalibrier_paar(lese_tageszip(ordner / f"332_{TAG}.zip"), probe["stichproben"].get(TAG, {}))
     k = Kontext(cfg=cfg, tage=[TAG], raster_min=10, meta=probe["zeitversatz"], kalibrier_paare=[(TAG, *paar)] if paar else [])
-    return zeitversatz(k), kalibrierabweichung(k), k
+    return zeitversatz.pruefe(k), kalibrierung.pruefe(k), k
 
 
 def test_gegenprobe_uebereinstimmung(tmp_path, cfg, monkeypatch):
@@ -124,9 +125,9 @@ def test_stichproben_verteilt():
 
 def test_nicht_pruefbar_ist_kein_negatives_ergebnis(cfg):
     from conftest import WURZEL
-    from enams.erkenner import Kontext
+    from enams.erkenner import Kontext, erkenne
     from enams.protokoll import Eingriff
-    from enams.wissen import erkenne, ki_nicht_geprueft, ki_ohne_befund, lade_katalog
+    from enams.wissen import ki_nicht_geprueft, ki_ohne_befund, lade_katalog
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
     funk = Eingriff(332, dt.datetime(2026, 12, 1, tzinfo=UTC), "eingeschaltet", "Funk", funkbetrieb=True)
     k = Kontext(cfg=cfg, tage=[TAG], raster_min=10, eingriffe=[funk])
@@ -168,9 +169,9 @@ def test_zu_kurzer_zeitraum_ist_nicht_pruefbar(cfg, tage, erwartet):
     """Je Prüfung die Mindestdauer: darunter nicht prüfbar, ab ihr geprüft (Montag, 2026-11-23, als erster Tag)."""
     from types import SimpleNamespace
     from conftest import WURZEL
-    from enams.erkenner import Kontext
+    from enams.erkenner import Kontext, erkenne
     from enams.modell import Spektren
-    from enams.wissen import erkenne, lade_katalog
+    from enams.wissen import lade_katalog
     start = dt.datetime(2026, 11, 23, tzinfo=UTC)
     zeiten = [start + dt.timedelta(minutes=10 * i) for i in range(144 * tage)]
     rng = np.random.default_rng(1)

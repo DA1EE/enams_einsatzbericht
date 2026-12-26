@@ -1,4 +1,4 @@
-"""Wissensdatenbank: Katalog, Erkennungsfunktionen, Vorkommen und Historie."""
+"""Wissensdatenbank: Katalog, Zuordnung zu den Helfern, Vorkommen und Historie."""
 import datetime as dt
 import pandas as pd
 import pytest
@@ -23,11 +23,25 @@ def test_katalog_konsistent(katalog):
     assert len({k.farbe for k in stoerer}) == len(stoerer) == 16         # je Störer-Kategorie eine eigene Farbe (7k)
 
 
+def test_katalog_und_helfer_muessen_zusammenpassen(katalog):
+    """Only the helper names its categories; the catalogue must have an entry for each and know which ones are implemented."""
+    from dataclasses import replace
+    from enams.wissen import pruefe_katalog
+    def fehler(schluessel, **erkennung):
+        k = katalog[schluessel]
+        return pruefe_katalog({**katalog, schluessel: replace(k, erkennung={**k.erkennung, **erkennung})})
+    assert fehler("NUTZSIGNAL_FT8", status="umgesetzt") == ["NUTZSIGNAL_FT8: Status umgesetzt, aber kein Helfer prüft sie"]
+    assert fehler("RASTERSTOERER", status="geplant") == ["RASTERSTOERER: Status geplant, aber Helfer raster prüft sie"]
+    assert fehler("RASTERSTOERER", helfer="raster") == ["RASTERSTOERER: unbekannte Angaben unter erkennung: helfer"]
+    ohne = {s: replace(k, abgrenzung=[]) for s, k in katalog.items() if s != "WETTERBEZUG"}
+    assert pruefe_katalog(ohne) == ["WETTERBEZUG: Helfer wetterbezug prüft sie, aber der Katalogeintrag fehlt"]
+
+
 @pytest.mark.testdaten
 def test_kw48_mit_kategorien_und_historie(katalog, kw48_dcf_fenster, cfg, tmp_path):
     from enams.dcf77 import kennzahlen
-    from enams.erkenner import Kontext
-    from enams.wissen import erkenne, oeffne, speichere, historie, bewerte, ki_kontext
+    from enams.erkenner import Kontext, erkenne
+    from enams.wissen import oeffne, speichere, historie, bewerte, ki_kontext
     zeilen = []
     for sp in kw48_dcf_fenster.values():
         k = kennzahlen(sp)

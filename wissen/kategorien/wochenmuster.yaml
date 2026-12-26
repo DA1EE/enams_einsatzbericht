@@ -21,8 +21,6 @@ abgrenzung:
 massnahmen:
   - Betriebe im Umkreis und ihre Arbeitszeiten ermitteln; Feiertage beachten
 erkennung:
-  funktion: enams.erkenner.wochenmuster
-  helfer: wochengang
   status: umgesetzt
   verfahren: >-
     Je Band und Stunde der Ortszeit (6–18 Uhr) Median der Werktage minus Median von Samstag und Sonntag; Merkmal, wenn

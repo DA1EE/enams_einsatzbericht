@@ -2,7 +2,8 @@
 
 Zwei Teile:
 - Katalog (wissen/kategorien/*.yaml, im Repository): je Kategorie Schlagwort, KI-taugliche Beschreibung,
-  Merkmale, Ursachen, Abgrenzung, Maßnahmen und die Erkennungsfunktion, die sie analytisch findet.
+  Merkmale, Ursachen, Abgrenzung, Maßnahmen und das Verfahren der Erkennung. Welcher Analyse-Helfer sie prüft, steht beim
+  Helfer (enams/helfer).
 - Vorkommen (SQLite, lokal im Datenvolume, nicht im Repository): jedes gefundene Vorkommen mit Station,
   Zeitraum, Bericht und Bewertung (offen / bestätigt / verworfen). Daraus entsteht die Historie,
   auf die spätere Berichte und die KI-Interpretation zurückgreifen.
@@ -11,9 +12,9 @@ from __future__ import annotations
 import datetime as dt, json, re, sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
 import yaml
-from .merkmale import frequenzbereiche, nummerieren
+from .helfer import je_kategorie
+from .merkmale import frequenzbereiche
 
 # eingriff: effect of an own switching operation, neither an interferer nor a finding of the plausibility check
 ARTEN = {"datenqualitaet", "geraet", "referenz", "konfiguration", "stoerer", "nutzsignal", "eingriff"}
@@ -22,6 +23,7 @@ STATUS = {"umgesetzt", "geplant"}
 BEWERTUNGEN = {"offen", "bestaetigt", "verworfen"}
 # Mängel der Abgrenzung bei einem echten oder unklaren Vorkommen (Prüfansicht, Architektur 7n)
 ABWEICHUNGEN = {"zeit_zu_kurz", "zeit_zu_lang", "frequenz_zu_schmal", "frequenz_zu_breit", "falsche_kategorie"}
+ERKENNUNG = {"status", "verfahren", "parameter", "liefert"}       # fields of erkennung; the helper itself names its categories
 PFLICHT = ["schluessel", "titel", "art", "schwere_default", "beschreibung", "erkennung", "version"]
 
 
@@ -63,43 +65,19 @@ def lade_katalog(verzeichnis: str | Path) -> dict[str, Kategorie]:
     return katalog
 
 
-# Registry der Erkennungsfunktionen: Schlüssel -> Funktion(kontext) -> list[Merkmal]
-ERKENNER: dict[str, Callable] = {}
-
-
-def erkenner(schluessel: str):
-    def registrieren(funktion: Callable) -> Callable:
-        ERKENNER[schluessel] = funktion
-        return funktion
-    return registrieren
-
-
 def pruefe_katalog(katalog: dict[str, Kategorie]) -> list[str]:
     """Konsistenz von Katalog und Code. Leere Liste = alles in Ordnung."""
-    from . import erkenner as _  # noqa: F401  registriert die umgesetzten Funktionen
-    fehler = []
+    fehler, helfer = [], je_kategorie()
     for k in katalog.values():
         if k.art not in ARTEN: fehler.append(f"{k.schluessel}: unbekannte Art {k.art}")
         if k.schwere_default not in SCHWEREN: fehler.append(f"{k.schluessel}: unbekannte Schwere {k.schwere_default}")
         if k.status not in STATUS: fehler.append(f"{k.schluessel}: unbekannter Status {k.status}")
         for a in k.abgrenzung:
             if a.get("kategorie") not in katalog: fehler.append(f"{k.schluessel}: Abgrenzung zu unbekannter Kategorie {a.get('kategorie')}")
-        f = ERKENNER.get(k.schluessel)
-        if k.status == "umgesetzt":
-            from .helfer import alle
-            h = alle().get(k.erkennung.get("helfer", ""))
-            if h is None:
-                fehler.append(f"{k.schluessel}: Helfer {k.erkennung.get('helfer')} nicht vorhanden")
-            elif k.schluessel not in h.kategorien:
-                fehler.append(f"{k.schluessel}: Helfer {h.name} führt die Kategorie nicht")
-            if f is None:
-                fehler.append(f"{k.schluessel}: als umgesetzt markiert, aber keine Erkennungsfunktion registriert")
-            elif f"{f.__module__}.{f.__name__}" != k.erkennung.get("funktion"):
-                fehler.append(f"{k.schluessel}: Funktion {f.__module__}.{f.__name__} statt {k.erkennung.get('funktion')}")
-        elif f is not None:
-            fehler.append(f"{k.schluessel}: Funktion vorhanden, Status aber noch 'geplant'")
-    for s in ERKENNER:
-        if s not in katalog: fehler.append(f"{s}: Erkennungsfunktion ohne Katalogeintrag")
+        if fremd := sorted(set(k.erkennung) - ERKENNUNG): fehler.append(f"{k.schluessel}: unbekannte Angaben unter erkennung: {', '.join(fremd)}")
+        if k.status == "umgesetzt" and k.schluessel not in helfer: fehler.append(f"{k.schluessel}: Status umgesetzt, aber kein Helfer prüft sie")
+        if k.status == "geplant" and k.schluessel in helfer: fehler.append(f"{k.schluessel}: Status geplant, aber Helfer {helfer[k.schluessel].name} prüft sie")
+    fehler += [f"{s}: Helfer {h.name} prüft sie, aber der Katalogeintrag fehlt" for s, h in helfer.items() if s not in katalog]
     farben: dict[str, str] = {}
     for k in katalog.values():
         if k.art == "stoerer" and not re.fullmatch(r"#[0-9a-f]{6}", k.farbe or ""):
@@ -109,19 +87,6 @@ def pruefe_katalog(katalog: dict[str, Kategorie]) -> list[str]:
         elif k.farbe:
             farben[k.farbe] = k.schluessel
     return fehler
-
-
-def erkenne(katalog: dict[str, Kategorie], kontext) -> list:
-    """Alle umgesetzten Erkennungsfunktionen ausführen; Merkmale tragen ihre Kategorie. Welche Kategorien nicht prüfbar
-    waren, steht danach mit Grund in kontext.nicht_geprueft."""
-    from . import erkenner as _  # noqa: F401
-    alle = []
-    for schluessel, k in katalog.items():
-        if k.status == "umgesetzt" and schluessel in ERKENNER:
-            for f in ERKENNER[schluessel](kontext):
-                f.kategorie = schluessel
-                alle.append(f)
-    return nummerieren(alle)
 
 
 # ---------- Vorkommen und Historie (SQLite) ----------
@@ -277,19 +242,16 @@ def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Co
 def ki_ohne_befund(katalog: dict[str, Kategorie], merkmale: list, ohne: set[str] = frozenset()) -> list[dict]:
     """Negative Ergebnisse: umgesetzte Kategorien, deren Erkennung gelaufen ist und kein Merkmal geliefert hat.
     ohne: Kategorien, die nicht prüfbar waren (Kontext.nicht_geprueft); sie stehen in ki_nicht_geprueft."""
-    from . import erkenner as _  # noqa: F401
-    from .helfer import alle
-    helfer = alle()
+    helfer = je_kategorie()
     gefunden = {f.kategorie for f in merkmale}
     out = []
     for schluessel in sorted(katalog):
-        k = katalog[schluessel]
-        if k.status != "umgesetzt" or schluessel not in ERKENNER or schluessel in gefunden or schluessel in ohne:
+        k, h = katalog[schluessel], helfer.get(schluessel)
+        if k.status != "umgesetzt" or h is None or schluessel in gefunden or schluessel in ohne:
             continue
-        h = helfer.get(k.erkennung.get("helfer", ""))
         out.append({"kategorie": schluessel, "titel": k.titel, "art": k.art,
                     **({"verfahren": " ".join(k.erkennung["verfahren"].split())} if k.erkennung.get("verfahren") else {}),
-                    "geprueft_durch": f"{h.name} {h.version}" if h else k.erkennung.get("helfer")})
+                    "geprueft_durch": f"{h.name} {h.version}"})
     return out
 
 

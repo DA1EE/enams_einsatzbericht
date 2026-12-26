@@ -17,6 +17,58 @@ def test_registry_und_versionen():
     assert h["raster"].kategorien == ("RASTERSTOERER", "RUNDFUNK_RASTER")
 
 
+def test_neuer_helfer_braucht_nur_sein_modul(tmp_path, monkeypatch):
+    """A module in the folder is enough, no list of imports has to be extended; names with _ are left out."""
+    from enams import helfer
+    (tmp_path / "probe_neu.py").write_text('from enams.helfer import helfer\n@helfer("probe", "0.1.0", "x", ("PROBE",))\ndef pruefe(k):\n    return []\n')
+    (tmp_path / "_probe_hilfe.py").write_text("raise RuntimeError\n")
+    monkeypatch.setattr(helfer, "HELFER", dict(helfer.alle()))
+    monkeypatch.setattr(helfer, "__path__", [*helfer.__path__, str(tmp_path)])
+    try:
+        assert helfer.je_kategorie()["PROBE"].name == "probe" and helfer.je_kategorie()["RUNDFUNK_RASTER"].name == "raster"
+    finally:
+        sys.modules.pop("enams.helfer.probe_neu", None)
+        vars(helfer).pop("probe_neu", None)
+
+
+def test_kategorie_gehoert_zu_genau_einem_helfer(monkeypatch):
+    from types import SimpleNamespace
+    from enams import helfer, merkmale as mm
+    monkeypatch.setattr(helfer, "HELFER", {})
+    fn = helfer.helfer("a", "0.1.0", "x", ("EINS", "ZWEI"))(lambda k: [mm.Merkmal("T", "info", kategorie=k.kategorie)])
+    with pytest.raises(ValueError, match="Kategorie ZWEI gehört schon zum Helfer a"):
+        helfer.helfer("b", "0.1.0", "x", ("ZWEI", "DREI"))(lambda k: [])
+    k = SimpleNamespace(kategorie="ZWEI", nicht_geprueft={}, verworfen={})
+    assert [(f.kategorie, f.helfer) for f in fn(k)] == [("ZWEI", "a")]
+    k.kategorie = "DREI"                                                 # would otherwise vanish without a word
+    with pytest.raises(ValueError, match="Merkmal der Kategorie DREI, angemeldet sind EINS, ZWEI"):
+        fn(k)
+
+
+def test_jeder_helfer_laeuft_einmal(cfg, monkeypatch):
+    """Also raster, whose combs dauertraeger uses: it has to run before."""
+    from dataclasses import replace
+    from enams import helfer
+    from enams.erkenner import Kontext, erkenne
+    from enams.helfer import raster
+    from enams.wissen import lade_katalog
+    laeufe = []
+
+    def ersatz(name):
+        def pruefe(k):
+            laeufe.append(name)
+            if name == "raster":
+                k.raster_kaemme = []
+            elif name == "dauertraeger":
+                raster.kaemme(k)
+            return []
+        return pruefe
+    monkeypatch.setattr(helfer, "HELFER", {n: replace(h, funktion=ersatz(n)) for n, h in helfer.alle().items()})
+    monkeypatch.setattr(raster, "pruefe", ersatz("raster"))
+    assert erkenne(lade_katalog(WURZEL / cfg["knowledge"]["catalog"]), Kontext(cfg=cfg, tage=[], raster_min=10)) == []
+    assert sorted(laeufe) == sorted(helfer.alle()) and len(laeufe) == 17
+
+
 def _kammspektrum(abstand_hz, versatz_hz, seed):
     rng = np.random.default_rng(seed)
     f = 3.5e6 + 305.173 * np.arange(984)

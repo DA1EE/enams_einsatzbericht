@@ -32,8 +32,6 @@ massnahmen:
   - Uhrzeit genau notieren; je unsicherer sie ist, desto größer muss die Wirkung sein, um aufzufallen
   - Gerät und Wirkung im Bericht nennen; bei Bestätigung Vorkommen in der Wissensdatenbank bestätigen
 erkennung:
-  funktion: enams.erkenner.eingriff_wirkung
-  helfer: eingriffe
   status: umgesetzt
   verfahren: >-
     Je Band eine Reihe über alle Tage aus dem Median über die Bins je Messzeitpunkt (Rauschboden). Je Schaltvorgang Median

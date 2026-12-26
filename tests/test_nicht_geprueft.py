@@ -4,10 +4,10 @@ import datetime as dt, json
 import numpy as np
 import pytest
 from conftest import WURZEL
-from enams.erkenner import Kontext
+from enams.erkenner import Kontext, erkenne
 from enams.helfer import (NichtPruefbar, aenderung, alle, breitband, dauertraeger, dcf77_pruefung, kanten, linien, luecken, raster,
                           sprung, tagesgang, wochengang)
-from enams.wissen import erkenne, ki_ohne_befund, lade_katalog
+from enams.wissen import ki_ohne_befund, lade_katalog
 from test_muster import (CONTEST, QUELLE, TAGE_9, TAGESGANG, _band, _kontext, _neben_dem_band, _uebersicht, _zeiten)
 
 UTC = dt.timezone.utc
