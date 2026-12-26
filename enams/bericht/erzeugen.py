@@ -8,6 +8,8 @@ Ausgabe je Bericht (Dateinamen nach Architektur 7d):
                                                                           Wetterdaten vorliegen; mit --weather-file wiederverwendbar)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Kp-gfz.json  (Kp-Index und Ap des GFZ, beide Antworten unverändert;
                                                                   mit --kp-file wiederverwendbar)
+  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Gewitter-iem.json (Flughäfen des Landes und ihre Wettermeldungen, daraus
+                                                                  die Gewitter; mit --thunderstorm-file wiederverwendbar)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Protokoll.json (Merkmale, Kennzahlen, Eingaben mit SHA-256)
   <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Pruefsummen.sha256
 
@@ -30,9 +32,10 @@ from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
-from ..quellen import geraetebuch as gb_mod, kp_index as kp_mod, wetter as wetter_mod
+from ..quellen import geraetebuch as gb_mod, gewitter as gewitter_mod, kp_index as kp_mod, wetter as wetter_mod
 from ..helfer.eingriffe import Pegelvergleich, pegelvergleich, zeitbezug
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
+from ..zeitreihen import tagesbereiche, zeitbereiche
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, parallel
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
@@ -46,6 +49,7 @@ VORLAGE_ORDNER = Path(__file__).parent / "vorlage"
 KI_NICHT_VERFUEGBAR = ki_mod.KI_NICHT_VERFUEGBAR
 WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
 KP_NICHT_VERFUEGBAR = "Der Kp-Index konnte nicht automatisch bestimmt werden."
+GEWITTER_NICHT_VERFUEGBAR = "Ob es in der Umgebung Gewitter gab, konnte nicht automatisch geprüft werden."
 SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
                    "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich); Großbuchstaben A, B …, Hypothese gleicher Ursache")
 FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "aenderungsnotiz")
@@ -73,6 +77,7 @@ class Auftrag:
     erzeugt_utc: dt.datetime | None = None
     wetter_datei: Path | None = None          # gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) statt neuem Abruf
     kp_datei: Path | None = None              # gespeicherter Kp-Index (…_Kp-gfz.json oder Rohdaten-ZIP) statt neuem Abruf
+    gewitter_datei: Path | None = None        # gespeicherte Flughafen-Meldungen (…_Gewitter-iem.json oder Rohdaten-ZIP)
     historie: list[dict] = field(default_factory=list)   # Änderungshistorie der Vorgängerversion (Version > 1)
     aenderung: str | None = None              # Beschreibung dieser Version; None = Formular, bei Version 1 „Ersterstellung“
     einsatz: dict | None = None               # Einsatz aus dem Gerätebuch (None = Einsatz zum ersten Messzeitpunkt)
@@ -171,14 +176,12 @@ def _datei_uri(pfad: Path) -> str | None:
     return f"data:{mime};base64," + base64.b64encode(pfad.read_bytes()).decode("ascii")
 
 
-def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | None, wetter=None, kp=None) -> None:
+def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | None, webdaten=()) -> None:
     """Tagesdateien unverändert (bereits gepackt, daher ohne erneute Kompression), Konfiguration ohne Zugangsdaten,
-    – falls vorhanden – Kalibrierdatensatz, die unveränderte Antwort des Wetterdienstes und der Kp-Index des GFZ."""
+    – falls vorhanden – Kalibrierdatensatz und die Rohdaten der Webdienste (Wetter, Kp-Index, Gewitter)."""
     with zipfile.ZipFile(ziel, "w") as z:
-        if wetter is not None:
-            z.writestr(wetter.datei, wetter.roh, compress_type=zipfile.ZIP_DEFLATED)
-        if kp is not None:
-            z.writestr(kp.datei, kp.roh, compress_type=zipfile.ZIP_DEFLATED)
+        for w in webdaten:
+            z.writestr(w.datei, w.roh, compress_type=zipfile.ZIP_DEFLATED)
         for tag, pfad in sorted(daten.zips.items()):
             z.write(pfad, f"tagesdateien/{pfad.name}", compress_type=zipfile.ZIP_STORED)
         for tag, pfad in sorted(daten.ergaenzungen.items()):                     # neben der Gerätedatei, wie im Ordner
@@ -522,10 +525,10 @@ class Analyse:
     pegelvergleich: Pegelvergleich | None = None         # Rauschpegel vor und nach jedem Eingriff, auch ohne Befund
 
 
-def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Analyse:
+def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None, gewitter=None) -> Analyse:
     """Merkmale, Kennzahlen und Störbilder eines Zeitraums wie im Bericht; auch für die Abbildungsskripte (docs/skripte)."""
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
-    k = kz_mod.kontext(d, cfg, standort, ist_default, wetter)
+    k = kz_mod.kontext(d, cfg, standort, ist_default, wetter, gewitter)
     merkmale = kz_mod.ermittle_merkmale(katalog, k)
     kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
     stoerbilder = sb_mod.bilde(merkmale, katalog, d.vorhanden, cfg)
@@ -603,9 +606,10 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         wetter_fehler = str(e)
         fortschritt(f"Wetterdaten nicht verfügbar: {wetter_fehler}")
     kp, kp_fehler = kp_holen(a, tage, fortschritt)
+    gewitter, gewitter_fehler = gewitter_holen(a, standort, tage, fortschritt)
 
     fortschritt("Prüfe Merkmale …")
-    an = analysiere(d, cfg, standort, ist_default, wetter)
+    an = analysiere(d, cfg, standort, ist_default, wetter, gewitter)
     katalog, merkmale, kz, stoerbilder, kennzeichen = an.katalog, an.merkmale, an.kz, an.stoerbilder, an.kennzeichen
     kz.unvollstaendige_tage = kz_mod.unvollstaendige_tage(
         d, erzeugt, float(bc.get("complete_day_min_coverage", kz_mod.VOLLSTAENDIG_MIN)))
@@ -631,7 +635,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         fortschritt("Packe Rohdaten …")
         dateien["rohdaten"] = a.ausgabe / name("Rohdaten", "zip")
         kalibrierung = a.tageszips / "alignment.sql"
-        schreibe_rohdaten_zip(dateien["rohdaten"], d, cfg, kalibrierung, wetter, kp)
+        schreibe_rohdaten_zip(dateien["rohdaten"], d, cfg, kalibrierung, [w for w in (wetter, kp, gewitter) if w is not None])
         rohdaten = {"datei": dateien["rohdaten"].name, "groesse_mb": dateien["rohdaten"].stat().st_size / 1e6,
                     "sha256": sha256(str(dateien["rohdaten"]))}
 
@@ -641,6 +645,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     if kp is not None:                                           # ebenso; die Datei steht unter der Lizenz des GFZ
         dateien["kp"] = a.ausgabe / name(f"Kp-{kp_mod.DIENST}", "json")
         dateien["kp"].write_bytes(kp.roh)
+    if gewitter is not None:
+        dateien["gewitter"] = a.ausgabe / name(f"Gewitter-{gewitter_mod.DIENST}", "json")
+        dateien["gewitter"].write_bytes(gewitter.roh)
 
     eingabedateien = [p for t in sorted(d.zips) for p in (d.zips[t], d.ergaenzungen.get(t)) if p]   # Ergänzung nach ihrem Tag
     eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6,
@@ -691,6 +698,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
         "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR, "kp_text": KP_NICHT_VERFUEGBAR,
+        "gewitter_text": GEWITTER_NICHT_VERFUEGBAR,
         "ki": {"verfuegbar": ki.verfuegbar, "kernaussagen": ki.kernaussagen, "interpretation": ki.interpretation,
                "modell": ki.protokoll.get("modell"), "anbieter": ki.protokoll.get("anbieter_text")},
         "wetter": None if wetter is None else {**dataclasses.asdict(wetter), "roh": None, "sha256": wetter.sha256,
@@ -699,6 +707,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                        "abruf": kp.abruf, "quelle": kp_mod.QUELLE, "lizenz": kp_mod.LIZENZ,
                                        "zitate": kp_mod.ZITATE, "aufbereitung": kp_mod.AUFBEREITUNG,
                                        "sturm_ab": kp_mod.STURM_AB},
+        "gewitter": None if gewitter is None else _gewitter_angaben(gewitter, tage),
         "kategorien_rural": KATEGORIEN_DB_UEBER_RURAL,
         "anhang_anker": ANHANG_ANKER,
         "dateien": {"pdf": name("Bericht", "pdf") if a.pdf else None, "html": name("Bericht", "html") if a.html else None,
@@ -706,7 +715,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                     "anhang_html": name("Anhang", "html") if a.html else None, "anhang_pdf": name("Anhang", "pdf") if a.pdf else None,
                     "pruefsummen": name("Pruefsummen", "sha256"),
                     "wetter": dateien["wetter"].name if "wetter" in dateien else None,
-                    "kp": dateien["kp"].name if "kp" in dateien else None},
+                    "kp": dateien["kp"].name if "kp" in dateien else None,
+                    "gewitter": dateien["gewitter"].name if "gewitter" in dateien else None},
         "geraetebuch": d.geraetebuch and d.geraetebuch["quelle"],
     }
 
@@ -764,6 +774,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "wetter": {**wetter_mod.protokoll(wetter, wetter_fehler),
                    **({"berichtsdatei": dateien["wetter"].name} if "wetter" in dateien else {})},
         "kp_index": {**kp_mod.protokoll(kp, kp_fehler), **({"berichtsdatei": dateien["kp"].name} if "kp" in dateien else {})},
+        "gewitter": {**gewitter_mod.protokoll(gewitter, gewitter_fehler),
+                     **({"berichtsdatei": dateien["gewitter"].name} if "gewitter" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
         "nicht_geprueft": an.nicht_geprueft, "eingriffe_zeitgleich": an.zeitbezug,
         "eingriffe_pegelvergleich": {"nachweisgrenze_db": an.pegelvergleich.nachweisgrenze_db, "zufall": an.pegelvergleich.zufall},
@@ -800,6 +812,33 @@ def kp_holen(a: Auftrag, tage: list[dt.date], fortschritt=lambda text: None):
     except (kp_mod.KpFehler, OSError) as e:
         fortschritt(f"Kp-Index nicht verfügbar: {e}")
         return None, str(e)
+
+
+def gewitter_holen(a: Auftrag, standort: dict, tage: list[dt.date], fortschritt=lambda text: None):
+    """Thunderstorms around the location, from --thunderstorm-file or the archive of airport reports; (Gewitter or None, reason
+    of the failure or None)."""
+    try:
+        if a.gewitter_datei:
+            return gewitter_mod.lade_datei(a.gewitter_datei, standort, tage[0], tage[-1], a.cfg), None
+        if gewitter_mod.parameter(a.cfg)["enabled"]:
+            fortschritt("Rufe Flughafen-Meldungen zu Gewittern ab (Iowa Environmental Mesonet) …")
+        return gewitter_mod.abrufen(standort, tage[0], tage[-1], a.cfg, __version__), None
+    except (gewitter_mod.GewitterFehler, OSError) as e:
+        fortschritt(f"Gewitter nicht geprüft: {e}")
+        return None, str(e)
+
+
+def _gewitter_angaben(g: gewitter_mod.Gewitter, tage: list[dt.date]) -> dict:
+    """Thunderstorms for the template: hours and nearest airport reporting one, in the whole period and per day, the time ranges
+    with the distance of that airport, and where the data come from."""
+    zeiten = zeitbereiche([t for t, flughafen in g.stunden.items() if flughafen], gewitter_mod.STUNDE, 0)
+    stunden, flughafen = g.im_zeitraum(*tagesbereiche(tage)[0])
+    return {"stunden": stunden, "flughafen": flughafen,
+            "stunden_je_tag": {t: g.im_zeitraum(*tagesbereiche([t])[0])[0] for t in tage},
+            "zeiten": [(z, g.im_zeitraum(*z)[1]["abstand_km"]) for z in zeiten],
+            "geprueft_h": len(g.stunden), "ungeprueft_h": 24 * len(tage) - len(g.stunden),
+            "flughaefen": g.flughaefen, "umkreis_km": g.umkreis_km,
+            "abruf": g.abruf, "quelle": gewitter_mod.QUELLE, "lizenz": gewitter_mod.LIZENZ}
 
 
 def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,

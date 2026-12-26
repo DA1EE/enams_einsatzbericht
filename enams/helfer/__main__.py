@@ -86,7 +86,7 @@ def main(argv=None) -> int:
     ap.add_argument("--from", dest="von", metavar="DATE"); ap.add_argument("--to", dest="bis", metavar="DATE")
     ap.add_argument("--range", dest="bereich", metavar="RANGE", action="append", default=[], help="Frequenzbereich in MHz, z. B. 0.45-1.75 (mehrfach möglich)")
     ap.add_argument("--json", action="store_true", help="Protokoll als JSON ausgeben")
-    ap.add_argument("--weather-file", dest="wetter_datei", metavar="FILE", type=Path, help="gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) für tagesgang, wetterbezug, breitband")
+    ap.add_argument("--weather-file", dest="wetter_datei", metavar="FILE", type=Path, help="gespeicherte Wetterdaten (JSON oder Rohdaten-ZIP) für tagesgang, wetterbezug")
     a = ap.parse_args(argv)
     helfer = alle()
     if a.helfer == "list":

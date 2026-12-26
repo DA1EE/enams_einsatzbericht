@@ -91,6 +91,9 @@ def main(argv=None) -> int:
                                                        "Berichts oder dessen wetter/*.json (für eine neue Version mit gleichen Daten)")
     ap.add_argument("--kp-file", dest="kp_datei", metavar="FILE", type=Path, help="gespeicherter Kp-Index statt neuem Abruf beim GFZ: "
                                                        "…_Kp-gfz.json oder Rohdaten-ZIP eines früheren Berichts (für eine neue Version mit gleichen Daten)")
+    ap.add_argument("--thunderstorm-file", dest="gewitter_datei", metavar="FILE", type=Path,
+                    help="gespeicherte Flughafen-Meldungen zu Gewittern statt neuem Abruf: …_Gewitter-iem.json oder Rohdaten-ZIP "
+                         "eines früheren Berichts (für eine neue Version mit gleichen Daten)")
     a = ap.parse_args(argv)
 
     if a.modelle or a.modell:
@@ -223,7 +226,8 @@ def main(argv=None) -> int:
                           station=station, geraetebuch=geraetebuch, protokoll=protokoll, einsatz=x["einsatz"],
                           formular=formular, bericht_id=a.bericht_id, version=version,
                           rohdaten_zip=a.rohdaten, pdf=a.ausgabeformat != "html", html=a.ausgabeformat != "pdf",
-                          wetter_datei=a.wetter_datei, kp_datei=a.kp_datei, ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
+                          wetter_datei=a.wetter_datei, kp_datei=a.kp_datei, gewitter_datei=a.gewitter_datei,
+                          ki=not a.ohne_ki, ki_modell=a.modell, bildformat=a.bildformat,
                           historie=historie, aenderung=aenderung, geraetedaten=geraet, gegenprobe=probe)
         start = time.time()
         try:

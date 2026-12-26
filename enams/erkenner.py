@@ -32,6 +32,7 @@ class Kontext:
     traeger: list = field(default_factory=list)          # je Tag Kandidaten für Dauerträger (dauertraeger.tageslinien)
     nachbarn: list = field(default_factory=list)         # je Tag Rauschen neben jedem Bereich (aenderung.nachbarpegel)
     wetter: object | None = None                         # Wetterdaten am Einsatzort (quellen.wetter.Wetter) oder None
+    gewitter: object | None = None                       # Gewitter in der Umgebung (quellen.gewitter.Gewitter) oder None
     tageszips: dict = field(default_factory=dict)        # Tag -> Tagesdatei; Helfer raster liest daraus den ganzen Messbereich
     raster_treffer: object | None = None                 # vom Helfer raster gemerkte Einzeltreffer (Parameter, Treffer)
     raster_kaemme: list | None = None                    # gefundene Kämme mit ihren Linien (raster.kaemme)

@@ -221,7 +221,7 @@ def synthetischer_bericht(tmp_path_factory):
     ausgabe = tmp_path_factory.mktemp("berichte")
     from test_wetter import brightsky_antwort                                # gespeicherte Antwort statt Internet
     wetter = ordner / "brightsky.json"
-    wetter.write_bytes(brightsky_antwort(tage[0], 2, gewitter_stunde=15))
+    wetter.write_bytes(brightsky_antwort(tage[0], 2))
     from enams.geraetedaten import zusammenfassen                            # wie mit --from-database
     zeilen = [{"messzeit_utc": dt.datetime(2026, 11, 23, h, tzinfo=UTC), "R_VERS": "2023-08-06", "P_VERS": "2025-01-08",
                "Temp_Outside": 17.0 + h / 10, "Humidity": 22.0, "Air_Pressure": 986.0, "V_Antenna": 13.70, "CPU_Temp": 43.0}
@@ -395,7 +395,7 @@ def test_bericht_inhalt(synthetischer_bericht):
         assert html.count('src="data:image/svg+xml;base64,') == 2              # Titelseite und Kopfzeile
     assert "Interpretation nicht verfügbar" in html
     assert "Wetter am Einsatzort" in html and "Bayreuth (3,4 km)" in html and "Abschätzung, nicht am Messort gemessen" in html
-    assert "<b>1 h</b>" in html                                               # Gewitterstunde
+    assert "Ob es in der Umgebung Gewitter gab, konnte nicht automatisch geprüft werden." in html   # im Test kein Abruf
     assert "Standort unbekannt – Ersatzstandort Baunatal" in html
     assert 'data-herkunft="ki"' not in html.split("<body>")[1].replace('[data-herkunft="ki"]', "")
     assert html.count("data:image/webp;base64,") == 2                         # DCF77 + Wochenvergleich

@@ -6,7 +6,7 @@ UTC = dt.timezone.utc
 VON, BIS = dt.date(2026, 11, 23), dt.date(2026, 11, 24)
 
 
-def brightsky_antwort(von=VON, tage=2, gewitter_stunde=None, typ="historical") -> bytes:
+def brightsky_antwort(von=VON, tage=2, typ="historical") -> bytes:
     """Antwort wie von api.brightsky.dev/weather: eine Stunde vor und nach dem Zeitraum, zwei Stationen."""
     start = dt.datetime.combine(von, dt.time(), UTC) - dt.timedelta(hours=1)
     weather = []
@@ -14,7 +14,7 @@ def brightsky_antwort(von=VON, tage=2, gewitter_stunde=None, typ="historical") -
         t = start + dt.timedelta(hours=i)
         weather.append({"timestamp": t.isoformat(), "source_id": 1 if i % 6 else 2, "temperature": 2.0 + (i % 24) / 4,
                         "precipitation": 0.5 if 10 <= i % 24 <= 13 else 0.0, "wind_speed": 10.0 + i % 5,
-                        "wind_gust_speed": 25.0 + i % 7, "condition": "thunderstorm" if i == gewitter_stunde else "dry"})
+                        "wind_gust_speed": 25.0 + i % 7})
     sources = [{"id": 1, "station_name": "Bayreuth", "distance": 3400, "observation_type": typ},
                {"id": 2, "station_name": "Hof", "distance": 41800, "observation_type": "synop"}]
     return json.dumps({"weather": weather, "sources": sources}).encode()
@@ -22,12 +22,12 @@ def brightsky_antwort(von=VON, tage=2, gewitter_stunde=None, typ="historical") -
 
 def test_brightsky_zeitraum_stationen_hinweise():
     from enams.quellen.wetter import parse_brightsky, tageswerte
-    w = parse_brightsky(brightsky_antwort(gewitter_stunde=15), VON, BIS)
+    w = parse_brightsky(brightsky_antwort(), VON, BIS)
     assert len(w.stunden) == 48 and w.stunden[0]["zeit"] == dt.datetime(2026, 11, 23, 0, 0, tzinfo=UTC)   # Ränder gefiltert
     assert [s["name"] for s in w.stationen] == ["Bayreuth", "Hof"] and w.stationen[0]["abstand_km"] == 3.4
     assert any("vorläufig" in h for h in w.hinweise) and any("DWD" in h for h in w.hinweise)
     t = tageswerte(w)
-    assert [x["tag"] for x in t] == [VON, BIS] and t[0]["stunden"] == 24 and t[0]["gewitter_h"] == 1 and t[1]["gewitter_h"] == 0
+    assert [x["tag"] for x in t] == [VON, BIS] and t[0]["stunden"] == 24
     assert t[0]["niederschlag"] == 2.0 and t[0]["t_min"] == 2.0 and t[0]["boe_max"] == 31.0
 
 
@@ -44,10 +44,10 @@ def test_open_meteo():
     zeiten = [(dt.datetime(2026, 11, 23) + dt.timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(48)]
     roh = json.dumps({"latitude": 49.9, "longitude": 11.6, "hourly": {
         "time": zeiten, "temperature_2m": [1.0] * 47 + [None], "precipitation": [0.1] * 47 + [None],
-        "wind_speed_10m": [5.0] * 48, "wind_gusts_10m": [12.0] * 48, "weather_code": [95] + [3] * 47}}).encode()
+        "wind_speed_10m": [5.0] * 48, "wind_gusts_10m": [12.0] * 48}}).encode()
     w = parse_open_meteo(roh, VON, BIS)
     assert len(w.stunden) == 47 and "Open-Meteo.com" in w.hinweise[0]           # letzte Stunde noch ohne Archivwert
-    assert tageswerte(w)[0]["gewitter_h"] == 1
+    assert tageswerte(w)[0]["niederschlag"] == 2.4
 
 
 def test_urls_nur_gerundete_koordinaten():
@@ -79,14 +79,14 @@ FELDER = {"temperatur": 0, "niederschlag": 100, "wind": 200, "boe": 300, "bewoel
 
 
 def _antwort(dienst: str, zeilen: int) -> bytes:
-    """Answer with `zeilen` rows from VON 00:00 on. Every value names its field (hundreds) and its row; thunderstorm in row 20."""
+    """Answer with `zeilen` rows from VON 00:00 on. Every value names its field (hundreds) and its row."""
     zeiten = [(dt.datetime.combine(VON, dt.time(), UTC) + dt.timedelta(hours=i)).isoformat() for i in range(zeilen)]
     if dienst == "brightsky":
         namen = ("temperature", "precipitation", "wind_speed", "wind_gust_speed", "cloud_cover", "relative_humidity", "sunshine")
-        return json.dumps({"weather": [{"timestamp": t, "condition": "thunderstorm" if i == 20 else "dry",
-                                        **{n: b + i for n, b in zip(namen, FELDER.values())}} for i, t in enumerate(zeiten)]}).encode()
+        return json.dumps({"weather": [{"timestamp": t, **{n: b + i for n, b in zip(namen, FELDER.values())}}
+                                       for i, t in enumerate(zeiten)]}).encode()
     namen = ("temperature_2m", "precipitation", "wind_speed_10m", "wind_gusts_10m", "cloud_cover", "relative_humidity_2m")
-    return json.dumps({"hourly": {"time": [t[:16] for t in zeiten], "weather_code": [95 if i == 20 else 3 for i in range(zeilen)],
+    return json.dumps({"hourly": {"time": [t[:16] for t in zeiten],
                                   **{n: [b + i for i in range(zeilen)] for n, b in zip(namen, FELDER.values())},
                                   "sunshine_duration": [60 * (600 + i) for i in range(zeilen)]}}).encode()
 
@@ -99,8 +99,7 @@ def test_werte_einer_stunde_stehen_bei_ihrem_beginn(dienst, davor):
     lesen = {"brightsky": wetter.parse_brightsky, "open-meteo": wetter.parse_open_meteo}[dienst]
     start = dt.datetime.combine(VON, dt.time(), UTC)
     assert lesen(_antwort(dienst, 60), VON, BIS).stunden == [
-        {"zeit": start + dt.timedelta(hours=h), "gewitter": h == 20, **{k: b + h + (k in davor) for k, b in FELDER.items()}}
-        for h in range(48)]
+        {"zeit": start + dt.timedelta(hours=h), **{k: b + h + (k in davor) for k, b in FELDER.items()}} for h in range(48)]
     letzte = lesen(_antwort(dienst, 48), VON, BIS).stunden[-1]                   # row at the end of the last hour not delivered
     assert letzte["zeit"] == start + dt.timedelta(hours=47) and {k for k, v in letzte.items() if v is None} == davor
 

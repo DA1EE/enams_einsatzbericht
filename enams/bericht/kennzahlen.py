@@ -44,7 +44,7 @@ class Kennzahlen:
     unvollstaendige_tage: list[dict] = field(default_factory=list)   # siehe unvollstaendige_tage(); im Bericht erzeugt
 
 
-def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Kontext:
+def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None, gewitter=None) -> Kontext:
     """Eingaben der Helfer. Messungen mit eigenem Funkbetrieb (daten.gesperrt) sind darin maskiert: Pegel NaN, die
     Messzeitpunkte bleiben in vorhanden, damit keine scheinbaren Lücken entstehen. Messungen außerhalb des Einsatzes fehlen
     schon in daten; in gesperrt stehen sie für Helfer, die Tagesdateien selbst lesen."""
@@ -64,7 +64,7 @@ def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, 
     k.uebersicht = [maskiert(daten.uebersicht[t], g) for t in sorted(daten.uebersicht)]
     k.traeger = [daten.traeger[t] for t in sorted(daten.traeger)]
     k.nachbarn = [daten.nachbarn[t] for t in sorted(daten.nachbarn)]
-    k.wetter = wetter
+    k.wetter, k.gewitter = wetter, gewitter
     k.meta, k.kalibrier_paare = list(daten.zeitversatz), list(daten.kalibrier_paare)
     return k
 

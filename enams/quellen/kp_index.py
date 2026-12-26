@@ -14,9 +14,10 @@ dem Bericht bei (…_Kp-gfz.json) und im Rohdaten-ZIP (kp/gfz.json). Mit lade_da
 aus genau diesen Daten, auch wenn das GFZ vorläufige Werte inzwischen durch endgültige ersetzt hat.
 """
 from __future__ import annotations
-import datetime as dt, hashlib, json, urllib.error, urllib.parse, urllib.request
+import datetime as dt, hashlib, json, urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
+from . import webdienst
 
 UTC = dt.timezone.utc
 STANDARD = {"enabled": True, "timeout_s": 20, "url": "https://kp.gfz.de/app/json/"}
@@ -82,14 +83,7 @@ def url(p: dict, index: str, von: dt.date, bis: dt.date) -> str:
 
 
 def _hole(adresse: str, timeout: float, programm: str) -> bytes:
-    anfrage = urllib.request.Request(adresse, headers={"User-Agent": f"ENAMS-Auswertung/{programm}", "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(anfrage, timeout=timeout) as antwort:
-            return antwort.read()
-    except urllib.error.HTTPError as e:
-        raise KpFehler(f"GFZ antwortet mit HTTP {e.code}") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise KpFehler(f"GFZ nicht erreichbar ({getattr(e, 'reason', e)})") from None
+    return webdienst.hole(adresse, timeout, programm, "GFZ", KpFehler)
 
 
 def verbinde(roh_kp: bytes, roh_ap: bytes) -> bytes:
@@ -117,17 +111,9 @@ def abrufen(von: dt.date, bis: dt.date, cfg: dict, programm: str = "") -> KpInde
 def lade_datei(pfad: Path, von: dt.date, bis: dt.date) -> KpIndex:
     """Gespeicherte Daten statt eines neuen Abrufs: die Kp-Datei eines früheren Berichts (…_Kp-gfz.json) oder dessen
     Rohdaten-ZIP (darin kp/gfz.json)."""
-    import zipfile
-    pfad = Path(pfad)
-    if pfad.suffix.lower() == ".zip":
-        with zipfile.ZipFile(pfad) as z:
-            if DATEINAME not in z.namelist():
-                raise KpFehler(f"{pfad.name} enthält keinen Kp-Index")
-            roh = z.read(DATEINAME)
-    else:
-        roh = pfad.read_bytes()
+    _, roh, herkunft = webdienst.lies_rohdaten(pfad, (DATEINAME,), "keinen Kp-Index", KpFehler)
     k = parse(roh, von, bis)
-    k.abruf = f"aus gespeicherter Datei {pfad.name} (SHA-256 {k.sha256[:12]}…)"
+    k.abruf = herkunft
     return k
 
 

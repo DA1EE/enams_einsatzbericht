@@ -40,15 +40,15 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _kein_kp_abruf():
-    """Tests rufen nie den Kp-Index beim GFZ ab, auch nicht mit einer frisch geladenen config.default.json; sitzungsweit,
-    damit die Sperre auch für Fixtures mit Gültigkeit für ein Modul gilt."""
-    from enams.quellen import kp_index
+def _kein_abruf():
+    """Tests rufen nie einen Webdienst ab (Wetter, Kp-Index, Gewitter), auch nicht mit einer frisch geladenen
+    config.default.json; sitzungsweit, damit die Sperre auch für Fixtures mit Gültigkeit für ein Modul gilt."""
+    from enams.quellen import webdienst
 
-    def gesperrt(*_):
-        raise kp_index.KpFehler("Tests rufen den Kp-Index nicht im Internet ab")
+    def gesperrt(url, timeout, programm, dienst, fehler):
+        raise fehler(f"Tests rufen {dienst} nicht im Internet ab")
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(kp_index, "_hole", gesperrt)
+        mp.setattr(webdienst, "hole", gesperrt)
         yield
 
 
@@ -58,6 +58,7 @@ def cfg():
     c = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
     c["weather"]["enabled"] = False                     # Tests rufen nie einen Wetterdienst im Internet ab
     c["kp_index"]["enabled"] = False                    # … nie den Kp-Index beim GFZ
+    c["thunderstorm"]["enabled"] = False                # … nie die Meldungen der Flughäfen
     c["language_model"]["enabled"] = False               # … und nie ein Sprachmodell
     c["cache"]["directory"] = "daten/cache/tests"        # eigener Ordner: sonst verdrängen sich die Einträge von Tests und Programm
     return c

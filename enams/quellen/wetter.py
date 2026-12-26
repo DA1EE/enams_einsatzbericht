@@ -4,6 +4,7 @@ Quelle nach dem Land des Einsatzes:
 - DE: Bright Sky (api.brightsky.dev), aufbereitete Stationsmessungen des Deutschen Wetterdienstes; nächste Station
   höchstens weather.max_distance_km entfernt. Es gelten die Nutzungsbedingungen des DWD.
 - sonst: Open-Meteo Historical Weather API (Reanalyse-Modell), Namensnennung „Weather data by Open-Meteo.com“ (CC BY 4.0).
+Gewitter melden beide Quellen nicht; sie kommen aus den Meldungen der Flughäfen (quellen.gewitter).
 
 Abgefragt wird mit den auf 0,1° gerundeten Koordinaten des Einsatzes (der genaue Standort verlässt den Rechner nicht).
 Die unveränderte Antwort (roh) kommt ins Rohdaten-ZIP, ihre Prüfsumme ins Protokoll; mit lade_datei() lässt sich ein
@@ -15,10 +16,11 @@ Mittel und Höchstwerte dagegen mit dem Ende der Stunde an (STUNDE_DAVOR); _stun
 Momentanwerte wie Luftfeuchte und Bewölkung bleiben bei ihrem Zeitpunkt.
 """
 from __future__ import annotations
-import datetime as dt, hashlib, json, urllib.error, urllib.parse, urllib.request
+import datetime as dt, hashlib, json, urllib.parse
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from . import webdienst
 
 UTC = dt.timezone.utc
 STUNDE = dt.timedelta(hours=1)
@@ -26,7 +28,6 @@ STANDARD = {"enabled": True, "max_distance_km": 50, "timeout_s": 20,
             "brightsky_url": "https://api.brightsky.dev/weather",
             "open_meteo_url": "https://archive-api.open-meteo.com/v1/archive"}
 DATEINAMEN = {"brightsky": "wetter/brightsky.json", "open-meteo": "wetter/open-meteo.json"}
-GEWITTER_WMO = {95, 96, 99}                                   # WMO-Wettercodes Gewitter (Open-Meteo)
 # Values for the hour before the time stamp; all others are momentary, with Open-Meteo also wind and gusts. Sources:
 # https://api.brightsky.dev/openapi.json (WeatherRecord), https://open-meteo.com/en/docs/historical-weather-api (valid time)
 STUNDE_DAVOR = {"brightsky": ("niederschlag", "sonnenschein", "wind", "boe"), "open-meteo": ("niederschlag", "sonnenschein")}
@@ -41,7 +42,7 @@ class Wetter:
     dienst: str                         # "brightsky" oder "open-meteo"
     quelle: str                         # lesbar, z. B. "Bright Sky (Deutscher Wetterdienst)"
     stunden: list[dict]                 # zeit (UTC, Beginn der Stunde), temperatur °C, niederschlag mm, wind km/h, boe km/h,
-                                        # gewitter bool, bewoelkung %, feuchte %, sonnenschein min (None = nicht geliefert)
+                                        # bewoelkung %, feuchte %, sonnenschein min (None = nicht geliefert)
     stationen: list[dict] = field(default_factory=list)   # name, abstand_km, typ, anteil (Bright Sky)
     hinweise: list[str] = field(default_factory=list)     # z. B. vorläufige Daten, Namensnennung
     abruf: str = ""                     # Abrufzeit UTC oder Herkunft der Datei
@@ -61,18 +62,7 @@ def parameter(cfg: dict) -> dict:
 # ---------- Abruf ----------
 
 def _hole(url: str, timeout: float, programm: str) -> bytes:
-    anfrage = urllib.request.Request(url, headers={"User-Agent": f"ENAMS-Auswertung/{programm}", "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(anfrage, timeout=timeout) as antwort:
-            return antwort.read()
-    except urllib.error.HTTPError as e:
-        try:
-            detail = json.loads(e.read().decode("utf-8", "replace")).get("detail", "")
-        except (ValueError, AttributeError):
-            detail = ""
-        raise WetterFehler(f"Wetterdienst antwortet mit HTTP {e.code}{': ' + str(detail) if detail else ''}") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise WetterFehler(f"Wetterdienst nicht erreichbar ({getattr(e, 'reason', e)})") from None
+    return webdienst.hole(url, timeout, programm, "Wetterdienst", WetterFehler)
 
 
 def url_brightsky(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) -> str:
@@ -87,7 +77,7 @@ def url_open_meteo(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) 
     """Einen Tag mehr, für die letzte Stunde (STUNDE_DAVOR), aber höchstens bis heute: Spätere Tage lehnt der Dienst ab."""
     ende = min(bis + dt.timedelta(days=1), dt.datetime.now(UTC).date())
     q = {"latitude": f"{lat:.1f}", "longitude": f"{lon:.1f}", "start_date": von.isoformat(), "end_date": ende.isoformat(),
-         "hourly": "temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,weather_code,cloud_cover,relative_humidity_2m,"
+         "hourly": "temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,cloud_cover,relative_humidity_2m,"
                    "sunshine_duration", "timezone": "GMT"}
     return f"{p['open_meteo_url']}?{urllib.parse.urlencode(q)}"
 
@@ -112,18 +102,9 @@ def abrufen(standort: dict, von: dt.date, bis: dt.date, cfg: dict, programm: str
 def lade_datei(pfad: Path, von: dt.date, bis: dt.date) -> Wetter:
     """Gespeicherte Antwort statt eines neuen Abrufs: die JSON-Datei selbst oder das Rohdaten-ZIP eines früheren
     Berichts (darin wetter/brightsky.json bzw. wetter/open-meteo.json)."""
-    import zipfile
-    pfad = Path(pfad)
-    if pfad.suffix.lower() == ".zip":
-        with zipfile.ZipFile(pfad) as z:
-            namen = [n for n in z.namelist() if n in DATEINAMEN.values()]
-            if not namen:
-                raise WetterFehler(f"{pfad.name} enthält keine Wetterdaten")
-            name, roh = namen[0], z.read(namen[0])
-    else:
-        name, roh = pfad.name, pfad.read_bytes()
+    name, roh, herkunft = webdienst.lies_rohdaten(pfad, DATEINAMEN.values(), "keine Wetterdaten", WetterFehler)
     w = parse_open_meteo(roh, von, bis) if "open-meteo" in name else parse_brightsky(roh, von, bis)
-    w.abruf = f"aus gespeicherter Datei {pfad.name} (SHA-256 {w.sha256[:12]}…)"
+    w.abruf = herkunft
     return w
 
 
@@ -149,8 +130,8 @@ def parse_brightsky(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
         station[t] = r.get("source_id")
         zeilen.append({"zeit": t, "temperatur": r.get("temperature"), "niederschlag": r.get("precipitation"),
                        "wind": r.get("wind_speed"), "boe": r.get("wind_gust_speed"),
-                       "gewitter": r.get("condition") == "thunderstorm", "bewoelkung": r.get("cloud_cover"),
-                       "feuchte": r.get("relative_humidity"), "sonnenschein": r.get("sunshine")})
+                       "bewoelkung": r.get("cloud_cover"), "feuchte": r.get("relative_humidity"),
+                       "sonnenschein": r.get("sunshine")})
     stunden = _stunden(zeilen, "brightsky", von, bis)
     if not stunden:
         raise WetterFehler("Bright Sky liefert für Zeitraum und Ort keine Wetterdaten")
@@ -181,8 +162,7 @@ def parse_open_meteo(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
             continue                                            # Archiv hängt einige Tage hinterher
         zeilen.append({"zeit": dt.datetime.fromisoformat(z).replace(tzinfo=UTC), "temperatur": wert("temperature_2m"),
                        "niederschlag": wert("precipitation"), "wind": wert("wind_speed_10m"), "boe": wert("wind_gusts_10m"),
-                       "gewitter": wert("weather_code") in GEWITTER_WMO, "bewoelkung": wert("cloud_cover"),
-                       "feuchte": wert("relative_humidity_2m"),
+                       "bewoelkung": wert("cloud_cover"), "feuchte": wert("relative_humidity_2m"),
                        "sonnenschein": None if wert("sunshine_duration") is None else wert("sunshine_duration") / 60})
     stunden = _stunden(zeilen, "open-meteo", von, bis)
     if not stunden:
@@ -194,7 +174,7 @@ def parse_open_meteo(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
 
 
 def tageswerte(w: Wetter) -> list[dict]:
-    """Je Tag: Temperatur min/max, Niederschlag Summe, Wind max, Böen max, Stunden mit Gewitter, Stunden mit Daten."""
+    """Je Tag: Temperatur min/max, Niederschlag Summe, Wind max, Böen max, Stunden mit Daten."""
     tage: dict[dt.date, list[dict]] = {}
     for s in w.stunden:
         tage.setdefault(s["zeit"].date(), []).append(s)
@@ -204,7 +184,7 @@ def tageswerte(w: Wetter) -> list[dict]:
         out.append({"tag": tag, "t_min": min(werte("temperatur"), default=None), "t_max": max(werte("temperatur"), default=None),
                     "niederschlag": round(sum(werte("niederschlag")), 1) if werte("niederschlag") else None,
                     "wind_max": max(werte("wind"), default=None), "boe_max": max(werte("boe"), default=None),
-                    "gewitter_h": sum(s["gewitter"] for s in ss), "stunden": len(ss)})
+                    "stunden": len(ss)})
     return out
 
 

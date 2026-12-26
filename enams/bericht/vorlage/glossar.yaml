@@ -118,6 +118,11 @@
   erklaerung: >-
     Zeitlicher Abstand zwischen zwei Messungen eines Spektrums; das Programm bestimmt ihn aus den Daten.
 
+- begriff: METAR
+  erklaerung: >-
+    Standardisierte Wettermeldung eines Flughafens, je nach Flughafen alle 20 bis 60 Minuten. Der Bericht entnimmt ihr
+    nur, ob am Flughafen oder bis 16 km davon entfernt ein Gewitter herrschte (Abschnitt 6).
+
 - begriff: Oberwelle
   formen: [Oberwellen]
   erklaerung: >-
@@ -155,7 +160,7 @@
 - begriff: Rohdaten-ZIP
   erklaerung: >-
     Archiv mit den unveränderten Messdaten des Berichtszeitraums, der verwendeten Konfiguration ohne Zugangsdaten und
-    gegebenenfalls den abgerufenen Wetterdaten. Name, Größe und Prüfsumme stehen in Abschnitt 7.
+    gegebenenfalls den abgerufenen Daten zu Wetter, Gewittern und Kp-Index. Name, Größe und Prüfsumme stehen in Abschnitt 7.
 
 - begriff: Schweregrad
   formen: [Schweregrade]

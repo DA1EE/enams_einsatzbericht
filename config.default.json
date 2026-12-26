@@ -51,6 +51,13 @@
     "brightsky_url": "https://api.brightsky.dev/weather",
     "open_meteo_url": "https://archive-api.open-meteo.com/v1/archive"
   },
+  "thunderstorm": {
+    "enabled": true,
+    "max_distance_km": 100,
+    "timeout_s": 60,
+    "airports_url": "https://mesonet.agron.iastate.edu/geojson/network/",
+    "reports_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
+  },
   "kp_index": {
     "enabled": true,
     "timeout_s": 20,

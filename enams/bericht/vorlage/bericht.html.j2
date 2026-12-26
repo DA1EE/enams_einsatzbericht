@@ -384,15 +384,34 @@
   <table class="klein" data-herkunft="system">
     <tr><th>Tag</th><th class="zahl">Temperatur min/max</th><th class="zahl">Niederschlag</th><th class="zahl">Wind max</th>
       <th class="zahl">Böen max</th><th class="zahl">Gewitter</th><th class="zahl">Stunden</th></tr>
-    {% for t in wetter.tage %}<tr><td>{{ t.tag | datum }}</td><td class="zahl">{{ t.t_min | zahl(1) }} / {{ t.t_max | zahl(1, "°C") }}</td>
+    {% for t in wetter.tage %}{% set gewitter_h = gewitter.stunden_je_tag[t.tag] if gewitter else none %}
+    <tr><td>{{ t.tag | datum }}</td><td class="zahl">{{ t.t_min | zahl(1) }} / {{ t.t_max | zahl(1, "°C") }}</td>
       <td class="zahl">{{ t.niederschlag | zahl(1, "mm") }}</td><td class="zahl">{{ t.wind_max | zahl(0, "km/h") }}</td>
-      <td class="zahl">{{ t.boe_max | zahl(0, "km/h") }}</td><td class="zahl">{% if t.gewitter_h %}<b>{{ t.gewitter_h }} h</b>{% else %}–{% endif %}</td>
+      <td class="zahl">{{ t.boe_max | zahl(0, "km/h") }}</td><td class="zahl">{% if gewitter_h %}<b>{{ gewitter_h | zahl(0, "h") }}</b>{% else %}{{ gewitter_h | zahl(0, "h") }}{% endif %}</td>
       <td class="zahl">{{ t.stunden }}</td></tr>{% endfor %}
   </table>
-  <p class="klein grau" data-herkunft="system">Gewitter erzeugen Impulsstörungen über weite Frequenzbereiche; Stunden mit Gewitter laut Wetterdienst.
-    Wind und Niederschlag können Antenne und Zuleitung beeinflussen. Stunden = Stunden mit Daten am Tag (vollständig: 24).</p>
+  <p class="klein grau" data-herkunft="system">Gewitter = Stunden, in denen ein Flughafen in der Umgebung ein Gewitter meldete
+    (Quelle siehe unten; „–“ = nicht geprüft). Wind und Niederschlag können Antenne und Zuleitung beeinflussen.
+    Stunden = Stunden mit Wetterdaten am Tag (vollständig: 24).</p>
   {% else %}
   <p data-herkunft="system">{{ wetter_text }}</p>
+  {% endif %}
+  <h3 id="gewitter">Gewitter in der Umgebung</h3>
+  {% if gewitter %}
+  <p class="klein" data-herkunft="system">{% if gewitter.stunden %}In <b>{{ gewitter.stunden }} von {{ gewitter.geprueft_h }}</b>
+    geprüften Stunden meldete mindestens ein Flughafen im Umkreis von {{ gewitter.umkreis_km | zahl(0) }} km ein Gewitter, am nächsten
+    {{ gewitter.flughafen.name }} ({{ gewitter.flughafen.kennung }}) in {{ gewitter.flughafen.abstand_km }} km Entfernung.
+    Zeiten in UTC, in Klammern der Abstand des nächsten meldenden Flughafens:
+    {% for bereich, km in gewitter.zeiten %}{{ [bereich] | zeitbereiche }} ({{ km }} km){{ ", " if not loop.last }}{% endfor %}.
+    {%- else %}In {{ gewitter.geprueft_h }} geprüften Stunden meldete kein Flughafen im Umkreis von {{ gewitter.umkreis_km | zahl(0) }} km ein Gewitter.
+    {%- endif %}{% if gewitter.ungeprueft_h %} Ohne Meldungen und deshalb nicht geprüft: {{ gewitter.ungeprueft_h }} h.{% endif %}</p>
+  <p class="klein grau" data-herkunft="system">Gewitter erzeugen Impulsstörungen über weite Frequenzbereiche. Grundlage sind die Wettermeldungen
+    (METAR) von {{ gewitter.flughaefen | length }} {{ "Flughafen" if gewitter.flughaefen | length == 1 else "Flughäfen" }}, der nächste ist {{ gewitter.flughaefen[0].name }} ({{ gewitter.flughaefen[0].kennung }}) in {{ gewitter.flughaefen[0].abstand_km }} km
+    Entfernung. Ein Gewitter zwischen den Flughäfen kann fehlen. Auch weiter entfernte, hier nicht erfasste Gewitter können vor allem
+    auf den unteren Bändern stören. Quelle: {{ gewitter.quelle }}, {{ gewitter.lizenz.name }} ({{ gewitter.lizenz.url }}); {{ gewitter.abruf }}.
+    Die Meldungen liegen dem Bericht als eigene Datei bei ({{ dateien.gewitter }}{% if rohdaten %}, außerdem im Rohdaten-ZIP{% endif %}; SHA-256 im Protokoll).</p>
+  {% else %}
+  <p data-herkunft="system">{{ gewitter_text }}</p>
   {% endif %}
   <h3 id="kp-index">Geomagnetische Aktivität (Kp-Index)</h3>
   {% if kp %}

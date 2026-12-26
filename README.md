@@ -62,7 +62,7 @@ bewusst auf die Anfrage.
 
 | Befehl | Wirkung |
 | --- | --- |
-| `python -m enams.bericht --from 2026-11-23 --to 2026-11-29` | Einsatzbericht (PDF, Protokoll, Wetterdaten als `…_Wetter-<Dienst>.json`; Rohdaten-ZIP nur mit `--raw-data`) nach `berichte/`; Daten aus `ENAMS_TESTDATEN` oder `--day-zips`, Optionen mit `--help` |
+| `python -m enams.bericht --from 2026-11-23 --to 2026-11-29` | Einsatzbericht (PDF, Protokoll, abgerufene Daten zu Wetter, Kp-Index und Gewittern als `…_Wetter-<Dienst>.json`, `…_Kp-gfz.json` und `…_Gewitter-iem.json`; Rohdaten-ZIP nur mit `--raw-data`) nach `berichte/`; Daten aus `ENAMS_TESTDATEN` oder `--day-zips`, Optionen mit `--help` |
 | `python -m enams.bericht --deployment Bayreuth` | Bericht für einen Einsatz aus dem Gerätebuch (Nummer, Standort oder `latest`); Zeitraum aus dem Gerätebuch, ein laufender Einsatz bis heute. `--deployments` listet die Einsätze mit Nummer |
 | `python -m enams.bericht --weeks` / `--weeks 2` | Bericht für die laufende Kalenderwoche bzw. die letzten beiden Wochen, jeweils Montag bis heute (UTC); mit `--deployment` auf dessen Tage begrenzt |
 | `python -m enams.bericht … --output-format html` / `both` | Bericht und Anhang als HTML statt PDF bzw. in beiden Formaten (Default `pdf`: nur PDF) |

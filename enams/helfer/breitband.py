@@ -19,8 +19,11 @@ sich im Residuum auf, zeitweise belegte sind zu wenige für min_anteil.
   Zeitraums vollständig gefunden; ab der Hälfte wäre sie selbst die Basislinie.
   Ereignisform (M7): scharf, wenn der Breitbandpegel (Median des Residuums über alle Blöcke) an Beginn und Ende in
   einem Messschritt mindestens min_steilheit der Anhebung zurücklegt (Schaltvorgang), sonst allmählich (Wetter,
-  Ausbreitung). Gesucht wird die Kante im Bereich ± ereignis_min_messungen Messungen um Beginn und Ende der Folge. Gewitterstunden laut Wetterdienst im
-  Ereignis werden genannt (Gegenprobe).
+  Ausbreitung). Gesucht wird die Kante im Bereich ± ereignis_min_messungen Messungen um Beginn und Ende der Folge.
+  Gegenprobe Gewitter: Meldete während des Ereignisses ein Flughafen in der Umgebung ein Gewitter (quellen.gewitter), nennt
+  das Merkmal die Stunden und den Abstand des nächsten dieser Flughäfen. gewitterstunden = None heißt nicht geprüft; so
+  ist es immer auf der Kommandozeile der Helfer, die den Einsatzort nicht kennt. Bis 0.3.0 kamen die Stunden aus den
+  Wetterdaten, die Gewitter nicht enthalten; die Kennzahl war deshalb immer 0.
 """
 from __future__ import annotations
 import datetime as dt
@@ -103,13 +106,7 @@ def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
                 and np.nanmax(d_aus, initial=0) >= p["min_steepness"] * aus)
 
 
-def _gewitter(wetter, von: dt.datetime, bis: dt.datetime) -> int:
-    if wetter is None:
-        return 0
-    return sum(1 for s in wetter.stunden if s.get("gewitter") and von - dt.timedelta(hours=1) < s["zeit"] < bis)
-
-
-@helfer("breitband", "0.3.0", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.4.0", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
@@ -160,10 +157,11 @@ def pruefe(k, **parameter):
     for a, b, (anteil, hub, breite) in ereignisse:
         scharf = _scharf(pegel, a, b, p)
         von, bis = u.zeiten[a], u.zeiten[b] + schritt
-        gewitter = _gewitter(getattr(k, "wetter", None), von, bis)
+        gewitter_h, flughafen = k.gewitter.im_zeitraum(von, bis) if k.gewitter else (None, None)
         kz = {"anteil_max": round(float(anteil[a:b + 1].max()), 2), "hub_db": round(float(nanmedian(hub[a:b + 1])), 1),
               "breite_mhz": round(float(np.max(breite[a:b + 1])), 1), "messungen": int(b - a + 1),
-              "ereignisform": "scharf" if scharf else "allmählich", "gewitterstunden": gewitter,
+              "ereignisform": "scharf" if scharf else "allmählich", "gewitterstunden": gewitter_h,
+              "gewitter_abstand_km": flughafen["abstand_km"] if flughafen else None,
               "neigung_db_dekade": None if np.isnan(steig[a:b + 1]).all() else round(float(nanmedian(steig[a:b + 1])), 1),
               "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)}
         bis_text = f"{bis:{'%H:%M' if bis.date() == von.date() else '%d.%m. %H:%M'}}"
@@ -172,8 +170,10 @@ def pruefe(k, **parameter):
                 + (" – Schaltvorgang?" if scharf else ""))
         if kz["neigung_db_dekade"] is not None:
             text += f", Neigung {z(kz['neigung_db_dekade'])} dB/Dekade"
+        gewitter = flughafen and (f"Gewitter laut Flughafen-Meldungen ({gewitter_h} h, nächster meldender Flughafen "
+                                  f"{flughafen['abstand_km']} km entfernt)")
         if gewitter:
-            text += f"; Gewitter laut Wetterdienst ({gewitter} h)"
+            text += f"; {gewitter}"
         # Version 0.1.2: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereich)
         gliederung = [mm.punkt(f"Rauschboden über bis zu {round(kz['anteil_max'] * 100)} % des Messbereichs angehoben"),
                       mm.punkt(f"Median +{z(kz['hub_db'])} dB, {z(kz['breite_mhz'])} MHz breit"),
@@ -181,7 +181,7 @@ def pruefe(k, **parameter):
         if kz["neigung_db_dekade"] is not None:
             gliederung.append(mm.punkt(f"Neigung {z(kz['neigung_db_dekade'])} dB/Dekade"))
         if gewitter:
-            gliederung.append(mm.punkt(f"Gewitter laut Wetterdienst ({gewitter} h)"))
+            gliederung.append(mm.punkt(gewitter))
         out.append(mm.Merkmal("Breitbandiges Ereignis", "info", text, [(von, bis)], kategorie="BREITBAND_EREIGNIS", kennzahlen=kz,
                               gliederung=gliederung))
 

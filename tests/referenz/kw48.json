@@ -55,7 +55,7 @@
     "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz": {
       "text": "Rauschboden 29.11. 15:20–16:30 UTC über bis zu 75 % des Messbereichs angehoben (Median +9,3 dB, 29,4 MHz breit), Ereignisform scharf – Schaltvorgang?, Neigung −15,8 dB/Dekade",
       "spans": ["2026-11-29 15:20–16:30"],
-      "kennzahlen": {"anteil_max": 0.75, "hub_db": 9.3, "breite_mhz": 29.4, "messungen": 7, "ereignisform": "scharf", "gewitterstunden": 0, "neigung_db_dekade": -15.8, "von_mhz": 1.5, "bis_mhz": 31.065},
+      "kennzahlen": {"anteil_max": 0.75, "hub_db": 9.3, "breite_mhz": 29.4, "messungen": 7, "ereignisform": "scharf", "gewitterstunden": null, "gewitter_abstand_km": null, "neigung_db_dekade": -15.8, "von_mhz": 1.5, "bis_mhz": 31.065},
       "typ": "Breitbandiges Ereignis",
       "schwere": "info",
       "helfer": "breitband",

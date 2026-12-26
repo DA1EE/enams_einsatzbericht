@@ -239,6 +239,13 @@ dialog.auswahl::backdrop { background: rgb(0 0 0 / .35); }
           </div>
         </div>
         <div class="feld">
+          <label for="gewitterdatei">Gespeicherte Gewitterdaten</label>
+          <div class="pfad">
+            <input type="text" id="gewitterdatei" spellcheck="false" placeholder="leer = neu abrufen; sonst Rohdaten-ZIP oder …_Gewitter-iem.json">
+            <button type="button" class="durchsuchen" data-feld="gewitterdatei" title="Datei im Dateidialog wählen">Datei wählen …</button>
+          </div>
+        </div>
+        <div class="feld">
           <label for="ausgabe">Ausgabeordner</label>
           <div class="pfad">
             <input type="text" id="ausgabe" spellcheck="false">
@@ -295,6 +302,7 @@ const SPEICHER = "enams-starter";
 const STATUS_TEXT = { bereit: "bereit", laeuft: "läuft", fertig: "fertig", fehler: "Fehler", abgebrochen: "abgebrochen" };
 const ART_TEXT = { "Bericht.pdf": "PDF", "Bericht.html": "HTML", "Anhang.pdf": "Anhang (PDF)", "Anhang.html": "Anhang (HTML)",
   "Protokoll.json": "Protokoll", "Pruefsummen.sha256": "Prüfsummen" };
+const GESPEICHERTE_DATEN = ["wetterdatei", "kpdatei", "gewitterdatei"];   // Felder für Dateien eines früheren Berichts
 let opt = null, gespeichert = {}, laufId = null, ab = 0, dauerBasis = null, dauerTimer = null, vorschauTimer = null;
 let berichteListe = [], baenderGeaendert = false, laufStatus = "bereit", geraetebuchFormat = null;
 
@@ -332,7 +340,8 @@ function formular() {
     zeitraum: wert("zeitraum"), einsatz: $("einsatz").value, von: $("von").value, bis: $("bis").value, wochen: $("wochen").value,
     ki: $("ki").checked, modell: $("modell").value, rohdaten: $("rohdaten").checked, schlafsperre: $("schlafsperre").checked,
     baender: baenderGeaendert ? gewaehlteBaender() : null, bildformat: $("bildformat").value, ausgabeformat: $("ausgabeformat").value,
-    wetterdatei: $("wetterdatei").value.trim(), kpdatei: $("kpdatei").value.trim(), ausgabe: $("ausgabe").value.trim(),
+    wetterdatei: $("wetterdatei").value.trim(), kpdatei: $("kpdatei").value.trim(), gewitterdatei: $("gewitterdatei").value.trim(),
+    ausgabe: $("ausgabe").value.trim(),
   };
 }
 
@@ -507,7 +516,7 @@ function baueBaender(auswahl) {
 async function dialog(knopf) {
   const feld = knopf.dataset.feld, text = knopf.textContent;
   const wertJetzt = feld === "geraetebuch" ? (geraetebuch() || $("tageszips").value) :
-    feld === "eingriffe" ? (eingriffe() || geraetebuch() || $("tageszips").value) : ($(feld).value || (["wetterdatei", "kpdatei"].includes(feld) ? $("ausgabe").value : ""));
+    feld === "eingriffe" ? (eingriffe() || geraetebuch() || $("tageszips").value) : ($(feld).value || (GESPEICHERTE_DATEN.includes(feld) ? $("ausgabe").value : ""));
   if (opt.dialog === "seite") return auswahlOeffnen(feld, wertJetzt);
   document.querySelectorAll("button.durchsuchen").forEach(b => { b.disabled = true; });
   knopf.textContent = "Dialog offen …";
@@ -531,7 +540,7 @@ async function auswahlZeigen(pfad) {
   $("auswahl_titel").textContent = r.titel;
   $("auswahl_pfad").textContent = r.pfad || "Freigegebene Ordner";
   $("auswahl_ordner").hidden = r.art !== "ordner" || !r.pfad;
-  $("auswahl_leeren").hidden = !["wetterdatei", "kpdatei"].includes(auswahlFeld);
+  $("auswahl_leeren").hidden = !GESPEICHERTE_DATEN.includes(auswahlFeld);
   $("auswahl_hinweis").textContent = r.art === "datei" ? (r.filter ? `Zeigt: ${r.filter}` : "") : "";
   const ul = $("auswahl_liste");
   ul.replaceChildren();
@@ -667,7 +676,7 @@ async function init() {
   opt = await holen("/api/optionen");
   if (opt.dialog === "seite") {                      // Container: nur Pfade in den freigegebenen Ordnern übernehmen
     const drin = p => !p || opt.wurzeln.some(w => p === w || p.startsWith(w + "/"));
-    for (const k of ["tageszips", "ausgabe", "wetterdatei", "kpdatei", "geraetebuch_pfad", "eingriffe_pfad"]) if (!drin(gespeichert[k])) delete gespeichert[k];
+    for (const k of ["tageszips", "ausgabe", ...GESPEICHERTE_DATEN, "geraetebuch_pfad", "eingriffe_pfad"]) if (!drin(gespeichert[k])) delete gespeichert[k];
     if (!drin(gespeichert.geraetebuch_wahl) && gespeichert.geraetebuch_wahl !== "__andere__") delete gespeichert.geraetebuch_wahl;
     if (!drin(gespeichert.eingriffe_wahl) && !["__andere__", "__geraetebuch__"].includes(gespeichert.eingriffe_wahl)) delete gespeichert.eingriffe_wahl;
     for (const b of document.querySelectorAll("button.durchsuchen")) b.title = "In den freigegebenen Ordnern wählen: " + opt.wurzeln.join(", ");
@@ -677,7 +686,7 @@ async function init() {
   $("ausgabe").value = g.ausgabe || opt.ausgabe;
   setzeRadio("art", g.art || "neu");
   setzeRadio("zeitraum", g.zeitraum || "einsatz");
-  for (const k of ["von", "bis", "wochen", "wetterdatei", "kpdatei"]) if (g[k] != null) $(k).value = g[k];
+  for (const k of ["von", "bis", "wochen", ...GESPEICHERTE_DATEN]) if (g[k] != null) $(k).value = g[k];
   for (const k of ["datenbank", "ki"]) if (typeof g[k] === "boolean") $(k).checked = g[k];
   $("rohdaten").checked = typeof g.rohdaten === "boolean" ? g.rohdaten : opt.rohdaten;
   $("schlafsperre").checked = opt.schlafsperre && (typeof g.schlafsperre === "boolean" ? g.schlafsperre : true);
