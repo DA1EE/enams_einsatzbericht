@@ -83,10 +83,11 @@ Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzli
 anzahl_merkmale statt vorkommen hat ihre Merkmale nur in Anhang B; nenne sie höchstens zusammenfassend mit Verweis auf \
 Anhang B.
 - Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Unter denen mit Priorität ist das mit der höchsten das \
-wichtigste. Ein Störbild mit Erhöhung 0 hebt den Bandpegel nicht an; viele Merkmale machen es nicht bedeutend.
-- ohne_messbare_erhoehung = true: Kamm (Linien in regelmäßigem Abstand), der den Rauschboden nicht messbar anhebt; er hat deshalb \
-keine Priorität. Der Bericht fasst diese Kämme zusammen; ihre Anzahl steht in kennzahlen.kaemme_ohne_messbare_erhoehung. \
-Behandle sie ebenso zusammen, höchstens den mit der größten hoehe_db einzeln: Hohe Linien können einzelne Frequenzen stören. \
+wichtigste. Viele Merkmale machen ein Störbild nicht bedeutend.
+- ohne_messbare_erhoehung = true: Das Störbild hebt den Rauschboden nicht messbar an und hat deshalb keine Priorität. Zähle es \
+nicht zu den wichtigsten. Nenne es höchstens wegen einer großen hoehe_db: Hohe Linien können einzelne Frequenzen stören.
+- Kämme (Linien in regelmäßigem Abstand) ohne messbare Erhöhung fasst der Bericht zusammen; ihre Anzahl steht in \
+kennzahlen.kaemme_ohne_messbare_erhoehung. Behandle sie ebenso zusammen, höchstens den mit der größten hoehe_db einzeln. \
 Bei gleichem, doppeltem oder halbem Abstand wie ein anderes Störbild (hinweise, grundlage) kann es dieselbe Quelle sein; belegt ist das nicht.
 - lange_aktiv = true: Das Störbild ist dauernd oder viele Stunden am Stück aktiv (aktiv_prozent = Anteil der Messungen). Für \
 den größten Teil dieser Zeit fehlen vergleichbare Messungen ohne das Störbild, deshalb bleiben erhoehung_db und prioritaet_dbh \
@@ -233,6 +234,19 @@ def _prozent(x):
     return None if x is None else round(x * 100, 1)
 
 
+def _stoerbild(s: dict) -> dict:
+    """Row of the pattern table for the language model; combs of the collective row only with duration, height and hints."""
+    if s["sammelzeile"]:
+        return {"kennung": s["kennung"], "merkmale": s["merkmale"], "ohne_messbare_erhoehung": True, "dauer_h": s["dauer_h"],
+                "hoehe_db": s["hoehe_db"], **({"hinweise": s["kamm"]["hinweise"]} if s["kamm"]["hinweise"] else {})}
+    return {"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
+            "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
+            "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"],
+            **({"lange_aktiv": True, "aktiv_prozent": s["aktiv_prozent"], "hoehe_db": s["hoehe_db"]} if s["lange_aktiv"] else {}),
+            **({"ohne_messbare_erhoehung": True, "hoehe_db": s["hoehe_db"]} if s["ohne_messbare_erhoehung"] else {}),
+            **({"im_schaltfenster": s["schaltfenster"]} if s["schaltfenster"] else {})}
+
+
 def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list[dict], stoerbilder: list[dict],
             eingriffe: list[dict], standort_ist_default: bool, umfeld: list[dict], dcf_cfg: dict, kategorien_rural: dict,
             wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None,
@@ -244,7 +258,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
     nicht_geprueft: Prüfungen, denen Daten fehlten oder der Zeitraum zu kurz war, mit Grund (wissen.ki_nicht_geprueft); kein negatives Ergebnis.
     Merkmale mit nur_anhang (z. B. Funkdienst im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
     Anhang B, Verweise auf ihre Nummern sind daher nicht möglich.
-    stoerbilder: Zeilen der Störbild-Tabelle (erzeugen._stoerbild_zeilen); die der Sammelzeile nur mit Dauer, Höhe und Hinweisen.
+    stoerbilder: Zeilen der Störbild-Tabelle (erzeugen._stoerbild_zeilen).
     kp_index: alle 3-Stunden-Werte des Kp und Ap je Tag (quellen.kp_index.ki_eingabe); None = nicht abgerufen, fehlt dann."""
     ref = dcf_cfg.get("reference_bandwidth")
     dcf = None
@@ -279,16 +293,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                       "tage": f["tage"], "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {}),
                       **({"im_schaltfenster": f["schaltfenster"]} if f.get("schaltfenster") else {})}
                      for f in merkmale if not f.get("nur_anhang")],
-        "stoerbilder": [{"kennung": s["kennung"], "merkmale": s["merkmale"], "ohne_messbare_erhoehung": True, "dauer_h": s["dauer_h"],
-                         "hoehe_db": s["hoehe_db"], **({"hinweise": s["kamm"]["hinweise"]} if s["kamm"]["hinweise"] else {})}
-                        if s["sammelzeile"] else
-                        {"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
-                         "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
-                         "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"],
-                         **({"lange_aktiv": True, "aktiv_prozent": s["aktiv_prozent"], "hoehe_db": s["hoehe_db"]}
-                            if s.get("lange_aktiv") else {}),
-                         **({"im_schaltfenster": s["schaltfenster"]} if s.get("schaltfenster") else {})}
-                        for s in stoerbilder],
+        "stoerbilder": [_stoerbild(s) for s in stoerbilder],
         "eingriffe": [{"buchstabe": e["buchstabe"], "zeit_utc": e["beginn_utc"].astimezone(dt.timezone.utc).isoformat(),
                        "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
                        **({"funkbetrieb": True} if e.get("funkbetrieb") else {}),

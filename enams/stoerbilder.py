@@ -38,13 +38,14 @@ Verfahren (deterministisch, ohne KI):
    Priorität offen; fehlen dafür die Ruhemessungen und nicht die Pegel, ist das Störbild dauernd oder lange aktiv
    (lange_aktiv). Bis 0.3.0 galt ersatzweise der Median aller Ruhemessungen: Bei fast immer aktiven Störern verglich
    das verschiedene Tageszeiten, und wenige Ruhemessungen ergaben die höchste Priorität.
+   Ab 0.6.0 gibt es auch keine Priorität, wenn die Erhöhung unter ERHOEHUNG_MESSBAR_DB liegt. So viel misst das Verfahren
+   auch für Zeiten, die nichts mit dem Störbild zu tun haben; bei langer Dauer ergäbe das hohe Prioritäten aus Zufall.
 8. Höhe in dB (hoehe, ab 0.4.0): Maß für Störbilder ohne Priorität, weil sie dauernd oder lange aktiv sind. Sie braucht
    keine Ruhemessungen, denn sie vergleicht mit dem Rauschen auf den Nachbarfrequenzen: mittlere Höhe der Linien über
    dem Rauschboden, bei Kanten die Stufe im Rauschboden. Je aktivem Messzeitpunkt zählt das höchste Merkmal, für das
    Störbild der Median. Sie ist keine Erhöhung des Bandpegels und geht nicht in die Priorität ein.
-9. Sammelzeile (ab 0.5.0): Störbilder nur aus Kämmen, deren Erhöhung unter ERHOEHUNG_MESSBAR_DB liegt. So viel misst das
-   Verfahren auch für Zeiten, die nichts mit dem Kamm zu tun haben. Der Bericht fasst sie zusammen und reiht sie nicht
-   nach Priorität ein; die Diagramme zeigen sie unter einem gemeinsamen Kennzeichen (fuer_diagramme).
+9. Sammelzeile (ab 0.5.0): Störbilder nur aus Kämmen ohne messbare Erhöhung. Es sind so viele, dass der Bericht sie
+   zusammenfasst; die Diagramme zeigen sie unter einem gemeinsamen Kennzeichen (fuer_diagramme).
 
 Ein Störbild ist eine Hypothese (gleiche Ursache), keine bestätigte Störquelle.
 Versionsregel wie bei den Analyse-Helfern (tools/versions_pruefung.py prüft VERSION).
@@ -55,7 +56,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from .merkmale import Merkmal, ohne_urteil
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
 FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
 KAMM = "RASTERSTOERER"
@@ -67,7 +68,7 @@ RUHE_MIN_JE_UHRZEIT = 2                    # Ruhemessungen zur selben Uhrzeit f�
 RUHE_UMGEBUNG = np.timedelta64(2, "h")     # Ruhemessungen vor dem Einschalten und nach dem Ausschalten …
 RUHE_MIN_UMGEBUNG = 3                      # … mindestens so viele, sonst Ruhepegel je Uhrzeit
 VERGLEICHBAR_MIN = 0.5                     # Anteil der aktiven Messungen mit Ruhepegel; darunter bleibt die Priorität offen
-ERHOEHUNG_MESSBAR_DB = 1.0                 # 95 % der Werte für zufällig verschobene Zeiten liegen darunter
+ERHOEHUNG_MESSBAR_DB = 1.0                 # 93 bis 95 % der Werte für zufällig verschobene Zeiten liegen darunter
 SAMMELKENNUNG = "Σ"                        # Kämme der Sammelzeile in den Diagrammen
 LINIENHOEHE = {"RASTERSTOERER": "anhebung_db", "OBERWELLEN_TAKTFREQUENZ": "anhebung_db",       # Kennzahl mit der Höhe der Linien
                "SCHMALBANDIGER_DAUERTRAEGER": "hub_db"}                                        # (des Merkmals oder je Linie)
@@ -91,14 +92,19 @@ class Stoerbild:
     erhoehung_roh_db: float | None = None  # gemessen, auch negativ (Protokoll)
     vergleichbar_prozent: int | None = None   # Anteil der aktiven Messungen, zu denen es vergleichbare Ruhemessungen gibt
     lange_aktiv: bool = False              # … bei weniger als der Hälfte: Störbild dauernd oder viele Stunden aktiv
-    prioritaet_dbh: float | None = None    # None: offen, weil lange_aktiv, oder ohne Pegel (z. B. ohne Frequenzbereich)
+    prioritaet_dbh: float | None = None    # None: lange_aktiv, ohne_messbare_erhoehung oder ohne Pegel (z. B. ohne Frequenzbereich)
     hoehe_db: float | None = None          # None: weder Linien noch Kanten
-    sammelzeile: bool = False              # nur Kämme, Erhöhung nicht messbar (Schritt 9)
+    sammelzeile: bool = False              # nur Kämme, ohne messbare Erhöhung (Schritt 9)
     kennzahlen: dict = field(default_factory=dict)
 
     @property
     def nummern(self) -> list[int]:
         return [f.nr for f in self.merkmale]
+
+    @property
+    def ohne_messbare_erhoehung(self) -> bool:
+        """The elevation is known, but the method measures as much by chance (step 7)."""
+        return self.erhoehung_db is not None and self.erhoehung_db < ERHOEHUNG_MESSBAR_DB
 
     @property
     def spans(self) -> list[tuple[dt.datetime, dt.datetime]]:
@@ -401,10 +407,9 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
         sb.erhoehung_roh_db = round(float(np.median(list(erhoehung.values()))), 1) \
             if erhoehung and len(erhoehung) >= mindestens else None
         sb.erhoehung_db = None if sb.erhoehung_roh_db is None else max(0.0, sb.erhoehung_roh_db)
-        sb.prioritaet_dbh = None if sb.erhoehung_db is None else round(sb.dauer_h * sb.erhoehung_db)
+        sb.prioritaet_dbh = None if sb.erhoehung_db is None or sb.ohne_messbare_erhoehung else round(sb.dauer_h * sb.erhoehung_db)
         sb.hoehe_db = _hoehe(sb.merkmale, x)
-        sb.sammelzeile = (sb.erhoehung_db is not None and sb.erhoehung_db < ERHOEHUNG_MESSBAR_DB
-                          and all(f.kategorie == KAMM for f in sb.merkmale))
+        sb.sammelzeile = sb.ohne_messbare_erhoehung and all(f.kategorie == KAMM for f in sb.merkmale)
         sb.kennzahlen.update({name: getattr(sb, name) for name in (
             "dauer_h", "aktiv_prozent", "vergleichbar_prozent", "lange_aktiv", "erhoehung_db", "erhoehung_roh_db",
             "prioritaet_dbh", "hoehe_db", "sammelzeile")})

@@ -170,7 +170,7 @@ def test_prioritaet_dauer_mal_erhoehung_ruhepegel_davor_und_danach():
 
 def test_prioritaet_ruhepegel_je_uhrzeit_und_ohne_anstieg():
     """Ohne Messungen davor und danach: Ruhepegel derselben Uhrzeit an anderen Tagen (abends ohnehin +5 dB, Ausbreitung).
-    Sinkt der Pegel statt zu steigen, ist die Erhöhung 0 (gemessen bleibt im Protokoll)."""
+    Sinkt der Pegel statt zu steigen, ist die Erhöhung 0 (gemessen bleibt im Protokoll); eine Priorität gibt es dann nicht."""
     from enams.stoerbilder import bilde, bewerte
     zeiten = [t for i, t in enumerate(ZEITEN) if not (96 <= i < 108 or 126 <= i < 138)]
     abend = lambda i: 108 <= i % 144 < 126                                  # noqa: E731
@@ -181,7 +181,7 @@ def test_prioritaet_ruhepegel_je_uhrzeit_und_ohne_anstieg():
     reihe = {t: 10.0 - (3.0 if 108 <= i < 126 else 0.0) for i, t in enumerate(ZEITEN)}
     sb = bilde([_m(1, "BREIT", (108, 126), bis_mhz=3.8)], KATALOG, ZEITEN)
     bewerte(sb, lambda lo, hi: reihe, ZEITEN, 10)
-    assert (sb[0].erhoehung_roh_db, sb[0].erhoehung_db, sb[0].prioritaet_dbh) == (-3.0, 0.0, 0)
+    assert (sb[0].erhoehung_roh_db, sb[0].erhoehung_db, sb[0].prioritaet_dbh) == (-3.0, 0.0, None)
 
 
 def test_dcf77_ohne_stoerbilder():

@@ -1,6 +1,6 @@
 """Priority of interference patterns only from comparable quiet measurements (architecture 7k, stoerbilder 0.4.0): never compared
 with other times of day, open for patterns that are active all the time or for many hours, with their height instead. Days that a
-helper does not judge count neither as active nor as quiet."""
+helper does not judge count neither as active nor as quiet. No priority without measurable elevation (0.6.0)."""
 import copy, datetime as dt, html, json, re, zipfile
 import numpy as np
 import pandas as pd
@@ -62,6 +62,24 @@ def test_mindestens_die_haelfte_vergleichbar(katalog, messungen, offen):
     pegel = [16 if ein <= i < aus else 10 for i in range(144)]
     sb, = _bilder(katalog, [_merkmal(1, "GESCHALTETER_BREITBANDSTOERER", (ein, aus))], pegel)
     assert (sb.lange_aktiv, sb.erhoehung_db, sb.prioritaet_dbh) == ((True, None, None) if offen else (False, 6.0, 38))
+
+
+@pytest.mark.parametrize("kategorie", ["GESCHALTETER_BREITBANDSTOERER", "RASTERSTOERER"])
+@pytest.mark.parametrize("anstieg, prioritaet", [(-2.0, None), (0.9, None), (1.0, 5), (6.0, 30)])
+def test_prioritaet_nur_bei_messbarer_erhoehung(katalog, kategorie, anstieg, prioritaet):
+    """Five hours. Below 1 dB the method measures as much by chance; over many hours this added up to a high priority."""
+    i = np.arange(432)
+    sb, = _bilder(katalog, [_merkmal(1, kategorie, (100, 130), anhebung_db=9.0)], 10 + anstieg * ((i >= 100) & (i < 130)))
+    assert (sb.dauer_h, sb.erhoehung_roh_db, sb.erhoehung_db) == (5.0, anstieg, max(anstieg, 0))        # all remain in the protocol
+    assert sb.prioritaet_dbh == prioritaet == sb.kennzahlen["prioritaet_dbh"]
+    assert sb.ohne_messbare_erhoehung is (prioritaet is None)
+
+
+def test_unbekannte_erhoehung_ist_nicht_ohne_messbare(katalog):
+    """Open or without levels: nothing is known about the elevation."""
+    offen, = _bilder(katalog, [_merkmal(1, "RASTERSTOERER", (0, 400), anhebung_db=9.0)], np.full(432, 10.0))
+    ohne_pegel, = _bilder(katalog, [_merkmal(1, "BREITBAND_EREIGNIS", (100, 130))], None, 432)
+    assert offen.lange_aktiv and offen.ohne_messbare_erhoehung is ohne_pegel.ohne_messbare_erhoehung is False
 
 
 def test_dauernd_aktiv_auch_ohne_pegel(katalog):
@@ -215,20 +233,43 @@ def test_lange_aktive_je_kategorie_eine_zeile():
     assert _lange_aktive(zeilen[4:5]) == []
 
 
-def _tagesdatei(ordner, traeger, geschaltet):
-    """Day file in the format of the device: window of DCF77 and 80 m; two carriers all day, broadband source 12:00–14:00."""
-    f = np.concatenate([lo + BIN * np.arange(n) for lo, n in ((70066.0, 49), (3.499e6, 990))])
-    werte = np.random.default_rng(1).normal(10, 1.5, (f.size, 144))
-    werte[np.argmin(np.abs(f - 77.5e3))] = 60.0                                                   # DCF77
-    if traeger:
-        for mhz, hub in ((3.6123, 14), (3.7171, 18)):
-            werte[np.argmin(np.abs(f - mhz * 1e6))] = 10 + hub
-    if geschaltet:
-        werte[49:, 72:84] += 6
+def _tagesdatei(ordner, stuecke, rauschen_db, aendere):
+    """Day file 2026-11-23 in the format of the device: noise floor 10 dB(µV/m) with DCF77 in pieces of the spectrum (lowest
+    frequency, number of bins); aendere(f, values) adds the interference (bins × 144 measurements)."""
+    f = np.concatenate([lo + BIN * np.arange(n) for lo, n in stuecke])
+    werte = np.random.default_rng(1).normal(10, rauschen_db, (f.size, 144))
+    werte[np.argmin(np.abs(f - 77.5e3))] = 60.0
+    aendere(f, werte)
     tabelle = pd.DataFrame(werte, index=f, columns=[f"{i // 6:02d}:{i % 6}0" for i in range(144)])
     with zipfile.ZipFile(ordner / "999_2026-11-23.zip", "w") as z:
         z.writestr("RSFS999_2026-11-23_300.csv", tabelle.to_csv(sep=";", decimal=",", float_format="%.2f"))
         z.writestr("PSFS999_2026-11-23.csv", ";00:00\n")
+
+
+def _linien(f, werte, mhz, pegel, zeit=slice(None)):
+    """Sets single lines to a level."""
+    for x in mhz:
+        werte[np.argmin(np.abs(f - x * 1e6)), zeit] = pegel
+
+
+def _bericht(tmp_path, monkeypatch, cfg, band):
+    """Report on the day file in tmp_path, without diagrams: Executive Summary, section with the patterns, and what the language
+    model gets (system instruction, input)."""
+    from enams.bericht import ki
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    c, anfragen = copy.deepcopy(cfg), []
+    c["language_model"]["enabled"], c["cache"]["directory"] = True, str(tmp_path / "cache")
+
+    def anfrage(p, system, nutzer):
+        anfragen.append((system, json.loads(nutzer.split("\n", 1)[1])))
+        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": ["A"], "abschnitte": ["3.1"]}       # A: valid in every report here
+        return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
+    monkeypatch.setattr(ki, "anfrage", anfrage)
+    e = erzeuge(Auftrag(tageszips=tmp_path, von=T0.date(), bis=T0.date(), ausgabe=tmp_path / "aus", cfg=c, baender=[band],
+                        rohdaten_zip=False, pdf=False))
+    seite = re.sub(r' data-erklaerung="[^"]*"', "", e.dateien["html"].read_text(encoding="utf-8"))
+    (system, eingabe), = anfragen
+    return seite.split('id="zusammenfassung"')[1].split('id="inhalt"')[0], seite.split('id="stoerbilder"')[1], system, eingabe
 
 
 def _text(teil):
@@ -246,22 +287,15 @@ def _tabelle(seite, spalte):
 
 @pytest.mark.parametrize("traeger, geschaltet", [(True, True), (True, False), (False, True)])
 def test_bericht_zeigt_dauernd_aktive_als_eigene_gruppe(tmp_path, monkeypatch, cfg, ohne_diagramme, traeger, geschaltet):
-    from enams.bericht import ki
-    from enams.bericht.erzeugen import Auftrag, erzeuge
-    c = copy.deepcopy(cfg)
-    c["language_model"]["enabled"], c["cache"]["directory"] = True, str(tmp_path / "cache")
-    anfragen = []
-
-    def anfrage(p, system, nutzer):
-        anfragen.append((system, json.loads(nutzer.split("\n", 1)[1])))
-        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [], "abschnitte": ["3.1"]}
-        return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
-    monkeypatch.setattr(ki, "anfrage", anfrage)
-    _tagesdatei(tmp_path, traeger, geschaltet)
-    e = erzeuge(Auftrag(tageszips=tmp_path, von=T0.date(), bis=T0.date(), ausgabe=tmp_path / "aus", cfg=c, baender=["80 m"],
-                        rohdaten_zip=False, pdf=False))
-    seite = re.sub(r' data-erklaerung="[^"]*"', "", e.dateien["html"].read_text(encoding="utf-8"))
-    summary = seite.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
+    """Window of DCF77 and 80 m; two carriers all day, broadband source 12:00–14:00."""
+    def stoerer(f, werte):
+        if traeger:
+            _linien(f, werte, [3.6123], 24)
+            _linien(f, werte, [3.7171], 28)
+        if geschaltet:
+            werte[f > 1e6, 72:84] += 6
+    _tagesdatei(tmp_path, ((70066.0, 49), (3.499e6, 990)), 1.5, stoerer)
+    summary, abschnitt, system, eingabe = _bericht(tmp_path, monkeypatch, cfg, "80 m")
     schalter = "C" if traeger else "A"
 
     # Executive Summary: ranked patterns first, below them one row for both carriers; no group without patterns
@@ -270,18 +304,16 @@ def test_bericht_zeigt_dauernd_aktive_als_eigene_gruppe(tmp_path, monkeypatch, c
         [[schalter, "■ Geschalteter Breitbandstörer", "3,5–3,8", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]] if geschaltet else None)
     assert _tabelle(summary, ohne_wert) == (
         [["A", "■ Schmalbandiger Dauerträger auch B", "3,715–3,719", "100 %", "18,0 dB"]] if traeger else None)
-    assert ("mit der höchsten Priorität" in _text(summary)) == geschaltet and ("Offen: Es fehlen" in _text(summary)) == traeger
-    assert "für keines ließ sich eine Priorität bestimmen" not in _text(summary)
+    assert ("Geordnet nach Priorität" in _text(summary)) == geschaltet and ("Offen: Es fehlen" in _text(summary)) == traeger
+    assert "ließ sich eine Priorität bestimmen" not in _text(summary)
 
     # table of all patterns
-    abschnitt = seite.split('id="stoerbilder"')[1]
     erwartet = {**({"A": "offen 24,0 h Höhe 18,0 dB", "B": "offen 24,0 h Höhe 14,0 dB"} if traeger else {}),
                 **({schalter: "12 2,0 h 6,0 dB"} if geschaltet else {})}
     assert {z[0].split()[0]: z[-1] for z in _tabelle(abschnitt, "Störbild, Kategorie und Beschreibung")} == erwartet
     assert ("„offen“ : Das Störbild ist dauernd oder viele Stunden am Stück aktiv" in _text(abschnitt)) == traeger
 
     # language model: height instead of rise, and the rule how to read it
-    (system, eingabe), = anfragen
     werte = {s["kennung"]: {k: s.get(k) for k in ("lange_aktiv", "aktiv_prozent", "hoehe_db", "erhoehung_db", "prioritaet_dbh")}
              for s in eingabe["stoerbilder"]}
     lange = {"lange_aktiv": True, "aktiv_prozent": 100, "erhoehung_db": None, "prioritaet_dbh": None}
@@ -289,3 +321,39 @@ def test_bericht_zeigt_dauernd_aktive_als_eigene_gruppe(tmp_path, monkeypatch, c
                      **({schalter: {"lange_aktiv": None, "aktiv_prozent": None, "hoehe_db": None, "erhoehung_db": 6.0,
                                     "prioritaet_dbh": 12}} if geschaltet else {})}
     assert "lange_aktiv = true" in system and "schreibe nie, ihre Priorität sei niedrig" in system
+
+
+@pytest.mark.parametrize("geschaltet", [True, False])
+def test_bericht_ohne_prioritaet_bei_nicht_messbarer_erhoehung(tmp_path, monkeypatch, cfg, ohne_diagramme, geschaltet):
+    """Long-wave range and 80 m: four lines of a switching power supply 16:00–19:00, 20 dB high, that do not raise the noise floor
+    between them, and a broadband source 12:00–14:00. The lines are not ranked; the report shows their height."""
+    def stoerer(f, werte):
+        _linien(f, werte, 0.0234 * np.arange(4, 8), 30, slice(96, 114))
+        if geschaltet:
+            werte[f > 1e6, 72:84] += 6
+    _tagesdatei(tmp_path, ((66.0e3, 440), (3.499e6, 990)), 1.5, stoerer)
+    summary, abschnitt, system, eingabe = _bericht(tmp_path, monkeypatch, cfg, "80 m")
+    linien = "B" if geschaltet else "A"
+
+    # Executive Summary: only the broadband source is ranked; without it there is no table and no note on its columns
+    ohne = f"Keine Priorität haben Störbilder ohne messbare Erhöhung (unter 1,0 dB): {linien}."
+    assert _tabelle(summary, "Priorität") == (
+        [["A", "■ Geschalteter Breitbandstörer", "3,5–3,8", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]] if geschaltet else None)
+    assert ohne in _text(summary) and ("(n×) = n getrennte Bereiche" in _text(summary)) == geschaltet
+    assert ("Für keines der Störbilder ließ sich eine Priorität bestimmen." in _text(summary)) != geschaltet
+
+    # table of all patterns: row of its own, the height tells that the lines are strong
+    zeilen = {z[0].split()[0]: z[-1] for z in _tabelle(abschnitt, "Störbild, Kategorie und Beschreibung")}
+    assert zeilen == {**({"A": "12 2,0 h 6,0 dB"} if geschaltet else {}), linien: "– 3,0 h 0,0 dB Höhe 20,0 dB"}
+    assert "Ohne messbare Erhöhung , das heißt unter 1,0 dB, hat ein Störbild keine Priorität" in _text(abschnitt)
+    assert "Kämme ohne messbare Erhöhung" not in _text(abschnitt) and ("Beispiel Störbild A: 2,0 h" in _text(abschnitt)) == geschaltet
+
+    # language model: full entry, unlike the combs of the collective row
+    assert eingabe["stoerbilder"][-1].keys() == {"kennung", "kategorien", "merkmale", "zeitbereiche_utc", "frequenz_mhz", "grundlage",
+                                                 "dauer_h", "erhoehung_db", "prioritaet_dbh", "ohne_messbare_erhoehung", "hoehe_db"}
+    werte = {s["kennung"]: {k: s.get(k) for k in ("ohne_messbare_erhoehung", "hoehe_db", "erhoehung_db", "prioritaet_dbh")}
+             for s in eingabe["stoerbilder"]}
+    assert werte.pop(linien) == {"ohne_messbare_erhoehung": True, "hoehe_db": 20.0, "erhoehung_db": 0.0, "prioritaet_dbh": None}
+    assert list(werte.values()) == [{"ohne_messbare_erhoehung": None, "hoehe_db": None, "erhoehung_db": 6.0, "prioritaet_dbh": 12}] * geschaltet
+    assert "- ohne_messbare_erhoehung = true: Das Störbild hebt den Rauschboden nicht messbar an" in system
+    assert eingabe["kennzahlen"]["kaemme_ohne_messbare_erhoehung"] == 0

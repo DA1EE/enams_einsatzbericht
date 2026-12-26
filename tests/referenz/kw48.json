@@ -905,7 +905,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.2,
       "erhoehung_roh_db": 0.2,
-      "prioritaet_dbh": 6,
+      "prioritaet_dbh": null,
       "hoehe_db": 11.1,
       "sammelzeile": true
     },
@@ -923,7 +923,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.5,
       "erhoehung_roh_db": 0.5,
-      "prioritaet_dbh": 36,
+      "prioritaet_dbh": null,
       "hoehe_db": 4.3,
       "sammelzeile": true
     },
@@ -959,7 +959,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.5,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 4.8,
       "sammelzeile": true
     },
@@ -977,7 +977,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.2,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 6.2,
       "sammelzeile": true
     },
@@ -995,7 +995,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.3,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 4.0,
       "sammelzeile": true
     },
@@ -1013,7 +1013,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.1,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 4.3,
       "sammelzeile": true
     },
@@ -1031,7 +1031,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.3,
       "erhoehung_roh_db": 0.3,
-      "prioritaet_dbh": 1,
+      "prioritaet_dbh": null,
       "hoehe_db": 8.5,
       "sammelzeile": true
     },
@@ -1049,7 +1049,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.3,
       "erhoehung_roh_db": 0.3,
-      "prioritaet_dbh": 3,
+      "prioritaet_dbh": null,
       "hoehe_db": 8.4,
       "sammelzeile": true
     },
@@ -1067,7 +1067,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.2,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 9.4,
       "sammelzeile": true
     },
@@ -1085,7 +1085,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": 0.0,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 3.5,
       "sammelzeile": true
     },
@@ -1103,7 +1103,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.1,
       "erhoehung_roh_db": 0.1,
-      "prioritaet_dbh": 2,
+      "prioritaet_dbh": null,
       "hoehe_db": 7.5,
       "sammelzeile": true
     },
@@ -1121,7 +1121,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.2,
       "erhoehung_roh_db": 0.2,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 12.2,
       "sammelzeile": true
     },
@@ -1139,7 +1139,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.1,
       "erhoehung_roh_db": 0.1,
-      "prioritaet_dbh": 1,
+      "prioritaet_dbh": null,
       "hoehe_db": 7.7,
       "sammelzeile": true
     },
@@ -1157,7 +1157,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.2,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 11.8,
       "sammelzeile": true
     },
@@ -1193,7 +1193,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.4,
       "erhoehung_roh_db": 0.4,
-      "prioritaet_dbh": 4,
+      "prioritaet_dbh": null,
       "hoehe_db": 18.1,
       "sammelzeile": true
     },
@@ -1229,7 +1229,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.9,
       "erhoehung_roh_db": 0.9,
-      "prioritaet_dbh": 9,
+      "prioritaet_dbh": null,
       "hoehe_db": 8.7,
       "sammelzeile": true
     },
@@ -1247,7 +1247,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.1,
       "erhoehung_roh_db": 0.1,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 6.9,
       "sammelzeile": true
     },
@@ -1265,7 +1265,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.1,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 7.2,
       "sammelzeile": true
     },
@@ -1283,7 +1283,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.2,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 6.8,
       "sammelzeile": true
     },
@@ -1301,7 +1301,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": 0.0,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 11.2,
       "sammelzeile": true
     },
@@ -1319,7 +1319,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.1,
       "erhoehung_roh_db": 0.1,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 6.5,
       "sammelzeile": true
     },
@@ -1337,7 +1337,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.1,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": 3.6,
       "sammelzeile": true
     },

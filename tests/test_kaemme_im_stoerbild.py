@@ -1,11 +1,10 @@
 """Combs in interference patterns (architecture 7k, stoerbilder 0.5.0): one pattern only for the same line spacing, a hint for the same,
 double or half spacing in another pattern, and combs without measurable elevation together in one row of the table and under
 one mark in the diagrams."""
-import copy, datetime as dt, json, re, zipfile
+import datetime as dt, re
 import numpy as np
-import pandas as pd
 import pytest
-from test_prioritaet import SCHRITT, T0, _bilder, _merkmal, _tabelle, _text, katalog  # noqa: F401 (fixture)
+from test_prioritaet import SCHRITT, T0, _bericht, _bilder, _linien, _merkmal, _tabelle, _tagesdatei, _text, katalog  # noqa: F401 (fixture)
 
 ETHERNET = {"quelle": {"name": "100-Mbit-Ethernet", "linien_passend": 20, "linien": 20}}
 
@@ -66,7 +65,7 @@ def test_sammelzeile_nur_ohne_messbare_erhoehung(katalog, anstieg, gesammelt):  
     i = np.arange(432)
     kamm, = _bilder(katalog, [_kamm(1, 20.0, (100, 130))], 10 + anstieg * ((i >= 100) & (i < 130)))
     assert kamm.sammelzeile is gesammelt and kamm.kennzahlen["sammelzeile"] is gesammelt
-    assert kamm.erhoehung_db == max(anstieg, 0) and kamm.prioritaet_dbh is not None          # both remain in the protocol
+    assert kamm.erhoehung_db == max(anstieg, 0) and (kamm.prioritaet_dbh is None) is gesammelt   # the elevation remains in the protocol
 
 
 def test_sammelzeile_nur_fuer_kaemme_mit_bekannter_erhoehung(katalog):  # noqa: F811
@@ -142,51 +141,26 @@ def test_sammelzeile_nennt_abstand_baender_tage_und_hinweise(katalog):  # noqa: 
     assert (breitband["erhoehung_db"], breitband["sammelzeile"], breitband["kamm"]) == (0.0, False, None)
 
 
-def _tagesdatei(ordner):
-    """Day file in the format of the device, DCF77 and 27–31 MHz: comb 02:00–05:00, comb of 100-Mbit Ethernet 06:40–10:00,
-    broadband source 12:00–14:00."""
-    bin_hz = 305.173
-    f = np.concatenate([lo + bin_hz * np.arange(n) for lo, n in ((70066.0, 49), (27.0e6, 13100))])
-    werte = np.random.default_rng(1).normal(10, 1.0, (f.size, 144))
-    werte[np.argmin(np.abs(f - 77.5e3))] = 60.0
-    for erste, abstand, zeit in ((27.0e6, 50e3, slice(12, 30)), (27005986.0, 125e6 / 2047, slice(40, 60))):
-        werte[[np.argmin(np.abs(f - x)) for x in np.arange(erste, 30.9e6, abstand)], zeit] += 14
-    werte[49:, 72:84] += 6
-    tabelle = pd.DataFrame(werte, index=f, columns=[f"{i // 6:02d}:{i % 6}0" for i in range(144)])
-    with zipfile.ZipFile(ordner / "999_2026-11-23.zip", "w") as z:
-        z.writestr("RSFS999_2026-11-23_300.csv", tabelle.to_csv(sep=";", decimal=",", float_format="%.2f"))
-        z.writestr("PSFS999_2026-11-23.csv", ";00:00\n")
-
-
 def test_bericht_mit_sammelzeile(tmp_path, monkeypatch, cfg, ohne_diagramme):
-    """Two combs that do not raise the noise floor and a broadband source: only the latter is ranked, for the language model as well."""
-    from enams.bericht import ki
-    from enams.bericht.erzeugen import Auftrag, erzeuge
-    c = copy.deepcopy(cfg)
-    c["language_model"]["enabled"], c["cache"]["directory"] = True, str(tmp_path / "cache")
-    anfragen = []
-
-    def anfrage(p, system, nutzer):
-        anfragen.append((system, json.loads(nutzer.split("\n", 1)[1])))
-        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": ["A"], "abschnitte": ["3.1"]}
-        return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
-    monkeypatch.setattr(ki, "anfrage", anfrage)
-    _tagesdatei(tmp_path)
-    e = erzeuge(Auftrag(tageszips=tmp_path, von=T0.date(), bis=T0.date(), ausgabe=tmp_path / "aus", cfg=c, baender=["10 m"],
-                        rohdaten_zip=False, pdf=False))
-    seite = re.sub(r' data-erklaerung="[^"]*"', "", e.dateien["html"].read_text(encoding="utf-8"))
-    summary, abschnitt = seite.split('id="zusammenfassung"')[1].split('id="inhalt"')[0], seite.split('id="stoerbilder"')[1]
+    """Two combs that do not raise the noise floor and a broadband source: only the latter is ranked, for the language model as well.
+    DCF77 and 27–31 MHz: comb 02:00–05:00, comb of 100-Mbit Ethernet 06:40–10:00, broadband source 12:00–14:00."""
+    def stoerer(f, werte):
+        for erste, abstand, zeit in ((27.0e6, 50e3, slice(12, 30)), (27005986.0, 125e6 / 2047, slice(40, 60))):
+            _linien(f, werte, np.arange(erste, 30.9e6, abstand) / 1e6, 24, zeit)
+        werte[f > 1e6, 72:84] += 6
+    _tagesdatei(tmp_path, ((70066.0, 49), (27.0e6, 13100)), 1.0, stoerer)
+    summary, abschnitt, system, eingabe = _bericht(tmp_path, monkeypatch, cfg, "10 m")
     assert "4 Merkmale in 3 Störbildern , davon 2 Kämme ohne messbare Erhöhung mit Linien bis 14,0 dB über dem Rauschboden" in _text(summary)
     assert [z[0] for z in _tabelle(summary, "Priorität")] == ["C"]
-    assert "Kämme ohne messbare Erhöhung (unter 1,0 dB) haben keine Priorität." in _text(summary)
+    assert "Keine Priorität haben Störbilder ohne messbare Erhöhung (unter 1,0 dB): 2 Kämme." in _text(summary)
     assert "Σ ■ 2 Kämme ohne messbare Erhöhung" in _text(abschnitt) and "Beispiel Störbild C: 2,0 h" in _text(abschnitt)
     tabelle = abschnitt.split('class="klein stoerbilder"')[1]
     assert re.findall(r'class="sb-marke"[^>]*>([^<]+)<', tabelle.split("</table>")[0]) == ["C", "Σ", "A", "B"]     # combs last
     assert _tabelle(tabelle[tabelle.index('<table class="kaemme"'):], "Abstand (kHz)") == [
         ["A", "50,00", "10 m", "3,0 h", "1", "14,0 dB", "2", ""],
         ["B", "61,06", "10 m", "3,3 h", "1", "14,0 dB", "3", "passt zu 100-Mbit-Ethernet"]]
-    (system, eingabe), = anfragen                                                                # the reference to comb A is valid
-    assert "- ohne_messbare_erhoehung = true: Kamm" in system and eingabe["kennzahlen"]["kaemme_ohne_messbare_erhoehung"] == 2
+    assert "- Kämme (Linien in regelmäßigem Abstand) ohne messbare Erhöhung fasst der Bericht zusammen" in system
+    assert eingabe["kennzahlen"]["kaemme_ohne_messbare_erhoehung"] == 2
     a, b, breitband = eingabe["stoerbilder"]
     assert a == {"kennung": "A", "merkmale": "2", "ohne_messbare_erhoehung": True, "dauer_h": 3.0, "hoehe_db": 14.0}
     assert (b["kennung"], b["hinweise"]) == ("B", ["passt zu 100-Mbit-Ethernet"])

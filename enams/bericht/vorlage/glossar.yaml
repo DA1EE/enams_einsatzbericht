@@ -196,8 +196,9 @@
     Kennzahl eines Störbilds in dB h: Dauer in Stunden, in der das Störbild aktiv ist, mal Erhöhung des Pegels in dB
     gegenüber Messungen ohne das Störbild kurz davor und danach, sonst zur selben Uhrzeit an anderen Tagen. Je größer
     der Wert, desto stärker und länger stört es. Offen bleibt sie bei Störbildern, die dauernd oder viele Stunden am
-    Stück aktiv sind, weil ihnen dieser Vergleich fehlt; für sie nennt der Bericht die Höhe der Linien über dem
-    Rauschboden.
+    Stück aktiv sind, weil ihnen dieser Vergleich fehlt. Keine Priorität hat ein Störbild, dessen Erhöhung zu klein ist,
+    um sie von zufälligen Schwankungen zu unterscheiden. In beiden Fällen nennt der Bericht die Höhe der Linien über
+    dem Rauschboden.
 
 - begriff: Tag und Nacht
   formen: [Tag/Nacht]

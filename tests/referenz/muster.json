@@ -357,7 +357,7 @@
       "lange_aktiv": false,
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.1,
-      "prioritaet_dbh": 0,
+      "prioritaet_dbh": null,
       "hoehe_db": null,
       "sammelzeile": false
     },

@@ -433,7 +433,8 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
                        "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
                        "prioritaet_dbh": x.prioritaet_dbh, "aktiv_prozent": x.aktiv_prozent, "lange_aktiv": x.lange_aktiv,
-                       "hoehe_db": x.hoehe_db, "sammelzeile": x.sammelzeile, "kamm": _kamm_zeile(x) if x.sammelzeile else None,
+                       "hoehe_db": x.hoehe_db, "ohne_messbare_erhoehung": x.ohne_messbare_erhoehung,
+                       "sammelzeile": x.sammelzeile, "kamm": _kamm_zeile(x) if x.sammelzeile else None,
                        "schaltfenster": _im_schaltfenster(spans, fenster, raster_min)})
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
