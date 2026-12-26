@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Callable
 import yaml
 
-ARTEN = {"datenqualitaet", "geraet", "referenz", "konfiguration", "stoerer", "nutzsignal"}
+# eingriff: effect of an own switching operation, neither an interferer nor a finding of the plausibility check
+ARTEN = {"datenqualitaet", "geraet", "referenz", "konfiguration", "stoerer", "nutzsignal", "eingriff"}
 SCHWEREN = {"info", "warnung", "fehler"}
 STATUS = {"umgesetzt", "geplant"}
 BEWERTUNGEN = {"offen", "bestaetigt", "verworfen"}

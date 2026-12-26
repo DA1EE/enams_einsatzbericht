@@ -1,10 +1,17 @@
 """Helfer 'eingriffe': misst die Wirkung eines protokollierten Eingriffs vor Ort auf den Rauschpegel.
 
-Für jeden Eingriff (z. B. "Wallbox ausgeschaltet um 19:00") und jeden untersuchten Frequenzbereich:
-Median des Pegels über alle Bins in den Messungen eines Fensters vor dem Schaltzeitpunkt gegen das
-Fenster danach. Bei Eingriffen mit Ende wird zusätzlich das Wiedereinschalten bewertet.
-Ändert sich der Pegel um mehr als die Schwelle, entsteht ein Merkmal: Hinweis darauf, dass das
-geschaltete Gerät zur Störung beiträgt (oder nicht, wenn sich nichts ändert).
+Pegelvergleich (pegelvergleich): Für jeden Schaltvorgang (z. B. "Wallbox ausgeschaltet um 19:00"; ein Eintrag mit Ende hat
+zwei) und jedes Band steht der Median des Rauschpegels in einem Fenster danach gegen den in einem Fenster davor. Ist die
+Änderung auffällig, entsteht ein Merkmal: ein Hinweis darauf, dass das geschaltete Gerät zur Störung beiträgt.
+- Jedes Band ist eine Reihe über alle Tage, die Fenster reichen deshalb auch über Mitternacht (0.5.0, bis 0.4.0 je Tag).
+- Vor und nach dem Zeitpunkt bleibt ein Abstand in Höhe seiner Unsicherheit frei. Ein Fenster endet am vorigen bzw. nächsten
+  Vorgang desselben Geräts, sonst höbe das Zurückschalten die Wirkung in der Rechnung auf.
+- Auffällig ist eine Änderung ab threshold_db, die ohne Eingriff an höchstens max_chance_single der Zeitpunkte ebenso groß
+  ist. Dafür liegen dieselben Fenster an allen Zeitpunkten, die ebenso zwischen zwei Messungen liegen (gleich viele Messungen
+  je Fenster) und in deren Fenster kein Eingriff fällt. Eine feste Schwelle für alle Bänder passt nicht: Ohne Eingriff ändert
+  sich der Pegel je nach Band und Standort um 0,4 bis 13 dB (12/2026).
+- Die Prüfung gilt je Band. Bei zehn Bändern ist deshalb auch ohne Eingriff an etwa jedem sechsten Zeitpunkt mindestens ein
+  Band auffällig (Pegelvergleich.zufall). Ein Beleg wird die Änderung erst durch Umkehr beim Zurückschalten oder Wiederholung.
 Eingriffe mit eigenem Funkbetrieb sind keine Störquelle und werden nicht bewertet; ihre Sperrzeiten sind in den
 Spektren maskiert und fehlen deshalb auch in den Fenstern anderer Eingriffe.
 
@@ -24,50 +31,155 @@ ebenso Unterbrechungen, die ein Helfer überbrückt (raster: bis zwei fehlende M
 from __future__ import annotations
 import datetime as dt
 from collections.abc import Callable
+from dataclasses import dataclass
 import numpy as np
 from .. import merkmale as mm
+from ..zeitreihen import Bandreihe, bandpegel, nanmedian, z
 from . import helfer
 
-STANDARD = {"window_min": 30, "threshold_db": 3.0, "min_measurements": 2,
+STANDARD = {"window_min": 30, "threshold_db": 1.0, "min_measurements": 2,
             "max_chance_single": 0.025, "max_chance_pair": 0.001}
 
 
-def _median(sp, von, bis):
-    """Median des Pegels und Zahl der Messungen mit Pegel (maskierte Messungen zählen nicht)."""
-    j = [i for i, t in enumerate(sp.zeiten_utc) if von <= t < bis and np.isfinite(sp.werte_dbuvm[:, i]).any()]
-    return (float(np.nanmedian(sp.werte_dbuvm[:, j])), len(j)) if j else (np.nan, 0)
+def parameter_aus(cfg: dict) -> dict:
+    return {**STANDARD, **{x: y for x, y in cfg.get("eingriffe", {}).items() if x in STANDARD}}
 
 
-@helfer("eingriffe", "0.4.0", "Pegel vor und nach jedem protokollierten Eingriff je Frequenzbereich, dazu Störer-Merkmale, "
-        "die zeitgleich beginnen oder enden", ("EINGRIFF_WIRKUNG",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **k.cfg.get("eingriffe", {}), **parameter}
-    w = dt.timedelta(minutes=p["window_min"])
+# ---------- level comparison ----------
+
+Lage = tuple[float, float, float, float]        # two windows [a, b) and [c, d) around a time, relative to it (s)
+
+
+@dataclass(frozen=True)
+class Vorgang:
+    """One switching operation; an entry with an end has two."""
+    eingriff: object                            # protokoll.Eingriff
+    art: str                                    # "Schalten" or "Rückschalten" (end of an entry)
+    zeit: dt.datetime
+    unsicher: float                             # uncertainty of the time (s)
+    lage: Lage                                  # windows before and after the operation
+
+
+@dataclass(frozen=True)
+class Vergleich:
+    """Level of one band before and after an operation, and how often it changes that much without an intervention."""
+    vorgang: Vorgang
+    reihe: Bandreihe
+    vorher_db: float
+    nachher_db: float
+    messungen: tuple[int, int]                  # before, after
+    so_stark: int                               # times without an intervention at which the change is at least as large …
+    zeitpunkte: int                             # … out of this number
+    auffaellig: bool
+
+
+@dataclass(frozen=True)
+class Pegelvergleich:
+    vergleiche: list[Vergleich]                 # every operation in every band where both windows hold enough measurements
+    nachweisgrenze_db: dict[str, float]         # per band: smallest change (in 0.1 dB) that stands out at an exact time
+    zufall: float                               # share of the times without an intervention at which any band stands out
+    parameter: dict                             # used for all this (STANDARD)
+
+    @property
+    def messbar(self) -> set[str]:
+        """Letters of the interventions that could be measured in at least one band."""
+        return {v.vorgang.eingriff.buchstabe for v in self.vergleiche}
+
+
+def _vorgaenge(eingriffe: list, fenster: float) -> list[Vorgang]:
+    """Switching operations except own radio operation, each with its windows."""
+    from ..protokoll import geraet_schluessel
+    liste = [(e, art, t, 60.0 * (e.unsicherheit_min or 0)) for e in eingriffe if not e.funkbetrieb
+             for art, t in (("Schalten", e.beginn_utc), ("Rückschalten", e.ende_utc)) if t is not None]
     out = []
-    for e in getattr(k, "eingriffe", []):
-        if getattr(e, "funkbetrieb", False):
-            continue
-        zeitpunkte = [("Schalten", e.beginn_utc)] + ([("Rückschalten", e.ende_utc)] if e.ende_utc else [])
-        for was, t in zeitpunkte:
-            for sp in k.spektren:
-                vor, n1 = _median(sp, t - w, t)
-                nach, n2 = _median(sp, t, t + w)
-                if min(n1, n2) < p["min_measurements"] or np.isnan(vor) or np.isnan(nach):
-                    continue
-                d = nach - vor
-                if abs(d) >= p["threshold_db"]:
-                    bereich = f"{sp.frequenzen_hz[0] / 1e6:.2f}–{sp.frequenzen_hz[-1] / 1e6:.2f} MHz".replace(".", ",")
-                    betrag = f"{abs(d):.1f}".replace(".", ",")          # nur die Zahl, nicht den Gerätenamen
-                    out.append(mm.Merkmal("Wirkung Eingriff", "info",
-                                          f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {was}): Rauschpegel {bereich} "
-                                          f"{'sinkt' if d < 0 else 'steigt'} um {betrag} dB",
-                                          [(t - w, t + w)], kategorie="EINGRIFF_WIRKUNG",
-                                          kennzahlen={"eingriff": e.buchstabe, "schaltvorgang": was, "differenz_db": round(d, 1),
-                                                      "vorher_db": round(vor, 1), "nachher_db": round(nach, 1),
-                                                      "messungen_vorher": n1, "messungen_nachher": n2,
-                                                      "von_mhz": round(sp.frequenzen_hz[0] / 1e6, 3), "bis_mhz": round(sp.frequenzen_hz[-1] / 1e6, 3)}))
+    for e, art, t, u in liste:
+        gleiche = [((x - t).total_seconds(), ux) for f, _, x, ux in liste if geraet_schluessel(f) == geraet_schluessel(e)]
+        vorige = max((x + ux for x, ux in gleiche if x < 0), default=-np.inf)
+        naechste = min((x - ux for x, ux in gleiche if x > 0), default=np.inf)
+        out.append(Vorgang(e, art, t, u, (max(-u - fenster, vorige), -u, u, min(u + fenster, naechste))))
     return out
 
+
+def _median(ts: np.ndarray, pegel: np.ndarray, von: np.ndarray, bis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Median and number of the measurements in each window [von, bis); ts ascending, pegel without NaN."""
+    i, j = np.searchsorted(ts, von), np.searchsorted(ts, bis)
+    n = np.maximum(j - i, 0)
+    spalten = i[:, None] + np.arange(n.max(initial=0))                   # one row per window, short ones filled up with NaN
+    return nanmedian(np.where(spalten < j[:, None], pegel[np.minimum(spalten, ts.size - 1)], np.nan), 1), n
+
+
+def _messen(ts: np.ndarray, pegel: np.ndarray, t: np.ndarray, lage: Lage, mindestens: int) -> np.ndarray:
+    """One column per time t: time, level before and after, number of measurements before and after. Times without enough
+    measurements in both windows are left out."""
+    (vorher, n1), (nachher, n2) = _median(ts, pegel, t + lage[0], t + lage[1]), _median(ts, pegel, t + lage[2], t + lage[3])
+    return np.array([t, vorher, nachher, n1, n2])[:, np.minimum(n1, n2) >= mindestens]
+
+
+def _ohne_eingriff(ts: np.ndarray, pegel: np.ndarray, vorgaenge: list[Vorgang], lage: Lage, versatz: float,
+                   mindestens: int) -> tuple[np.ndarray, np.ndarray]:
+    """Times from the beginning to the end of whose windows no operation can have taken place, and the change of the level
+    there. versatz: distance of these times from the measurement before (s); it decides which measurements a window holds."""
+    t = ts + versatz
+    for v in vorgaenge:
+        s = v.zeit.timestamp()
+        t = t[(t + lage[3] <= s - v.unsicher) | (t + lage[0] >= s + v.unsicher)]
+    t, vorher, nachher, *_ = _messen(ts, pegel, t, lage, mindestens)
+    return t, np.abs(nachher - vorher)
+
+
+def pegelvergleich(k, **parameter) -> Pegelvergleich:
+    """Level before and after every operation in every band, judged by the changes at the times without an intervention."""
+    p = {**parameter_aus(k.cfg), **parameter}
+    fenster, mindestens, anteil = 60.0 * p["window_min"], p["min_measurements"], p["max_chance_single"]
+    vorgaenge = _vorgaenge(k.eingriffe, fenster)
+    genau = (-fenster, 0.0, 0.0, fenster)                                # windows if the time is known exactly
+    vergleiche, grenzen, geprueft, zufaellig = [], {}, set(), set()
+    for r in bandpegel(k.spektren, k.cfg) if vorgaenge else []:
+        gueltig = ~np.isnan(r.pegel)
+        ts, pegel = np.array([t.timestamp() for t in r.zeiten])[gueltig], r.pegel[gueltig]
+        for v in vorgaenge:
+            s = v.zeit.timestamp()
+            for _, vorher, nachher, n1, n2 in _messen(ts, pegel, np.array([s]), v.lage, mindestens).T:       # one or none
+                versatz = s - ts[np.searchsorted(ts, s, "right") - 1]
+                _, aenderungen = _ohne_eingriff(ts, pegel, vorgaenge, v.lage, versatz, mindestens)
+                if aenderungen.size:
+                    d = abs(nachher - vorher)
+                    so_stark = int((aenderungen >= d - 1e-9).sum())
+                    vergleiche.append(Vergleich(v, r, vorher, nachher, (int(n1), int(n2)), so_stark, aenderungen.size,
+                                                bool(d >= p["threshold_db"] and so_stark <= anteil * aenderungen.size)))
+        t, d = _ohne_eingriff(ts, pegel, vorgaenge, genau, 0.0, mindestens)
+        if d.size:
+            zu_haeufig = np.sort(d)[::-1][min(int(anteil * d.size), d.size - 1)]      # largest change that does not stand out
+            zehntel = max(np.floor(10 * zu_haeufig + 1e-6) + 1, np.ceil(10 * p["threshold_db"] - 1e-6))   # next one above it
+            grenzen[r.name] = float(zehntel) / 10
+            geprueft |= set(t)
+            zufaellig |= set(t[(d > zu_haeufig) & (d >= p["threshold_db"])])
+    return Pegelvergleich(vergleiche, grenzen, len(zufaellig) / max(len(geprueft), 1), p)
+
+
+@helfer("eingriffe", "0.5.0", "Pegel vor und nach jedem protokollierten Eingriff je Band, verglichen mit den Änderungen ohne "
+        "Eingriff, dazu Störer-Merkmale, die zeitgleich beginnen oder enden", ("EINGRIFF_WIRKUNG",))
+def pruefe(k, **parameter):
+    out = []
+    for v in pegelvergleich(k, **parameter).vergleiche:
+        if not v.auffaellig:
+            continue
+        e, t, d = v.vorgang.eingriff, v.vorgang.zeit, v.nachher_db - v.vorher_db
+        out.append(mm.Merkmal(
+            "Wirkung Eingriff", "info",
+            f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {v.vorgang.art}): Rauschpegel {v.reihe.name} "
+            f"{'sinkt' if d < 0 else 'steigt'} um {z(abs(d))} dB; ohne Eingriff ändert er sich an {v.so_stark} von "
+            f"{v.zeitpunkte} Zeitpunkten so stark",
+            [tuple(t + dt.timedelta(seconds=v.vorgang.lage[i]) for i in (0, 3))], kategorie="EINGRIFF_WIRKUNG",
+            kennzahlen={"eingriff": e.buchstabe, "schaltvorgang": v.vorgang.art, "differenz_db": round(d, 1),
+                        "vorher_db": round(v.vorher_db, 1), "nachher_db": round(v.nachher_db, 1),
+                        "messungen_vorher": v.messungen[0], "messungen_nachher": v.messungen[1],
+                        "zufall": float(f"{v.so_stark / v.zeitpunkte:.2g}"), "vergleichszeitpunkte": v.zeitpunkte,
+                        **v.reihe.kennzahlen}))
+    return out
+
+
+# ---------- findings that begin or end at the same time ----------
 
 def _grenzen(f: mm.Merkmal, gueltig: set, schritt: dt.timedelta) -> dict[str, np.ndarray]:
     """Beginn and end times (s) of a finding that are real changes: measured and not blocked on both sides."""
@@ -90,7 +202,7 @@ def zeitbezug(eingriffe: list, merkmale: list[mm.Merkmal], gueltig: set[dt.datet
     gueltig: measurement times without own radio operation. Entries: nr, typ, wechsel (beginnt | endet), paar (letters
     of the switching pair or None), zufall (probability of a chance coincidence)."""
     from ..protokoll import schaltpaare
-    p = {**STANDARD, **cfg.get("eingriffe", {})}
+    p = parameter_aus(cfg)
     schritt = dt.timedelta(minutes=raster_min)
     zeiten = np.array(sorted(t.timestamp() for t in gueltig))
     # single switching operations; an entry with an end is a pair of its own
@@ -105,7 +217,7 @@ def zeitbezug(eingriffe: list, merkmale: list[mm.Merkmal], gueltig: set[dt.datet
         return (raster_min + (getattr(e, "unsicherheit_min", None) or 0)) * 60.0
 
     for f in merkmale:
-        if f.kategorie == "EINGRIFF_WIRKUNG" or not ist_stoerer(f):
+        if not ist_stoerer(f):
             continue
         g = _grenzen(f, gueltig, schritt)
         if not g["beginnt"].size and not g["endet"].size:

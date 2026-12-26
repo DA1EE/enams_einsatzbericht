@@ -55,6 +55,8 @@ def nicht_pruefbar(k: Kontext) -> dict[str, str]:
         out["WETTERBEZUG"] = "keine Wetterdaten"
     if not any(not e.funkbetrieb for e in k.eingriffe):
         out["EINGRIFF_WIRKUNG"] = "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
+    elif not eingriffe.pegelvergleich(k).vergleiche:
+        out["EINGRIFF_WIRKUNG"] = "zu wenige Messungen vor und nach den Eingriffen"
     if not k.standort:
         out.update(dict.fromkeys(("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"),
                                  "kein Standort für den Sonnenstand"))

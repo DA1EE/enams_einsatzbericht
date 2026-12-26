@@ -31,7 +31,7 @@ from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import geraetebuch as gb_mod, kp_index as kp_mod, wetter as wetter_mod
-from ..helfer.eingriffe import zeitbezug
+from ..helfer.eingriffe import Pegelvergleich, pegelvergleich, zeitbezug
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, parallel
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
@@ -268,7 +268,7 @@ def _im_schaltfenster(spans, fenster: list[dict], raster_min: int) -> list[dict]
 def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None = None, fenster: list[dict] = (),
                     raster_min: int = 10) -> list[dict]:
     """Zeilen der Merkmalstabellen (7.1, Anhang B) und der KI-Eingabe. fenster: Schaltfenster der Eingriffe
-    (protokoll.schaltfenster); je Merkmal außer der Eingriffswirkung selbst die Fenster, in die es fällt."""
+    (protokoll.schaltfenster); je Merkmal außer der Wirkung eines Eingriffs (Art eingriff) die Fenster, in die es fällt."""
     zu_sb = {f.nr: x for x in stoerbilder for f in x.merkmale}
     rang = {x.kennung: i for i, x in enumerate(stoerbilder)}
     zeilen = []
@@ -285,8 +285,7 @@ def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None 
                        "stoerbild_schrift": sb_mod.schriftfarbe(sb.farbe) if sb else "",
                        "stoerbild_rang": (rang[sb.kennung] if sb else len(rang), f.nr),
                        "nur_anhang": f.kategorie in NUR_IM_ANHANG,
-                       "schaltfenster": ([] if f.kategorie == "EINGRIFF_WIRKUNG"
-                                         else _im_schaltfenster(f.spans, fenster, raster_min)),
+                       "schaltfenster": [] if k and k.art == "eingriff" else _im_schaltfenster(f.spans, fenster, raster_min),
                        "amateurfunk": amateurfunk(f, baender_khz) if baender_khz else None})
     return zeilen
 
@@ -313,35 +312,24 @@ def _ortszeit(t: dt.datetime | None, zone: str) -> str:
     return f"{o:%d.%m.} {o:%H:%M} {kuerzel}" if o.date() != t.astimezone(UTC).date() else f"{o:%H:%M} {kuerzel}"
 
 
-def _eingriff_zeilen(eingriffe: list, merkmale: list, vorhanden: set, cfg: dict, zeitgleich: dict | None = None) -> list[dict]:
+def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: dict, zeitgleich: dict | None = None) -> list[dict]:
     """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
-    aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine Änderung ab der Schwelle,
-    oder nicht messbar, wenn vor oder nach dem Schaltzeitpunkt zu wenige Messungen liegen. vorhanden: Messzeitpunkte
-    ohne die mit eigenem Funkbetrieb gesperrten. zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden
-    (helfer.eingriffe.zeitbezug)."""
-    from ..helfer.eingriffe import STANDARD as WIRKUNG
+    aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine auffällige Änderung, oder nicht
+    messbar. messbar: Kennungen der Eingriffe, für die der Pegelvergleich möglich war (helfer.eingriffe.Pegelvergleich).
+    zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug)."""
     from ..zeitreihen import bandname
-    p = {**WIRKUNG, **cfg.get("eingriffe", {})}
     zone = cfg.get("intervention_log", {}).get("entry_timezone", "Europe/Berlin")
-    fenster = dt.timedelta(minutes=p["window_min"])
-
-    def messbar(t):
-        return (sum(1 for x in vorhanden if t - fenster <= x < t) >= p["min_measurements"]
-                and sum(1 for x in vorhanden if t <= x < t + fenster) >= p["min_measurements"])
-
     zeilen = []
     for e in eingriffe:
         wirkung = [{"band": bandname(f.kennzahlen["von_mhz"] * 1e6, f.kennzahlen["bis_mhz"] * 1e6, cfg),
                     "differenz_db": f.kennzahlen["differenz_db"], "nr": f.nr,
                     "rueckschalten": f.kennzahlen.get("schaltvorgang") == "Rückschalten"}
                    for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG" and f.kennzahlen.get("eingriff") == e.buchstabe]
-        zeiten = [e.beginn_utc] + ([e.ende_utc] if e.ende_utc else [])
         zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
                        "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "wirkung": wirkung,
                        "zeitgleich": (zeitgleich or {}).get(e.buchstabe, []),
                        "funkbetrieb": bool(getattr(e, "funkbetrieb", False)),
-                       "messbar": any(messbar(t) for t in zeiten), "schwelle_db": p["threshold_db"],
-                       "fenster_min": p["window_min"]})
+                       "messbar": e.buchstabe in messbar})
     return zeilen
 
 
@@ -398,8 +386,7 @@ def _zeiten_tabelle(spans) -> list[dict]:
 def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min: int = 10) -> list[dict]:
     """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Kennung sortiert: Kategorien mit Farbe und Beschreibung (Fließtext
     und, wo der Helfer sie liefert, Gliederung), Merkmale mit Grundlage, Zeit- und Frequenzbereiche je einzeln, Dauer,
-    Erhöhung. Für die KI-Eingabe die Schaltfenster der Eingriffe (protokoll.schaltfenster), in die das Störbild fällt;
-    nicht bei einem Störbild aus Eingriffswirkungen."""
+    Erhöhung. Für die KI-Eingabe die Schaltfenster der Eingriffe (protokoll.schaltfenster), in die das Störbild fällt."""
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
@@ -431,8 +418,7 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
                        "prioritaet_dbh": x.prioritaet_dbh, "aktiv_prozent": x.aktiv_prozent, "lange_aktiv": x.lange_aktiv,
                        "hoehe_db": x.hoehe_db,
-                       "schaltfenster": ([] if all(f.kategorie == "EINGRIFF_WIRKUNG" for f in x.merkmale)
-                                         else _im_schaltfenster(spans, fenster, raster_min))})
+                       "schaltfenster": _im_schaltfenster(spans, fenster, raster_min)})
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
 
@@ -533,6 +519,7 @@ class Analyse:
     kennzeichen: list                            # Merkmale und Störbilder für die Diagramme (stoerbilder.fuer_diagramme)
     nicht_geprueft: dict = field(default_factory=dict)   # Kategorie → Grund (erkenner.nicht_pruefbar)
     zeitbezug: dict = field(default_factory=dict)        # Eingriff → zeitgleiche Störer-Merkmale (eingriffe.zeitbezug)
+    pegelvergleich: Pegelvergleich | None = None         # Rauschpegel vor und nach jedem Eingriff, auch ohne Befund
 
 
 def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> Analyse:
@@ -553,7 +540,8 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None) -> 
     kz.stoerbilder = len(stoerbilder)
     zeitgleich = zeitbezug(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, d.raster_min, cfg,
                            lambda f: sb_mod.ist_stoerer(f, katalog))
-    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder), nicht_pruefbar(k), zeitgleich)
+    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder), nicht_pruefbar(k), zeitgleich,
+                   pegelvergleich(k))
 
 
 def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, stoerbilder: list, katalog: dict, standort: dict,
@@ -665,7 +653,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                {(h.name, h.version) for h in helfer.values()
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
-    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, cfg, an.zeitbezug)
+    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, an.pegelvergleich.messbar, cfg, an.zeitbezug)
     fenster = schaltfenster(d.eingriffe)
     stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog, fenster, d.raster_min)
     merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"), fenster, d.raster_min)
@@ -698,7 +686,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "uebersicht_block_khz": bc.get("overview_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
-        "eingriffe": eingriff_zeilen, "protokollstand": d.protokollstand,
+        "eingriffe": eingriff_zeilen, "pegelvergleich": an.pegelvergleich, "protokollstand": d.protokollstand,
         "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
         "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
@@ -778,6 +766,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "kp_index": {**kp_mod.protokoll(kp, kp_fehler), **({"berichtsdatei": dateien["kp"].name} if "kp" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
         "nicht_geprueft": an.nicht_geprueft, "eingriffe_zeitgleich": an.zeitbezug,
+        "eingriffe_pegelvergleich": {"nachweisgrenze_db": an.pegelvergleich.nachweisgrenze_db, "zufall": an.pegelvergleich.zufall},
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),
         "kennzahlen": dataclasses.asdict(kz),

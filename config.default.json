@@ -75,8 +75,9 @@
     "max_open_min": 240
   },
   "eingriffe": {
+    "_note": "Pegel je Band window_min Minuten nach gegen vor jedem Eingriff. Aufgeführt ab threshold_db, wenn sich der Pegel ohne Eingriff an höchstens max_chance_single der Zeitpunkte so stark ändert; max_chance_single und max_chance_pair gelten auch für zeitgleiche Merkmale",
     "window_min": 30,
-    "threshold_db": 3.0,
+    "threshold_db": 1.0,
     "min_measurements": 2,
     "max_chance_single": 0.025,
     "max_chance_pair": 0.001

@@ -107,6 +107,11 @@ Fenster, in dem ein Gerät eingeschaltet war, ist dieses Gerät die naheliegende
 Hypothesen. Ist das Gerät ein eigener Sender (Funkbetrieb), ist eine Pegelerhöhung in dieser Zeit das eigene Signal und \
 kein fremder Störer. Liegt es nur teilweise im Fenster, ist ein Zusammenhang möglich, aber nicht belegt. Ein Gerätefehler \
 im selben Fenster kann die gemessene Wirkung eines Eingriffs verfälschen.
+- wirkung (bei einem Eingriff): Bänder, deren Rauschpegel sich mit dem Schalten stärker ändert als ohne Eingriff üblich. \
+Bei vielen Eingriffen und Bändern kommen einzelne solche Änderungen auch zufällig vor. Eine einzelne Änderung nennst du \
+höchstens als Hinweis; ein starker Hinweis auf das Gerät ist sie erst, wenn sie sich beim Gegenvorgang desselben Geräts im \
+selben Band umkehrt oder bei einem weiteren Versuch wiederholt. Ist wirkung leer und messbar = true, schreibst du „keine \
+auffällige Änderung des Rauschpegels“, nicht „keine Wirkung“; bei messbar = false gibt es kein Ergebnis.
 - zeitgleiche_merkmale (bei einem Eingriff): Störer-Merkmale, die mit dem Schaltvorgang beginnen oder enden. Mit \
 schaltpaar wechselt das Merkmal beim Aus- und beim Einschalten und dazwischen nicht: ein starker Hinweis, dass das \
 geschaltete Gerät samt Kabel und Versorgung die Quelle ist, auch wenn wirkung leer ist (wirkung misst nur den \

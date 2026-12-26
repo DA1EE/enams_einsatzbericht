@@ -1,9 +1,9 @@
 """Abbildung 9 des Architekturdokuments: Eingriffe vor Ort im Pegelverlauf 80 m, Mo 23.11.2026, Station 332.
 
 Messdaten echt, die fünf Eingriffe (a₁–a₃, b, c) sind ein FIKTIVES BEISPIEL. Ihre Wirkung bestimmt der Helfer eingriffe wie im
-Bericht (Merkmal EINGRIFF_WIRKUNG ab der Schwelle, Tabelle 6.2 über enams.bericht.erzeugen._eingriff_zeilen). Den
-Pegelverlauf eines Bandes über einen Tag zeigt der Bericht noch nicht; die Marker zeichnen dieselben Funktionen wie
-in den Diagrammen des Berichts.
+Bericht (Merkmal EINGRIFF_WIRKUNG, Tabelle 6.2 über enams.bericht.erzeugen._eingriff_zeilen). Den Pegelverlauf eines
+Bandes über einen Tag zeigt der Bericht noch nicht; die Marker zeichnen dieselben Funktionen wie in den Diagrammen des
+Berichts.
 """
 import datetime as dt, sys
 from pathlib import Path
@@ -54,21 +54,21 @@ def main():
     ax.tick_params(labelsize=7)
     ax.set_xlabel("Uhrzeit (UTC)", fontsize=8)
     ax.set_ylabel("dB über Rural", fontsize=8)
-    ax.legend(loc="upper left", fontsize=7, framealpha=0.9)
+    ax.legend(loc="lower left", fontsize=7, framealpha=0.9)
     ax.set_title(f"80 m, Station {d.station}, Mo {tag:%d.%m.%Y} – Merkmale (Zahl), Störbilder (Großbuchstabe), "
                  "Eingriffe vor Ort (Kleinbuchstabe)", fontsize=9)
     ax.text(0.5, 0.5, "BEISPIEL – Eingriffe fiktiv", transform=ax.transAxes, fontsize=26, color="#8d6e00", alpha=0.12,
             ha="center", va="center", rotation=12)
 
     zeilen = ["Eingriffe vor Ort (fiktiv) – gemessene Änderung wie in Tabelle 6.2 des Berichts"]
-    for z in _eingriff_zeilen(d.eingriffe, an.merkmale, d.vorhanden, cfg):
+    for z in _eingriff_zeilen(d.eingriffe, an.merkmale, an.pegelvergleich.messbar, cfg):
         e = next(x for x in d.eingriffe if x.buchstabe == z["buchstabe"])
         zeit = f"{e.beginn_utc:%H:%M}" + (f"–{e.ende_utc:%H:%M}" if e.ende_utc else "")
         if z["wirkung"]:
             wirkung = ", ".join(f"{w['band']} {w['differenz_db']:+.1f} dB (Merkmal {w['nr']}"
                                 + (", Rückschalten)" if w["rueckschalten"] else ")") for w in z["wirkung"])
         else:
-            wirkung = f"keine ab {z['schwelle_db']:.0f} dB" if z["messbar"] else "nicht messbar"
+            wirkung = "keine auffällige" if z["messbar"] else "nicht messbar"
         zeilen.append(f"  {z['buchstabe']:<2}  {zeit:<11}  {e.geraet} {e.art}: {wirkung}".replace(".", ","))
     fig.text(0.07, 0.24, "\n".join(zeilen), fontsize=8, family="DejaVu Sans Mono", va="top")
     g.speichern(diagramme._png(fig), ziel / "eingriffe_80m_2026-11-23_beispiel.png")

@@ -455,17 +455,32 @@
     {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td>
       <td class="nowrap">{{ e.beginn_utc.strftime("%d.%m.%Y %H:%M") }} UTC<br><span class="grau">{{ e.beginn_ort }}</span></td>
       <td>{{ e.art }}</td><td>{{ e.geraet }}{% if e.funkbetrieb %}<br><span class="grau">Funkbetrieb</span>{% endif %}</td><td>{{ e.notiz or "–" }}</td>
-      <td{% if not e.zeitgleich %} class="nowrap"{% endif %}>{% if e.funkbetrieb %}<span class="grau">nicht bewertet (Funkbetrieb)</span>{% else %}{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">{% if e.messbar %}Rauschpegel: keine ab {{ e.schwelle_db | zahl(0) }} dB{% else %}nicht messbar{% endif %}</span>{% endfor %}
+      <td{% if not e.zeitgleich %} class="nowrap"{% endif %}>{% if e.funkbetrieb %}<span class="grau">nicht bewertet (Funkbetrieb)</span>{% else %}{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">Rauschpegel: {{ "keine auffällige" if e.messbar else "nicht messbar" }}</span>{% endfor %}
       {%- for m in e.zeitgleich %}<br>Merkmal {{ m.nr }} ({{ m.typ }}) {{ m.wechsel }}{% if m.paar %}, <b>Schaltpaar {{ m.paar }}</b>{% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}
   </table>
   <p class="klein grau">Zeitpunkt in UTC, darunter die Ortszeit. Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort.
-    Gemessene Änderung: Median des Rauschpegels je Band in den {{ eingriffe[0].fenster_min }} Minuten nach gegen die {{ eingriffe[0].fenster_min }} Minuten
-    vor dem Zeitpunkt, aufgeführt ab {{ eingriffe[0].schwelle_db | zahl(0) }} dB; in Klammern die Nummer des Merkmals.
-    Darunter Störer-Merkmale, die höchstens eine Messung neben dem Zeitpunkt (zuzüglich seiner Unsicherheit) beginnen oder enden; das
-    zeigt auch Störer aus einzelnen Linien, die den Rauschpegel kaum ändern. „Schaltpaar“: Das Merkmal wechselt bei beiden
-    Vorgängen und dazwischen nicht, ein starker Hinweis auf das Gerät. Ohne diesen Zusatz ist es ein zeitliches Zusammentreffen,
-    das ein zweiter Versuch bestätigen sollte.
-    „nicht messbar“: zu wenige auswertbare Messungen vor oder nach dem Zeitpunkt (ohne Zeiten mit Funkbetrieb). Protokollstand: {{ protokollstand or "–" }}</p>
+    Protokollstand: {{ protokollstand or "–" }}</p>
+  {% set pv = pegelvergleich %}
+  <p class="klein grau"><b>Rauschpegel:</b> Median je Band in den {{ pv.parameter.window_min }} Minuten nach gegen die {{ pv.parameter.window_min }} Minuten vor
+    dem Zeitpunkt; ist die Uhrzeit unsicher, bleibt ihre Unsicherheit davor und danach ausgespart. Aufgeführt sind auffällige
+    Änderungen, in Klammern die Nummer des Merkmals. Auffällig ist eine Änderung ab {{ pv.parameter.threshold_db | zahl }} dB, die ohne Eingriff an
+    höchstens {{ pv.parameter.max_chance_single | prozent }} der Zeitpunkte so groß ausfällt.
+    {% if pv.zufall %}Weil jeder Eingriff in allen Bändern geprüft wird, ist trotzdem an {{ pv.zufall | prozent(0) }} der Zeitpunkte ohne Eingriff
+    mindestens ein Band auffällig.{% endif %} Eine einzelne Änderung ist deshalb nur ein Hinweis auf das Gerät. Deutlich wird er, wenn
+    sie sich beim Zurückschalten umkehrt oder beim Wiederholen bestätigt.
+    „nicht messbar“: zu wenige auswertbare Messungen vor oder nach dem Zeitpunkt, z. B. wegen Funkbetrieb oder weil dasselbe
+    Gerät kurz davor oder danach geschaltet wurde.</p>
+  {% if pv.nachweisgrenze_db %}
+  <table class="klein" data-herkunft="messung">
+    <tr><th>Band</th>{% for band in pv.nachweisgrenze_db %}<th class="zahl">{{ band }}</th>{% endfor %}</tr>
+    <tr><td>Auffällig ab (dB)</td>{% for db in pv.nachweisgrenze_db.values() %}<td class="zahl">{{ db | zahl }}</td>{% endfor %}</tr>
+  </table>
+  <p class="klein grau">Werte für genau bekannte Uhrzeiten; bei unsicheren liegen sie meist höher.</p>
+  {% endif %}
+  <p class="klein grau"><b>Merkmale:</b> Störer-Merkmale, die höchstens eine Messung neben dem Zeitpunkt (zuzüglich seiner Unsicherheit) beginnen
+    oder enden; das zeigt auch Störer aus einzelnen Linien, die den Rauschpegel kaum ändern. „Schaltpaar“: Das Merkmal wechselt
+    bei beiden Vorgängen und dazwischen nicht, ein starker Hinweis auf das Gerät. Ohne diesen Zusatz ist es ein zeitliches
+    Zusammentreffen, das ein zweiter Versuch bestätigen sollte.</p>
   {% else %}
   <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>
   {% endif %}
@@ -535,9 +550,10 @@
   </ul>
 
   <h2 id="merkmale">7.1 Merkmale der Plausibilitätsprüfung</h2>
-  {% set pruefung = merkmale | rejectattr("art", "equalto", "stoerer") | rejectattr("nur_anhang") | list %}
+  {% set pruefung = merkmale | rejectattr("art", "in", ["stoerer", "eingriff"]) | rejectattr("nur_anhang") | list %}
   <p class="klein grau" data-herkunft="system">Hier stehen die Merkmale zu Datenqualität, Gerät, Referenz und Konfiguration.
-    Störer stehen, zu Störbildern zusammengefasst, in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>, alle Merkmale in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>.</p>
+    Störer stehen, zu Störbildern zusammengefasst, in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>, die Wirkung von Eingriffen in
+    <a href="#eingriffe">Abschnitt 6.2</a>, alle Merkmale in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>.</p>
   {% if pruefung %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
@@ -545,7 +561,7 @@
       <td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
   {% elif not nur_im_anhang %}
-  <p data-herkunft="system">Die Plausibilitätsprüfung hat außer Störern keine Merkmale ergeben.</p>
+  <p data-herkunft="system">Die Plausibilitätsprüfung hat keine solchen Merkmale ergeben.</p>
   {% endif %}
   {% if nur_im_anhang %}
   <p data-herkunft="messung">{% for k in nur_im_anhang %}{{ k.anzahl }} {{ "Merkmal" if k.anzahl == 1 else "Merkmale" }} der Kategorie
