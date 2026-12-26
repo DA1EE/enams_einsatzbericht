@@ -8,6 +8,9 @@ neue Geräte) ergäben sonst bei wenigen unabhängigen Werten scheinbare Zusamme
 - Bewölkung, Luftfeuchte, Wind: Rangkorrelation nach Spearman, mindestens min_hours Wertepaare.
 - Niederschlag: Rangkorrelation des Pegels mit der Reihe Regen ja/nein (≥ 0,1 mm), mindestens min_rain_hours Stunden
   mit und ohne Regen; Stärke = Median in Stunden mit Regen minus Median in trockenen Stunden.
+Pegel und Wetter gehören zur selben Stunde: Niederschlag und Wind gelten für die ganze Stunde (Open-Meteo: Wind zu ihrem
+Beginn), Bewölkung und Luftfeuchte zu ihrem Beginn (quellen.wetter). Bis 0.2.1 lagen Niederschlag und, bei Bright Sky, Wind
+eine Stunde zu spät; kurze Schauer blieben dadurch unbemerkt.
 
 Absicherung gegen Zufallsbefunde (ab 0.2.0): Aufeinanderfolgende Stunden sind nicht unabhängig, und je Bericht laufen
 viele Tests (Bänder × Wettergrößen). Deshalb
@@ -160,7 +163,7 @@ def _q_text(q: float) -> str:
     return "q < 0,001" if q < 0.001 else f"q = {z(q, 3)}"
 
 
-@helfer("wetterbezug", "0.2.1", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
+@helfer("wetterbezug", "0.3.0", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
         "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wetterbezug", {}).items() if x in STANDARD}, **parameter}

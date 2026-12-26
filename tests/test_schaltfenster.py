@@ -1,5 +1,6 @@
 """Tage der Merkmale und Schaltfenster der Eingriffe in der KI-Eingabe (Programmversion 0.28.0)."""
 import datetime as dt
+from conftest import WURZEL
 
 UTC = dt.timezone.utc
 
@@ -67,22 +68,22 @@ def test_im_schaltfenster_ganz_teilweise_und_dauerzustand():
 
 
 def test_schaltfenster_in_merkmal_und_stoerbild_zeilen():
-    """Merkmal und Störbild nennen ihr Fenster; die Eingriffswirkung selbst und ein Störbild daraus nicht."""
+    """Merkmal und Störbild nennen ihr Fenster, die Wirkung eines Eingriffs (Art eingriff) nicht."""
     from enams.bericht.erzeugen import _merkmal_zeilen, _stoerbild_zeilen
     from enams.merkmale import Merkmal
     from enams.protokoll import schaltfenster
     from enams.stoerbilder import Stoerbild
+    from enams.wissen import lade_katalog
+    katalog = lade_katalog(WURZEL / "wissen" / "kategorien")
     f = schaltfenster(_eingriffe())
     m = Merkmal("Breitband", "warnung", "Pegel steigt", [(t(14, 15, 10), t(14, 15, 50))], nr=28,
                 kategorie="GESCHALTETER_BREITBANDSTOERER")
     w = Merkmal("Wirkung", "info", "Eingriff a₂", [(t(14, 16, 37), t(14, 17, 37))], nr=34, kategorie="EINGRIFF_WIRKUNG")
-    zeilen = {z["nr"]: z for z in _merkmal_zeilen([m, w], {}, fenster=f, raster_min=10)}
+    zeilen = {z["nr"]: z for z in _merkmal_zeilen([m, w], katalog, fenster=f, raster_min=10)}
     assert [x["eingriffe"] for x in zeilen[28]["schaltfenster"]] == ["a₁–a₂"]
     assert zeilen[34]["schaltfenster"] == []
-    sb = {z["kennung"]: z for z in _stoerbild_zeilen([Stoerbild("M", [m], hauptkategorie=m.kategorie),
-                                                       Stoerbild("L", [w], hauptkategorie=w.kategorie)], {}, f, 10)}
-    assert sb["M"]["schaltfenster"][0]["lage"] == "ganz"
-    assert sb["L"]["schaltfenster"] == []
+    sb, = _stoerbild_zeilen([Stoerbild("M", [m], hauptkategorie=m.kategorie)], katalog, f, 10)
+    assert sb["schaltfenster"][0]["lage"] == "ganz"
 
 
 def test_systemanweisung_erklaert_schaltfenster():

@@ -71,3 +71,63 @@ def test_lade_datei_aus_rohdaten_zip(tmp_path):
         f.writestr("wetter/brightsky.json", roh)
     w = lade_datei(z, VON, BIS)
     assert w.roh == roh and w.datei == "wetter/brightsky.json" and "gespeicherter Datei" in w.abruf
+
+
+# ---------- time reference: hours by their beginning ----------
+
+FELDER = {"temperatur": 0, "niederschlag": 100, "wind": 200, "boe": 300, "bewoelkung": 400, "feuchte": 500, "sonnenschein": 600}
+
+
+def _antwort(dienst: str, zeilen: int) -> bytes:
+    """Answer with `zeilen` rows from VON 00:00 on. Every value names its field (hundreds) and its row; thunderstorm in row 20."""
+    zeiten = [(dt.datetime.combine(VON, dt.time(), UTC) + dt.timedelta(hours=i)).isoformat() for i in range(zeilen)]
+    if dienst == "brightsky":
+        namen = ("temperature", "precipitation", "wind_speed", "wind_gust_speed", "cloud_cover", "relative_humidity", "sunshine")
+        return json.dumps({"weather": [{"timestamp": t, "condition": "thunderstorm" if i == 20 else "dry",
+                                        **{n: b + i for n, b in zip(namen, FELDER.values())}} for i, t in enumerate(zeiten)]}).encode()
+    namen = ("temperature_2m", "precipitation", "wind_speed_10m", "wind_gusts_10m", "cloud_cover", "relative_humidity_2m")
+    return json.dumps({"hourly": {"time": [t[:16] for t in zeiten], "weather_code": [95 if i == 20 else 3 for i in range(zeilen)],
+                                  **{n: [b + i for i in range(zeilen)] for n, b in zip(namen, FELDER.values())},
+                                  "sunshine_duration": [60 * (600 + i) for i in range(zeilen)]}}).encode()
+
+
+@pytest.mark.parametrize("dienst, davor", [("brightsky", {"niederschlag", "sonnenschein", "wind", "boe"}),
+                                           ("open-meteo", {"niederschlag", "sonnenschein"})])
+def test_werte_einer_stunde_stehen_bei_ihrem_beginn(dienst, davor):
+    """The services give sums, means and maxima of an hour with the time stamp at its end, momentary values with their time."""
+    from enams.quellen import wetter
+    lesen = {"brightsky": wetter.parse_brightsky, "open-meteo": wetter.parse_open_meteo}[dienst]
+    start = dt.datetime.combine(VON, dt.time(), UTC)
+    assert lesen(_antwort(dienst, 60), VON, BIS).stunden == [
+        {"zeit": start + dt.timedelta(hours=h), "gewitter": h == 20, **{k: b + h + (k in davor) for k, b in FELDER.items()}}
+        for h in range(48)]
+    letzte = lesen(_antwort(dienst, 48), VON, BIS).stunden[-1]                   # row at the end of the last hour not delivered
+    assert letzte["zeit"] == start + dt.timedelta(hours=47) and {k for k, v in letzte.items() if v is None} == davor
+
+
+def test_regen_bis_mitternacht_gehoert_zum_alten_tag():
+    from enams.quellen.wetter import parse_brightsky, tageswerte
+    um_mitternacht = {0: 1.0, 24: 2.0, 48: 4.0}                                  # 1 mm fell before the period
+    zeilen = [{"timestamp": (dt.datetime.combine(VON, dt.time(), UTC) + dt.timedelta(hours=i)).isoformat(),
+               "precipitation": um_mitternacht.get(i, 0.0)} for i in range(49)]
+    w = parse_brightsky(json.dumps({"weather": zeilen}).encode(), VON, BIS)
+    assert [(t["tag"], t["niederschlag"], t["stunden"]) for t in tageswerte(w)] == [(VON, 2.0, 24), (BIS, 4.0, 24)]
+
+
+def test_anteile_der_stationen_nur_im_zeitraum():
+    from enams.quellen.wetter import parse_brightsky
+    assert [s["anteil"] for s in parse_brightsky(brightsky_antwort(), VON, BIS).stationen] == [40 / 48, 8 / 48]
+
+
+def test_open_meteo_einen_tag_mehr_aber_hoechstens_bis_heute():
+    """The last hour of the period stands in the first row of the next day; a day after today is refused with HTTP 400."""
+    from urllib.parse import parse_qs, urlsplit
+    from enams.quellen.wetter import url_open_meteo, STANDARD
+
+    def zeitraum(bis):
+        q = parse_qs(urlsplit(url_open_meteo(STANDARD, 49.9, 11.6, VON, bis)).query)
+        return dt.date.fromisoformat(q["start_date"][0]), dt.date.fromisoformat(q["end_date"][0])
+    assert zeitraum(BIS) == (VON, BIS + dt.timedelta(days=1))
+    heute = dt.datetime.now(UTC).date()
+    for bis in (heute, heute + dt.timedelta(days=3)):
+        assert heute <= zeitraum(bis)[1] <= dt.datetime.now(UTC).date()          # not equal only if midnight passes just now

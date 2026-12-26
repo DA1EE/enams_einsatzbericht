@@ -126,8 +126,10 @@ def ergebnis(an) -> dict:
     merkmale = {namen[f.nr]: {"text": f.text, "spans": f.spans, "kennzahlen": f.kennzahlen,
                               **{k: v for k, v in vars(f).items() if k not in ("nr", "kategorie", "helfer_version")}} for f in an.merkmale}
     stoerbilder = {namen[s.merkmale[0].nr]: {k: v for k, v in s.kennzahlen.items() if k != "farbe"} for s in an.stoerbilder}
+    pv = an.pegelvergleich
     return _einfach({"kennzahlen": {**vars(an.kz), "baender": {b.band: vars(b) for b in an.kz.baender}},
                      "nicht_geprueft": an.nicht_geprueft, "zeitbezug": an.zeitbezug,
+                     "pegelvergleich": {"messbar": sorted(pv.messbar), "nachweisgrenze_db": pv.nachweisgrenze_db, "zufall": pv.zufall},
                      "merkmale": dict(sorted(merkmale.items())), "stoerbilder": dict(sorted(stoerbilder.items()))}, namen)
 
 
@@ -213,6 +215,7 @@ def test_vergleich_nennt_nur_echte_aenderungen():
         f = mm.nummerieren([mm.Merkmal("Test", "info", f"{db} dB", [(t[h], t[h + 1])], kategorie="TEST", kennzahlen={"hub_db": db})
                             for h, db in enumerate(hub) if db is not None])
         return ergebnis(SimpleNamespace(merkmale=f, kz=SimpleNamespace(stoerer=len(f), baender=[]), nicht_geprueft={}, zeitbezug={},
+                                        pegelvergleich=SimpleNamespace(messbar=set(), nachweisgrenze_db={}, zufall=0.0),
                                         stoerbilder=[SimpleNamespace(merkmale=f[-1:], kennzahlen={"merkmale": [f[-1].nr]})]))
     alt = lauf(None, 5.0, 6.0, None, 8.0)
     assert unterschiede(alt, lauf(None, 5.0, 6.0, None, 8.0)) == []

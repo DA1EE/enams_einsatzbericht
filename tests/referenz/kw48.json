@@ -46,6 +46,11 @@
     "EINGRIFF_WIRKUNG": "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
   },
   "zeitbezug": {},
+  "pegelvergleich": {
+    "messbar": [],
+    "nachweisgrenze_db": {},
+    "zufall": 0.0
+  },
   "merkmale": {
     "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz": {
       "text": "Rauschboden 29.11. 15:20–16:30 UTC über bis zu 75 % des Messbereichs angehoben (Median +9,3 dB, 29,4 MHz breit), Ereignisform scharf – Schaltvorgang?, Neigung −15,8 dB/Dekade",

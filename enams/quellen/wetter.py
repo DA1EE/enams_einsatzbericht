@@ -9,6 +9,10 @@ Abgefragt wird mit den auf 0,1° gerundeten Koordinaten des Einsatzes (der genau
 Die unveränderte Antwort (roh) kommt ins Rohdaten-ZIP, ihre Prüfsumme ins Protokoll; mit lade_datei() lässt sich ein
 Bericht später aus genau diesen Daten neu erzeugen, auch wenn der Dienst seine Werte inzwischen korrigiert hat.
 Nur Python-Standardbibliothek (urllib), keine Zugangsdaten nötig.
+
+Zeitbezug: Wetter.stunden nennt jede Stunde nach ihrem Beginn, wie die Stundenwerte der Pegel. Die Dienste geben Summen,
+Mittel und Höchstwerte dagegen mit dem Ende der Stunde an (STUNDE_DAVOR); _stunden() ordnet sie beim Einlesen richtig zu.
+Momentanwerte wie Luftfeuchte und Bewölkung bleiben bei ihrem Zeitpunkt.
 """
 from __future__ import annotations
 import datetime as dt, hashlib, json, urllib.error, urllib.parse, urllib.request
@@ -17,11 +21,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 UTC = dt.timezone.utc
+STUNDE = dt.timedelta(hours=1)
 STANDARD = {"enabled": True, "max_distance_km": 50, "timeout_s": 20,
             "brightsky_url": "https://api.brightsky.dev/weather",
             "open_meteo_url": "https://archive-api.open-meteo.com/v1/archive"}
 DATEINAMEN = {"brightsky": "wetter/brightsky.json", "open-meteo": "wetter/open-meteo.json"}
 GEWITTER_WMO = {95, 96, 99}                                   # WMO-Wettercodes Gewitter (Open-Meteo)
+# Values for the hour before the time stamp; all others are momentary, with Open-Meteo also wind and gusts. Sources:
+# https://api.brightsky.dev/openapi.json (WeatherRecord), https://open-meteo.com/en/docs/historical-weather-api (valid time)
+STUNDE_DAVOR = {"brightsky": ("niederschlag", "sonnenschein", "wind", "boe"), "open-meteo": ("niederschlag", "sonnenschein")}
 
 
 class WetterFehler(Exception):
@@ -32,8 +40,8 @@ class WetterFehler(Exception):
 class Wetter:
     dienst: str                         # "brightsky" oder "open-meteo"
     quelle: str                         # lesbar, z. B. "Bright Sky (Deutscher Wetterdienst)"
-    stunden: list[dict]                 # zeit (UTC), temperatur °C, niederschlag mm, wind km/h, boe km/h, gewitter bool,
-                                        # bewoelkung %, feuchte %, sonnenschein min (je Stunde; None = nicht geliefert)
+    stunden: list[dict]                 # zeit (UTC, Beginn der Stunde), temperatur °C, niederschlag mm, wind km/h, boe km/h,
+                                        # gewitter bool, bewoelkung %, feuchte %, sonnenschein min (None = nicht geliefert)
     stationen: list[dict] = field(default_factory=list)   # name, abstand_km, typ, anteil (Bright Sky)
     hinweise: list[str] = field(default_factory=list)     # z. B. vorläufige Daten, Namensnennung
     abruf: str = ""                     # Abrufzeit UTC oder Herkunft der Datei
@@ -68,7 +76,7 @@ def _hole(url: str, timeout: float, programm: str) -> bytes:
 
 
 def url_brightsky(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) -> str:
-    """Zeitraum [von 00:00, bis+1 00:00] UTC; überzählige Stunden filtert parse_brightsky()."""
+    """Zeitraum [von 00:00, bis+1 00:00] UTC; der letzte Zeitstempel gehört zur letzten Stunde (STUNDE_DAVOR)."""
     q = {"lat": f"{lat:.1f}", "lon": f"{lon:.1f}", "date": f"{von.isoformat()}T00:00+00:00",
          "last_date": f"{(bis + dt.timedelta(days=1)).isoformat()}T00:00+00:00", "tz": "Etc/UTC",
          "max_dist": str(int(p["max_distance_km"] * 1000))}
@@ -76,7 +84,9 @@ def url_brightsky(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) -
 
 
 def url_open_meteo(p: dict, lat: float, lon: float, von: dt.date, bis: dt.date) -> str:
-    q = {"latitude": f"{lat:.1f}", "longitude": f"{lon:.1f}", "start_date": von.isoformat(), "end_date": bis.isoformat(),
+    """Einen Tag mehr, für die letzte Stunde (STUNDE_DAVOR), aber höchstens bis heute: Spätere Tage lehnt der Dienst ab."""
+    ende = min(bis + dt.timedelta(days=1), dt.datetime.now(UTC).date())
+    q = {"latitude": f"{lat:.1f}", "longitude": f"{lon:.1f}", "start_date": von.isoformat(), "end_date": ende.isoformat(),
          "hourly": "temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,weather_code,cloud_cover,relative_humidity_2m,"
                    "sunshine_duration", "timezone": "GMT"}
     return f"{p['open_meteo_url']}?{urllib.parse.urlencode(q)}"
@@ -119,8 +129,13 @@ def lade_datei(pfad: Path, von: dt.date, bis: dt.date) -> Wetter:
 
 # ---------- Auswertung der Antworten ----------
 
-def _im_zeitraum(t: dt.datetime, von: dt.date, bis: dt.date) -> bool:
-    return dt.datetime.combine(von, dt.time(), UTC) <= t < dt.datetime.combine(bis + dt.timedelta(days=1), dt.time(), UTC)
+def _stunden(zeilen: list[dict], dienst: str, von: dt.date, bis: dt.date) -> list[dict]:
+    """Hours of the period [von, bis] from the rows of the service, by their beginning: momentary values from the row at the
+    beginning of the hour, the values of STUNDE_DAVOR from the row at its end (None if that row is missing)."""
+    start, ende = (dt.datetime.combine(d, dt.time(), UTC) for d in (von, bis + dt.timedelta(days=1)))
+    je_zeit = {z["zeit"]: z for z in zeilen}
+    return [{**z, **{k: je_zeit.get(t + STUNDE, {}).get(k) for k in STUNDE_DAVOR[dienst]}}
+            for t, z in sorted(je_zeit.items()) if start <= t < ende]
 
 
 def parse_brightsky(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
@@ -128,21 +143,20 @@ def parse_brightsky(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
         d = json.loads(roh)
     except ValueError:
         raise WetterFehler("Antwort von Bright Sky ist kein gültiges JSON") from None
-    stunden, zaehler = [], Counter()
+    zeilen, station = [], {}
     for r in d.get("weather", []):
         t = dt.datetime.fromisoformat(r["timestamp"]).astimezone(UTC)
-        if not _im_zeitraum(t, von, bis):
-            continue
-        zaehler[r.get("source_id")] += 1
-        stunden.append({"zeit": t, "temperatur": r.get("temperature"), "niederschlag": r.get("precipitation"),
-                        "wind": r.get("wind_speed"), "boe": r.get("wind_gust_speed"),
-                        "gewitter": r.get("condition") == "thunderstorm", "bewoelkung": r.get("cloud_cover"),
-                        "feuchte": r.get("relative_humidity"), "sonnenschein": r.get("sunshine")})
+        station[t] = r.get("source_id")
+        zeilen.append({"zeit": t, "temperatur": r.get("temperature"), "niederschlag": r.get("precipitation"),
+                       "wind": r.get("wind_speed"), "boe": r.get("wind_gust_speed"),
+                       "gewitter": r.get("condition") == "thunderstorm", "bewoelkung": r.get("cloud_cover"),
+                       "feuchte": r.get("relative_humidity"), "sonnenschein": r.get("sunshine")})
+    stunden = _stunden(zeilen, "brightsky", von, bis)
     if not stunden:
         raise WetterFehler("Bright Sky liefert für Zeitraum und Ort keine Wetterdaten")
     quellen = {s["id"]: s for s in d.get("sources", [])}
     stationen = []
-    for sid, n in zaehler.most_common():
+    for sid, n in Counter(station[s["zeit"]] for s in stunden).most_common():
         s = quellen.get(sid, {})
         stationen.append({"name": s.get("station_name") or f"Quelle {sid}",
                           "abstand_km": round(s["distance"] / 1000, 1) if s.get("distance") is not None else None,
@@ -150,8 +164,8 @@ def parse_brightsky(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
     hinweise = ["Daten des Deutschen Wetterdienstes über Bright Sky; es gelten die Nutzungsbedingungen des DWD."]
     if any(s["typ"] != "historical" for s in stationen):
         hinweise.append("Teilweise vorläufige Daten (noch nicht abschließend qualitätsgeprüft).")
-    return Wetter("brightsky", "Bright Sky (Deutscher Wetterdienst)", sorted(stunden, key=lambda s: s["zeit"]),
-                  stationen, hinweise, roh=roh, datei=DATEINAMEN["brightsky"])
+    return Wetter("brightsky", "Bright Sky (Deutscher Wetterdienst)", stunden, stationen, hinweise, roh=roh,
+                  datei=DATEINAMEN["brightsky"])
 
 
 def parse_open_meteo(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
@@ -160,19 +174,17 @@ def parse_open_meteo(roh: bytes, von: dt.date, bis: dt.date) -> Wetter:
         h = d["hourly"]
     except (ValueError, KeyError):
         raise WetterFehler("Antwort von Open-Meteo ist unvollständig") from None
-    stunden = []
+    zeilen = []
     for i, z in enumerate(h.get("time", [])):
-        t = dt.datetime.fromisoformat(z).replace(tzinfo=UTC)
-        if not _im_zeitraum(t, von, bis):
-            continue
         wert = lambda k: (h.get(k) or [None] * (i + 1))[i]  # noqa: E731
         if wert("temperature_2m") is None and wert("precipitation") is None:
             continue                                            # Archiv hängt einige Tage hinterher
-        stunden.append({"zeit": t, "temperatur": wert("temperature_2m"), "niederschlag": wert("precipitation"),
-                        "wind": wert("wind_speed_10m"), "boe": wert("wind_gusts_10m"),
-                        "gewitter": wert("weather_code") in GEWITTER_WMO, "bewoelkung": wert("cloud_cover"),
-                        "feuchte": wert("relative_humidity_2m"),
-                        "sonnenschein": None if wert("sunshine_duration") is None else wert("sunshine_duration") / 60})
+        zeilen.append({"zeit": dt.datetime.fromisoformat(z).replace(tzinfo=UTC), "temperatur": wert("temperature_2m"),
+                       "niederschlag": wert("precipitation"), "wind": wert("wind_speed_10m"), "boe": wert("wind_gusts_10m"),
+                       "gewitter": wert("weather_code") in GEWITTER_WMO, "bewoelkung": wert("cloud_cover"),
+                       "feuchte": wert("relative_humidity_2m"),
+                       "sonnenschein": None if wert("sunshine_duration") is None else wert("sunshine_duration") / 60})
+    stunden = _stunden(zeilen, "open-meteo", von, bis)
     if not stunden:
         raise WetterFehler("Open-Meteo liefert für Zeitraum und Ort (noch) keine Wetterdaten")
     return Wetter("open-meteo", "Open-Meteo (Reanalyse-Modell)", stunden,

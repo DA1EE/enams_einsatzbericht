@@ -248,7 +248,6 @@ def test_aenderung_nennt_funkbetrieb_statt_datenluecke(stufe, seite, text):
 def test_eingriff_im_funkbetrieb_nicht_messbar_und_name_unveraendert(cfg):
     """Gesperrte Messungen zählen nicht zu min_measurements; Punkte im Gerätenamen bleiben stehen."""
     from enams.bericht.daten import maskiert
-    from enams.bericht.erzeugen import _eingriff_zeilen
     from enams.erkenner import Kontext
     from enams.helfer import eingriffe
     sp = _band([10] * 25 + [20] * 25)
@@ -258,9 +257,7 @@ def test_eingriff_im_funkbetrieb_nicht_messbar_und_name_unveraendert(cfg):
     assert len(f) == 1 and "Fa. Meier 2.0 ausgeschaltet" in f[0].text and "um 10,0 dB" in f[0].text
     gesperrt = set(sp.zeiten_utc[24:40])                                         # davor 2 Messungen, danach keine
     assert eingriffe.pruefe(kontext(maskiert(sp, gesperrt))) == []
-    vorhanden = set(sp.zeiten_utc)
-    assert _eingriff_zeilen([e], [], vorhanden, cfg)[0]["messbar"]
-    assert not _eingriff_zeilen([e], [], vorhanden - gesperrt, cfg)[0]["messbar"]
+    assert [eingriffe.pegelvergleich(kontext(s)).messbar for s in (sp, maskiert(sp, gesperrt))] == [{"b"}, set()]
 
 
 def test_ungueltige_messungen_ueberlappend_nur_einmal():

@@ -155,7 +155,6 @@ def test_eingriff_zeilen_ortszeit_und_wirkung(cfg):
     from enams.merkmale import Merkmal
     from enams.protokoll import Eingriff
     t0 = dt.datetime(2026, 12, 6, 14, 7, tzinfo=UTC)
-    vorhanden = {dt.datetime(2026, 12, 6, 13, 30, tzinfo=UTC) + dt.timedelta(minutes=10 * i) for i in range(7)}
     c = Eingriff(332, t0, "eingeschaltet", "Powerstation", notiz="Ecoflow angesteckt", person="DA1EE", buchstabe="c")
     d = Eingriff(332, t0 + dt.timedelta(days=1), "ausgeschaltet", "Powerstation", buchstabe="d")
     e = Eingriff(332, t0 + dt.timedelta(minutes=5), "ausgeschaltet", "Lampe", buchstabe="e")
@@ -165,12 +164,12 @@ def test_eingriff_zeilen_ortszeit_und_wirkung(cfg):
                Merkmal("Wirkung", "info", "", nr=55, kategorie="EINGRIFF_WIRKUNG",
                        kennzahlen={"eingriff": "c", "schaltvorgang": "Rückschalten", "differenz_db": -7.6,
                                    "von_mhz": 3.5, "bis_mhz": 3.8})]
-    z = {r["buchstabe"]: r for r in _eingriff_zeilen([c, d, e], wirkung, vorhanden, cfg)}
+    z = {r["buchstabe"]: r for r in _eingriff_zeilen([c, d, e], wirkung, {"c", "e"}, cfg)}
     assert z["c"]["beginn_ort"] == "15:07 MEZ" and z["c"]["notiz"] == "Ecoflow angesteckt"
     assert [(w["band"], w["differenz_db"], w["nr"], w["rueckschalten"]) for w in z["c"]["wirkung"]] == \
         [("160 m", 16.4, 54, False), ("80 m", -7.6, 55, True)]
-    assert z["d"]["wirkung"] == [] and not z["d"]["messbar"]     # keine Messungen am Folgetag
-    assert z["e"]["wirkung"] == [] and z["e"]["messbar"]          # gemessen, aber unter der Schwelle
+    assert z["d"]["wirkung"] == [] and not z["d"]["messbar"]
+    assert z["e"]["wirkung"] == [] and z["e"]["messbar"]          # gemessen, aber nicht auffällig
     assert _ortszeit(dt.datetime(2026, 7, 1, 23, 30, tzinfo=UTC), "Europe/Berlin") == "02.07. 01:30 MESZ"
 
 

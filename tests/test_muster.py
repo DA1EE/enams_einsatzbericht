@@ -666,6 +666,21 @@ def test_wetterbezug_feuchte_und_regen(cfg):
     assert wetterbezug.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel))) == []                # ohne Wetterdaten
 
 
+def test_wetterbezug_findet_schauer_von_einer_stunde(cfg):
+    """From the answer of Bright Sky, which gives the rain of an hour with the time stamp at its end, to the finding."""
+    import json
+    from enams.helfer import wetterbezug
+    from enams.quellen.wetter import parse_brightsky
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    regen = np.arange(-1, 120) % 11 == 4                             # hour before the first one, then hour by hour: 11 showers
+    antwort = {"weather": [{"timestamp": (zeiten[0] + dt.timedelta(hours=i)).isoformat(), "precipitation": float(r)}
+                           for i, r in enumerate(regen)]}
+    w = parse_brightsky(json.dumps(antwort).encode(), zeiten[0].date(), zeiten[-1].date())
+    f, = wetterbezug.pruefe(_kontext(cfg, zeiten, _band(zeiten, [10 + 5 * regen[1 + i // 6] for i in range(len(zeiten))]), wetter=w))
+    b, = f.kennzahlen["befunde"]
+    assert (b["groesse"], b["stunden"]) == ("Niederschlag", 11) and b["differenz_db"] == pytest.approx(5, abs=0.2)
+
+
 
 BAND_LO_HZ = [1.81e6, 3.5e6, 5.351e6, 7.0e6, 10.1e6, 14.0e6, 18.068e6, 21.0e6, 24.89e6, 28.0e6]   # 160 m … 10 m
 
