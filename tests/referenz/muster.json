@@ -5,7 +5,7 @@
     "erwartet": 1440,
     "merkmale_je_schwere": {
       "fehler": 1,
-      "warnung": 11,
+      "warnung": 10,
       "info": 11
     },
     "dcf": {
@@ -33,9 +33,9 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 24.05091,
     "einordnung_geraetebuch": null,
-    "stoerer": 19,
+    "stoerer": 18,
     "ungueltig": [{"grund": "Kalibrierung", "merkmale": ["KALIBRIERABWEICHUNG 2026-11-28 00:00"], "messungen": 144, "zeitbereiche": ["2026-11-28 00:00–2026-11-29 00:00"]}],
-    "stoerbilder": 14,
+    "stoerbilder": 13,
     "unvollstaendige_tage": []
   },
   "nicht_geprueft": {},
@@ -145,32 +145,23 @@
       "helfer": "breitband",
       "gliederung": [{"text": "Spektrum für höchstens 2 Messungen breitbandig angehoben", "unter": []}, {"text": "Impulse (UTC, Anhebung, Anteil der Frequenzblöcke):", "unter": ["21.11. 09:20 +8,0 dB, 100 %"]}]
     },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-22 11:50 14,000–14,009 MHz": {
-      "text": "14,00–14,01 MHz: Pegel steigt ab 22.11. 11:50 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage) – neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?",
-      "spans": ["2026-11-22 11:50–12:00"],
-      "kennzahlen": {"band": "14,00–14,01 MHz", "von_mhz": 14.0, "bis_mhz": 14.009, "stufe_db": 5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-22T11:50:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
+    "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz": {
+      "text": "18,07–18,08 MHz: Pegel sinkt ab 26.11. 06:00 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage); Störer vermutlich davor (seit Beginn des Zeitraums) aktiv – Abschaltung, Reparatur oder Änderung am Messaufbau?",
+      "spans": ["2026-11-20 00:00–2026-11-26 06:00"],
+      "kennzahlen": {"band": "18,07–18,08 MHz", "von_mhz": 18.068, "bis_mhz": 18.077, "stufe_db": -5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-26T06:00:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
       "typ": "Dauerhafter Pegelsprung",
       "schwere": "warnung",
       "helfer": "sprung",
-      "gliederung": [{"text": "14,00–14,01 MHz: Pegel steigt um 5,0 dB", "unter": []}, {"text": "ab 22.11. 11:50 UTC, bleibt so bis zum Ende des Zeitraums", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?", "unter": []}]
+      "gliederung": [{"text": "18,07–18,08 MHz: Pegel sinkt um 5,0 dB", "unter": []}, {"text": "ab 26.11. 06:00 UTC, bleibt so bis zum Ende des Zeitraums", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "Störer vermutlich davor (seit Beginn des Zeitraums) aktiv", "unter": []}, {"text": "Abschaltung, Reparatur oder Änderung am Messaufbau?", "unter": []}]
     },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-26 05:50 18,068–18,077 MHz": {
-      "text": "18,07–18,08 MHz: Pegel sinkt ab 26.11. 05:50 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage) – neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?",
-      "spans": ["2026-11-26 05:50–06:00"],
-      "kennzahlen": {"band": "18,07–18,08 MHz", "von_mhz": 18.068, "bis_mhz": 18.077, "stufe_db": -5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-26T05:50:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
+    "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz": {
+      "text": "14,00–14,01 MHz: Pegel steigt ab 22.11. 12:00 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage) – neues Gerät, Defekt oder Änderung am Messaufbau?",
+      "spans": ["2026-11-22 12:00–2026-11-30 00:00"],
+      "kennzahlen": {"band": "14,00–14,01 MHz", "von_mhz": 14.0, "bis_mhz": 14.009, "stufe_db": 5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-22T12:00:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
       "typ": "Dauerhafter Pegelsprung",
       "schwere": "warnung",
       "helfer": "sprung",
-      "gliederung": [{"text": "18,07–18,08 MHz: Pegel sinkt um 5,0 dB", "unter": []}, {"text": "ab 26.11. 05:50 UTC, bleibt so bis zum Ende des Zeitraums", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?", "unter": []}]
-    },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-28 06:00 1,810–1,819 MHz": {
-      "text": "1,81–1,82 MHz: Pegel sinkt ab 28.11. 06:00 UTC um 4,9 dB und bleibt so bis 29.11. 15:50 UTC, danach wieder auf dem Pegel davor (an 100 % der 2 Tage) – neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?",
-      "spans": ["2026-11-28 06:00–06:10"],
-      "kennzahlen": {"band": "1,81–1,82 MHz", "von_mhz": 1.81, "bis_mhz": 1.819, "stufe_db": -4.9, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-28T06:00:00+00:00", "bis": "2026-11-29T15:50:00+00:00", "rueckkehr": true},
-      "typ": "Dauerhafter Pegelsprung",
-      "schwere": "warnung",
-      "helfer": "sprung",
-      "gliederung": [{"text": "1,81–1,82 MHz: Pegel sinkt um 4,9 dB", "unter": []}, {"text": "ab 28.11. 06:00 UTC, bleibt so bis 29.11. 15:50 UTC, danach wieder auf dem Pegel davor", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?", "unter": []}]
+      "gliederung": [{"text": "14,00–14,01 MHz: Pegel steigt um 5,0 dB", "unter": []}, {"text": "ab 22.11. 12:00 UTC, bleibt so bis zum Ende des Zeitraums", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt oder Änderung am Messaufbau?", "unter": []}]
     },
     "REFERENZSENDER_AUS 2026-11-22 04:00": {
       "text": "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet (04:00–05:00 UTC)",
@@ -327,41 +318,29 @@
       "erhoehung_roh_db": 8.0,
       "prioritaet_dbh": 1
     },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-22 11:50 14,000–14,009 MHz": {
-      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-22 11:50 14,000–14,009 MHz"],
+    "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz": {
+      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz"],
       "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
-      "aktive_messungen": 1,
-      "dauer_h": 0.17,
-      "erhoehung_db": 0.0,
-      "erhoehung_roh_db": -0.1,
-      "prioritaet_dbh": 0
+      "aktive_messungen": 900,
+      "dauer_h": 150.0,
+      "erhoehung_db": 5.0,
+      "erhoehung_roh_db": 5.0,
+      "prioritaet_dbh": 750
     },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-26 05:50 18,068–18,077 MHz": {
-      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-26 05:50 18,068–18,077 MHz"],
+    "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz": {
+      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz"],
       "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
-      "aktive_messungen": 1,
-      "dauer_h": 0.17,
-      "erhoehung_db": 0.1,
-      "erhoehung_roh_db": 0.1,
-      "prioritaet_dbh": 0
-    },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-28 06:00 1,810–1,819 MHz": {
-      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-28 06:00 1,810–1,819 MHz"],
-      "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
-      "korrelation_min": null,
-      "gleichzeitig": [],
-      "wiederkehrend": [],
-      "aktive_messungen": 1,
-      "dauer_h": 0.0,
-      "erhoehung_db": null,
-      "erhoehung_roh_db": null,
-      "prioritaet_dbh": null
+      "aktive_messungen": 1080,
+      "dauer_h": 156.0,
+      "erhoehung_db": 5.0,
+      "erhoehung_roh_db": 5.0,
+      "prioritaet_dbh": 780
     },
     "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {
       "merkmale": ["WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz"],

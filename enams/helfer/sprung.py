@@ -6,26 +6,24 @@ Verfahren je Band (binäre Segmentierung, robust mit Medianen):
 2. Kandidaten durch binäre Segmentierung: In einem Abschnitt ist der Teilungspunkt mit dem größten Betrag von
    Median danach − Median davor der Kandidat (mindestens min_stunden Daten auf beiden Seiten); beide Teile werden bis
    zur Tiefe max_tiefe erneut geteilt.
-3. Prüfung jedes Kandidaten gegen die Abschnitte bis zu den benachbarten Kandidaten: Residuum der Messungen danach,
-   bezogen auf den Tagesgang der Messungen davor. Die Stufe zählt, wenn ihr Median mindestens schwelle_db beträgt und
-   an mindestens min_anteil_tage der Tage danach mindestens die halbe Stufe in dieselbe Richtung erreicht wird
-   (dauerhaft, kein einzelnes Ereignis). Gemeldet werden höchstens max_spruenge Stufen je Band, die größten zuerst.
-   Vorher werden Zeitpunkt und Ende jedes Kandidaten genau bestimmt (Schritte 2a und 2b).
-2a. Genauer Zeitpunkt am Rand der Daten: Eine Stufe, nach der bis zum Ende der Daten weniger als min_stunden Daten
-   folgen, kann die Segmentierung nicht an ihren Ort legen; der Kandidat landet früher (am Beginn der Daten umgekehrt
-   später). Liegt ein Kandidat weniger als 2·min_stunden Daten vor dem Ende (nach dem Beginn), wird zwischen ihm und
-   dem Ende (Beginn) die scharfe Kante gesucht (Kantenerkennung wie im Helfer aenderung, auf dem Residuum), deren
-   Sprung in derselben Richtung mindestens die halbe grobe Stufe und schwelle_db erreicht und die die Stufe erklärt:
-   Zwischen Kandidat und einer späteren Kante liegt der Pegel noch beim Pegel davor, zwischen einer früheren Kante und
-   dem Kandidaten schon beim Pegel danach (jeweils höchstens die halbe Stufe entfernt). Die größte solche Kante
-   bestimmt den Zeitpunkt; ohne sie (allmählicher Übergang) bleibt der Zeitpunkt der Segmentierung. Zwischen zwei Kandidaten gilt
-   das nicht: Eine Stufe, die weniger als min_stunden vor dem nächsten Kandidaten liegt, wäre ohnehin ein Ereignis.
-2b. Rückkehr: Fällt der Pegel nach der Stufe bis zum nächsten Kandidaten wieder zurück (Teilung des Abschnitts danach
+3. Rückkehr: Fällt der Pegel nach der Stufe bis zum nächsten Kandidaten wieder zurück (Teilung des Abschnitts danach
    mit mindestens min_rueckkehr_stunden Daten auf beiden Seiten, Gegensprung mindestens schwelle_db, danach höchstens
-   die halbe Stufe vom Pegel davor entfernt), endet die Stufe dort; genau bei der größten scharfen Gegenkante von
-   mindestens der halben Stufe und schwelle_db, nach der der Pegel beim Pegel davor liegt (sonst beim Teilungspunkt).
-   Nach 2a und 2b müssen vor und nach dem genauen Zeitpunkt (bis zum Ende der Stufe) weiterhin mindestens min_stunden
-   Daten liegen; sonst war es keine dauerhafte Stufe.
+   die halbe Stufe vom Pegel davor entfernt), endet die Stufe dort.
+4. Prüfung jedes Kandidaten gegen die Abschnitte bis zu den benachbarten Kandidaten (danach höchstens bis zur Rückkehr):
+   Residuum der Messungen danach, bezogen auf den Tagesgang der Messungen davor. Die Stufe zählt, wenn ihr Median
+   mindestens schwelle_db beträgt und an mindestens min_anteil_tage der Tage danach mindestens die halbe Stufe in
+   dieselbe Richtung erreicht wird (dauerhaft, kein einzelnes Ereignis). Gemeldet werden höchstens max_spruenge Stufen
+   je Band, die größten zuerst.
+5. Genaue Lage und Dauer nach der Mehrheit (ab 0.3.0): Der Teilungspunkt liegt oft Stunden neben der Stufe, weil sich die
+   Mediane in ihrer Nähe kaum ändern. Deshalb zählt jede Messung zu dem Pegel, auf dessen Seite der Mitte zwischen
+   beiden sie liegt. Die Stufe liegt dort, wo die wenigsten Messungen auf der falschen Seite liegen. Ein Pegel hält so
+   lange an, wie seine Messungen die des anderen am deutlichsten überwiegen (größter Unterschied der Anzahlen):
+   Einzelne Ausreißer beenden ihn nicht, ein Überschuss des anderen Pegels von min_stunden Daten schon. Beide Pegel
+   müssen mindestens min_stunden Daten anhalten; sonst ist es ein Ereignis und keine dauerhafte Stufe.
+6. Zeitbereich (ab 0.3.0, vorher nur die Messung an der Stufe): die Zeit mit dem höheren Pegel, denn dann ist der Störer
+   aktiv. Steigt der Pegel, reicht sie von der Stufe bis zu ihrem Ende: Rückkehr (Dauer nach 5, danach mindestens
+   min_rueckkehr_stunden Daten), nächste Stufe oder Ende der Daten. Sinkt er, liegt sie vor der Stufe, frühestens ab der
+   letzten Änderung davor; kehrt er danach auf den höheren Pegel zurück, zählt auch die Zeit ab der Rückkehr.
 Geschaltete Ereignisse von wenigen Stunden findet der Helfer aenderung, auch solche mit offenem Ende vor einer Datenlücke;
 hier geht es um neue Geräte, Defekte oder Abschaltungen, die mindestens min_stunden anhalten.
 """
@@ -35,7 +33,6 @@ import numpy as np
 from .. import merkmale as mm
 from ..zeitreihen import bandpegel, basislinie, nanmedian, z
 from . import helfer
-from .aenderung import kanten, STANDARD as KANTEN
 
 STANDARD = {"threshold_db": 3.0, "min_hours": 24, "min_fraction_days": 0.8, "max_jumps": 3, "max_depth": 3,
             "min_return_hours": 2}
@@ -83,50 +80,41 @@ def pruefe_stufe(zeiten: list, pegel: np.ndarray, i: int, raster_min: int, p: di
     return {"stufe_db": round(stufe, 1), "anteil_tage": round(anteil, 2), "tage_danach": len(je_tag)}
 
 
-def feinlage(res: np.ndarray, zeiten: list, a: int, b: int, i: int, n_min: int, raster_min: int, p: dict) -> int:
-    """Genauer Zeitpunkt einer Stufe (Schritt 2a). Nur für einen Kandidaten i, der weniger als 2·n_min Messungen vor dem
-    Ende der Daten liegt (letzter Abschnitt, b = Ende), bzw. nach ihrem Beginn (erster Abschnitt, a = 0): Gesucht wird
-    zwischen i und dem Ende bzw. Beginn die größte scharfe Kante in Richtung der Stufe mit mindestens der halben groben
-    Stufe und schwelle_db, die die Stufe erklärt: Zwischen i und einer späteren Kante liegt der Pegel noch beim Pegel
-    davor, zwischen einer früheren Kante und i schon beim Pegel danach (jeweils höchstens die halbe Stufe entfernt).
-    Sonst bleibt i."""
-    vor, nach = float(np.median(res[a:i])), float(np.median(res[i:b]))
-    grob = nach - vor
-    w = KANTEN["window"]
-    lo = 0 if a == 0 and i < 2 * n_min else max(a, i - w)
-    hi = b if b == res.size and b - i < 2 * n_min else min(b, i + w)
-    if lo == max(a, i - w) and hi == min(b, i + w):
-        return i
-    ks = kanten(res[lo:hi], zeiten[lo:hi], dt.timedelta(minutes=raster_min), {**KANTEN, "threshold_db": max(p["threshold_db"], abs(grob) / 2)})
-    passend = []
-    for k in ks:
-        j = lo + k["i"]
-        if np.sign(k["sprung"]) != np.sign(grob):
-            continue
-        if abs(j - i) > KANTEN["window"]:
-            zwischen = float(np.median(res[i:j] if j > i else res[j:i]))
-            if abs(zwischen - (vor if j > i else nach)) > abs(grob) / 2:
-                continue
-        passend.append((abs(k["sprung"]), j))
-    return max(passend)[1] if passend else i
+def anhaltend(auf_seite: np.ndarray, n_min: int) -> int:
+    """How long a level lasts (Schritt 5): length of the first part in which the measurements on its side (True) outweigh the
+    others most clearly; a majority of n_min others ends it."""
+    summe = np.cumsum(np.r_[0, np.where(auf_seite, 1, -1)])
+    vorbei = np.maximum.accumulate(summe) - summe >= n_min
+    return int(np.argmax(summe[:np.argmax(vorbei)] if vorbei.any() else summe))
 
 
-def rueckkehr(res: np.ndarray, zeiten: list, a: int, i: int, b: int, p: dict, n_rueck: int, raster_min: int) -> int | None:
-    """Index, ab dem der Pegel nach der Stufe bei i wieder beim Pegel davor liegt (Schritt 2b); None ohne Rückkehr.
-    Genau liegt die Rückkehr bei der größten scharfen Gegenkante (mindestens die halbe Stufe und schwelle_db), nach der der Pegel bis b
-    beim Pegel davor liegt; ohne solche Kante beim Teilungspunkt."""
+def genaue_lage(auf_neuer_seite: np.ndarray) -> int:
+    """Index at which the new level begins (Schritt 5): there the fewest measurements lie on the wrong side."""
+    return int(np.argmin(np.cumsum(np.r_[0, np.where(auf_neuer_seite, 1, -1)])))
+
+
+def rueckkehr(res: np.ndarray, a: int, i: int, b: int, p: dict, n_rueck: int, n_min: int) -> int | None:
+    """Index, ab dem der Pegel nach der Stufe bei i wieder beim Pegel davor liegt (Schritt 3); None ohne Rückkehr."""
     k = teilung(res[i:b], n_rueck)
     if k is None:
         return None
     j = i + k[0]
-    vor, oben, danach = (float(np.median(x)) for x in (res[a:i], res[i:j], res[j:b]))
-    stufe = oben - vor
-    if np.sign(k[1]) == np.sign(stufe) or abs(k[1]) < p["threshold_db"] or abs(danach - vor) > abs(stufe) / 2:
+    vor, neu, danach = (float(np.median(x)) for x in (res[a:i], res[i:j], res[j:b]))
+    if np.sign(k[1]) == np.sign(neu - vor) or abs(k[1]) < p["threshold_db"] or abs(danach - vor) > abs(neu - vor) / 2:
         return None
-    ks = kanten(res[i:b], zeiten[i:b], dt.timedelta(minutes=raster_min), {**KANTEN, "threshold_db": max(p["threshold_db"], abs(stufe) / 2)})
-    passend = [(abs(x["sprung"]), i + x["i"]) for x in ks if np.sign(x["sprung"]) != np.sign(stufe)
-               and abs(float(np.median(res[i + x["i"]:b])) - vor) <= abs(stufe) / 2]
-    return max(passend)[1] if passend else j
+    return i + anhaltend((res[i:b] > (vor + neu) / 2) == (neu > vor), n_min)
+
+
+def zeitbereich(res: np.ndarray, zeiten: list, s: dict, grenze: int, n_rueck: int, n_min: int) -> dict:
+    """End of the confirmed step s and the ranges with the higher level (Schritt 6); grenze: index of the next step or of
+    the end of the data."""
+    i, mitte, steigt = s["index"], s["mitte"], s["stufe_db"] > 0
+    ende = i + anhaltend((res[i:grenze] > mitte) == steigt, n_min)
+    if grenze - ende < n_rueck:                                     # zu kurz für eine Rückkehr
+        ende = grenze
+    aktiv = [(i, ende)] if steigt else [(i - s["davor"], i), (ende, ende + anhaltend(res[ende:grenze] > mitte, n_min))]
+    return {"bis": zeiten[ende - 1], "bis_ende": ende == res.size, "zurueck": ende < grenze, "seit_beginn": i == s["davor"],
+            "aktiv": [(zeiten[v], zeiten[w - 1]) for v, w in aktiv if w > v]}
 
 
 def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[dict]:
@@ -147,26 +135,29 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict) -> list[di
         offen += [(a, a + k[0], tiefe + 1), (a + k[0], b, tiefe + 1)]
     punkte.sort()
     grenzen = [0, *punkte, ps.size]
-    out = []
+    out, zuletzt = [], 0                                            # zuletzt: letzte bestätigte Stufe oder Rückkehr
     n_rueck = int(p["min_return_hours"] * 60 / raster_min)
     for n, i in enumerate(punkte, start=1):
         a, b = grenzen[n - 1], grenzen[n + 1]
-        i = feinlage(res, zs, a, b, i, n_min, raster_min, p)
-        e = rueckkehr(res, zs, a, i, b, p, n_rueck, raster_min)
-        if i - a < n_min or (e or b) - i < n_min:                   # zu kurz: Ereignis, keine dauerhafte Stufe
-            continue
+        e = rueckkehr(res, a, i, b, p, n_rueck, n_min)
         s = pruefe_stufe(zs[a:e or b], ps[a:e or b], i - a, raster_min, p)
-        if s:
-            out.append({**s, "zeitpunkt": zs[i], "index": i, "rueckkehr": e})
+        if not s:
+            continue
+        steigt, mitte = s["stufe_db"] > 0, float(np.median(res[a:i]) + np.median(res[i:e or b])) / 2
+        i = a + genaue_lage((res[a:e or b] > mitte) == steigt)
+        davor = anhaltend((res[zuletzt:i][::-1] > mitte) != steigt, n_min)
+        danach = anhaltend((res[i:e] > mitte) == steigt, n_min)
+        if min(davor, danach) < n_min:                              # ein Pegel hält zu kurz an: Ereignis
+            continue
+        out.append({**s, "zeitpunkt": zs[i], "index": i, "mitte": mitte, "davor": davor})
+        zuletzt = e or i
     out = sorted(sorted(out, key=lambda x: -abs(x["stufe_db"]))[:p["max_jumps"]], key=lambda x: x["zeitpunkt"])
     for x, folgende in zip(out, [*out[1:], None]):            # gilt bis zur Rückkehr bzw. nächsten bestätigten Stufe
-        ende = min(x["rueckkehr"] or ps.size, folgende["index"] if folgende else ps.size)
-        x.update(bis=zs[ende - 1], bis_ende=ende == ps.size, zurueck=ende == x["rueckkehr"])
-        del x["index"], x["rueckkehr"]
+        x.update(zeitbereich(res, zs, x, folgende["index"] if folgende else ps.size, n_rueck, n_min))
     return out
 
 
-@helfer("sprung", "0.2.2", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung)", ("PEGELSPRUNG_DAUERHAFT",))
+@helfer("sprung", "0.3.0", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung)", ("PEGELSPRUNG_DAUERHAFT",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("sprung", {}).items() if x in STANDARD}, **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)
@@ -177,15 +168,19 @@ def pruefe(k, **parameter):
             richtung = "steigt" if s["stufe_db"] > 0 else "sinkt"
             bis = "bis zum Ende des Zeitraums" if s["bis_ende"] else f"bis {s['bis']:%d.%m. %H:%M} UTC" + (
                 ", danach wieder auf dem Pegel davor" if s["zurueck"] else "")
+            tage = f"an {round(s['anteil_tage'] * 100)} % der {s['tage_danach']} Tage"
+            frage, davor = "neues Gerät, Defekt oder Änderung am Messaufbau?", ""
+            if s["stufe_db"] < 0:
+                seit = "Beginn des Zeitraums" if s["seit_beginn"] else f"{s['aktiv'][0][0]:%d.%m. %H:%M} UTC"
+                davor = f"Störer vermutlich davor (seit {seit}){' und ab der Rückkehr' if len(s['aktiv']) > 1 else ''} aktiv"
+                frage = "Abschaltung, Reparatur oder Änderung am Messaufbau?"
             text = (f"{r.name}: Pegel {richtung} ab {t:%d.%m. %H:%M} UTC um {z(abs(s['stufe_db']))} dB und bleibt so {bis} "
-                    f"(an {round(s['anteil_tage'] * 100)} % der {s['tage_danach']} Tage) – neues Gerät, Defekt, Abschaltung "
-                    "oder Änderung am Messaufbau?")
+                    f"({tage}){'; ' + davor if davor else ''} – {frage}")
             kz = {**r.kennzahlen, "stufe_db": s["stufe_db"], "anteil_tage": s["anteil_tage"], "tage_danach": s["tage_danach"],
                   "zeitpunkt": t.isoformat(), "bis": s["bis"].isoformat(), "rueckkehr": s["zurueck"]}
             gliederung = [mm.punkt(f"{r.name}: Pegel {richtung} um {z(abs(s['stufe_db']))} dB"),
                           mm.punkt(f"ab {t:%d.%m. %H:%M} UTC, bleibt so {bis}"),
-                          mm.punkt(f"an {round(s['anteil_tage'] * 100)} % der {s['tage_danach']} Tage"),
-                          mm.punkt("neues Gerät, Defekt, Abschaltung oder Änderung am Messaufbau?")]
-            out.append(mm.Merkmal("Dauerhafter Pegelsprung", "warnung", text, [(t, t + schritt)],
+                          mm.punkt(tage), *([mm.punkt(davor)] if davor else []), mm.punkt(frage)]
+            out.append(mm.Merkmal("Dauerhafter Pegelsprung", "warnung", text, [(v, w + schritt) for v, w in s["aktiv"]],
                                   kategorie="PEGELSPRUNG_DAUERHAFT", kennzahlen=kz, gliederung=gliederung))
     return out

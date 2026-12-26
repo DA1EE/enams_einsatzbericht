@@ -465,6 +465,109 @@ def test_sprung_rueckkehr_kurz_vor_dem_ende(cfg):
     assert "bis 28.11. 17:50 UTC, danach wieder auf dem Pegel davor" in f.text
 
 
+def _stufen(cfg, zeiten, hub):
+    """Findings of the helper for a level with a daily course of ±2 dB plus hub(t) dB, and their rated pictures."""
+    from enams.helfer import sprung
+    from enams.stoerbilder import bewerte, bilde
+    from enams.wissen import lade_katalog
+    pegel = [10 + 2 * np.sin(2 * np.pi * (t.hour * 60 + t.minute) / 1440) + hub(t) for t in zeiten]
+    merkmale = sprung.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+    for nr, f in enumerate(merkmale, 1):
+        f.nr = nr
+    bilder = bilde(merkmale, lade_katalog(WURZEL / cfg["knowledge"]["catalog"]), zeiten, cfg)
+    bewerte(bilder, lambda lo, hi: dict(zip(zeiten, pegel)), zeiten, 10)
+    return merkmale, bilder
+
+
+def test_sprung_zeitbereich_ist_die_zeit_mit_dem_hoeheren_pegel(cfg):
+    """That time counts for the priority: after a rise, but before a fall (decision of 2026-12-25) and again from the return
+    on. Until 0.2.2 only the measurement at the step counted, and the priority was 0."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 6)
+    a, e = zeiten[0], zeiten[-1] + dt.timedelta(minutes=10)
+    t0, t1 = dt.datetime(2026, 11, 25, 12, tzinfo=UTC), dt.datetime(2026, 11, 28, 6, tzinfo=UTC)
+    aus = "Abschaltung, Reparatur oder Änderung am Messaufbau?"
+    for hoch, verlauf, folgerung in (
+            ([(t0, e)], "steigt ab 25.11. 12:00 UTC um 6,0 dB und bleibt so bis zum Ende des Zeitraums",
+             ["neues Gerät, Defekt oder Änderung am Messaufbau?"]),
+            ([(a, t0)], "sinkt ab 25.11. 12:00 UTC um 6,0 dB und bleibt so bis zum Ende des Zeitraums",
+             ["Störer vermutlich davor (seit Beginn des Zeitraums) aktiv", aus]),
+            ([(a, t0), (t1, e)],                                                                   # return 18 h before the end
+             "sinkt ab 25.11. 12:00 UTC um 6,0 dB und bleibt so bis 28.11. 05:50 UTC, danach wieder auf dem Pegel davor",
+             ["Störer vermutlich davor (seit Beginn des Zeitraums) und ab der Rückkehr aktiv", aus])):
+        (f,), (bild,) = _stufen(cfg, zeiten, lambda t: 6 * any(v <= t < w for v, w in hoch))        # noqa: B023
+        assert f.spans == hoch and f"Pegel {verlauf} (an 100 % der " in f.text
+        assert f.text.endswith(" – ".join(folgerung)) and [p["text"] for p in f.gliederung][3:] == folgerung
+        stunden = sum((w - v).total_seconds() for v, w in hoch) / 3600
+        assert (bild.dauer_h, bild.prioritaet_dbh) == (stunden, pytest.approx(6 * stunden, rel=0.05))
+
+
+def test_sprung_an_und_wieder_aus(cfg):
+    """Rise and fall are both lasting steps and name the same time; the picture counts it once."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 9)
+    t0, t1 = dt.datetime(2026, 11, 25, 9, tzinfo=UTC), dt.datetime(2026, 11, 29, 15, tzinfo=UTC)
+    merkmale, (bild,) = _stufen(cfg, zeiten, lambda t: 6 * (t0 <= t < t1))
+    assert [(f.kennzahlen["stufe_db"] > 0, f.spans) for f in merkmale] == [(True, [(t0, t1)]), (False, [(t0, t1)])]
+    assert "Störer vermutlich davor (seit 25.11. 09:00 UTC) aktiv" in merkmale[1].text
+    assert (bild.dauer_h, bild.prioritaet_dbh) == (102.0, pytest.approx(612, rel=0.05))
+
+
+def test_sprung_zwei_stufen_nacheinander(cfg):
+    """Two rises or two falls in a row: each step names the section with its higher level, up to the next (previous) step."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 9)
+    a, e = zeiten[0], zeiten[-1] + dt.timedelta(minutes=10)
+    t0, t1 = dt.datetime(2026, 11, 26, 9, tzinfo=UTC), dt.datetime(2026, 11, 28, 15, tzinfo=UTC)
+    for vorzeichen, spans in ((1, [[(t0, t1)], [(t1, e)]]), (-1, [[(a, t0)], [(t0, t1)]])):
+        merkmale, bilder = _stufen(cfg, zeiten, lambda t: 6 * vorzeichen * ((t >= t0) + (t >= t1)))   # noqa: B023
+        assert [f.spans for f in merkmale] == spans and [len(b.merkmale) for b in bilder] == [2]
+
+
+@pytest.mark.parametrize("beginn", [False, True])
+def test_sprung_hoher_pegel_unter_24_h_ist_ereignis(cfg, beginn):
+    """Like 160 m on 6 and 7 December 2026: high for 20 h, for the most part of a section of 24 h. Until 0.2.2 the end (or the
+    beginning) of such an event was reported as a lasting step; it belongs to the helper aenderung."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 7)
+    t0 = dt.datetime(2026, 11, 26, 6, tzinfo=UTC)
+    t1 = t0 + dt.timedelta(hours=20)
+    rand = t1 + dt.timedelta(hours=4) if beginn else t0 - dt.timedelta(hours=4)                      # small step 24 h apart
+    assert _stufen(cfg, zeiten, lambda t: 12 * (t0 <= t < t1) + 2 * ((t >= rand) == beginn)) == ([], [])
+
+
+def test_sprung_ende_nach_mehrheit():
+    """A fall that is no confirmed step ends the time after a rise nevertheless, also shortly before the end of the data;
+    single outliers change nothing, and a level goes on after a gap of less than 24 h."""
+    from enams.helfer.sprung import anhaltend, zeitbereich
+    zeiten = _zeiten(dt.date(2026, 11, 23), 7)
+    res = np.zeros(len(zeiten))
+    res[200:500], res[[250, 251, 252]], res[[600, 601]] = 5, 0, 5
+    s = {"stufe_db": 5.0, "index": 200, "mitte": 2.5, "davor": 200}
+    for grenze, ende in ((len(zeiten), 500), (512, 500), (511, 511)):                 # back for 2 h or more: that is the end
+        x = zeitbereich(res, zeiten, s, grenze, 12, 144)
+        assert (x["aktiv"], x["bis"], x["zurueck"]) == ([(zeiten[200], zeiten[ende - 1])], zeiten[ende - 1], ende < grenze)
+        assert not x["bis_ende"]
+    x = zeitbereich(-res, zeiten, {**s, "stufe_db": -5.0, "mitte": -2.5}, len(zeiten), 12, 144)
+    assert x["aktiv"] == [(zeiten[0], zeiten[199]), (zeiten[500], zeiten[-1])] and x["seit_beginn"] and x["zurueck"]
+    res[800:] = 5                                                                  # after the return the high level ends again
+    x = zeitbereich(-res, zeiten, {**s, "stufe_db": -5.0, "mitte": -2.5}, len(zeiten), 12, 144)
+    assert x["aktiv"] == [(zeiten[0], zeiten[199]), (zeiten[500], zeiten[799])]
+    assert anhaltend(np.array([], bool), 144) == 0 == anhaltend(np.array([False, True, False]), 144)
+    hoch = np.repeat([True, False, True], [150, 143, 400])
+    assert (anhaltend(hoch, 143), anhaltend(hoch, 144)) == (150, 693)                               # 24 h low end the time
+
+
+def test_sprung_in_diagrammen_an_stufe_und_rueckkehr(cfg):
+    """The weekly comparison marks where the level changes; ranges of a day or more would get no mark there."""
+    from enams.bericht.diagramme import _marken
+    zeiten = _zeiten(dt.date(2026, 11, 23), 6)
+    t0, t1 = dt.datetime(2026, 11, 26, 12, tzinfo=UTC), dt.datetime(2026, 11, 28, 18, tzinfo=UTC)
+    (f,), (bild,) = _stufen(cfg, zeiten, lambda t: 6 * (t0 <= t < t1))
+    m = dt.timedelta(minutes=10)
+    wechsel = [(t0, t0 + m), (t1 - m, t1)]
+    assert f.spans == [(t0, t1)]
+    assert [x[:2] for x in _marken([f, bild], 3.4e6, 3.6e6)] == [("1", wechsel), ("A", wechsel)]
+    del f.kennzahlen["zeitpunkt"]
+    assert _marken([f], 3.4e6, 3.6e6)[0][1] == f.spans
+
+
 # ---------- wetterbezug (M9) ----------
 
 def test_wetterbezug_feuchte_und_regen(cfg):

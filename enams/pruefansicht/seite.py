@@ -5,7 +5,7 @@ import base64, datetime as dt, json, sys
 from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from .. import __version__
-from ..merkmale import Merkmal
+from ..merkmale import Merkmal, anzeigebereiche
 from ..stoerbilder import schriftfarbe
 from . import Messdaten, Protokoll, frequenzbereiche_hz, pruefe_eingaben, runden_khz, tage_der_fenster, zeitfenster
 from .ansichten import ansicht, zeitparameter
@@ -62,7 +62,7 @@ def erzeuge(prot: Protokoll, auswahl: list[Merkmal], katalog: dict, daten: Messd
     plan = []
     for f in auswahl:
         fenster_f, ohne_f = ansicht(f, p)
-        fenster_t = zeitfenster(f.spans, zeitparameter(f, p), grenzen) if fenster_f else []
+        fenster_t = zeitfenster(anzeigebereiche(f), zeitparameter(f, p), grenzen) if fenster_f else []
         plan.append((f, fenster_f, ohne_f, fenster_t))
     tage = set()
     for _, _, _, ft in plan:
@@ -87,7 +87,8 @@ def erzeuge(prot: Protokoll, auswahl: list[Merkmal], katalog: dict, daten: Messd
         if ohne_f:
             hinweise.append(f"{ohne_f} weitere(r) Frequenzbereich(e) nicht gezeigt (höchstens {p['max_freq_groups']}).")
         alle_fenster = tage_der_fenster(fenster_t)
-        if fenster_t and len(zeitfenster(f.spans, {**zeitparameter(f, p), "max_windows": 10 ** 6}, grenzen)) > len(fenster_t):
+        ohne_grenze = {**zeitparameter(f, p), "max_windows": 10 ** 6}
+        if fenster_t and len(zeitfenster(anzeigebereiche(f), ohne_grenze, grenzen)) > len(fenster_t):
             hinweise.append(f"Gezeigt sind {len(fenster_t)} gleichmäßig verteilte Ausschnitte (höchstens {p['max_windows']}); "
                             "alle Zeitbereiche zeigt die Zeitleiste.")
         fehlend = sorted(t for t in alle_fenster if not daten.zip(t).exists())

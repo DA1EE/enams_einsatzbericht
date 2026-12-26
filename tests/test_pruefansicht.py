@@ -82,6 +82,23 @@ def test_ansicht_je_kategorie():
     assert zeitparameter(sprung, P)["time_margin_h"] == 12.0 and zeitparameter(raster, P) is P
 
 
+def test_pegelsprung_an_stufe_und_rueckkehr():
+    """Its time range is the whole time with the higher level; to be checked are the changes of the level."""
+    from enams.merkmale import anzeigebereiche
+    from enams.pruefansicht import zeitfenster
+    from enams.pruefansicht.ansichten import zeitparameter
+    stufe, zurueck = T0 + 60 * H, T0 + 120 * H
+    kz = dict(zeitpunkt=stufe.isoformat(), bis=(zurueck - H / 6).isoformat(), rueckkehr=True)
+    f = _m(1, "PEGELSPRUNG_DAUERHAFT", [(T0, stufe), (zurueck, T0 + 168 * H)], helfer="sprung", **kz)
+    grenzen = (T0, T0 + 130 * H)
+    assert zeitfenster(anzeigebereiche(f), zeitparameter(f, P), grenzen) == [
+        (stufe - 12 * H, stufe + 12 * H + H / 6), (zurueck - 12 * H - H / 6, grenzen[1])]
+    f.kennzahlen["rueckkehr"] = False
+    assert zeitfenster(anzeigebereiche(f), zeitparameter(f, P), grenzen) == [(stufe - 12 * H, stufe + 12 * H + H / 6)]
+    raster = _m(2, "RASTERSTOERER", [(T0, T0 + H)])
+    assert anzeigebereiche(raster) is raster.spans
+
+
 # ---------- Protokoll und Auswahl ----------
 
 def _protokoll_json(pfad, merkmale, eingaben=()):

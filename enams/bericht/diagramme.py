@@ -28,7 +28,7 @@ import matplotlib.transforms as mtrans          # noqa: E402
 import matplotlib.patheffects as patheffects    # noqa: E402
 from matplotlib.patches import Patch            # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
-from ..merkmale import Merkmal                         # noqa: E402
+from ..merkmale import Merkmal, anzeigebereiche        # noqa: E402
 from ..protokoll import schaltpaare                    # noqa: E402
 from ..stoerbilder import Stoerbild, schriftfarbe      # noqa: E402
 from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
@@ -131,7 +131,7 @@ def naechtliche_unruhe(f: Merkmal) -> bool:
 def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list, list | None, str, str | None]]:
     """Kennzeichen für einen Frequenzausschnitt: (Text, Zeitbereiche, Frequenzbereiche in Hz oder None, Schwere,
     Farbe des Störbilds bzw. None bei einem Merkmal). Ein Störbild trägt nur die Zeit- und Frequenzbereiche seiner
-    Merkmale, die den Ausschnitt betreffen."""
+    Merkmale, die den Ausschnitt betreffen, ein dauerhafter Pegelsprung nur Stufe und Rückkehr (anzeigebereiche)."""
     out = []
     for e in eintraege:
         ist_sb = isinstance(e, Stoerbild)
@@ -139,7 +139,7 @@ def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list
         if not teile:
             continue
         bereiche = [frequenzbereiche(f) for f in teile]
-        out.append((e.kennung if ist_sb else str(e.nr), sorted(s for f in teile for s in f.spans),
+        out.append((e.kennung if ist_sb else str(e.nr), sorted(s for f in teile for s in anzeigebereiche(f)),
                     None if any(b is None for b in bereiche) else [x for b in bereiche for x in b],
                     "fehler" if any(f.schwere == "fehler" for f in teile) else teile[0].schwere,
                     e.farbe if ist_sb else None))

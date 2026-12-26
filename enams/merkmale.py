@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 from .dcf77 import FENSTER_BREIT_MHZ
-from .modell import sollzeiten
+from .modell import RASTER_MIN, sollzeiten
 
 
 @dataclass
@@ -31,6 +31,17 @@ class Merkmal:
 def punkt(text: str, *unter: str) -> dict:
     """Ein Punkt der Gliederung eines Merkmals; leere Unterpunkte entfallen."""
     return {"text": text, "unter": [u for u in unter if u]}
+
+
+def anzeigebereiche(f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Where diagrams and the review page show a finding on the time axis: in its time ranges. A lasting level step (helper
+    sprung, key figure zeitpunkt) is shown at the step and at the return, because its time range covers the whole time
+    with the higher level."""
+    kz = f.kennzahlen
+    if "zeitpunkt" not in kz:
+        return f.spans
+    zeiten = [kz["zeitpunkt"]] + ([kz["bis"]] if kz.get("rueckkehr") else [])
+    return [(t, t + dt.timedelta(minutes=RASTER_MIN)) for t in map(dt.datetime.fromisoformat, zeiten)]
 
 
 def kamm_verweis(kz: dict, spans: list) -> dict:

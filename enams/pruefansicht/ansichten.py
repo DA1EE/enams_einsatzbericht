@@ -6,8 +6,9 @@
 - SCHMALBANDIGER_DAUERTRAEGER (dauertraeger): die Trägerfrequenz als Marke.
 - PLATEAU_KANTEN (kanten): die Kanten als Marken.
 - DCF77_*: 77,5 kHz als Marke.
-Zeitfenster: PEGELSPRUNG_DAUERHAFT (sprung) hat als Zeitbereich nur den Sprung (eine Messung); der Rand ist dort
-mindestens ZEITRAND_H Stunden, damit Davor und Danach zu sehen sind.
+Zeitfenster: PEGELSPRUNG_DAUERHAFT (sprung) wird an der Stufe und an der Rückkehr gezeigt (merkmale.anzeigebereiche), nicht
+über die ganze Zeit mit dem höheren Pegel; der Rand ist dort mindestens ZEITRAND_H Stunden, damit Davor und Danach zu sehen
+sind.
 Alle übrigen Kategorien: allgemeiner Ausschnitt ohne Marken. Breitbandige Merkmale (z. B. breitband ab 1,5 MHz)
 ergeben so den ganzen Messbereich, im Wasserfall verdichtet.
 """

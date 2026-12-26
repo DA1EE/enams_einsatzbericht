@@ -122,6 +122,16 @@ def test_einzelner_eingriff_ist_nur_ein_zusammentreffen(cfg):
     assert [(x["wechsel"], x["paar"]) for x in r] == [("endet", None)] and 0 < r[0]["zufall"] <= 0.025
 
 
+def test_dauerhafter_pegelsprung_beim_schalten(cfg):
+    """A lasting step names the time with the higher level (sprung 0.3.0): the source ends when the device is switched off and
+    begins when it is switched on."""
+    f = [mm.Merkmal("Dauerhafter Pegelsprung", "warnung", "80 m", [bereich], kategorie="PEGELSPRUNG_DAUERHAFT")
+         for bereich in ((_t(0), _t(9)), (_t(9), _t(24)))]
+    for zustand, nr, wechsel in (("ausgeschaltet", 1, "endet"), ("eingeschaltet", 2, "beginnt")):
+        r, = [x for x in _bezug([Eingriff(332, _t(9), zustand, "Gerät")], f, cfg)["a"] if x["nr"] == nr]
+        assert (r["wechsel"], r["paar"]) == (wechsel, None)
+
+
 def test_haeufig_wechselndes_merkmal_ist_zufall(cfg):
     """A finding that comes and goes every hour has a boundary near any switching time."""
     f = _raster_merkmal([(_t(h), _t(h, 30)) for h in range(0, 24)])
