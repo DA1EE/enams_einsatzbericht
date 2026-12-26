@@ -825,7 +825,7 @@ def test_kanten_plateau_und_notches(cfg):
 
 # ---------- dauertraeger (M2, F3) ----------
 
-def test_dauertraeger_ohne_kamm_rundfunk_und_ft8(cfg):
+def test_dauertraeger_ohne_rundfunk_und_ft8(cfg):
     from enams.helfer import dauertraeger
     from enams.modell import Spektren
     rng = np.random.default_rng(7)
@@ -837,18 +837,22 @@ def test_dauertraeger_ohne_kamm_rundfunk_und_ft8(cfg):
         for fl in [7123.4e3, 7075.5e3, 7300e3, 8011.7e3] + [7500e3 + 20e3 * n for n in range(6)]:
             w[np.argmin(np.abs(f - fl))] += 12                                           # Linien (Einzellinien neben dem Kammraster)
         tage.append(dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg))
-    k = _kontext(cfg, [dt.datetime(2026, 11, 23, tzinfo=UTC)], traeger=tage)
+    kamm = {"abstand_khz": 20.0, "von_mhz": 7.5, "bis_mhz": 7.6, "beginn_utc": "2026-11-23T00:00:00+00:00", "messungen": 72,
+            "linien_hz": 7500e3 + 20e3 * np.arange(6)}
+    k = _kontext(cfg, [dt.datetime(2026, 11, 23, tzinfo=UTC)], traeger=tage, raster_kaemme=[kamm])
     k.raster_min = 60
     m = dauertraeger.pruefe(k)
     einzeln = [x for x in m if "band" in x.kennzahlen]
     assert [(x.kennzahlen["band"], round(x.kennzahlen["frequenz_khz"])) for x in einzeln] == [("40 m", 7123)]
     rest = [x for x in m if "linien" in x.kennzahlen]
-    assert len(rest) == 1 and [round(x["frequenz_khz"]) for x in rest[0].kennzahlen["linien"]] == [8012]   # Kamm, Rundfunk, FT8 nicht
+    assert len(rest) == 1 and sorted(round(x["frequenz_khz"]) for x in rest[0].kennzahlen["linien"]) == \
+        [7500, 7520, 7540, 7560, 7580, 7600, 8012]                                       # Rundfunk und FT8 nicht
+    assert "6 davon auf dem Kamm mit 20,000 kHz Abstand" in rest[0].text
     assert len(einzeln[0].spans) == 3
     assert "nicht in der Frequenzliste, Störer-Kandidat" in einzeln[0].text and einzeln[0].kennzahlen["frequenzliste"] == []
     assert rest[0].kennzahlen["linien"][0]["frequenzliste"][0]["bezeichnung"] == "Fester Funkdienst"     # 7450–8100 kHz
     assert "8011,6 kHz (+12,0 dB, Fester Funkdienst)" in rest[0].text
-    assert rest[0].kennzahlen["frequenzliste"] == {"geprueft": True, "zulaessig": 1, "auffaellig": 0, "ohne_eintrag": 0}
+    assert rest[0].kennzahlen["frequenzliste"] == {"geprueft": True, "zulaessig": 7, "auffaellig": 0, "ohne_eintrag": 0}
     assert "nach Frequenzliste Nutzsignale" in rest[0].text
 
 
@@ -974,10 +978,3 @@ def test_frequenzliste_fehlerhafter_eintrag(tmp_path):
     p.write_text("entries:\n  - {from_khz: 1, to_khz: 5, label: x, service: y, assessment: gut}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="assessment"):
         lade(p)
-
-
-def test_kammlinien_mit_luecken():
-    from enams.helfer.dauertraeger import kammlinien
-    f = np.array([1000e3, 1061e3, 1122e3, 1183e3, 1427e3, 1500e3])                     # 1427 = 7 · 61 kHz nach 1000
-    assert kammlinien(f, 460.0, 3) == {0, 1, 2, 3, 4}
-

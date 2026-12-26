@@ -106,7 +106,7 @@ UMBENANNT = {
     "spektren_bandbreite": "spectra_bandwidth", "spektren_zeitpunkte_utc": "spectra_times_utc",
     "standort": "location", "stunden": "hours", "systematisch_min_tage": "systematic_min_days",
     "tabelle_kalibrierung": "table_calibration", "tabelle_messungen": "table_measurements",
-    "toleranz_abstand": "tolerance_spacing", "toleranz_bins": "tolerance_bins", "toleranz_db": "tolerance_db",
+    "toleranz_abstand": "tolerance_spacing", "toleranz_db": "tolerance_db",
     "toleranz_schritte": "tolerance_steps", "uebersicht_block_khz": "overview_block_khz", "versatz_khz": "offset_khz",
     "versuche": "attempts", "von_khz": "from_khz", "wiederkehr": "recurrence", "zeitzone": "timezone",
     "zeitzone_erfassung": "entry_timezone", "zugang": "access",

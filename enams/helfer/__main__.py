@@ -71,6 +71,8 @@ def baue_kontext(helfer_name: str, ordner: Path, tage: list[dt.date], bereiche: 
                 k.traeger.append(tageslinien(voll, cfg))
             else:
                 k.uebersicht.append(verdichten(voll, cfg.get("report", {}).get("overview_block_khz", 30.0) * 1e3))
+    if helfer_name == "dauertraeger":                                   # raster searches the day files for the combs of the carriers
+        k.tageszips = zips
     if wetter_datei:
         from ..quellen.wetter import lade_datei
         k.wetter = lade_datei(wetter_datei, tage[0], tage[-1])

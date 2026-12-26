@@ -2,8 +2,10 @@
 end together with an intervention (eingriffe 0.4.0)."""
 import datetime as dt
 import json
+import zipfile
 from pathlib import Path
 import numpy as np
+import pandas as pd
 import pytest
 from enams import merkmale as mm
 from enams.erkenner import Kontext
@@ -61,10 +63,107 @@ def test_kurz_aktiver_kamm_erklaert_keinen_dauertraeger(cfg):
 
 def test_toleranz_sinkt_bei_engem_kamm():
     weit, eng = _kamm([24900.0, 24930.5], 24), _kamm([24900.0, 24903.0], 24, abstand=3.0)
-    assert raster.auf_kamm([24900.6e3, 24900.8e3, 24929.9e3], weit).tolist() == [True, False, True]
+    assert raster.auf_kamm([24900.6e3, 24901.2e3, 24929.9e3], weit).tolist() == [True, False, True]
     assert raster.auf_kamm([24900.6e3, 24900.1e3], eng).tolist() == [False, True]     # at most 5 % of the spacing
     assert raster.auf_kamm([24900.0e3], _kamm([], 24)).tolist() == [False]
     assert raster.auf_kamm([24900.1e3], _kamm([24900.0], 24)).tolist() == [True]
+
+
+# ---------- dauertraeger 0.6.0: combs come from the helper raster only ----------
+
+def _traeger_direkt(cfg, linien_khz, kaemme=()):
+    """24 hourly measurements with permanent carriers at exactly these frequencies, in any band."""
+    n = len(linien_khz)
+    tag = {"tag": TAG.date(), "f_hz": np.array(linien_khz) * 1e3, "anteil": np.ones(n), "hub_db": np.full(n, 12.0),
+           "bin_breite_hz": BIN, "von": TAG, "bis": TAG + dt.timedelta(hours=23)}
+    return Kontext(cfg=cfg, tage=[TAG.date()], raster_min=60, raster_kaemme=list(kaemme), traeger=[tag])
+
+
+def _aufteilung(merkmale):
+    """Carriers of their own, and per comb spacing the carriers it explains (amateur bands), in kHz."""
+    eigen = sorted(x.kennzahlen["frequenz_khz"] for x in merkmale if "band" in x.kennzahlen)
+    return eigen, {x.kennzahlen["kaemme"][0]["abstand_khz"]: [y["frequenz_khz"] for y in x.kennzahlen["linien"]]
+                   for x in merkmale if x.kennzahlen.get("eigenstaendig") is False}
+
+
+ZEHN_M = [round(30.534 * n, 2) for n in range(930, 936)]                              # comb lines between 28396,6 and 28549,3 kHz
+
+
+def test_gleicher_abstand_allein_ist_kein_kamm(cfg):
+    """Up to 0.5.0 evenly spaced carriers vanished without a note, also without a comb found by raster."""
+    assert _aufteilung(pruefe(_traeger_direkt(cfg, ZEHN_M[:5]))) == (ZEHN_M[:5], {})
+
+
+def test_jeder_dauertraeger_steht_in_genau_einem_merkmal(cfg):
+    aussen = [7500.0 + 20 * n for n in range(6)]
+    drin = [1912.5, *ZEHN_M, *(28600.0 + 20 * n for n in range(8)), 8011.7, *aussen]
+    ausgenommen = [77.5, 6100.0, 7075.0]                                              # known sender, broadcast band, FT8
+    m = pruefe(_traeger_direkt(cfg, drin + ausgenommen, [_kamm(ZEHN_M, 24), _kamm(aussen, 24, abstand=20.0)]))
+    gemeldet = [y["frequenz_khz"] for x in m for y in x.kennzahlen.get("linien", [x.kennzahlen])]
+    assert sorted(gemeldet) == sorted(drin)
+    neben, = [x for x in m if x.kennzahlen.get("relevant") is False]                  # outside the bands: only their number
+    assert [(x["abstand_khz"], x["linien"]) for x in neben.kennzahlen["kaemme"]] == [(20.0, 6)]
+    assert neben.text.endswith("; 6 davon auf dem Kamm mit 20,000 kHz Abstand; nicht relevant")
+
+
+def test_selten_gefundener_kamm_braucht_vier_linien(cfg):
+    """raster finds a weak comb only now and then (here in 3 of 24 measurements), although its lines are always there."""
+    kamm = [_kamm(ZEHN_M, 3)]
+    assert _aufteilung(pruefe(_traeger_direkt(cfg, ZEHN_M[:4], kamm))) == ([], {30.534: ZEHN_M[:4]})
+    assert _aufteilung(pruefe(_traeger_direkt(cfg, ZEHN_M[:3], kamm))) == (ZEHN_M[:3], {})
+    doppelt = sorted(ZEHN_M[:3] + [ZEHN_M[0] + 1.0])                                  # two clocks: two carriers on one comb line
+    assert _aufteilung(pruefe(_traeger_direkt(cfg, doppelt, kamm)))[1] == {}
+    assert _aufteilung(pruefe(_traeger_direkt(cfg, doppelt, [_kamm(ZEHN_M, 12)]))) == ([], {30.534: doppelt})
+
+
+def test_traeger_gehoert_zum_kamm_mit_den_meisten_traegern(cfg):
+    """A carrier near two combs goes to the better supported one, not to the one found more often, and only once."""
+    haeufig, passend = _kamm([28200.0, 28400.0], 24, abstand=200.0), _kamm([28360.0, 28380.0, 28400.0], 13, abstand=20.0)
+    for kaemme in ([haeufig, passend], [passend, haeufig]):
+        assert _aufteilung(pruefe(_traeger_direkt(cfg, [28360.0, 28380.0, 28400.0], kaemme))) == \
+            ([], {20.0: [28360.0, 28380.0, 28400.0]})
+
+
+def test_toleranz_waechst_mit_der_frequenz():
+    """The lines of two clocks drift apart with the frequency: 0,7 kHz + 15 ppm."""
+    for f, innen, aussen in ((2000.0, 0.72, 0.74), (29000.0, 1.13, 1.14)):
+        assert raster.auf_kamm(np.array([f - innen, f + innen, f - aussen - 0.01, f + aussen]) * 1e3,
+                               _kamm([f - 61.0, f, f + 61.0], 24, abstand=61.0)).tolist() == [True, True, False, False]
+
+
+def test_bekannte_sender_wie_beim_helfer_linien(cfg):
+    """One list and one tolerance for both helpers (linien.known_khz, linien.known_tolerance_khz)."""
+    def gemeldet(**p):
+        c = dict(cfg, linien={**cfg["linien"], **p})
+        return [y["frequenz_khz"] for x in pruefe(_traeger_direkt(c, [128.4, 130.0])) for y in x.kennzahlen["linien"]]
+    assert gemeldet() == [130.0]                                                      # 0,7 and 0,9 kHz beside 129,1 kHz
+    assert gemeldet(known_tolerance_khz=1.0) == [] and gemeldet(known_khz=[]) == [128.4, 130.0]
+
+
+def test_text_nennt_die_kammlinien_je_band(cfg):
+    zwoelf = [24899.8, 24960.9]
+    m, = pruefe(_traeger_direkt(cfg, zwoelf + ZEHN_M[:1], [_kamm(zwoelf + ZEHN_M[:1], 24)]))
+    assert "(12 m, 10 m) sind Linien des Kamms mit 30,534 kHz Abstand: 12 m: 24899,8 kHz (+12,0 dB), 24960,9 kHz (+12,0 dB); " \
+           "10 m: 28396,6 kHz (+12,0 dB) – kein eigener Störer" in m.text
+    assert [x.split(":")[0] for x in m.gliederung[0]["unter"]] == ["12 m", "10 m"]
+    m, = pruefe(_traeger_direkt(cfg, zwoelf, [_kamm(zwoelf, 24)]))
+    assert "Abstand: 24899,8 kHz (+12,0 dB), 24960,9 kHz (+12,0 dB) –" in m.text      # one band: its name stands once
+
+
+def test_kommandozeile_findet_die_kaemme_der_dauertraeger(cfg, tmp_path):
+    """Called on its own, the helper has to give raster the day files. Without them there is no comb, and every line of a comb
+    is reported as a disturber of its own."""
+    from enams.helfer.__main__ import baue_kontext
+    f, linien = 27.0e6 + BIN * np.arange(9800), np.arange(27.02e6, 29.98e6, 61e3)
+    werte = np.random.default_rng(5).normal(10, 1, (f.size, 12))
+    werte[[np.argmin(np.abs(f - x)) for x in linien]] += 14
+    tabelle = pd.DataFrame(werte, index=f, columns=[f"{i // 6:02d}:{i % 6}0" for i in range(12)])
+    with zipfile.ZipFile(tmp_path / f"999_{TAG.date()}.zip", "w") as z:
+        z.writestr(f"RSFS999_{TAG.date()}_300.csv", tabelle.to_csv(sep=";", decimal=",", float_format="%.2f"))
+        z.writestr(f"PSFS999_{TAG.date()}.csv", ";00:00\n")
+    k, _ = baue_kontext("dauertraeger", tmp_path, [TAG.date()], [], dict(cfg, cache={"directory": str(tmp_path / "cache")}))
+    eigen, kaemme = _aufteilung(pruefe(k))
+    assert eigen == [] and [len(x) for x in kaemme.values()] == [((linien >= 28.0e6) & (linien <= 29.7e6)).sum()]
 
 
 def _raster_merkmal(spans, abstand=30.534):

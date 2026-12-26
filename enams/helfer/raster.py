@@ -658,6 +658,7 @@ def bekannte_quelle(linien_hz: np.ndarray, quellen: list[dict], p: dict) -> dict
 
 
 KAMM_TOLERANZ_HZ = 700.0                # Abstand einer Linie zu einer beobachteten Kammlinie, bis zu dem sie dazugehört …
+KAMM_TOLERANZ_PPM = 15.0                # … plus dieser Anteil der Frequenz (mehrere Takte mit leicht verschiedener Frequenz; ab 0.7.3) …
 KAMM_TOLERANZ_ANTEIL = 0.05             # … höchstens dieser Anteil des Rasterabstands (enge Kämme träfen sonst zufällig)
 
 
@@ -671,13 +672,14 @@ def kaemme(k) -> list[dict]:
 
 def auf_kamm(f_hz, kamm: dict) -> np.ndarray:
     """Which frequencies lie on an observed line of the comb? The tolerance covers double lines of two clocks, whose
-    observed line is their middle; for narrow combs it shrinks with the spacing to keep chance hits rare."""
+    observed line is their middle and whose distance grows with the frequency; for narrow combs it shrinks with the
+    spacing to keep chance hits rare."""
     f, linien = np.atleast_1d(np.asarray(f_hz, float)), np.sort(np.asarray(kamm["linien_hz"], float))
     if not linien.size:
         return np.zeros(f.size, bool)
     i = np.clip(np.searchsorted(linien, f), 1, max(1, linien.size - 1))
     naechste = np.minimum(np.abs(f - linien[i - 1]), np.abs(f - linien[np.minimum(i, linien.size - 1)]))
-    return naechste <= min(KAMM_TOLERANZ_HZ, KAMM_TOLERANZ_ANTEIL * kamm["abstand_khz"] * 1e3)
+    return naechste <= np.minimum(KAMM_TOLERANZ_HZ + KAMM_TOLERANZ_PPM * 1e-6 * f, KAMM_TOLERANZ_ANTEIL * kamm["abstand_khz"] * 1e3)
 
 
 def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict, min_messungen: int) -> dict[str, int]:
@@ -691,7 +693,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.2", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.3", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
