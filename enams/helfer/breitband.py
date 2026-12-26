@@ -29,7 +29,7 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from .. import merkmale as mm
-from ..zeitreihen import Uebersicht, ganze_tage, mad, nanmedian, tagesbereiche, uebersicht, z
+from ..zeitreihen import Uebersicht, folgen, ganze_tage, laeufe, mad, nanmedian, slot, tagesbereiche, uebersicht, z
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"start_khz": 1500.0, "factor_mad": 3.0, "min_swing_db": 1.5, "min_fraction": 0.5, "min_width_mhz": 3.0,
@@ -73,23 +73,12 @@ def residuum_basis(u: Uebersicht, raster_min: int) -> np.ndarray:
     tage = {t.date() for t in u.zeiten}
     if len(tage) < 5:
         return u.werte - nanmedian(u.werte, 1)[:, None]
-    slots = np.array([(t.hour * 60 + t.minute) // raster_min for t in u.zeiten])
+    slots = np.array([slot(t, raster_min) for t in u.zeiten])
     basis = np.full(u.werte.shape, np.nan)
     for s in np.unique(slots):
         m = slots == s
         basis[:, m] = nanmedian(u.werte[:, m], 1)[:, None]
     return u.werte - basis
-
-
-def laeufe(an: np.ndarray, zeiten: list[dt.datetime], schritt: dt.timedelta) -> list[tuple[int, int]]:
-    """Folgen aufeinanderfolgender Messungen mit an = True; [i0, i1] inklusive."""
-    out: list[list[int]] = []
-    for j in np.where(an)[0]:
-        if out and j == out[-1][1] + 1 and zeiten[j] - zeiten[j - 1] <= 1.5 * schritt:
-            out[-1][1] = j
-        else:
-            out.append([j, j])
-    return [(a, b) for a, b in out]
 
 
 def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
@@ -106,7 +95,7 @@ def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
                 and np.nanmax(d_aus, initial=0) >= p["min_steepness"] * aus)
 
 
-@helfer("breitband", "0.4.1", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.4.2", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
@@ -192,26 +181,18 @@ def pruefe(k, **parameter):
     tage, uebrige = ganze_tage(gemessen, k.raster_min)
     if not tage:
         k.nicht_geprueft["BREITBAND_NEIGUNG"] = zu_wenige("Tage mit genug Messwerten", 0, 1)
-    auffaellig = []
+    auffaellig = {}
     for d in tage:
         m = np.array([t.date() == d for t in u.zeiten])
         s, n = float(nanmedian(steig[m])), float(nanmedian(niveau[m]))
         if s <= p["slope_threshold_db"] and n >= p["slope_min_level_db"]:
-            auffaellig.append((d, s, n))
-    gruppen: list[list[tuple]] = []
-    for e in auffaellig:
-        if gruppen and (e[0] - gruppen[-1][-1][0]).days == 1:
-            gruppen[-1].append(e)
-        else:
-            gruppen.append([e])
-    for g in gruppen:
-        s, n = float(np.median([e[1] for e in g])), float(np.median([e[2] for e in g]))
-        von = dt.datetime.combine(g[0][0], dt.time(), dt.timezone.utc)
-        bis = dt.datetime.combine(g[-1][0], dt.time(), dt.timezone.utc) + dt.timedelta(days=1)
-        zeitraum = f"{g[0][0]:%d.%m.}" if len(g) == 1 else f"{g[0][0]:%d.%m.}–{g[-1][0]:%d.%m.}"
+            auffaellig[d] = (s, n)
+    for g in folgen(auffaellig, dt.timedelta(days=1)):
+        s, n = (float(np.median(x)) for x in zip(*(auffaellig[d] for d in g)))
+        zeitraum = f"{g[0]:%d.%m.}" if len(g) == 1 else f"{g[0]:%d.%m.}–{g[-1]:%d.%m.}"
         out.append(mm.Merkmal("Breitband mit Abfall nach oben", "info",
                               f"Rauschboden {zeitraum} {z(n)} dB über Rural und fällt zu hohen Frequenzen um {z(abs(s))} dB je Dekade "
-                              "stärker ab als die Rural-Kurve (Schaltnetzteile, LED, Stromleitung?)", [(von, bis)],
+                              "stärker ab als die Rural-Kurve (Schaltnetzteile, LED, Stromleitung?)", tagesbereiche(g),
                               kategorie="BREITBAND_NEIGUNG",
                               kennzahlen={"neigung_db_dekade": round(s, 1), "niveau_db": round(n, 1), "tage": len(g),
                                           "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3),

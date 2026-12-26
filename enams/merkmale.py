@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from .dcf77 import FENSTER_BREIT_MHZ
 from .modell import RASTER_MIN, sollzeiten
+from .zeitreihen import z, zeitbereiche
 
 # Grund, aus dem aenderung und sprung eine Pegeländerung verwerfen (Kontext.verworfen)
 NUR_IM_BAND = "Rauschen neben dem Band ändert sich nicht mit: vermutlich Funkbetrieb im Band"
@@ -66,7 +67,7 @@ def kamm_verweis(kz: dict, spans: list) -> dict:
 
 def kamm_abstand(verweis: dict) -> str:
     """Wording for the comb in a text; verweise_einsetzen appends the number of its finding."""
-    return f"{verweis['abstand_khz']:.3f}".replace(".", ",") + " kHz Abstand"
+    return z(verweis["abstand_khz"], 3) + " kHz Abstand"
 
 
 def verweise_einsetzen(merkmale: list[Merkmal]) -> None:
@@ -91,17 +92,6 @@ def verweise_einsetzen(merkmale: list[Merkmal]) -> None:
             f.gliederung = [{"text": einsetzen(p["text"]), "unter": [einsetzen(u) for u in p["unter"]]} for p in f.gliederung]
 
 
-def _bereiche(zeiten, raster: dt.timedelta, max_luecke: dt.timedelta = dt.timedelta(0)):
-    """Aufeinanderfolgende Zeitpunkte zu Bereichen [start, ende) zusammenfassen."""
-    out = []
-    for t in sorted(zeiten):
-        if out and t - out[-1][1] <= max_luecke:
-            out[-1][1] = t + raster
-        else:
-            out.append([t, t + raster])
-    return [tuple(b) for b in out]
-
-
 def _hm(t): return t.strftime("%H:%M")
 
 
@@ -109,7 +99,7 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
             bis: dt.datetime | None = None) -> list[Merkmal]:
     """Missing measurements of the days, only within the deployment [von, bis) (None = whole days)."""
     r = dt.timedelta(minutes=raster_min)
-    pro_tag = {tag: _bereiche([t for t in sollzeiten(tag, raster_min, von, bis) if t not in vorhanden], r) for tag in tage}
+    pro_tag = {tag: zeitbereiche((t for t in sollzeiten(tag, raster_min, von, bis) if t not in vorhanden), r, 0) for tag in tage}
     # systematisch: gleiches Uhrzeitfenster an mindestens N Tagen
     fenster = {}
     for tag, bs in pro_tag.items():
@@ -152,7 +142,7 @@ def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]
     out = []
     for sub, typ, schwere, text, kat in regeln:
         for tag, gruppe in sub.groupby(sub.zeit.dt.date):
-            spans = _bereiche(list(gruppe.zeit), r)
+            spans = zeitbereiche(gruppe.zeit, r, 0)
             # Treffer desselben Tages mit kleinem Abstand zu einem Merkmal zusammenfassen
             gruppen = []
             for a, b in spans:

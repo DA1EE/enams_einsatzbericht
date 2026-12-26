@@ -16,6 +16,7 @@ ergeben so den ganzen Messbereich, im Wasserfall verdichtet.
 from __future__ import annotations
 import math
 from ..merkmale import Merkmal
+from ..zeitreihen import z
 from . import Frequenzfenster, frequenzbereiche_hz, frequenzfenster
 
 LINIE_HZ = 1.5 * 305.17                          # halbe Breite einer LF-Linie
@@ -27,10 +28,6 @@ def zeitparameter(f: Merkmal, p: dict) -> dict:
     """Parameter der Zeitfenster für ein Merkmal (größerer Rand je Kategorie, siehe ZEITRAND_H)."""
     rand = ZEITRAND_H.get(f.kategorie)
     return {**p, "time_margin_h": max(p["time_margin_h"], rand)} if rand else p
-
-
-def _z(x: float, stellen: int = 2) -> str:
-    return f"{x:.{stellen}f}".replace(".", ",")
 
 
 def _kamm(lo: float, hi: float, abstand: float, versatz: float = 0.0) -> list[float]:
@@ -54,15 +51,15 @@ def ansicht(f: Merkmal, p: dict) -> tuple[list[Frequenzfenster], int]:
             if kz.get("bezugslinie_khz"):        # raster 0.7.0: the offset is extrapolated to 0 Hz and too inaccurate
                 d = kz["abstand_genau_khz"] * 1e3
                 w.marken_hz = _kamm(w.lo_hz, w.hi_hz, d, kz["bezugslinie_khz"] * 1e3 % d)
-                w.marken_text = f"Kamm: Abstand {_z(kz['abstand_genau_khz'], 3)} kHz, Bezugslinie {_z(kz['bezugslinie_khz'])} kHz"
+                w.marken_text = f"Kamm: Abstand {z(kz['abstand_genau_khz'], 3)} kHz, Bezugslinie {z(kz['bezugslinie_khz'], 2)} kHz"
             else:
                 w.marken_hz = _kamm(w.lo_hz, w.hi_hz, kz["abstand_khz"] * 1e3, kz.get("versatz_khz", 0.0) * 1e3)
-                w.marken_text = f"Kamm: Abstand {_z(kz['abstand_khz'], 3)} kHz, Versatz {_z(kz.get('versatz_khz', 0.0))} kHz"
+                w.marken_text = f"Kamm: Abstand {z(kz['abstand_khz'], 3)} kHz, Versatz {z(kz.get('versatz_khz', 0.0), 2)} kHz"
             # ab raster 0.4.0: Güte der Erkennung, damit Grenzfälle und als Teiler erkannte Messungen auffallen
             if kz.get("besetzung_median") is not None:
                 w.marken_text += f", Besetzung {kz['besetzung_median'] * 100:.0f} %"
             if kz.get("kohaerenz_median") is not None:
-                w.marken_text += f", Kohärenz {_z(kz['kohaerenz_median'], 2)}"
+                w.marken_text += f", Kohärenz {z(kz['kohaerenz_median'], 2)}"
             teiler = {k: n for k, n in (kz.get("teiler") or {}).items() if k != "1"}
             if teiler:
                 w.marken_text += ", als Teiler/Vielfaches erkannt: " + ", ".join(f"{n}× {k}" for k, n in teiler.items())
@@ -73,10 +70,10 @@ def ansicht(f: Merkmal, p: dict) -> tuple[list[Frequenzfenster], int]:
                 w.marken_hz, w.marken_text = linien, "Linien"
                 if kz.get("grundfrequenz_khz"):
                     w.marken_hz = _kamm(w.lo_hz, w.hi_hz, kz["grundfrequenz_khz"] * 1e3)
-                    w.marken_text = f"Vielfache der Grundfrequenz {_z(kz['grundfrequenz_khz'], 3)} kHz"
+                    w.marken_text = f"Vielfache der Grundfrequenz {z(kz['grundfrequenz_khz'], 3)} kHz"
         elif f.kategorie == "SCHMALBANDIGER_DAUERTRAEGER" and kz.get("frequenz_khz"):
             w.marken_hz = [kz["frequenz_khz"] * 1e3]
-            w.marken_text = f"Träger {_z(kz['frequenz_khz'])} kHz"
+            w.marken_text = f"Träger {z(kz['frequenz_khz'], 2)} kHz"
         elif f.kategorie == "PLATEAU_KANTEN" and kz.get("kanten"):
             w.marken_hz = [k["mhz"] * 1e6 for k in kz["kanten"] if w.lo_hz <= k["mhz"] * 1e6 <= w.hi_hz]
             w.marken_text = "Kanten"

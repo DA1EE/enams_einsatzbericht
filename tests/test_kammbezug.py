@@ -10,9 +10,10 @@ import pytest
 from enams import merkmale as mm
 from enams.erkenner import Kontext
 from enams.helfer import eingriffe, raster
-from enams.helfer.dauertraeger import pruefe, tageslinien
+from enams.helfer.dauertraeger import pruefe
 from enams.modell import Spektren
 from enams.protokoll import Eingriff, kennzeichnen
+from enams.tagesauszug import tageslinien
 
 UTC = dt.timezone.utc
 BIN = 305.173

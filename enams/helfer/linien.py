@@ -47,38 +47,19 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 from scipy.stats import binom
 from .. import merkmale as mm
+from ..zeitreihen import SENDER_LANGWELLE, bandmedian, bereiche_zusammenfuehren, kanten, laeufe, mittel_db, z
 from . import NichtPruefbar, helfer, zu_wenige
-from .aenderung import bereiche_zusammenfuehren
 
 STANDARD = {"floor_khz": 10.0, "threshold_db": 10.0, "min_measurements": 3, "max_fraction": 0.8, "min_sync": 0.6,
             "min_khz": 2.0, "max_khz": 100.0, "max_order": 40,
             "max_chance_probability": 0.01, "max_chance_possible": 0.2,          # base frequency secured / possible
             "min_band_r": 0.5, "ref_tolerance_db": 1.5, "sync_db": 3.0, "sync_steps": 1, "sync_min_fraction": 0.5,
-            "known_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
-            "known_tolerance_khz": 0.8}
+            **SENDER_LANGWELLE}
 GIPFEL_BIN = 2                              # a line has a maximum of its own at most this many bins away
 TOLERANZEN_BIN = (0.1, 0.2, 0.5)            # distance of a line from the multiple of the base frequency, one search for each
 SICHER_LINIEN = 3                           # lines on multiples of a secured base frequency (without a comb in a band)
 MEHRDEUTIG = 10                             # candidates up to this multiple of the least chance are about as good as the best one
 WANDERUNG = 0.01                            # a source keeps its base frequency to this share
-
-
-def _z(x: float, n: int = 1) -> str:
-    return f"{x:.{n}f}".replace(".", ",")
-
-
-def _intervalle(an: np.ndarray, zeiten: list, schritt: dt.timedelta, min_n: int) -> list[tuple[int, int]]:
-    """Zusammenhängende Läufe (Index von, bis einschließlich) mit mindestens min_n Messungen; Lücken in der Zeit trennen."""
-    out, start = [], None
-    for j in range(len(an) + 1):
-        weiter = j < len(an) and an[j] and (start is None or zeiten[j] - zeiten[j - 1] <= 1.5 * schritt)
-        if weiter and start is None:
-            start = j
-        elif not weiter and start is not None:
-            if j - start >= min_n:
-                out.append((start, j - 1))
-            start = j if j < len(an) and an[j] else None
-    return out
 
 
 def _gipfel(werte: np.ndarray) -> np.ndarray:
@@ -105,7 +86,7 @@ def geschaltete_linien(f: np.ndarray, werte: np.ndarray, zeiten: list, schritt: 
         an &= erh[i] > p["threshold_db"] - 3
         if an.mean() > p["max_fraction"] or an.sum() < p["min_measurements"]:
             continue
-        iv = _intervalle(an, zeiten, schritt, p["min_measurements"])
+        iv = laeufe(an, zeiten, schritt, p["min_measurements"])
         if not iv:
             continue
         maske = np.zeros(len(zeiten), bool)
@@ -273,19 +254,17 @@ def band_nachweis(baender: list[dict], spans: list[tuple], kaemme: list[tuple], 
     """Ist die Quelle in einem Band nachweisbar (Schritt 7)? spans: Zeitbereiche der Quelle (Gleichlauf); kaemme: (Beginn, Ende,
     Grundfrequenz) je Gruppe, denn über eine gewanderte Grundfrequenz gemittelt verwischt der Kamm. Rückgabe je Band mit
     Nachweis: Kamm-Zeitbereiche (zeitbereiche, r) und Gleichlauf-Zeitbereiche (gleichlauf_zeitbereiche)."""
-    from .aenderung import _mittel_db, kanten, STANDARD as KANTEN
     out, tol = [], p["sync_steps"] * schritt
     for b in baender:
-        with np.errstate(all="ignore"):
-            pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
+        pegel = bandmedian(b["werte"])
         kamm, gleich, geprueft = [], [], 0                         # (Güte oder Anhebung, Zeitbereich, Anhebung)
         for a, e, f0 in kaemme:
             if v := _vergleich(b["zeiten"], pegel, a, e, schritt, p):
-                d = _mittel_db(b["werte"][:, v[0]]) - _mittel_db(b["werte"][:, v[1] + v[2]])
+                d = mittel_db(b["werte"][:, v[0]]) - mittel_db(b["werte"][:, v[1] + v[2]])
                 r = _periodizitaet(d, b["bw"], f0)
                 if r is not None and r >= p["min_band_r"]:
                     kamm.append((round(r, 2), f"{a:%d.%m. %H:%M}–{e:%H:%M}", round(float(np.nanmedian(d)), 1)))
-        ks = kanten(pegel, b["zeiten"], schritt, {**KANTEN, "threshold_db": p["sync_db"]})
+        ks = kanten(pegel, b["zeiten"], schritt, p["sync_db"])
         for a, e in spans:
             if v := _vergleich(b["zeiten"], pegel, a, e, schritt, p):
                 geprueft += 1
@@ -309,7 +288,7 @@ def band_nachweis(baender: list[dict], spans: list[tuple], kaemme: list[tuple], 
 def _deutung(f0s: list[float], zufall: float, sicher: bool, kamm: bool, p: dict) -> tuple[str, str]:
     """What can be said about the base frequency (step 5): status gesichert, möglich or unklar and the wording for the text.
     f0s: base frequency of each group, the first one is that of the source."""
-    prozent = "unter 0,1" if zufall < 0.001 else _z(100 * zufall, 1 if zufall < 0.1 else 0)
+    prozent = "unter 0,1" if zufall < 0.001 else z(100 * zufall, 1 if zufall < 0.1 else 0)
     chance = f"Zufallswahrscheinlichkeit {prozent} %"
     belege = []
     if sicher:
@@ -318,9 +297,9 @@ def _deutung(f0s: list[float], zufall: float, sicher: bool, kamm: bool, p: dict)
         belege.append("den Kamm im Band")
     if not f0s or not belege and zufall > p["max_chance_possible"]:
         return "unklar", "keine gemeinsame Grundfrequenz erkennbar"
-    takt = _z(f0s[0] / 1e3, 2) + " kHz"
+    takt = z(f0s[0] / 1e3, 2) + " kHz"
     if max(f0s) - min(f0s) >= 10:
-        takt += f" ({_z(min(f0s) / 1e3, 2)}–{_z(max(f0s) / 1e3, 2)})"
+        takt += f" ({z(min(f0s) / 1e3, 2)}–{z(max(f0s) / 1e3, 2)})"
     if belege:
         return "gesichert", f"Grundfrequenz {takt}, gesichert durch {' und '.join(belege)}"
     return "möglich", f"mögliche Grundfrequenz {takt} oder ein ganzzahliger Bruchteil davon ({chance})"
@@ -329,20 +308,20 @@ def _deutung(f0s: list[float], zufall: float, sicher: bool, kamm: bool, p: dict)
 def _linientext(l: dict) -> str:
     """Eine Linie im Text: Ordnung, falls bekannt, Frequenz (wandert die Quelle: Bereich) und Anhebung."""
     lo, hi = min(l["f"]) / 1e3, max(l["f"]) / 1e3
-    text = f"{_z(lo) if hi - lo < 0.05 else f'{_z(lo)}–{_z(hi)}'} kHz +{_z(l['anhebung_db'], 0)} dB"
+    text = f"{z(lo) if hi - lo < 0.05 else f'{z(lo)}–{z(hi)}'} kHz +{z(l['anhebung_db'], 0)} dB"
     return text if l["ordnung"] is None else f"{l['ordnung']}. {text}"
 
 
 def _beschreibung(linien: list[dict], spans: list[tuple], deutung: str, nachweis: list[dict]) -> tuple[str, list[dict]]:
     """Text of the finding and its outline for the table of patterns (without the time ranges, they have their own column)."""
     def mhz(n):
-        return f"{_z(n['von_mhz'], 2)}–{_z(n['bis_mhz'], 2)} MHz"
+        return f"{z(n['von_mhz'], 2)}–{z(n['bis_mhz'], 2)} MHz"
     zeit = (", ".join(f"{a:%d.%m. %H:%M}–{e:%H:%M}" for a, e in spans) + " UTC") if len(spans) <= 4 else \
         f"{len(spans)} Zeitbereiche zwischen {spans[0][0]:%d.%m. %H:%M} und {spans[-1][1]:%d.%m. %H:%M} UTC"
     je_linie = [_linientext(l) for l in linien]
     in_baendern = {
         "Kamm nachweisbar in": [f"{mhz(n)} ({', '.join(n['zeitbereiche'])})" for n in nachweis if n["zeitbereiche"]],
-        "Rauschboden schaltet mit in": [f"{mhz(n)} (+{_z(n['gleichlauf_anhebung_db'])} dB; {', '.join(n['gleichlauf_zeitbereiche'])})"
+        "Rauschboden schaltet mit in": [f"{mhz(n)} (+{z(n['gleichlauf_anhebung_db'])} dB; {', '.join(n['gleichlauf_zeitbereiche'])})"
                                         for n in nachweis if n["gleichlauf_zeitbereiche"]]}
     in_baendern = {k: v for k, v in in_baendern.items() if v}
     kopf = "Linien im Langwellenbereich schalten gemeinsam"
@@ -352,7 +331,7 @@ def _beschreibung(linien: list[dict], spans: list[tuple], deutung: str, nachweis
         + [mm.punkt(f"{k}:", *v) for k, v in in_baendern.items()]
 
 
-@helfer("linien", "0.3.1", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
+@helfer("linien", "0.3.2", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
         "ihr Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden",
         ("OBERWELLEN_TAKTFREQUENZ",))
 def pruefe(k, **parameter):
@@ -374,7 +353,7 @@ def pruefe(k, **parameter):
 
     def zeitbereiche(gruppen):
         an = np.any([l["an"] for g in gruppen for l in g["linien"]], axis=0)
-        return an, [(zeiten[a], zeiten[e] + schritt) for a, e in _intervalle(an, zeiten, schritt, p["min_measurements"])]
+        return an, [(zeiten[a], zeiten[e] + schritt) for a, e in laeufe(an, zeiten, schritt, p["min_measurements"])]
     out = []
     for quelle in quellen(gruppen, bw, p):
         an, spans = zeitbereiche(quelle)

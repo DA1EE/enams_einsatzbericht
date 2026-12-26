@@ -34,7 +34,7 @@ from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
 from ..quellen import geraetebuch as gb_mod, gewitter as gewitter_mod, kp_index as kp_mod, wetter as wetter_mod
 from ..helfer.eingriffe import Pegelvergleich, pegelvergleich, zeitbezug
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
-from ..zeitreihen import tagesbereiche, zeitbereiche
+from ..zeitreihen import bandname, tagesbereiche, vereinigen, z, zeitbereiche
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, parallel
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
@@ -329,7 +329,6 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: di
     aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine auffällige Änderung, oder nicht
     messbar. messbar: Kennungen der Eingriffe, für die der Pegelvergleich möglich war (helfer.eingriffe.Pegelvergleich).
     zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug)."""
-    from ..zeitreihen import bandname
     zone = cfg.get("intervention_log", {}).get("entry_timezone", "Europe/Berlin")
     zeilen = []
     for e in eingriffe:
@@ -363,10 +362,10 @@ def _stoerbilder_cfg(cfg: dict) -> dict:
 
 
 def _mhz(x: float, stellen: int = 3) -> str:
-    return f"{x:.{stellen}f}".rstrip("0").rstrip(".").replace(".", ",")
+    return z(x, stellen).rstrip("0").rstrip(",")
 
 
-def _frequenzen_tabelle(bereiche: list[list[float]]) -> list[str]:
+def _frequenzen_tabelle(bereiche: list[tuple[float, float]]) -> list[str]:
     """Frequenzbereiche der Störbild-Tabelle in MHz, auf 2 Nachkommastellen gerundet, je Bereich ein Eintrag; fallen
     die Grenzen beim Runden zusammen, steht nur ein Wert; gleiche Einträge entfallen."""
     out: list[str] = []
@@ -401,7 +400,7 @@ def _kamm_zeile(x) -> dict:
     kz = [f.kennzahlen for f in x.merkmale]
     baender = {b["band"]: b["von_mhz"] for k in kz for b in k.get("bereiche", [])}
     quellen = sorted({f"passt zu {k['quelle']['name']}" for k in kz if k.get("quelle")})
-    return {"abstand": " / ".join(f"{a:.2f}".replace(".", ",") for a in sorted({round(a, 2) for a in sb_mod.abstaende(x)})),
+    return {"abstand": " / ".join(z(a, 2) for a in sorted({round(a, 2) for a in sb_mod.abstaende(x)})),
             "baender": sorted(baender, key=baender.get), "tage": len({a.date() for a, _ in x.spans}),
             "hinweise": quellen + sb_mod.abstand_hinweise(x)}
 
@@ -414,12 +413,7 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
-        bereiche: list[list[float]] = []                           # Frequenzbereiche der Merkmale, überlappende verbunden
-        for a, b in sorted(fb for f in x.merkmale for fb in (sb_mod.frequenzen_mhz(f) or [])):
-            if bereiche and a <= bereiche[-1][1]:
-                bereiche[-1][1] = max(bereiche[-1][1], b)
-            else:
-                bereiche.append([a, b])
+        bereiche = vereinigen(fb for f in x.merkmale for fb in (sb_mod.frequenzen_mhz(f) or []))
         kategorien: dict[str, dict] = {}                           # je Kategorie: Beschreibung des ersten Merkmals
         for f in sorted(x.merkmale, key=sb_mod.ist_doppelmeldung):
             if f.kategorie not in kategorien:
@@ -486,7 +480,7 @@ def _umgebung() -> Environment:
     def zahl(x, stellen=1, einheit=""):
         if x is None:
             return "–"
-        s = f"{x:.{stellen}f}".replace(".", ",").replace("-", "−")
+        s = z(x, stellen)
         return f"{s} {einheit}" if einheit else s
     env.filters["zahl"] = zahl
 
@@ -497,7 +491,7 @@ def _umgebung() -> Environment:
         return f"{zahl(abs(x), stellen)} dB {'unter' if round(x, stellen) < 0 else 'über'} Rural"
     env.filters["rural"] = rural
     env.filters["koordinaten"] = koordinaten_text
-    env.filters["prozent"] = lambda x, stellen=1: "–" if x is None else f"{x * 100:.{stellen}f} %".replace(".", ",")
+    env.filters["prozent"] = lambda x, stellen=1: "–" if x is None else f"{z(x * 100, stellen)} %"
     env.filters["datum"] = lambda t: t.strftime("%d.%m.%Y")
     env.filters["einsatz_zeit"] = einsatz_zeit
     env.filters["utc"] = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
@@ -917,8 +911,7 @@ def _ergaenzte_messungen(d) -> int:
 def koordinaten_text(st: dict) -> str:
     """„49,9° N, 11,6° O“; gerundete Einsatzkoordinaten mit 1, Ersatzstandort mit 2 Nachkommastellen."""
     n = 1 if st.get("gerundet_grad") else 2
-    g = lambda x: f"{abs(x):.{n}f}".replace(".", ",")  # noqa: E731
-    return f"{g(st['lat'])}° {'N' if st['lat'] >= 0 else 'S'}, {g(st['lon'])}° {'O' if st['lon'] >= 0 else 'W'}"
+    return f"{z(abs(st['lat']), n)}° {'N' if st['lat'] >= 0 else 'S'}, {z(abs(st['lon']), n)}° {'O' if st['lon'] >= 0 else 'W'}"
 
 
 def einsatz_zeit(t: dt.datetime) -> str:

@@ -87,6 +87,7 @@ def test_raster_gliederung_ohne_zeitbereiche():
 
 def _dauertraeger(cfg, **parameter):
     from enams.helfer import dauertraeger
+    from enams.tagesauszug import tageslinien
     from enams.modell import Spektren
     from enams.erkenner import Kontext
     rng = np.random.default_rng(11)
@@ -98,7 +99,7 @@ def _dauertraeger(cfg, **parameter):
         # 40 m: drei Linien ohne gleichen Abstand (kein Kamm), nicht im FT8-Bereich; außerhalb: 7600 und 8012 kHz
         for fl, hub in [(7012.3e3, 16), (7123.4e3, 13), (7171.9e3, 11), (7600.4e3, 12), (8011.7e3, 14)]:
             w[np.argmin(np.abs(f - fl))] += hub
-        tage.append(dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg))
+        tage.append(tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg))
     k = Kontext(cfg=cfg, tage=[_t(23, 0).date(), _t(24, 0).date()], raster_min=60, traeger=tage)
     return dauertraeger.pruefe(k, **parameter)
 

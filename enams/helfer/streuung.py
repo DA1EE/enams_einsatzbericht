@@ -32,7 +32,7 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from .. import merkmale as mm
 from ..referenz import sonnenhoehe
-from ..zeitreihen import UTC, Bandreihe, bandpegel, mad, slot, z
+from ..zeitreihen import UTC, Bandreihe, bandpegel, folgt, mad, slot, z
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"factor": 2.5, "min_db": 1.0, "min_days": 3, "min_pairs": 36, "section_hours": 8, "section_factor": 3.0}
@@ -68,7 +68,7 @@ def differenzen(zeiten: list[dt.datetime], pegel: np.ndarray, raster_min: int) -
     diff, spaeter = np.full(form, np.nan), np.zeros(form, int)
     for i in range(1, len(zeiten)):
         delta = pegel[i] - pegel[i - 1]
-        if zeiten[i] - zeiten[i - 1] <= 1.5 * dt.timedelta(minutes=raster_min) and not np.isnan(delta):
+        if folgt(zeiten[i - 1], zeiten[i], dt.timedelta(minutes=raster_min)) and not np.isnan(delta):
             stelle = (zeiten[i].date() - zeiten[0].date()).days, slot(zeiten[i], raster_min)
             diff[stelle], spaeter[stelle] = delta, i
     return diff, spaeter
@@ -208,7 +208,7 @@ def _merkmal(wann: str, zeitbereich: tuple[dt.datetime, dt.datetime], baender: l
                                   *(mm.punkt(u) for u in ursachen)])
 
 
-@helfer("streuung", "0.3.1", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
+@helfer("streuung", "0.3.2", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
         "Uhrzeiten im Zeitraum", ("ERHOEHTE_STREUUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("streuung", {}).items() if x in STANDARD}, **parameter}

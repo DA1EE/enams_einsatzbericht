@@ -72,8 +72,9 @@ import datetime as dt
 from dataclasses import dataclass, field
 import numpy as np
 from .merkmale import Merkmal, kamm_abstand, ohne_urteil, punkt
+from .zeitreihen import vereinigen, z
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
 FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
 KAMM, LINIEN, GESCHALTET = "RASTERSTOERER", "OBERWELLEN_TAKTFREQUENZ", "GESCHALTETER_BREITBANDSTOERER"
@@ -140,13 +141,7 @@ class Stoerbild:
     @property
     def spans(self) -> list[tuple[dt.datetime, dt.datetime]]:
         """Vereinigung der Zeitbereiche aller Merkmale (überlappende und aneinanderstoßende Bereiche verbunden)."""
-        out: list[list[dt.datetime]] = []
-        for a, b in sorted(s for f in self.merkmale for s in self.zeitbereiche(f)):
-            if out and a <= out[-1][1]:
-                out[-1][1] = max(out[-1][1], b)
-            else:
-                out.append([a, b])
-        return [(a, b) for a, b in out]
+        return vereinigen(s for f in self.merkmale for s in self.zeitbereiche(f))
 
 
 def schriftfarbe(farbe: str) -> str:
@@ -250,15 +245,7 @@ def frequenzen_mhz(f: Merkmal) -> list[tuple[float, float]] | None:
 
 
 def _laenge(bereiche: list[tuple[float, float]]) -> float:
-    summe, ende = 0.0, None
-    for a, b in sorted(bereiche):
-        if ende is None or a > ende:
-            summe += b - a
-            ende = b
-        elif b > ende:
-            summe += b - ende
-            ende = b
-    return summe
+    return sum((b - a for a, b in vereinigen(bereiche)), 0.0)
 
 
 def ueberdeckung(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> float:
@@ -354,10 +341,6 @@ def _verwandte_kaemme(stoerbilder: list[Stoerbild]) -> None:
                       and any(_vielfaches(a, b, vielfaches) for a in abstaende(sb) for b in abstaende(x))]
             if andere:
                 sb.verwandt[name] = andere
-
-
-def _z(x: float, stellen: int = 2) -> str:
-    return f"{x:.{stellen}f}".replace(".", ",")
 
 
 def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | list[dt.datetime],
@@ -523,9 +506,9 @@ def begruendung(sb: Stoerbild, titel=lambda kategorie: kategorie) -> list[str]:
     """Lesbare Grundlage eines Störbilds für den Bericht."""
     out = []
     if len(sb.gleichzeitig) == 1:
-        out.append(f"gleichzeitig: {_nummern_text(sb.gleichzeitig[0])} (r ≥ {_z(sb.korrelation_min)})")
+        out.append(f"gleichzeitig: {_nummern_text(sb.gleichzeitig[0])} (r ≥ {z(sb.korrelation_min, 2)})")
     elif sb.gleichzeitig:
-        out.append(f"gleichzeitig: {len(sb.gleichzeitig)} Gruppen (r ≥ {_z(sb.korrelation_min)})")
+        out.append(f"gleichzeitig: {len(sb.gleichzeitig)} Gruppen (r ≥ {z(sb.korrelation_min, 2)})")
     for w in sb.wiederkehrend:
         out.append(f"wiederkehrend: {titel(w['kategorie'])}, {len(w['merkmale'])} Merkmale an {w['tage']} "
                    f"{'Tag' if w['tage'] == 1 else 'Tagen'}")

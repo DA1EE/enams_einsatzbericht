@@ -1,10 +1,16 @@
-"""Gemeinsame Aufbereitung der Messreihen für die Muster-Helfer (Architektur 7i, „Muster in den Messdaten“).
+"""Gemeinsame Aufbereitung der Messreihen (Architektur 7i, „Muster in den Messdaten“). Helfer und Bericht nutzen dieses Modul,
+nie umgekehrt; was mehrere von ihnen mit Zeiten, Pegeln und Bereichen tun, steht nur hier.
 
+- z(): Zahlenformat aller Texte.
+- bereiche_zusammenfuehren(): Spektren je Tag zu einer Matrix je Band verbinden; bandmedian(): Rauschboden je Messung.
 - bandpegel(): Pegel je Band und Messung als Median über die Bins (Rauschboden, robust gegen einzelne Signale).
 - basislinie(): Median je Tageszeit über alle Tage; Residuum = Pegel − Basislinie (Tagesgang herausgerechnet).
 - uebersicht(): gesamter Messbereich (verdichtete Blöcke) in dB über Rural, Rundfunkbänder und Frequenzen unter
   ab_khz ausgeblendet.
-- robuste Kennwerte (MAD) und Zeitbereiche aus aufeinanderfolgenden Messungen.
+- tagesform(): Form des Tagesgangs ohne Pegel.
+- folgt(), laeufe(), folgen(), zeitbereiche(), vereinigen(): Lücken, Folgen von Messungen und Bereiche.
+- kanten(): scharfe Pegelsprünge.
+- robuste Kennwerte (MAD).
 - ganze_tage(): welche Tage die Helfer beurteilen, die ganze Tage auswerten, und welche nicht.
 - rangtest(): hängen zwei Reihen zusammen, mehr als der Zufall erwarten lässt?
 
@@ -25,6 +31,10 @@ EXAKT_BIS = 8                                       # rangtest: bis zu so vielen
 RUNDFUNK_KHZ = [(148, 284), (522, 1611), (2300, 2495), (3200, 3400), (3900, 4000), (4750, 5060), (5900, 6200),
                 (7200, 7450), (9400, 9900), (11600, 12100), (13570, 13870), (15100, 15800), (17480, 17900),
                 (18900, 19020), (21450, 21850), (25670, 26100)]
+# Transmitters between 66 and 200 kHz, not interference for linien and dauertraeger (defaults of the configuration section linien)
+SENDER_LANGWELLE = {"known_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
+                    "known_tolerance_khz": 0.8}
+KANTE_FENSTER, KANTE_STEILHEIT = 3, 0.4             # kanten: measurements on each side, share of the largest single step
 
 
 def z(x: float, n: int = 1) -> str:
@@ -46,6 +56,20 @@ def nanmedian(x, achse=None):
         return np.nanmedian(x, axis=achse)
 
 
+def bandmedian(werte: np.ndarray) -> np.ndarray:
+    """Noise floor per measurement: median over the bins (rows); NaN for a measurement without a finite value."""
+    return np.where(np.isfinite(werte).any(axis=0), nanmedian(werte, 0), np.nan)
+
+
+def mittel_db(werte: np.ndarray) -> np.ndarray:
+    """Mean power per bin (row) in dB; a bin without a valid value (gap in the data) stays NaN."""
+    with np.errstate(divide="ignore", invalid="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
+
+
+# ---------- levels per band ----------
+
 @dataclass
 class Bandreihe:
     name: str                     # Bandname aus baender_khz oder „a–b MHz“
@@ -66,16 +90,36 @@ def bandname(lo_hz: float, hi_hz: float, cfg: dict) -> str:
     return f"{z(lo_hz / 1e6, 2)}–{z(hi_hz / 1e6, 2)} MHz"
 
 
+def _nach_zeit(teile: Iterable[tuple[list[dt.datetime], np.ndarray]]) -> tuple[list[dt.datetime], np.ndarray]:
+    """Join matrices (rows x measurements) with their times in the order of time. If a time occurs twice, the first column counts."""
+    spalten: dict[dt.datetime, np.ndarray] = {}
+    for zeiten, werte in teile:
+        for j, t in enumerate(zeiten):
+            spalten.setdefault(t, werte[:, j])
+    zeiten = sorted(spalten)
+    return zeiten, np.column_stack([spalten[t] for t in zeiten])
+
+
+def bereiche_zusammenfuehren(spektren: list) -> list[dict]:
+    """Join the spectra of the days to one time series per frequency range (same bins = same range), lowest range first."""
+    gruppen: dict[tuple, list] = {}
+    for sp in spektren:
+        if sp.frequenzen_hz.size and sp.zeiten_utc:
+            f = sp.frequenzen_hz
+            gruppen.setdefault((round(float(f[0])), round(float(f[-1])), f.size), []).append(sp)
+    out = []
+    for g in gruppen.values():
+        zeiten, werte = _nach_zeit((sp.zeiten_utc, sp.werte_dbuvm) for sp in g)
+        out.append({"f": g[0].frequenzen_hz, "bw": g[0].bin_breite_hz, "zeiten": zeiten, "werte": werte})
+    return sorted(out, key=lambda b: b["f"][0])
+
+
 def bandpegel(spektren: list, cfg: dict) -> list[Bandreihe]:
     """Zeitreihe des Rauschbodens je Frequenzbereich (Spektren je Tag werden je Bereich verbunden)."""
-    from .helfer.aenderung import bereiche_zusammenfuehren
     out = []
     for b in bereiche_zusammenfuehren(spektren):
-        with np.errstate(all="ignore"), warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            pegel = np.nanmedian(b["werte"], axis=0)
         lo, hi = float(b["f"][0]), float(b["f"][-1])
-        out.append(Bandreihe(bandname(lo, hi, cfg), lo, hi, b["zeiten"], pegel))
+        out.append(Bandreihe(bandname(lo, hi, cfg), lo, hi, b["zeiten"], bandmedian(b["werte"])))
     return out
 
 
@@ -94,14 +138,60 @@ def basislinie(zeiten: list[dt.datetime], werte: np.ndarray, raster_min: int) ->
     return basis
 
 
-def zeitbereiche(zeiten: list[dt.datetime], schritt: dt.timedelta, max_luecke: int = 1) -> list[tuple[dt.datetime, dt.datetime]]:
-    """Aufeinanderfolgende Messungen zu Bereichen [Beginn, Ende) verbinden; Abstand bis (max_luecke + 1) Messschritte."""
-    out: list[list[dt.datetime]] = []
-    for t in sorted(zeiten):
-        if out and t - out[-1][1] <= max_luecke * schritt:
-            out[-1][1] = t + schritt
+def tagesform(zeiten: list, werte: np.ndarray, raster_min: int) -> np.ndarray:
+    """Form des Tagesgangs ohne Pegel, für jede Messung: Median je Tageszeit über die um ihren Tagesmedian bereinigten
+    Tage. Eine Stufe verschiebt nur den Pegel ihrer Tage und bleibt deshalb im Residuum werte − tagesform stehen."""
+    tage = np.array([t.date().toordinal() for t in zeiten])
+    bereinigt = werte.astype(float).copy()
+    for d in np.unique(tage):
+        m = tage == d
+        bereinigt[m] -= nanmedian(werte[m])
+    return basislinie(zeiten, bereinigt, raster_min)
+
+
+# ---------- times: gaps, runs and ranges ----------
+
+def folgt(vorher: dt.datetime, nachher: dt.datetime, schritt: dt.timedelta) -> bool:
+    """Is nachher the next measurement after vorher? More than 1.5 steps of the grid are a gap."""
+    return nachher - vorher <= 1.5 * schritt
+
+
+def laeufe(an: np.ndarray, zeiten: list[dt.datetime], schritt: dt.timedelta, mindestens: int = 1) -> list[tuple[int, int]]:
+    """Runs of consecutive measurements with an = True, first and last index inclusive, with at least mindestens measurements."""
+    out: list[list[int]] = []
+    for j in np.flatnonzero(an).tolist():
+        if out and j == out[-1][1] + 1 and folgt(zeiten[j - 1], zeiten[j], schritt):
+            out[-1][1] = j
         else:
-            out.append([t, t + schritt])
+            out.append([j, j])
+    return [(a, b) for a, b in out if b - a + 1 >= mindestens]
+
+
+def folgen(werte: Iterable, hoechstens) -> list[list]:
+    """Split times, days or frequencies into groups in which neighbours are at most hoechstens apart; ascending, each value once."""
+    out: list[list] = []
+    for x in sorted(set(werte)):
+        if out and x - out[-1][-1] <= hoechstens:
+            out[-1].append(x)
+        else:
+            out.append([x])
+    return out
+
+
+def zeitbereiche(zeiten: Iterable[dt.datetime], schritt: dt.timedelta, max_luecke: int = 1) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Aufeinanderfolgende Messungen zu Bereichen [Beginn, Ende) verbinden; Abstand bis (max_luecke + 1) Messschritte."""
+    return [(g[0], g[-1] + schritt) for g in folgen(zeiten, (max_luecke + 1) * schritt)]
+
+
+def vereinigen(bereiche: Iterable[tuple], hoechstens=None) -> list[tuple]:
+    """Union of ranges of times or frequencies: overlapping and adjoining ones become one; with hoechstens only as long as the
+    joined range does not get longer than that."""
+    out: list[list] = []
+    for a, b in sorted(bereiche):
+        if out and a <= out[-1][1] and (hoechstens is None or max(out[-1][1], b) - out[-1][0] <= hoechstens):
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
     return [(a, b) for a, b in out]
 
 
@@ -117,6 +207,47 @@ def tagesbereiche(tage: Iterable[dt.date]) -> list[tuple[dt.datetime, dt.datetim
     """Time ranges of whole UTC days; consecutive days form one range."""
     return zeitbereiche([dt.datetime.combine(d, dt.time(), UTC) for d in tage], dt.timedelta(days=1), 0)
 
+
+# ---------- edges ----------
+
+def kanten(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, schwelle_db: float, fenster: int = KANTE_FENSTER,
+           min_steilheit: float = KANTE_STEILHEIT) -> list[dict]:
+    """Scharfe Pegelsprünge (Schritt 2 des Helfers aenderung): Median der fenster Messungen danach minus davor mindestens schwelle_db,
+    größter Einzelschritt mindestens min_steilheit des Sprungs, keine Lücke. Rückgabe je Kante: i = erste Messung nach dem Sprung,
+    beginn = Beginn der Flanke, sprung, Pegel vor und nach."""
+    w = fenster
+    kand = []
+    for i in range(w, len(pegel) - w + 1):
+        if np.isnan(pegel[i - w:i + w]).any() or not all(folgt(zeiten[k - 1], zeiten[k], schritt) for k in range(i - w + 1, i + w)):
+            continue
+        vor, nach = np.median(pegel[i - w:i]), np.median(pegel[i:i + w])
+        s = nach - vor
+        if abs(s) < schwelle_db:
+            continue
+        schritte = np.diff(pegel[i - w:i + w]) * np.sign(s)
+        if schritte.max() < min_steilheit * abs(s):
+            continue
+        kand.append({"i": i, "sprung": float(s), "vor": float(vor), "nach": float(nach)})
+    out = []                                                      # lokales Maximum je Kante
+    for k in kand:
+        nachbarn = [x for x in kand if abs(x["i"] - k["i"]) < w and np.sign(x["sprung"]) == np.sign(k["sprung"])]
+        if abs(k["sprung"]) >= max(abs(x["sprung"]) for x in nachbarn) and not any(
+                o["i"] == k["i"] - 1 and np.sign(o["sprung"]) == np.sign(k["sprung"]) for o in out):
+            out.append(k)
+    for k in out:
+        # Gleich große Mediansprünge gibt es an bis zu fenster Positionen; die Kante liegt beim größten Einzelschritt.
+        i, s = k["i"], k["sprung"]
+        lo, hi = max(i - w + 1, 1), min(i + w, len(pegel))
+        i = k["i"] = lo + int(np.argmax(np.diff(pegel[lo - 1:hi]) * np.sign(s)))
+        # Beginn der Flanke (bei mehrstufigem Übergang): erster Wert jenseits 20 % des Sprungs
+        j = i - w
+        while j < i and (pegel[j] - k["vor"]) * np.sign(s) < 0.2 * abs(s):
+            j += 1
+        k["beginn"] = j
+    return out
+
+
+# ---------- rank test ----------
 
 def _acf(t: list[dt.datetime], x: np.ndarray, abstand: dt.timedelta) -> float:
     """Autokorrelation bei diesem Abstand (nur Paare, deren Zeitabstand genau so groß ist)."""
@@ -163,6 +294,8 @@ def rangtest(t: list[dt.datetime], x: np.ndarray, y: np.ndarray, max_abstand: in
     return {"r": r, "n_eff": n_eff, "p": p}
 
 
+# ---------- overview of the whole range ----------
+
 @dataclass
 class Uebersicht:
     f_hz: np.ndarray              # Blockmitten ab ab_khz ohne Rundfunkbänder (ausgewertete Blöcke)
@@ -186,10 +319,8 @@ def uebersicht(spektren: list, ab_khz: float = 1500.0, rundfunk_khz=None) -> Ueb
     if not teile:
         return None
     f = teile[0].frequenzen_hz
-    paare = sorted((t, db_ueber_rural(sp.werte_dbuvm[:, [j]], sp.frequenzen_hz, sp.bin_breite_hz)[:, 0])
-                   for sp in teile if sp.frequenzen_hz.size == f.size for j, t in enumerate(sp.zeiten_utc))
-    zeiten = [t for t, _ in paare]
-    w = np.column_stack([s for _, s in paare])
+    zeiten, w = _nach_zeit((sp.zeiten_utc, db_ueber_rural(sp.werte_dbuvm, sp.frequenzen_hz, sp.bin_breite_hz))
+                           for sp in teile if sp.frequenzen_hz.size == f.size)
     ab = f >= ab_khz * 1e3
     rf = np.zeros(f.size, bool)
     for a, b in (rundfunk_khz or RUNDFUNK_KHZ):

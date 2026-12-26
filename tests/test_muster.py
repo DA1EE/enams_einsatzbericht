@@ -70,7 +70,7 @@ def test_tagesgang_folgt_der_sonne(cfg):
     k.wetter = _wetter(stunden)
     f = tagesgang.pruefe(k)
     assert f[0].schwere == "warnung" and f[0].kennzahlen["r_sonnenschein"] >= 0.4 and "Photovoltaik" in f[0].text
-    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.1"
+    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.2"
 
 
 def test_tagesgang_daemmerung_und_raumwelle(cfg):
@@ -821,7 +821,7 @@ def test_sprung_kommandozeile_liest_das_rauschen_daneben(cfg):
     """The command line reads the noise beside the band, and its entry fits the first and last bin of the band."""
     from conftest import TESTDATEN
     from enams.helfer.__main__ import baue_kontext
-    from enams.helfer.aenderung import nachbarreihe
+    from enams.tagesauszug import nachbarreihe
     from enams.zeitreihen import bandpegel
     k, _ = baue_kontext("sprung", TESTDATEN, [dt.date(2026, 11, 28)], [(7.0, 7.2)], cfg)
     r, = bandpegel(k.spektren, cfg)
@@ -1011,6 +1011,7 @@ def test_kanten_plateau_und_notches(cfg):
 
 def test_dauertraeger_ohne_rundfunk_und_ft8(cfg):
     from enams.helfer import dauertraeger
+    from enams.tagesauszug import tageslinien
     from enams.modell import Spektren
     rng = np.random.default_rng(7)
     f = 7.0e6 + BIN * np.arange(int(1.2e6 / BIN))                                    # 7,0–8,2 MHz
@@ -1020,7 +1021,7 @@ def test_dauertraeger_ohne_rundfunk_und_ft8(cfg):
         w = rng.normal(0, 1, (f.size, len(zt)))
         for fl in [7123.4e3, 7075.5e3, 7300e3, 8011.7e3] + [7500e3 + 20e3 * n for n in range(6)]:
             w[np.argmin(np.abs(f - fl))] += 12                                           # Linien (Einzellinien neben dem Kammraster)
-        tage.append(dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg))
+        tage.append(tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg))
     kamm = {"abstand_khz": 20.0, "von_mhz": 7.5, "bis_mhz": 7.6, "beginn_utc": "2026-11-23T00:00:00+00:00", "messungen": 72,
             "linien_hz": 7500e3 + 20e3 * np.arange(6)}
     k = _kontext(cfg, [dt.datetime(2026, 11, 23, tzinfo=UTC)], traeger=tage, raster_kaemme=[kamm])
@@ -1043,6 +1044,7 @@ def test_dauertraeger_ohne_rundfunk_und_ft8(cfg):
 def test_dauertraeger_frequenzliste_auffaellig_und_ohne_eintrag(cfg, tmp_path):
     import copy
     from enams.helfer import dauertraeger
+    from enams.tagesauszug import tageslinien
     from enams.modell import Spektren
     liste = tmp_path / "frequenzliste.yaml"
     liste.write_text("entries:\n"
@@ -1057,7 +1059,7 @@ def test_dauertraeger_frequenzliste_auffaellig_und_ohne_eintrag(cfg, tmp_path):
     w = rng.normal(0, 1, (f.size, len(zt)))
     for fl in [7124.3e3, 7930e3, 8011.7e3, 7600.4e3, 7470e3]:
         w[np.argmin(np.abs(f - fl))] += 12
-    k = _kontext(c, [zt[0]], traeger=[dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), c)])
+    k = _kontext(c, [zt[0]], traeger=[tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), c)])
     k.raster_min = 60
     m = dauertraeger.pruefe(k)
     band = [x for x in m if "band" in x.kennzahlen]
@@ -1075,6 +1077,7 @@ def test_dauertraeger_nutzsignal_im_amateurfunkband_ohne_stoerbild(cfg, tmp_path
     False, kein Störbild) und belegt keinen Platz je Band; ein auffälliger Eintrag bleibt Störer-Kandidat."""
     import copy, types
     from enams.helfer import dauertraeger
+    from enams.tagesauszug import tageslinien
     from enams.modell import Spektren
     from enams.stoerbilder import ist_stoerer
     liste = tmp_path / "frequenzliste.yaml"
@@ -1090,7 +1093,7 @@ def test_dauertraeger_nutzsignal_im_amateurfunkband_ohne_stoerbild(cfg, tmp_path
     w = rng.normal(0, 1, (f.size, len(zt)))
     for fl, hub in ((7048.5e3, 20), (7123.4e3, 12), (7180.2e3, 10)):                  # Nutzsignal am stärksten
         w[np.argmin(np.abs(f - fl))] += hub
-    k = _kontext(c, [zt[0]], traeger=[dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), c)])
+    k = _kontext(c, [zt[0]], traeger=[tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), c)])
     k.raster_min = 60
     m = dauertraeger.pruefe(k, max_per_band=1)
     katalog = {"SCHMALBANDIGER_DAUERTRAEGER": types.SimpleNamespace(art="stoerer")}
@@ -1108,6 +1111,7 @@ def test_dauertraeger_breites_signal_ist_kein_traeger(cfg):
     """Ab 0.4.0: Ein breites Signal, von dem nur die Spitze min_fraction erreicht (wie 1859 kHz, 10 Bins, 68-81 %), ist kein
     Träger; ein einzelner Träger und eng benachbarte Träger (4 Bins, wie 14335 kHz) bleiben erhalten."""
     from enams.helfer import dauertraeger
+    from enams.tagesauszug import tageslinien
     from enams.modell import Spektren
     rng = np.random.default_rng(11)
     f = 1.8e6 + BIN * np.arange(int(0.2e6 / BIN))                                    # 160 m
@@ -1119,7 +1123,7 @@ def test_dauertraeger_breites_signal_ist_kein_traeger(cfg):
     w[einzel] += 12
     w[gruppe:gruppe + 2] += 14                                                       # Spitze, 2 Bins über 80 %
     w[gruppe + 2:gruppe + 4, :34] += 12                                              # Nachbarn, 71 %
-    k = _kontext(cfg, [zt[0]], traeger=[dauertraeger.tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg)])
+    k = _kontext(cfg, [zt[0]], traeger=[tageslinien(Spektren(999, "RMS", f, zt, w, BIN, "test"), cfg)])
     k.raster_min = 30
 
     def frequenzen(**p):

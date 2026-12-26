@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from enams.erkenner import Kontext
+from enams import tagesauszug
 from enams.helfer import aenderung
 from enams.modell import Spektren
 
@@ -30,7 +31,7 @@ def _pruefe(teile, mit_nachbarn=True, cfg=None):
     """teile: [(full spectrum, band)]"""
     cfg = cfg or {}
     return aenderung.pruefe(Kontext(cfg=cfg, tage=[T0.date()], raster_min=10, spektren=[sp.band(*b) for sp, b in teile],
-                                    nachbarn=[aenderung.nachbarpegel(sp, [b], cfg) for sp, b in teile] if mit_nachbarn else []))
+                                    nachbarn=[tagesauszug.nachbarpegel(sp, [b], cfg) for sp, b in teile] if mit_nachbarn else []))
 
 
 def test_signale_im_band_sind_kein_breitbandstoerer():
@@ -62,24 +63,24 @@ def test_nachbarpegel_robust_gegen_sender_und_fehlende_seite():
     f = sp.frequenzen_hz
     sp.werte_dbuvm[(f > 3.85e6) & (f < 3.90e6)] += 40                       # strong wide transmitter above the band
     sp.werte_dbuvm[:, 2] = np.nan                                           # masked measurement (own transmission)
-    (reihe,) = aenderung.nachbarpegel(sp, [B80], {})["bereiche"].values()
+    (reihe,) = tagesauszug.nachbarpegel(sp, [B80], {})["bereiche"].values()
     assert reihe.shape == (2, 4) and np.isnan(reihe[:, 2]).all()
     assert np.nanmax(np.abs(reihe - 5)) < 1.5
     nur_oben = sp.band(3.5e6, 4.2e6)
-    (reihe,) = aenderung.nachbarpegel(nur_oben, [B80], {})["bereiche"].values()
+    (reihe,) = tagesauszug.nachbarpegel(nur_oben, [B80], {})["bereiche"].values()
     assert np.isnan(reihe[0]).all() and np.isfinite(reihe[1, 0])
-    assert aenderung.nachbarpegel(sp, [B40], {})["bereiche"] == {}          # range outside the data
+    assert tagesauszug.nachbarpegel(sp, [B40], {})["bereiche"] == {}          # range outside the data
 
 
 def test_nachbarreihe_ordnet_nach_messzeit():
     """Days in any order, one measurement without a value beside the band: each value at its own time, NaN where none exists."""
     tage = [_voll(*B80, [0.0] * 3, [x] * 3, t0=T0 + dt.timedelta(days=d)) for d, x in ((1, 8.0), (0, 3.0))]
-    nachbarn = [aenderung.nachbarpegel(sp, [B80], {}) for sp in tage]
+    nachbarn = [tagesauszug.nachbarpegel(sp, [B80], {}) for sp in tage]
     f = tage[0].band(*B80).frequenzen_hz
     zeiten = [*tage[1].zeiten_utc, T0 + dt.timedelta(hours=6), *tage[0].zeiten_utc]
-    reihe = aenderung.nachbarreihe(nachbarn, f[0], f[-1], zeiten)
+    reihe = tagesauszug.nachbarreihe(nachbarn, f[0], f[-1], zeiten)
     assert np.isnan(reihe[:, 3]).all() and np.allclose(np.delete(reihe, 3, axis=1), [[3.0] * 3 + [8.0] * 3] * 2, atol=1.0)
-    assert aenderung.nachbarreihe(nachbarn, *B40, zeiten) is None
+    assert tagesauszug.nachbarreihe(nachbarn, *B40, zeiten) is None
 
 
 def test_periode_nur_an_einem_echten_maximum():

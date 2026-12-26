@@ -19,7 +19,7 @@ im Wochenvergleich.
 Die Diagrammfunktionen erhalten dazu die Kennzeichen aus stoerbilder.fuer_diagramme().
 """
 from __future__ import annotations
-import datetime as dt, io
+import datetime as dt, io, math
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -35,6 +35,7 @@ from ..stoerbilder import SAMMELKENNUNG, Stoerbild, ist_doppelmeldung, schriftfa
 from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc  # noqa: E402
 from ..spektrum import BANDBREITEN_BINS, db_ueber_rural_bandbreite  # noqa: E402
+from ..zeitreihen import z, zeitbereiche               # noqa: E402
 from .daten import Berichtsdaten, DCF_FENSTER_HZ                       # noqa: E402
 
 UTC = dt.timezone.utc
@@ -99,10 +100,6 @@ def ausduennen(x: np.ndarray, y: np.ndarray, von: float, bis: float, spalten: in
         behalten.extend(sorted(idx))
     behalten = np.asarray(behalten)
     return x[behalten], y[behalten]
-
-
-def _z(x: float, stellen: int = 1) -> str:
-    return f"{x:.{stellen}f}".replace(".", ",")
 
 
 # ---------- Marker ----------
@@ -343,7 +340,7 @@ def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
         ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[6, 12, 18]))
     ax.grid(axis="y", color="white", lw=0.6)
     ax.legend(loc="lower left", fontsize=7, ncol=3, title="Bandbreite", title_fontsize=7, framealpha=0.9)
-    ax.set_title(f"DCF77 (77,5 kHz), gültig {_z(lo, 0)}–{_z(hi, 0)} dB(µV/m), Zeit in UTC", fontsize=9)
+    ax.set_title(f"DCF77 (77,5 kHz), gültig {z(lo, 0)}–{z(hi, 0)} dB(µV/m), Zeit in UTC", fontsize=9)
     _marker_merkmale(ax, dcf77_kennzeichen(merkmale), von, bis, lambda t: mdates.date2num(t),
                      min_abstand=len(daten.tage) * 0.04, frequenz=DCF_FENSTER_HZ)
     _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t), getattr(daten, "funkbetrieb", []))
@@ -467,7 +464,7 @@ def _ft8(ax, band: str, cfg: dict):
         return
     a, b = (x / 1e3 for x in cfg["ft8_khz"][band])
     ax.axvspan(a, b, color="#fff59d", alpha=0.6, lw=0)
-    ax.text((a + b) / 2, 0.02, f"FT8 {_z(a, 3)}–{_z(b, 3)}", transform=mtrans.blended_transform_factory(ax.transData, ax.transAxes),
+    ax.text((a + b) / 2, 0.02, f"FT8 {z(a, 3)}–{z(b, 3)}", transform=mtrans.blended_transform_factory(ax.transData, ax.transAxes),
             fontsize=5.5, ha="center", va="bottom", bbox=dict(boxstyle="square,pad=0.15", fc="#fdd835", ec="none"))
 
 
@@ -647,16 +644,8 @@ def _zeilen_titel(text: str, breite: int = 30) -> str:
 def _bereiche_ohne_messung(daten: Berichtsdaten, von: dt.datetime, bis: dt.datetime) -> list[tuple[dt.datetime, dt.datetime]]:
     """Zusammenhängende Rasterzeitpunkte ohne Messung im Zeitraum [von, bis)."""
     raster = dt.timedelta(minutes=daten.raster_min)
-    out: list[list[dt.datetime]] = []
-    t = von
-    while t < bis:
-        if t not in daten.vorhanden:
-            if out and out[-1][1] == t:
-                out[-1][1] = t + raster
-            else:
-                out.append([t, t + raster])
-        t += raster
-    return [(a, b) for a, b in out]
+    soll = (von + i * raster for i in range(math.ceil((bis - von) / raster)))
+    return zeitbereiche((t for t in soll if t not in daten.vorhanden), raster, 0)
 
 
 def stoerbild_verlauf(daten: Berichtsdaten, stoerbilder: list[Stoerbild], katalog: dict, standort: dict) -> bytes:

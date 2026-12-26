@@ -15,7 +15,7 @@ Verfahren je Band (binäre Segmentierung, robust mit Medianen):
    dieselbe Richtung erreicht wird (dauerhaft, kein einzelnes Ereignis). Gemeldet werden höchstens max_spruenge Stufen
    je Band, die größten zuerst.
 4a. Nachbarvergleich (ab 0.4.0): Eine Quelle, ein Gerätefehler oder ein Umbau ändert auch das Rauschen neben dem Band,
-   Funkbetrieb im Band (z. B. ein Contest über zwei Tage) nicht. Das Rauschen daneben (aenderung.nachbarpegel) wird je Seite
+   Funkbetrieb im Band (z. B. ein Contest über zwei Tage) nicht. Das Rauschen daneben (tagesauszug.nachbarpegel) wird je Seite
    gemessen wie die Stufe selbst, über dieselben Messungen gegen den Tagesgang davor. Im Mittel beider Seiten muss es sich
    um mindestens beside_min_fraction der Stufe in dieselbe Richtung ändern. Eine Stufe, die daran scheitert, begrenzt auch
    keine andere und zählt nicht zu max_spruenge. Ohne Daten neben dem Band entfällt die Prüfung.
@@ -36,9 +36,9 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from .. import merkmale as mm
-from ..zeitreihen import bandpegel, basislinie, nanmedian, slot, z
+from ..tagesauszug import nachbarreihe
+from ..zeitreihen import bandpegel, basislinie, nanmedian, slot, tagesform, z
 from . import NichtPruefbar, helfer, zu_wenige
-from .aenderung import nachbarreihe
 
 STANDARD = {"threshold_db": 3.0, "min_hours": 24, "min_fraction_days": 0.8, "max_jumps": 3, "max_depth": 3,
             "min_return_hours": 2, "beside_min_fraction": 0.4}
@@ -54,17 +54,6 @@ def teilung(werte: np.ndarray, n_min: int) -> tuple[int, float] | None:
         if abs(d) > abs(best[1]):
             best = (i, d)
     return best if best[0] is not None else None
-
-
-def tagesform(zeiten: list, werte: np.ndarray, raster_min: int) -> np.ndarray:
-    """Form des Tagesgangs ohne Pegel, für jede Messung: Median je Tageszeit über die um ihren Tagesmedian bereinigten
-    Tage. Eine Stufe verschiebt nur den Pegel ihrer Tage und bleibt deshalb im Residuum werte − tagesform stehen."""
-    tage = np.array([t.date().toordinal() for t in zeiten])
-    bereinigt = werte.astype(float).copy()
-    for d in np.unique(tage):
-        m = tage == d
-        bereinigt[m] -= nanmedian(werte[m])
-    return basislinie(zeiten, bereinigt, raster_min)
 
 
 def gegen_vorher(zeiten: list, reihe: np.ndarray, i: int, raster_min: int) -> np.ndarray:
@@ -180,7 +169,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.
     return out, verworfen
 
 
-@helfer("sprung", "0.4.1", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
+@helfer("sprung", "0.4.2", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
         ("PEGELSPRUNG_DAUERHAFT",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("sprung", {}).items() if x in STANDARD}, **parameter}

@@ -11,6 +11,7 @@ from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_u
 from ..quellen.geraetebuch import umfeld_wert
 from ..wissen import Kategorie, erkenne
 from ..stoerbilder import ist_doppelmeldung, ist_stoerer, verknuepfe_doppelmeldungen
+from ..zeitreihen import bandmedian, vereinigen
 from .daten import Berichtsdaten
 
 UTC = dt.timezone.utc
@@ -143,10 +144,7 @@ def pegelreihe(daten: Berichtsdaten, lo_hz: float, hi_hz: float) -> dict[dt.date
             m = (sp.frequenzen_hz >= lo_hz) & (sp.frequenzen_hz <= hi_hz)
             if m.sum() < 2:
                 continue
-        with np.errstate(all="ignore"), warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            p = np.nanmedian(sp.werte_dbuvm[m], axis=0)
-        out.update(zip(sp.zeiten_utc, p.tolist()))
+        out.update(zip(sp.zeiten_utc, bandmedian(sp.werte_dbuvm[m]).tolist()))
     return out or None
 
 
@@ -163,7 +161,7 @@ def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime],
         betroffen = {t for t in vorhanden if any(s.von <= t < s.bis for s in funkbetrieb)}
         alle |= betroffen
         gruende[FUNKBETRIEB] = {"grund": FUNKBETRIEB, "merkmale": [], "messungen": betroffen,
-                                "zeitbereiche": _vereinigen([(s.von, s.bis) for s in funkbetrieb])}
+                                "zeitbereiche": vereinigen([(s.von, s.bis) for s in funkbetrieb])}
     for f in merkmale:
         if f.schwere != "fehler":
             continue
@@ -172,18 +170,8 @@ def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime],
         g = gruende.setdefault(f.typ, {"grund": f.typ, "merkmale": [], "messungen": set(), "zeitbereiche": []})
         g["merkmale"].append(f.nr)
         g["messungen"] |= betroffen                            # überlappende Merkmale zählen eine Messung einmal
-        g["zeitbereiche"] = _vereinigen(g["zeitbereiche"] + list(f.spans))
+        g["zeitbereiche"] = vereinigen(g["zeitbereiche"] + list(f.spans))
     return alle, [{**g, "messungen": len(g["messungen"])} for g in gruende.values()]
-
-
-def _vereinigen(spans: list[tuple[dt.datetime, dt.datetime]]) -> list[tuple[dt.datetime, dt.datetime]]:
-    out: list[list[dt.datetime]] = []
-    for a, b in sorted(spans):
-        if out and a <= out[-1][1]:
-            out[-1][1] = max(out[-1][1], b)
-        else:
-            out.append([a, b])
-    return [(a, b) for a, b in out]
 
 
 VOLLSTAENDIG_MIN = 1.0                              # Default für report.complete_day_min_coverage

@@ -89,11 +89,8 @@ import numpy as np
 from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.stats import binom
 from .. import merkmale as mm
+from ..zeitreihen import folgen, z
 from . import NichtPruefbar, helfer, zu_wenige
-
-def _z(x: float, n: int) -> str:
-    return f"{x:.{n}f}".replace(".", ",")
-
 
 STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db": 6.0, "min_teeth": 8,
             "min_coherence": 0.6, "tolerance_spacing": 0.005, "min_measurements": 2,
@@ -436,17 +433,6 @@ def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.dateti
     return treffer
 
 
-def _zeitbereiche(zeiten: list[dt.datetime], schritt: dt.timedelta) -> list[list[dt.datetime]]:
-    """Treffer mit höchstens 3 Messschritten Abstand zu Zeitbereichen zusammenfassen; je Bereich die Trefferzeiten."""
-    out: list[list[dt.datetime]] = []
-    for t in sorted(set(zeiten)):
-        if out and t - out[-1][-1] <= 3 * schritt:
-            out[-1].append(t)
-        else:
-            out.append([t])
-    return out
-
-
 def _zeit_text(spans: list[tuple[dt.datetime, dt.datetime]]) -> str:
     if len(spans) <= 3:
         teile = [f"{a:%d.%m. %H:%M}–{b:%H:%M}" if a.date() == (b - dt.timedelta(seconds=1)).date()
@@ -693,7 +679,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.4", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.5", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
@@ -715,7 +701,7 @@ def pruefe(k, **parameter):
     for schluessel, g in gruppiere(treffer, p["tolerance_spacing"], int(p.get("max_divisor") or 1),
                                    (p.get("max_gap_khz") or 0.0) / 1e3):
         g = _je_messung(g)
-        bereiche = _zeitbereiche([t for t, _, _ in g], schritt)
+        bereiche = folgen((t for t, _, _ in g), 3 * schritt)               # hit times per time range
         if schluessel == "unbekannt":
             # Zufall ausschließen: je Zeitbereich mindestens min_messungen Treffer derselben Linienform
             form = {}
@@ -771,10 +757,10 @@ def pruefe(k, **parameter):
             quelle = bekannte_quelle(alle, cfg.get("sources", []), p)
             if quelle:
                 kz["quelle"] = quelle
-        bereich = f"{_z(kz['von_mhz'], 3)}–{_z(kz['bis_mhz'], 3)} MHz"
-        abstand = _z(kz["abstand_khz"], 3) + " kHz"
+        bereich = f"{z(kz['von_mhz'], 3)}–{z(kz['bis_mhz'], 3)} MHz"
+        abstand = z(kz["abstand_khz"], 3) + " kHz"
         if kz["abstand_max_khz"] - kz["abstand_min_khz"] >= 0.001:
-            abstand += f" ({_z(kz['abstand_min_khz'], 3)}–{_z(kz['abstand_max_khz'], 3)})"
+            abstand += f" ({z(kz['abstand_min_khz'], 3)}–{z(kz['abstand_max_khz'], 3)})"
         umfang = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}; {_zeit_text(spans)}"
         if schluessel.startswith("bekannt:"):
             out.append(mm.Merkmal("Bekanntes Raster", "info",
@@ -794,10 +780,10 @@ def pruefe(k, **parameter):
             messungen = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}"
             # Version 0.5.1: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereiche)
             gliederung = [mm.punkt(f"Linien im Abstand {abstand}"), mm.punkt(f"{kz['zaehne_median']}{breit} Linien, {bereich}"),
-                          mm.punkt(f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden"), mm.punkt(messungen, teils[2:])] \
+                          mm.punkt(f"{z(kz['anhebung_db'], 1)} dB über Rauschboden"), mm.punkt(messungen, teils[2:])] \
                 + ([mm.punkt(wo[2:])] if wo else []) + ([mm.punkt(passt)] if passt else [])
             out.append(mm.Merkmal("Rasterstörer", schwere,
                                   f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
-                                  f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}{'; ' + passt if passt else ''}",
+                                  f"{z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}{'; ' + passt if passt else ''}",
                                   spans, kategorie="RASTERSTOERER", kennzahlen=kz, gliederung=gliederung))
     return out

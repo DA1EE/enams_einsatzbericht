@@ -28,8 +28,8 @@ class Kontext:
     eingriffe: list = field(default_factory=list)        # Eingriffsprotokoll vor Ort (enams.protokoll), mit Kleinbuchstaben
     lf: list = field(default_factory=list)               # Spektren je Tag im LF-Bereich 66–200 kHz (Helfer linien)
     uebersicht: list = field(default_factory=list)       # je Tag gesamter Messbereich, verdichtet (Helfer breitband, kanten)
-    traeger: list = field(default_factory=list)          # je Tag Kandidaten für Dauerträger (dauertraeger.tageslinien)
-    nachbarn: list = field(default_factory=list)         # je Tag Rauschen neben jedem Bereich (aenderung.nachbarpegel)
+    traeger: list = field(default_factory=list)          # je Tag Kandidaten für Dauerträger (tagesauszug.tageslinien)
+    nachbarn: list = field(default_factory=list)         # je Tag Rauschen neben jedem Bereich (tagesauszug.nachbarpegel)
     wetter: object | None = None                         # Wetterdaten am Einsatzort (quellen.wetter.Wetter) oder None
     gewitter: object | None = None                       # Gewitter in der Umgebung (quellen.gewitter.Gewitter) oder None
     tageszips: dict = field(default_factory=dict)        # Tag -> Tagesdatei; Helfer raster liest daraus den ganzen Messbereich

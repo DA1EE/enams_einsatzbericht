@@ -39,10 +39,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from .. import merkmale as mm
 from ..referenz import sonnenhoehe, sonnenzeiten_utc
-from ..zeitreihen import UTC, Bandreihe, bandpegel, ganze_tage, nanmedian, rangtest, slot, tagesbereiche, z
+from ..zeitreihen import UTC, Bandreihe, bandpegel, folgt, ganze_tage, kanten, nanmedian, rangtest, slot, tagesbereiche, tagesform, z
 from . import NichtPruefbar, helfer, zu_wenige
-from .aenderung import kanten
-from .sprung import tagesform
 
 STANDARD = {"threshold_db": 3.0, "min_days": 3, "min_r_sun": 0.7, "min_r_irradiance": 0.4, "max_p_irradiance": 0.05,
             "twilight_tolerance_min": 45, "min_fraction_days": 0.6, "min_steepness": 0.4, "min_duration_min": 60,
@@ -119,7 +117,7 @@ def daemmerung(r, h: np.ndarray, schritt: dt.timedelta, standort: dict, p: dict)
         seg = r.pegel[ix]
         schritte = np.diff(seg)
         j = int(np.argmax(schritte))
-        if any(r.zeiten[ix[k + 1]] - r.zeiten[ix[k]] > 1.5 * schritt for k in range(len(ix) - 1)):
+        if any(not folgt(r.zeiten[ix[k]], r.zeiten[ix[k + 1]], schritt) for k in range(len(ix) - 1)):
             continue
         anstieg = float(nanmedian(seg[j + 1:]) - nanmedian(seg[:j + 1]))
         beginn = r.zeiten[ix[j + 1]]
@@ -192,7 +190,7 @@ def vorkommen(r: Bandreihe, von: dt.time, dauer: dt.timedelta, hoehe: float, pau
     beginn, ende: sharp edge within the tolerance? None = not observable because of a gap or the border of the data."""
     zeiten, ok, tol = np.array(r.zeiten), ~np.isnan(r.pegel), dt.timedelta(minutes=p["edge_tolerance_min"])
     spruenge = [(r.zeiten[k["i"]], k["sprung"] > 0)
-                for k in kanten(r.pegel, r.zeiten, schritt, {"window": 3, "threshold_db": hoehe / 2, "min_steepness": 0.0})
+                for k in kanten(r.pegel, r.zeiten, schritt, hoehe / 2, min_steilheit=0.0)
                 if abs(r.pegel[k["i"]] - r.pegel[k["i"] - 1]) >= hoehe / 2]
     out, tag, ende = [], r.zeiten[0].astimezone(tz).date() - TAG, r.zeiten[-1] + schritt
     while (beginn := dt.datetime.combine(tag, von, tz)) < ende:
@@ -235,7 +233,7 @@ def beginnt_mit_daemmerung(spans: list, nacht: dict, p: dict) -> bool:
     return bool(abstand) and float(np.median(abstand)) <= p["twilight_tolerance_min"]
 
 
-@helfer("tagesgang", "0.3.1", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
+@helfer("tagesgang", "0.3.2", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
         ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("tagesgang", {}).items() if x in STANDARD}, **parameter}

@@ -171,10 +171,11 @@ def test_systematische_luecke_neben_einzelnen_luecken(cfg):
 # ---------- rejected changes ----------
 
 def test_aenderung_haelt_verworfene_ereignisse_fest():
+    from enams.tagesauszug import nachbarpegel
     from test_nachbarvergleich import B40, B80, RECHTECK, T0, _voll
     teile = [(_voll(*B80, RECHTECK, [0.0] * 22), B80), (_voll(*B40, RECHTECK, RECHTECK, t0=T0 + dt.timedelta(days=1), seed=2), B40)]
     k = Kontext(cfg={}, tage=[T0.date()], raster_min=10, spektren=[sp.band(*b) for sp, b in teile],
-                nachbarn=[aenderung.nachbarpegel(sp, [b], {}) for sp, b in teile])
+                nachbarn=[nachbarpegel(sp, [b], {}) for sp, b in teile])
     for _ in range(2):                                                              # a second call does not count them twice
         f, = aenderung.pruefe(k)
         (v,), = k.verworfen.values()

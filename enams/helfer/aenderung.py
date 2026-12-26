@@ -42,153 +42,50 @@ Verfahren je Frequenzbereich (z. B. Band):
    die Periode erscheint in den Kennzahlen.
 """
 from __future__ import annotations
-import datetime as dt, warnings
+import datetime as dt
 import numpy as np
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks
 from .. import merkmale as mm
+from ..tagesauszug import NACHBARN, nachbarreihe
+from ..zeitreihen import (KANTE_FENSTER, KANTE_STEILHEIT, bandmedian, bereiche_zusammenfuehren, folgt, kanten, laeufe, mittel_db,
+                          nanmedian, z)
 from . import NichtPruefbar, helfer, zu_wenige
 
-STANDARD = {"threshold_db": 3.0, "window": 3, "min_steepness": 0.4, "return_db": 1.5, "return_fraction": 0.3,
+STANDARD = {"threshold_db": 3.0, "window": KANTE_FENSTER, "min_steepness": KANTE_STEILHEIT, "return_db": 1.5, "return_fraction": 0.3,
             "min_measurements": 3, "max_duration_h": 24.0, "min_plateau": 0.8, "tolerance_steps": 2, "open_floor_quantile": 0.1, "min_period_r": 0.4, "min_period_prominence": 0.2,
             "period_min_khz": 2.0, "period_max_khz": 100.0,
-            "beside_min_fraction": 0.25, "beside_gap_khz": 10.0, "beside_width_khz": 150.0, "beside_block_khz": 10.0}
+            "beside_min_fraction": 0.25, **NACHBARN}
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
-
-
-def _z(x: float, n: int = 1) -> str:
-    return f"{x:.{n}f}".replace(".", ",")
-
-
-def bereiche_zusammenfuehren(spektren: list) -> list[dict]:
-    """Spektren je Tag zu Zeitreihen je Frequenzbereich verbinden (gleiche Bin-Frequenzen = gleicher Bereich)."""
-    gruppen: dict[tuple, dict] = {}
-    for sp in spektren:
-        if sp.frequenzen_hz.size == 0 or not sp.zeiten_utc:
-            continue
-        schluessel = (round(float(sp.frequenzen_hz[0])), round(float(sp.frequenzen_hz[-1])), sp.frequenzen_hz.size)
-        g = gruppen.setdefault(schluessel, {"f": sp.frequenzen_hz, "bw": sp.bin_breite_hz, "teile": []})
-        g["teile"].append(sp)
-    out = []
-    for g in gruppen.values():
-        paare = sorted((t, sp.werte_dbuvm[:, j]) for sp in g["teile"] for j, t in enumerate(sp.zeiten_utc))
-        zeiten, spalten = [], []
-        for t, s in paare:
-            if not zeiten or t != zeiten[-1]:
-                zeiten.append(t); spalten.append(s)
-        out.append({"f": g["f"], "bw": g["bw"], "zeiten": zeiten, "werte": np.column_stack(spalten)})
-    return sorted(out, key=lambda b: b["f"][0])
 
 
 def parameter_aus(cfg: dict) -> dict:
     return {**STANDARD, **{x: y for x, y in cfg.get("aenderung", {}).items() if x in STANDARD}}
 
 
-def nachbarpegel(sp, bereiche: list[tuple[float, float]], cfg: dict) -> dict:
-    """Noise floor beside each range for one day (full spectrum): {"zeiten": [...], "bereiche": {(first bin, last bin):
-    array (2, n_times) with the level below and above the range}}. A side without a complete block is NaN."""
-    p = parameter_aus(cfg)
-    f, n = sp.frequenzen_hz, max(1, int(round(p["beside_block_khz"] * 1e3 / sp.bin_breite_hz)))
-    out = {}
-    for lo, hi in bereiche:
-        im_band = f[(f >= lo) & (f <= hi)]
-        if not im_band.size:
-            continue
-        breite, abstand = max(p["beside_width_khz"] * 1e3, hi - lo), p["beside_gap_khz"] * 1e3
-        seiten = np.full((2, len(sp.zeiten_utc)), np.nan)
-        for s, (a, b) in enumerate(((lo - breite, lo - abstand), (hi + abstand, hi + breite))):
-            w = sp.werte_dbuvm[(f >= a) & (f <= b)]
-            m = w.shape[0] // n
-            if m:
-                with warnings.catch_warnings():                       # masked measurements: columns of NaN only
-                    warnings.simplefilter("ignore", RuntimeWarning)
-                    seiten[s] = np.nanmedian(np.nanpercentile(w[:m * n].reshape(m, n, -1), 25, axis=1), axis=0)
-        out[round(float(im_band[0])), round(float(im_band[-1]))] = seiten
-    return {"zeiten": list(sp.zeiten_utc), "bereiche": out}
-
-
-def nachbarreihe(nachbarn: list[dict], lo_hz: float, hi_hz: float, zeiten: list) -> np.ndarray | None:
-    """Level beside the range with the first bin lo_hz and the last bin hi_hz at the given times, (2, n), from the days of
-    nachbarpegel; None = no data beside the range. Also used by the helper sprung."""
-    schluessel, spalten = (round(float(lo_hz)), round(float(hi_hz))), {}
-    for tag in nachbarn:
-        if schluessel in tag["bereiche"]:
-            spalten.update(zip(tag["zeiten"], tag["bereiche"][schluessel].T))
-    if not spalten:
-        return None
-    leer = np.full(2, np.nan)
-    return np.column_stack([spalten.get(t, leer) for t in zeiten])
-
-
 def anstieg_daneben(reihe: np.ndarray | None, innen: list[int], ref: list[int]) -> float | None:
     """Change of the noise beside the range during the event against the state without it, mean of the two sides in dB."""
     if reihe is None or not len(innen) or not len(ref):
         return None
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        d = np.nanmedian(reihe[:, innen], axis=1) - np.nanmedian(reihe[:, ref], axis=1)
+    d = nanmedian(reihe[:, innen], 1) - nanmedian(reihe[:, ref], 1)
     return float(np.nanmean(d)) if np.isfinite(d).any() else None
-
-
-def _lueckenlos(zeiten, i0: int, i1: int, schritt: dt.timedelta) -> bool:
-    return i0 >= 0 and i1 <= len(zeiten) and all(zeiten[k + 1] - zeiten[k] <= 1.5 * schritt for k in range(i0, i1 - 1))
-
-
-def kanten(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
-    """Scharfe Pegelsprünge. Rückgabe je Kante: Index (erste Messung nach dem Sprung), Sprung, Pegel davor/danach."""
-    w = p["window"]
-    kand = []
-    for i in range(w, len(pegel) - w + 1):
-        if not _lueckenlos(zeiten, i - w, i + w, schritt):
-            continue
-        if np.isnan(pegel[i - w:i + w]).any():
-            continue
-        vor, nach = np.median(pegel[i - w:i]), np.median(pegel[i:i + w])
-        s = nach - vor
-        if abs(s) < p["threshold_db"]:
-            continue
-        schritte = np.diff(pegel[i - w:i + w]) * np.sign(s)
-        if schritte.max() < p["min_steepness"] * abs(s):
-            continue
-        kand.append({"i": i, "sprung": float(s), "vor": float(vor), "nach": float(nach)})
-    out = []                                                      # lokales Maximum je Kante
-    for k in kand:
-        nachbarn = [x for x in kand if abs(x["i"] - k["i"]) < w and np.sign(x["sprung"]) == np.sign(k["sprung"])]
-        if abs(k["sprung"]) >= max(abs(x["sprung"]) for x in nachbarn) and not any(
-                o["i"] == k["i"] - 1 and np.sign(o["sprung"]) == np.sign(k["sprung"]) for o in out):
-            out.append(k)
-    for k in out:
-        # Gleich große Mediansprünge gibt es an bis zu fenster Positionen; die Kante liegt beim größten Einzelschritt.
-        i, s = k["i"], k["sprung"]
-        lo, hi = max(i - w + 1, 1), min(i + w, len(pegel))
-        i = k["i"] = lo + int(np.argmax(np.diff(pegel[lo - 1:hi]) * np.sign(s)))
-        # Beginn der Flanke (bei mehrstufigem Übergang): erster Wert jenseits 20 % des Sprungs
-        j = i - w
-        while j < i and (pegel[j] - k["vor"]) * np.sign(s) < 0.2 * abs(s):
-            j += 1
-        k["beginn"] = j
-    return out
 
 
 def abschnitt(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, i: int) -> tuple[int, int]:
     """Grenzen [von, bis) des lückenlosen Abschnitts um Messung i: Eine Lücke in der Zeit (mehr als 1,5 Messschritte)
     oder eine Messung ohne Pegel beendet ihn."""
     a = i
-    while a > 0 and not np.isnan(pegel[a - 1]) and zeiten[a] - zeiten[a - 1] <= 1.5 * schritt:
+    while a > 0 and not np.isnan(pegel[a - 1]) and folgt(zeiten[a - 1], zeiten[a], schritt):
         a -= 1
     e = i + 1
-    while e < len(pegel) and not np.isnan(pegel[e]) and zeiten[e] - zeiten[e - 1] <= 1.5 * schritt:
+    while e < len(pegel) and not np.isnan(pegel[e]) and folgt(zeiten[e - 1], zeiten[e], schritt):
         e += 1
     return a, e
 
 
 def laengster_abschnitt(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta) -> int:
     """Largest number of consecutive measurements with a level; an edge needs window of them on both sides."""
-    laengster = n = 0
-    for i in range(len(pegel)):
-        n = 0 if np.isnan(pegel[i]) else n + 1 if n and zeiten[i] - zeiten[i - 1] <= 1.5 * schritt else 1
-        laengster = max(laengster, n)
-    return laengster
+    return max((b - a + 1 for a, b in laeufe(~np.isnan(pegel), zeiten, schritt)), default=0)
 
 
 def _plateau_ok(innen: np.ndarray, basis: float, p: dict) -> tuple[bool, float]:
@@ -211,7 +108,7 @@ def allmaehlicher_rand(innen: np.ndarray, basis: float, anstieg: float, p: dict)
 def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
     """Anstieg mit dem nächsten passenden Abfall zu einem Ereignis [beginn, ende) verbinden; Anstiege ohne Abfall und
     Abfälle ohne Anstieg innerhalb eines lückenlosen Abschnitts ergeben Ereignisse mit offenem Ende bzw. Beginn."""
-    ks = kanten(pegel, zeiten, schritt, p)
+    ks = kanten(pegel, zeiten, schritt, p["threshold_db"], p["window"], p["min_steepness"])
     hoechstens = dt.timedelta(hours=p["max_duration_h"])
     out, belegt, verbraucht = [], -1, set()
     with np.errstate(all="ignore"):
@@ -313,13 +210,6 @@ def periode(f: np.ndarray, d: np.ndarray, bw: float, p: dict) -> tuple[float, fl
     return lage, float(ak[j])
 
 
-def _mittel_db(werte: np.ndarray) -> np.ndarray:
-    """Leistungsmittel je Bin in dB; Bins ohne gültigen Wert (Datenlücke) bleiben NaN."""
-    with np.errstate(divide="ignore", invalid="ignore"), warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        return 10 * np.log10(np.nanmean(10 ** (werte / 10), axis=1))
-
-
 RAND_ARTEN = ("ende_offen", "beginn_offen", "ende_allmaehlich", "beginn_allmaehlich")      # how an edge without a sharp jump ends
 GRUND_TEXT = {"datenende": "Ende der Daten", "datenbeginn": "Beginn der Daten", "funkbetrieb": "Funkbetrieb", "datenluecke": "Datenlücke"}
 
@@ -329,8 +219,7 @@ def grenze(zeiten: list, i: int, nachbar: int, schritt: dt.timedelta, gesperrt: 
     (nachbar folgt lückenlos und ist gesperrt) oder Datenlücke."""
     if not 0 <= nachbar < len(zeiten):
         return "datenende" if nachbar > i else "datenbeginn"
-    lueckenlos = abs(zeiten[nachbar] - zeiten[i]) <= 1.5 * schritt
-    return "funkbetrieb" if lueckenlos and zeiten[nachbar] in gesperrt else "datenluecke"
+    return "funkbetrieb" if folgt(*sorted((zeiten[i], zeiten[nachbar])), schritt) and zeiten[nachbar] in gesperrt else "datenluecke"
 
 
 def gemeinsamer_grund(gruende: list[str]) -> str:
@@ -338,15 +227,14 @@ def gemeinsamer_grund(gruende: list[str]) -> str:
     return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
 
 
-@helfer("aenderung", "0.4.2", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.4.3", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**parameter_aus(k.cfg), **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)
     roh, laengster = [], 0                                                      # Ereignisse je Bereich
     for b in bereiche_zusammenfuehren(k.spektren):
-        with np.errstate(all="ignore"):
-            pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
+        pegel = bandmedian(b["werte"])
         laengster = max(laengster, laengster_abschnitt(pegel, b["zeiten"], schritt))
         daneben = nachbarreihe(k.nachbarn, b["f"][0], b["f"][-1], b["zeiten"])
         for e in ereignisse(pegel, b["zeiten"], schritt, p):
@@ -359,7 +247,7 @@ def pruefe(k, **parameter):
             davor = [] if nur_danach else list(range(max(e["beginn"] - w, 0), e["beginn"]))
             danach = [] if nur_davor else list(range(e["ende"], min(e["ende"] + w, n)))
             ref = b["werte"][:, davor + danach]
-            per = periode(b["f"], _mittel_db(innen) - _mittel_db(ref), b["bw"], p) if innen.size and ref.size else None
+            per = periode(b["f"], mittel_db(innen) - mittel_db(ref), b["bw"], p) if innen.size and ref.size else None
             bis = b["zeiten"][e["ende"] - 1] + schritt if ende_offen else b["zeiten"][e["ende"]]
             grund = (grenze(b["zeiten"], e["ende"] - 1, e["ende"], schritt, k.gesperrt) if ende_offen else
                      grenze(b["zeiten"], e["beginn"], e["beginn"] - 1, schritt, k.gesperrt) if beginn_offen else None)
@@ -393,7 +281,7 @@ def pruefe(k, **parameter):
               "von_mhz": bereiche[0]["von_mhz"], "bis_mhz": max(b["bis_mhz"] for b in bereiche),
               "dauer_min": int((bis - von).total_seconds() // 60), "wochentag": WOCHENTAGE[von.weekday()],
               "messungen": int((bis - von) / schritt)}
-        einzeln = [f"{_z(b['von_mhz'], 2)}–{_z(b['bis_mhz'], 2)} MHz +{_z(b['anstieg_db'])} dB" for b in bereiche[:6]]
+        einzeln = [f"{z(b['von_mhz'], 2)}–{z(b['bis_mhz'], 2)} MHz +{z(b['anstieg_db'])} dB" for b in bereiche[:6]]
         liste = ", ".join(einzeln)
         if len(bereiche) > 6:
             liste += f" und {len(bereiche) - 6} weitere Bereiche"
@@ -403,34 +291,34 @@ def pruefe(k, **parameter):
         if g[0]["ende_offen"]:
             kz.update(ende_offen=True, ende_grund=gemeinsamer_grund([e["grund"] for e in g]))
             danach = ("" if kz["ende_grund"] == "datenende" else "danach ") + GRUND_TEXT[kz["ende_grund"]]
-            text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Abfall ist nicht beobachtet "
+            text = (f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB, ein Abfall ist nicht beobachtet "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC bis mindestens {bis_text} UTC, {danach}; {umfang})")
-            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB"),
+            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB"),
                        mm.punkt(f"ein Abfall ist nicht beobachtet ({danach})")]
         elif g[0]["beginn_offen"]:
             kz.update(beginn_offen=True, beginn_grund=gemeinsamer_grund([e["grund"] for e in g]))
             davor = ("" if kz["beginn_grund"] == "datenbeginn" else "davor ") + GRUND_TEXT[kz["beginn_grund"]]
-            text = (f"Pegel fällt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB, ein Anstieg davor ist nicht beobachtet "
+            text = (f"Pegel fällt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB, ein Anstieg davor ist nicht beobachtet "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC, {davor}, bis {bis_text} UTC; {umfang})")
-            verlauf = [mm.punkt(f"Pegel fällt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB"),
+            verlauf = [mm.punkt(f"Pegel fällt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB"),
                        mm.punkt(f"ein Anstieg davor ist nicht beobachtet ({davor})")]
         elif g[0].get("ende_allmaehlich") or g[0].get("beginn_allmaehlich"):
             kz["ende_allmaehlich" if g[0].get("ende_allmaehlich") else "beginn_allmaehlich"] = True
-            satz = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB und geht danach allmählich zurück"
+            satz = (f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB und geht danach allmählich zurück"
                     if "ende_allmaehlich" in kz else
-                    f"Pegel steigt allmählich an und fällt danach schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB")
+                    f"Pegel steigt allmählich an und fällt danach schlagartig um bis zu {z(kz['anstieg_max_db'])} dB")
             text = f"{satz} ({kz['wochentag']} {von:%d.%m. %H:%M}–{bis_text} UTC, {umfang})"
             verlauf = [mm.punkt(satz)]
         else:
-            text = (f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB und fällt wieder ab "
+            text = (f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB und fällt wieder ab "
                     f"({kz['wochentag']} {von:%d.%m. %H:%M}–{bis_text} UTC, {umfang})")
-            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {_z(kz['anstieg_max_db'])} dB und fällt wieder ab")]
+            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB und fällt wieder ab")]
         if perioden:
             b0 = max(perioden, key=lambda b: b["periode_r"])
-            text += f"; Differenzspektrum periodisch mit {_z(b0['periode_khz'], 2)} kHz (Kammspektrum)"
+            text += f"; Differenzspektrum periodisch mit {z(b0['periode_khz'], 2)} kHz (Kammspektrum)"
         # Version 0.3.2: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereich)
         gliederung = verlauf + [mm.punkt(f"{len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}:", *einzeln)] \
-            + ([mm.punkt(f"Differenzspektrum periodisch mit {_z(b0['periode_khz'], 2)} kHz (Kammspektrum)")] if perioden else [])
+            + ([mm.punkt(f"Differenzspektrum periodisch mit {z(b0['periode_khz'], 2)} kHz (Kammspektrum)")] if perioden else [])
         out.append(mm.Merkmal("Geschalteter Breitbandstörer", "warnung", text, [(von, bis)],
                               kategorie="GESCHALTETER_BREITBANDSTOERER", kennzahlen=kz, gliederung=gliederung))
     return out

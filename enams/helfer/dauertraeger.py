@@ -1,6 +1,6 @@
 """Helfer 'dauertraeger': schmale Linien, die über lange Zeit auf derselben Frequenz liegen (Muster M2, Funktion F3).
 
-Vorverarbeitung je Tag (tageslinien, beim Einlesen, weil nur dann das volle Spektrum mit allen Bins im Speicher ist):
+Vorverarbeitung je Tag (tagesauszug.tageslinien, beim Einlesen, weil nur dann das volle Spektrum mit allen Bins im Speicher ist):
 Rauschboden je Messung als Median von block_bins benachbarten Bins; ein Bin ist aktiv, wenn er schwelle_db darüber
 liegt. Behalten werden Bins, die an diesem Tag in mindestens der Hälfte der Messungen aktiv sind (Anteil, Median-Hub).
 
@@ -41,31 +41,13 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from .. import frequenzliste as fl, merkmale as mm
-from ..zeitreihen import RUNDFUNK_KHZ, z
+from ..tagesauszug import TRAEGER
+from ..zeitreihen import RUNDFUNK_KHZ, SENDER_LANGWELLE, folgen, z
 from . import NichtPruefbar, helfer, raster
-from .linien import STANDARD as LINIEN_STANDARD
 
-STANDARD = {"threshold_db": 6.0, "block_bins": 64, "min_fraction": 0.8, "max_width_bins": 3, "max_per_band": 5,
+STANDARD = {**TRAEGER, "min_fraction": 0.8, "max_width_bins": 3, "max_per_band": 5,
             "max_signal_width_bins": 5, "width_fraction": 0.5, "width_drop_db": 6.0, "comb_min_lines": 4, "comb_min_presence": 0.5,
             "list_tolerance_khz": 0.5}
-
-
-def tageslinien(sp, cfg: dict) -> dict | None:
-    """Kandidaten eines Tages aus dem vollen Spektrum (alle Bins): Frequenz, Anteil aktiver Messungen, Median-Hub."""
-    p = {**STANDARD, **{x: y for x, y in cfg.get("dauertraeger", {}).items() if x in STANDARD}}
-    v, n = sp.werte_dbuvm, int(p["block_bins"])
-    m = (v.shape[0] // n) * n
-    if m == 0 or not sp.zeiten_utc:
-        return None
-    with np.errstate(all="ignore"):
-        boden = np.repeat(np.nanmedian(v[:m].reshape(m // n, n, -1), axis=1), n, axis=0)
-        ueber = v[:m] - boden
-        gueltig = ~np.isnan(ueber)
-        anteil = np.where(gueltig.sum(axis=1) > 0, (ueber > p["threshold_db"]).sum(axis=1) / np.maximum(gueltig.sum(axis=1), 1), 0.0)
-        kand = np.where(anteil >= 0.5)[0]
-        hub = np.nanmedian(ueber[kand], axis=1) if kand.size else np.array([])
-    return {"tag": sp.zeiten_utc[0].date(), "f_hz": sp.frequenzen_hz[kand], "anteil": anteil[kand], "hub_db": hub,
-            "bin_breite_hz": float(sp.bin_breite_hz), "von": sp.zeiten_utc[0], "bis": sp.zeiten_utc[-1]}
 
 
 def kaemme_zuordnen(linien: list[dict], kaemme: list[dict], messungen: float, p: dict) -> list[dict]:
@@ -112,7 +94,7 @@ def _haupt(treffer: list[fl.Eintrag]) -> fl.Eintrag | None:
     return next((e for e in treffer if e.auffaellig), treffer[0] if treffer else None)
 
 
-@helfer("dauertraeger", "0.6.1", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
+@helfer("dauertraeger", "0.6.2", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
         "geprüft gegen die Frequenzliste und die Kämme des Helfers raster", ("SCHMALBANDIGER_DAUERTRAEGER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("dauertraeger", {}).items() if x in STANDARD}, **parameter}
@@ -130,14 +112,8 @@ def pruefe(k, **parameter):
             hub.setdefault(schluessel, []).append(float(h))
             an_tagen.setdefault(schluessel, []).append(t)
     bins = sorted(f for f, s in summe.items() if s / len(tage) >= p["min_fraction"])
-    gruppen: list[list[float]] = []
-    for f in bins:
-        if gruppen and f - gruppen[-1][-1] <= 1.5 * bw:
-            gruppen[-1].append(f)
-        else:
-            gruppen.append([f])
     linien = []
-    for g in gruppen:
+    for g in folgen(bins, 1.5 * bw):
         if len(g) > p["max_width_bins"]:
             continue
         f = max(g, key=lambda x: np.median(hub[x]))
@@ -145,7 +121,7 @@ def pruefe(k, **parameter):
                        "breite_bins": len(g), "tage": an_tagen[f]})
     rundfunk = k.cfg.get("broadcast_khz") or RUNDFUNK_KHZ
     ft8 = list(k.cfg.get("ft8_khz", {}).values())
-    sender = {**LINIEN_STANDARD, **k.cfg.get("linien", {})}              # known senders: same list and tolerance as the helper linien
+    sender = {**SENDER_LANGWELLE, **k.cfg.get("linien", {})}              # known senders: same list and tolerance as the helper linien
     linien = [x for x in linien if not _in(x["f_hz"] / 1e3, rundfunk) and not _in(x["f_hz"] / 1e3, ft8)
               and not any(abs(x["f_hz"] / 1e3 - b) <= sender["known_tolerance_khz"] for b in sender["known_khz"])
               and gesamtbreite(round(x["f_hz"], 1), summe, hub, bw, p) <= p["max_signal_width_bins"]]

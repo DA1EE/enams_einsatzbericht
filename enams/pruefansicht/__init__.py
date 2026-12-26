@@ -27,6 +27,7 @@ import numpy as np
 from ..merkmale import Merkmal
 from ..modell import Spektren
 from ..quellen.csv_dateien import lese_tageszip, ergaenzung_pfad
+from ..zeitreihen import vereinigen, z
 
 UTC = dt.timezone.utc
 MESSBEREICH_HZ = (66e3, 31.1e6)
@@ -140,17 +141,6 @@ def auswaehlen(p: Protokoll, katalog: dict, *, nummern_: list[int] | None = None
 
 # ---------- Fenster ----------
 
-def _verbinden(fenster: list[tuple], hoechstens=None) -> list[list]:
-    """Überlappende Fenster verbinden; mit hoechstens nur, solange das verbundene Fenster nicht länger wird."""
-    out: list[list] = []
-    for a, b in sorted(fenster):
-        if out and a <= out[-1][1] and (hoechstens is None or max(out[-1][1], b) - out[-1][0] <= hoechstens):
-            out[-1][1] = max(out[-1][1], b)
-        else:
-            out.append([a, b])
-    return out
-
-
 def gleichmaessig(n: int, k: int) -> list[int]:
     """k gleichmäßig verteilte Indizes aus range(n), erster und letzter eingeschlossen."""
     if n <= k:
@@ -178,8 +168,8 @@ def zeitfenster(spans: list[tuple[dt.datetime, dt.datetime]], p: dict,
     if grenzen:
         fenster = [(max(a, grenzen[0]), min(b, grenzen[1])) for a, b in fenster]
         fenster = [(a, b) for a, b in fenster if b > a]
-    verbunden = _verbinden(fenster, hoechstens)
-    return [tuple(verbunden[i]) for i in gleichmaessig(len(verbunden), int(p["max_windows"]))]
+    verbunden = vereinigen(fenster, hoechstens)
+    return [verbunden[i] for i in gleichmaessig(len(verbunden), int(p["max_windows"]))]
 
 
 @dataclass
@@ -198,7 +188,7 @@ def frequenzfenster(bereiche: list[tuple[float, float]], p: dict,
     for lo, hi in bereiche:
         rand = max(p["freq_margin"] * (hi - lo), p["min_freq_margin_khz"] * 1e3)
         gepolstert.append((max(lo - rand, grenzen[0]), min(hi + rand, grenzen[1])))
-    gruppen = _verbinden(gepolstert)
+    gruppen = vereinigen(gepolstert)
     fenster = [Frequenzfenster(a, b, [(lo, hi) for lo, hi in bereiche if lo < b and hi > a]) for a, b in gruppen]
     k = int(p["max_freq_groups"])
     return fenster[:k], max(0, len(fenster) - k)
@@ -331,6 +321,6 @@ def tage_der_fenster(fenster: list[tuple[dt.datetime, dt.datetime]]) -> set[dt.d
 def runden_khz(x: float) -> str:
     """Frequenz lesbar: unter 1 MHz in kHz, sonst in MHz (deutsches Dezimalkomma)."""
     if x < 1e6:
-        return f"{x / 1e3:.1f} kHz".replace(".", ",")
+        return f"{z(x / 1e3)} kHz"
     stellen = 4 if x < 10e6 else 3
-    return f"{x / 1e6:.{stellen}f} MHz".replace(".", ",")
+    return f"{z(x / 1e6, stellen)} MHz"

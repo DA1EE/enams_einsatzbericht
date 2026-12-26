@@ -28,6 +28,7 @@ from ..modell import Spektren
 from ..quellen.csv_dateien import ergaenzung_pfad, lese_tageszip, zeiten_aus_tageszip
 from ..quellen.geraetebuch import einsatz_fuer, einsatz_grenzen, lese_geraetebuch, umfeld
 from ..dcf77 import kennzahlen as dcf_kennzahlen
+from ..tagesauszug import nachbarpegel, tageslinien
 
 DCF_FENSTER_HZ = (70e3, 85e3)
 UEBERSICHT_BLOCK_KHZ = 30.0                         # Default für report.overview_block_khz
@@ -201,8 +202,6 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], stati
     bd = band_bereiche(cfg, baender)
     bereiche = [LF_BEREICH_HZ, *bd.values()]
     block_hz = cfg.get("report", {}).get("overview_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
-    from ..helfer.aenderung import nachbarpegel
-    from ..helfer.dauertraeger import tageslinien
     from ..protokoll import gesperrte_messungen
     eingriffe, sperren, protokollstand = [], [], None
     if protokoll_pfad and Path(protokoll_pfad).exists():          # vor den Messdaten: Sperrzeiten für die Dauerträger

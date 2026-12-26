@@ -23,18 +23,13 @@ from matplotlib.patches import Rectangle        # noqa: E402
 from matplotlib.ticker import FuncFormatter     # noqa: E402
 from ..bericht.diagramme import SKALA, _svg, ausduennen   # noqa: E402
 from ..referenz import db_ueber_rural           # noqa: E402
+from ..zeitreihen import nanmedian, z            # noqa: E402
 from . import Ausschnitt, Frequenzfenster, aktiv  # noqa: E402
 
 UTC = dt.timezone.utc
 FARBE_BEREICH, FARBE_UMGEBUNG, FARBE_PEAK, FARBE_RUHE = "#1f77b4", "#757575", "#ff7f0e", "#9e9e9e"
 FARBE_AKTIV = "#c62828"
 KONTUR = [patheffects.withStroke(linewidth=2.4, foreground="black")]
-
-
-def _median(x: np.ndarray, achse: int) -> np.ndarray:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        return np.nanmedian(x, axis=achse)
 
 
 def _max(x: np.ndarray, achse: int) -> np.ndarray:
@@ -49,7 +44,7 @@ def verdichten(f: np.ndarray, werte: np.ndarray, max_bins: int) -> tuple[np.ndar
     if n == 1:
         return f, werte, 1
     m = (f.size // n) * n
-    return f[:m].reshape(-1, n).mean(axis=1), _median(werte[:m].reshape(m // n, n, -1), 1), n
+    return f[:m].reshape(-1, n).mean(axis=1), nanmedian(werte[:m].reshape(m // n, n, -1), 1), n
 
 
 def in_bereichen(f: np.ndarray, bereiche: list[tuple[float, float]], halb: float = 0.0) -> np.ndarray:
@@ -64,8 +59,8 @@ def pegelreihen(a: Ausschnitt, fw: Frequenzfenster) -> dict[str, np.ndarray | No
     über Rural; peak (Maximum der Peak-Bins, die einen erkannten Bereich berühren) in dBµV/m."""
     d = db_ueber_rural(a.rms.astype(float), a.f_hz, a.bin_breite_hz)
     drin = in_bereichen(a.f_hz, fw.markiert)
-    out: dict[str, np.ndarray | None] = {"bereich": _median(d[drin], 0) if drin.any() else None,
-                                         "umgebung": _median(d[~drin], 0) if (~drin).sum() >= 5 and drin.any() else None,
+    out: dict[str, np.ndarray | None] = {"bereich": nanmedian(d[drin], 0) if drin.any() else None,
+                                         "umgebung": nanmedian(d[~drin], 0) if (~drin).sum() >= 5 and drin.any() else None,
                                          "peak": None}
     if a.peak is not None and a.peak_f_hz is not None and a.peak_f_hz.size:
         pm = in_bereichen(a.peak_f_hz, fw.markiert, (a.peak_bin_breite_hz or 0) / 2)
@@ -119,7 +114,7 @@ def pruefbild(a: Ausschnitt, fw: Frequenzfenster, spans: list[tuple[dt.datetime,
                                shading="flat", rasterized=True)
         fig.colorbar(bild, cax=cax).set_label("dB über Rural", fontsize=8)
         if n > 1:
-            hinweis = f"Wasserfall: Median über je {n} Bins ({n * a.bin_breite_hz / 1e3:.1f} kHz)".replace(".", ",")
+            hinweis = f"Wasserfall: Median über je {n} Bins ({z(n * a.bin_breite_hz / 1e3)} kHz)"
     else:
         ax_w.text(0.5, 0.5, "keine Messdaten im Ausschnitt", transform=ax_w.transAxes, ha="center", va="center",
                   fontsize=10, color="#616161")
@@ -168,7 +163,7 @@ def pruefbild(a: Ausschnitt, fw: Frequenzfenster, spans: list[tuple[dt.datetime,
         d = db_ueber_rural(a.rms.astype(float), a.f_hz, a.bin_breite_hz)
         for maske, farbe_l, name in ((ist_aktiv & da, FARBE_AKTIV, "im Zeitbereich"), (~ist_aktiv & da, FARBE_RUHE, "Ruhe")):
             if maske.sum() >= (1 if name == "im Zeitbereich" else 3):
-                spek = _median(d[:, maske], 1)
+                spek = nanmedian(d[:, maske], 1)
                 fx, sx = ausduennen(a.f_hz, spek, fw.lo_hz, fw.hi_hz, 700)
                 linien += ax_s.plot(sx, fx / teiler, color=farbe_l, lw=0.7,
                                     label=f"Spektrum {name} (Median, {int(maske.sum())} Messungen)")
