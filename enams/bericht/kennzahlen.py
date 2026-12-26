@@ -46,33 +46,8 @@ class Kennzahlen:
     unvollstaendige_tage: list[dict] = field(default_factory=list)   # siehe unvollstaendige_tage(); im Bericht erzeugt
 
 
-def kontext(daten: Berichtsdaten, cfg: dict, standort: dict, ist_default: bool, wetter=None, gewitter=None) -> Kontext:
-    """Eingaben der Helfer. Messungen mit eigenem Funkbetrieb (daten.gesperrt) sind darin maskiert: Pegel NaN, die
-    Messzeitpunkte bleiben in vorhanden, damit keine scheinbaren Lücken entstehen. Messungen außerhalb des Einsatzes fehlen
-    schon in daten; in gesperrt stehen sie für Helfer, die Tagesdateien selbst lesen."""
-    from .daten import LF_BEREICH_HZ, maskiert
-    g = daten.gesperrt
-    k = Kontext(cfg=cfg, tage=daten.tage, raster_min=daten.raster_min, vorhanden=daten.vorhanden, gesperrt=g | daten.ausserhalb,
-                von_utc=daten.von_utc, bis_utc=daten.bis_utc)
-    k.dcf = daten.dcf[["zeit", "traeger", "rauschen", "l152", "l915"]].copy()
-    if g:
-        k.dcf.loc[k.dcf.zeit.isin(g), ["traeger", "rauschen", "l152", "l915"]] = np.nan
-    k.standort, k.standort_ist_default = standort, ist_default
-    k.spektren = [maskiert(sp, g) for lo, hi in daten.baender.values() for sp in daten.ausschnitt(lo, hi) if sp.frequenzen_hz.size]
-    k.eingriffe = daten.eingriffe
-    k.funkbetrieb = list(daten.funkbetrieb)
-    k.tageszips = dict(daten.zips)
-    k.lf = [maskiert(sp, g) for sp in daten.ausschnitt(*LF_BEREICH_HZ) if sp.frequenzen_hz.size]
-    k.uebersicht = [maskiert(daten.uebersicht[t], g) for t in sorted(daten.uebersicht)]
-    k.traeger = [daten.traeger[t] for t in sorted(daten.traeger)]
-    k.nachbarn = [daten.nachbarn[t] for t in sorted(daten.nachbarn)]
-    k.wetter, k.gewitter = wetter, gewitter
-    k.meta, k.kalibrier_paare = list(daten.zeitversatz), list(daten.kalibrier_paare)
-    return k
-
-
-def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal]:
-    """Alle umgesetzten Kategorien des Katalogs prüfen. Der Helfer eingriffe untersucht nur die ausgewählten Bänder
+def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext, nur: str | None = None) -> list[Merkmal]:
+    """Alle umgesetzten Kategorien des Katalogs prüfen, mit nur die des Helfers dieses Namens (Kommandozeile). Der Helfer eingriffe untersucht nur die ausgewählten Bänder
     des Berichts, der Helfer raster ab 0.4.0 den ganzen Messbereich der Tagesdateien. Maskierte Messungen (eigener
     Funkbetrieb) ergeben Spalten nur aus NaN; die Warnungen von numpy dazu sind erwartet und werden nicht ausgegeben.
     Zeitbereiche enden an den Grenzen des Einsatzes, auch wenn ein Helfer ganze Tage oder feste Uhrzeiten meldet.
@@ -80,7 +55,7 @@ def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal
     with warnings.catch_warnings():
         for text in ("All-NaN slice encountered", "Mean of empty slice", "Degrees of freedom <= 0"):
             warnings.filterwarnings("ignore", message=text, category=RuntimeWarning)
-        merkmale = erkenne(katalog, k)
+        merkmale = erkenne(katalog, k, nur)
     von, bis = k.von_utc or dt.datetime.min.replace(tzinfo=UTC), k.bis_utc or dt.datetime.max.replace(tzinfo=UTC)
     for f in merkmale:
         f.spans = [(max(a, von), min(b, bis)) for a, b in f.spans if a < bis and b > von]

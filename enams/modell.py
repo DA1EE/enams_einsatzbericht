@@ -19,6 +19,21 @@ def sollzeiten(tag: dt.date, raster_min: int, von: dt.datetime | None = None, bi
     return [t for t in zeiten if im_zeitraum(t, von, bis)]
 
 
+@dataclass(kw_only=True)
+class Messzeitraum:
+    """Was der Bericht (bericht.daten.Berichtsdaten) und die Helfer (erkenner.Kontext) über einen Zeitraum gleichermaßen
+    brauchen. Der Kontext übernimmt diese Felder unverändert; ein neues gehört hierher, solange eigener Funkbetrieb darin
+    nicht auszublenden ist."""
+    tage: list[dt.date]
+    raster_min: int
+    vorhanden: set[dt.datetime] = field(default_factory=set)      # Messzeitpunkte mit Daten (UTC)
+    eingriffe: list = field(default_factory=list)                 # Eingriffsprotokoll vor Ort (enams.protokoll), mit Kleinbuchstaben
+    funkbetrieb: list = field(default_factory=list)               # Sperrzeiten (protokoll.Sperrzeit)
+    kalibrier_paare: list = field(default_factory=list)           # [(Tag, Werte der Tagesdatei, der Datenbank)]
+    von_utc: dt.datetime | None = None                            # Beginn und Ende des Einsatzes, wo sie den Zeitraum
+    bis_utc: dt.datetime | None = None                            # begrenzen; None = ganze Tage
+
+
 @dataclass
 class Spektren:
     """Messwerte einer Station: Zeilen = Frequenz-Bins, Spalten = Messzeitpunkte (UTC)."""

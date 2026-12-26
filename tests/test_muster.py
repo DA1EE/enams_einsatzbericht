@@ -818,12 +818,12 @@ def test_sprung_contest_begrenzt_keine_echte_quelle(cfg):
 
 @pytest.mark.testdaten
 def test_sprung_kommandozeile_liest_das_rauschen_daneben(cfg):
-    """The command line reads the noise beside the band, and its entry fits the first and last bin of the band."""
+    """The noise beside a range given on the command line is read as well, and its entry fits the first and last bin of the band."""
     from conftest import TESTDATEN
-    from enams.helfer.__main__ import baue_kontext
+    from enams.bericht.kontext import lade as lade_kontext
     from enams.tagesauszug import nachbarreihe
     from enams.zeitreihen import bandpegel
-    k, _ = baue_kontext("sprung", TESTDATEN, [dt.date(2026, 11, 28)], [(7.0, 7.2)], cfg)
+    k = lade_kontext(TESTDATEN, [dt.date(2026, 11, 28)], cfg, {"7–7.2 MHz": (7.0e6, 7.2e6)})
     r, = bandpegel(k.spektren, cfg)
     assert r.name == "40 m" and np.isfinite(nachbarreihe(k.nachbarn, r.lo_hz, r.hi_hz, r.zeiten)).all()
 

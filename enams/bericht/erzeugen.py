@@ -27,15 +27,16 @@ import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from .. import __version__, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
+from ..erkenner import Kontext
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
-from ..konfig import geheimnisse_in, standort as standort_bestimmen, WURZEL
+from ..konfig import geheimnisse_in, WURZEL
 from ..quellen import geraetebuch as gb_mod, gewitter as gewitter_mod, kp_index as kp_mod, wetter as wetter_mod
 from ..helfer.eingriffe import Pegelvergleich, pegelvergleich, zeitbezug
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
 from ..zeitreihen import bandname, tagesbereiche, vereinigen, z, zeitbereiche
-from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, parallel
+from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, kontext as kontext_mod, parallel
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
 
@@ -127,13 +128,6 @@ def genauer_zeitraum(d: daten_mod.Berichtsdaten) -> tuple[str, str]:
     grenze = ("von Beginn bis Ende des Einsatzes" if d.von_utc and d.bis_utc else "ab Beginn des Einsatzes" if d.von_utc
               else "bis Ende des Einsatzes" if d.bis_utc else "")
     return f"{von:%d.%m.%Y %H:%M} – {ende} UTC", grenze
-
-
-def _ausserhalb_text(d: daten_mod.Berichtsdaten) -> str:
-    """Progress message on the measurements left out; those that belong to no deployment are named separately (G.7)."""
-    ohne = sum(gb_mod.einsatz_fuer(d.geraetebuch, t) is None for t in d.ausserhalb) if d.geraetebuch else 0
-    return (f"Nicht ausgewertet: {len(d.ausserhalb)} Messungen außerhalb des Einsatzes {d.einsatz.get('standort') or '?'}"
-            + (f", davon {ohne} in keinem Einsatz" if ohne else ""))
 
 
 def ohne_geheimnisse(cfg: dict) -> dict:
@@ -541,12 +535,13 @@ class Analyse:
     pegelvergleich: Pegelvergleich | None = None         # Rauschpegel vor und nach jedem Eingriff, auch ohne Befund
 
 
-def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None, gewitter=None) -> Analyse:
-    """Merkmale, Kennzahlen und Störbilder eines Zeitraums wie im Bericht; auch für die Abbildungsskripte (docs/skripte)."""
+def analysiere(k: Kontext) -> Analyse:
+    """Merkmale, Kennzahlen und Störbilder eines Zeitraums wie im Bericht; auch für die Abbildungsskripte (docs/skripte).
+    k: Kontext aus bericht.kontext, der auf die geladenen Daten verweist."""
+    d, cfg = k.daten, k.cfg
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
-    k = kz_mod.kontext(d, cfg, standort, ist_default, wetter, gewitter)
     merkmale = kz_mod.ermittle_merkmale(katalog, k)
-    kz = kz_mod.berechne(d, merkmale, katalog, cfg, standort)
+    kz = kz_mod.berechne(d, merkmale, katalog, cfg, k.standort)
     stoerbilder = sb_mod.bilde(merkmale, katalog, d.vorhanden, cfg)
     pegel_cache: dict[tuple[float, float], dict | None] = {}
 
@@ -603,29 +598,14 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     tage = daten_mod.tage_im_zeitraum(a.von, a.bis)
     baender = a.baender or bc.get("bands") or list(cfg["bands_khz"])
 
-    fortschritt(f"Lese Tagesdateien {tage[0]} bis {tage[-1]} …")
-    d = daten_mod.lade(a.tageszips, tage, cfg, baender, a.station, a.geraetebuch, a.protokoll, a.einsatz, a.gegenprobe)
-    if d.ausserhalb:
-        fortschritt(_ausserhalb_text(d))
-    standort, ist_default = standort_bestimmen(d.einsatz, cfg)
-
-    wetter, wetter_fehler = None, None
-    try:
-        if a.wetter_datei:
-            wetter = wetter_mod.lade_datei(a.wetter_datei, tage[0], tage[-1])
-        elif wetter_mod.parameter(cfg)["enabled"]:
-            fortschritt(f"Rufe Wetterdaten ab ({standort['lat']:.1f}°, {standort['lon']:.1f}°) …")
-            wetter = wetter_mod.abrufen(standort, tage[0], tage[-1], cfg, __version__)
-        else:
-            wetter_fehler = "Wetterabruf in der Konfiguration abgeschaltet (weather.enabled)"
-    except (wetter_mod.WetterFehler, OSError) as e:
-        wetter_fehler = str(e)
-        fortschritt(f"Wetterdaten nicht verfügbar: {wetter_fehler}")
+    k = kontext_mod.lade(a.tageszips, tage, cfg, baender, station=a.station, geraetebuch=a.geraetebuch, protokoll=a.protokoll,
+                         einsatz=a.einsatz, gegenprobe=a.gegenprobe, wetter_datei=a.wetter_datei, gewitter_datei=a.gewitter_datei,
+                         webdienste=True, fortschritt=fortschritt)
+    d, standort, ist_default, wetter, gewitter = k.daten, k.standort, k.standort_ist_default, k.wetter, k.gewitter
     kp, kp_fehler = kp_holen(a, tage, fortschritt)
-    gewitter, gewitter_fehler = gewitter_holen(a, standort, tage, fortschritt)
 
     fortschritt("Prüfe Merkmale …")
-    an = analysiere(d, cfg, standort, ist_default, wetter, gewitter)
+    an = analysiere(k)
     katalog, merkmale, kz, stoerbilder, kennzeichen = an.katalog, an.merkmale, an.kz, an.stoerbilder, an.kennzeichen
     kz.unvollstaendige_tage = kz_mod.unvollstaendige_tage(
         d, erzeugt, float(bc.get("complete_day_min_coverage", kz_mod.VOLLSTAENDIG_MIN)))
@@ -665,9 +645,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         dateien["gewitter"] = a.ausgabe / name(f"Gewitter-{gewitter_mod.DIENST}", "json")
         dateien["gewitter"].write_bytes(gewitter.roh)
 
-    eingabedateien = [p for t in sorted(d.zips) for p in (d.zips[t], d.ergaenzungen.get(t)) if p]   # Ergänzung nach ihrem Tag
     eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6,
-                 "ergaenzung": p in d.ergaenzungen.values()} for p in eingabedateien]
+                 "ergaenzung": p in d.ergaenzungen.values()} for p in d.eingabedateien]
     station_info = (d.geraetebuch or {}).get("station", {})
     kurztitel = f"ENAMS {d.station} · {zeitraum_lesbar}"
     logo_pfad = bc.get("logo") or ""
@@ -791,10 +770,10 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "standort": standort, "standort_ist_default": ist_default, "eingaben": eingaben,
         "geraetebuch": gb_mod.protokoll(d.geraetebuch),
         "umfeld": {z["schluessel"]: z["wert"] for z in d.umfeld},
-        "wetter": {**wetter_mod.protokoll(wetter, wetter_fehler),
+        "wetter": {**wetter_mod.protokoll(wetter, k.ausfall.get("wetter")),
                    **({"berichtsdatei": dateien["wetter"].name} if "wetter" in dateien else {})},
         "kp_index": {**kp_mod.protokoll(kp, kp_fehler), **({"berichtsdatei": dateien["kp"].name} if "kp" in dateien else {})},
-        "gewitter": {**gewitter_mod.protokoll(gewitter, gewitter_fehler),
+        "gewitter": {**gewitter_mod.protokoll(gewitter, k.ausfall.get("gewitter")),
                      **({"berichtsdatei": dateien["gewitter"].name} if "gewitter" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
         "nicht_geprueft": an.nicht_geprueft,
@@ -833,20 +812,6 @@ def kp_holen(a: Auftrag, tage: list[dt.date], fortschritt=lambda text: None):
         return kp_mod.abrufen(tage[0], tage[-1], a.cfg, __version__), None
     except (kp_mod.KpFehler, OSError) as e:
         fortschritt(f"Kp-Index nicht verfügbar: {e}")
-        return None, str(e)
-
-
-def gewitter_holen(a: Auftrag, standort: dict, tage: list[dt.date], fortschritt=lambda text: None):
-    """Thunderstorms around the location, from --thunderstorm-file or the archive of airport reports; (Gewitter or None, reason
-    of the failure or None)."""
-    try:
-        if a.gewitter_datei:
-            return gewitter_mod.lade_datei(a.gewitter_datei, standort, tage[0], tage[-1], a.cfg), None
-        if gewitter_mod.parameter(a.cfg)["enabled"]:
-            fortschritt("Rufe Flughafen-Meldungen zu Gewittern ab (Iowa Environmental Mesonet) …")
-        return gewitter_mod.abrufen(standort, tage[0], tage[-1], a.cfg, __version__), None
-    except (gewitter_mod.GewitterFehler, OSError) as e:
-        fortschritt(f"Gewitter nicht geprüft: {e}")
         return None, str(e)
 
 

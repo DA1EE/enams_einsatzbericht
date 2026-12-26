@@ -20,8 +20,9 @@ if str(WURZEL) not in sys.path:                    # mit -I stehen weder Projekt
 import matplotlib                                  # noqa: E402
 matplotlib.use("Agg")
 from enams.bericht import daten as daten_mod                       # noqa: E402
-from enams.bericht.erzeugen import Analyse, analysiere            # noqa: E402
-from enams.konfig import lade, standort as standort_bestimmen      # noqa: E402
+from enams.bericht import kontext as kontext_mod                   # noqa: E402
+from enams.bericht.erzeugen import Analyse, analysiere             # noqa: E402
+from enams.konfig import lade                                      # noqa: E402
 
 KW48 = daten_mod.tage_im_zeitraum(dt.date(2026, 11, 23), dt.date(2026, 11, 29))
 
@@ -50,9 +51,9 @@ def kw48(baender: list[str], eingriffe: list | None = None):
     from enams.quellen.geraetebuch import finde_geraetebuch
     d = daten_mod.lade(ordner, KW48, cfg, baender, geraetebuch_pfad=finde_geraetebuch(ordner))
     d.eingriffe = list(eingriffe or [])
-    standort, ist_default = standort_bestimmen(d.einsatz, cfg)
-    an: Analyse = analysiere(d, cfg, standort, ist_default)
-    return cfg, d, standort, an
+    k = kontext_mod.aus_daten(d, cfg)
+    an: Analyse = analysiere(k)
+    return cfg, d, k.standort, an
 
 
 def speichern(inhalt: bytes, pfad: Path) -> None:

@@ -37,7 +37,7 @@ from pathlib import Path
 from ..konfig import lade, LOKAL_PFAD, DEFAULT_PFAD, WURZEL
 from .erzeugen import Auftrag, erzeuge, lade_formular, standard_ausgabe, standard_geraetebuch
 from .daten import tage_im_zeitraum, wochen_zeitraum
-from . import historie as hist
+from . import historie as hist, kontext
 
 
 def main(argv=None) -> int:
@@ -171,9 +171,7 @@ def main(argv=None) -> int:
         print(f"Fehler: {fehler}", file=sys.stderr)
         return 1
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
-    abschnitte = _abschnitte(buch, tage_im_zeitraum(von, bis))
-    if gewaehlt:                                         # nur dieser Einsatz, nicht der andere am Tag eines Wechsels
-        abschnitte = [x for x in abschnitte if x["einsatz"] is gewaehlt]
+    abschnitte = kontext.abschnitte(buch, tage_im_zeitraum(von, bis), gewaehlt)
     mit_einsatz = [x for x in abschnitte if x["einsatz"] is not None or buch is None]
     if not mit_einsatz:
         print(f"Fehler: Kein Einsatz im Gerätebuch für {von} bis {bis} – Einsatz im Gerätebuch eintragen.", file=sys.stderr)
@@ -291,14 +289,6 @@ def _zeitraum_des_exports(buch: dict | None, von: dt.date, bis: dt.date) -> None
         print(f"Warnung: Das Gerätebuch ({buch['quelle']['datei']}) umfasst nur {zeitraum[0]:%d.%m.%Y %H:%M} bis "
               f"{zeitraum[1]:%d.%m.%Y %H:%M} UTC, der Bericht {von:%d.%m.%Y} bis {bis:%d.%m.%Y}; Einsätze und Werte "
               "außerhalb fehlen. Gerätebuch ohne Zeitraum exportieren.", file=sys.stderr)
-
-
-def _abschnitte(buch: dict | None, tage: list[dt.date]) -> list[dict]:
-    """Zeitraum nach den Einsätzen im Gerätebuch aufteilen; ohne Gerätebuch ein Abschnitt ohne Einsatz (Ersatzstandort)."""
-    if buch is None:
-        return [{"einsatz": None, "tage": tage, "teiltage": []}]
-    from ..quellen.geraetebuch import einsatz_abschnitte
-    return einsatz_abschnitte(buch, tage)
 
 
 def _teiltag_text(tag: dt.date, einsaetze: list[dict]) -> str:

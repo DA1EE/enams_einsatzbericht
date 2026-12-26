@@ -9,13 +9,13 @@ Jede Tagesdatei wird genau einmal vollständig gelesen (schneller als zeilenweis
 
 Beginnt oder endet der Einsatz laut Gerätebuch innerhalb des Zeitraums (Aufbau, Abbau, Umzug), entfallen beim Lesen alle
 Messungen davor bzw. danach (ab Programmversion 0.38.0). Helfer, Kennzahlen und Diagramme sehen sie deshalb nicht. Drei
-Stellen brauchen mehr, alle über das Modul kennzahlen: Erwartete Messungen (Lücken, Datenabdeckung) zählen nur innerhalb
+Stellen brauchen mehr, alle über die Module kennzahlen und kontext: Erwartete Messungen (Lücken, Datenabdeckung) zählen nur innerhalb
 der Grenzen von_utc und bis_utc, ein Helfer, der Tagesdateien selbst liest (raster), überspringt die Zeitpunkte in
 ausserhalb, und Zeitbereiche der Merkmale enden an den Grenzen.
 
 Zeiten mit eigenem Funkbetrieb (Sperrzeiten aus dem Eingriffsprotokoll, protokoll.funkbetrieb_zeitraeume) stehen in
 funkbetrieb und gesperrt. Die Messdaten bleiben unverändert und in den Diagrammen sichtbar; die Helfer erhalten sie
-ohne die gesperrten Messungen (maskiert, kennzahlen.kontext). Nur die Kandidaten für Dauerträger entstehen hier aus
+ohne die gesperrten Messungen (maskiert, kontext.aus_daten). Nur die Kandidaten für Dauerträger entstehen hier aus
 dem maskierten Spektrum, weil sie über den Tag zusammengefasst sind.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from ..modell import Spektren
+from ..modell import Messzeitraum, Spektren
 from ..quellen.csv_dateien import ergaenzung_pfad, lese_tageszip, zeiten_aus_tageszip
 from ..quellen.geraetebuch import einsatz_fuer, einsatz_grenzen, lese_geraetebuch, umfeld
 from ..dcf77 import kennzahlen as dcf_kennzahlen
@@ -36,31 +36,23 @@ LF_BEREICH_HZ = (66e3, 200e3)                       # LF-Oberwellen (Helfer lini
 ZIP_MUSTER = re.compile(r"^(?P<station>\d+)_(?P<datum>\d{4}-\d{2}-\d{2})\.zip$")
 
 
-@dataclass
-class Berichtsdaten:
+@dataclass(kw_only=True)
+class Berichtsdaten(Messzeitraum):
     station: int
-    tage: list[dt.date]
     zips: dict[dt.date, Path]                       # vorhandene Tagesdateien
     rms: dict[dt.date, Spektren]                    # je Tag, begrenzt auf die benötigten Bereiche
     baender: dict[str, tuple[float, float]]         # Name -> (lo_hz, hi_hz)
     dcf: pd.DataFrame                               # zeit, traeger, rauschen, l152, l275, l915
-    raster_min: int
-    vorhanden: set[dt.datetime]
     geraetebuch: dict | None = None
     einsatz: dict | None = None
     umfeld: list[dict] = field(default_factory=list)  # Umfeld des Standorts laut Einsatz (geraetebuch.umfeld)
-    eingriffe: list = field(default_factory=list)
     protokollstand: str | None = None
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
     traeger: dict[dt.date, dict] = field(default_factory=dict)          # je Tag Kandidaten für Dauerträger
     nachbarn: dict[dt.date, dict] = field(default_factory=dict)         # je Tag Rauschen neben den Bändern (aenderung)
     ergaenzungen: dict[dt.date, Path] = field(default_factory=dict)     # Ergänzungen aus der Gerätedatenbank (Gerätedatei + …)
-    funkbetrieb: list = field(default_factory=list)                     # Sperrzeiten (protokoll.Sperrzeit)
     gesperrt: set[dt.datetime] = field(default_factory=set)             # Messzeitpunkte in einer Sperrzeit
     zeitversatz: list[dict] = field(default_factory=list)               # je Messung Versatz M_Start (Gerätedatenbank)
-    kalibrier_paare: list = field(default_factory=list)                 # [(Tag, Werte der Tagesdatei, der Datenbank)]
-    von_utc: dt.datetime | None = None                                  # Beginn und Ende des Einsatzes, wo sie den
-    bis_utc: dt.datetime | None = None                                  # Zeitraum begrenzen; None = ganze Tage
     ausserhalb: set[dt.datetime] = field(default_factory=set)           # weggelassene Messungen außerhalb des Einsatzes
 
     @property
@@ -68,6 +60,11 @@ class Berichtsdaten:
         """Evaluated period [begin, end): the days, limited by the deployment."""
         anfang = dt.datetime.combine(self.tage[0], dt.time(), dt.timezone.utc)
         return self.von_utc or anfang, self.bis_utc or anfang + dt.timedelta(days=len(self.tage))
+
+    @property
+    def eingabedateien(self) -> list[Path]:
+        """Day files, each followed by its supplement from the device database."""
+        return [p for t in sorted(self.zips) for p in (self.zips[t], self.ergaenzungen.get(t)) if p]
 
     def ausschnitt(self, lo_hz: float, hi_hz: float) -> list[Spektren]:
         return [sp.band(lo_hz, hi_hz) for sp in self.rms.values()]
@@ -169,7 +166,10 @@ def finde_zips(ordner: Path, tage: list[dt.date], station: int | None = None) ->
     return gefunden
 
 
-def band_bereiche(cfg: dict, namen: list[str]) -> dict[str, tuple[float, float]]:
+def band_bereiche(cfg: dict, namen: list[str] | dict[str, tuple[float, float]]) -> dict[str, tuple[float, float]]:
+    """Name -> (lo_hz, hi_hz); eigene Bereiche in dieser Form bleiben, wie sie sind."""
+    if isinstance(namen, dict):
+        return namen
     alle = cfg["bands_khz"]
     unbekannt = [n for n in namen if n not in alle]
     if unbekannt:
@@ -177,7 +177,7 @@ def band_bereiche(cfg: dict, namen: list[str]) -> dict[str, tuple[float, float]]
     return {n: (alle[n][0] * 1e3, alle[n][1] * 1e3) for n in namen}
 
 
-def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str], station: int | None = None,
+def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict[str, tuple[float, float]], station: int | None = None,
          geraetebuch_pfad: Path | None = None, protokoll_pfad: Path | None = None, einsatz: dict | None = None,
          gegenprobe: dict | None = None) -> Berichtsdaten:
     """einsatz: Einsatz aus dem Gerätebuch, zu dem der Zeitraum gehört (Aufteilung im Aufruf); ohne Angabe der Einsatz

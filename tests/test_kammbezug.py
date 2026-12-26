@@ -154,15 +154,16 @@ def test_text_nennt_die_kammlinien_je_band(cfg):
 def test_kommandozeile_findet_die_kaemme_der_dauertraeger(cfg, tmp_path):
     """Called on its own, the helper has to give raster the day files. Without them there is no comb, and every line of a comb
     is reported as a disturber of its own."""
-    from enams.helfer.__main__ import baue_kontext
-    f, linien = 27.0e6 + BIN * np.arange(9800), np.arange(27.02e6, 29.98e6, 61e3)
+    from enams.bericht.kontext import lade
+    f = np.concatenate([70e3 + BIN * np.arange(50), 27.0e6 + BIN * np.arange(9800)])          # with the window of DCF77
+    linien = np.arange(27.02e6, 29.98e6, 61e3)
     werte = np.random.default_rng(5).normal(10, 1, (f.size, 12))
     werte[[np.argmin(np.abs(f - x)) for x in linien]] += 14
     tabelle = pd.DataFrame(werte, index=f, columns=[f"{i // 6:02d}:{i % 6}0" for i in range(12)])
     with zipfile.ZipFile(tmp_path / f"999_{TAG.date()}.zip", "w") as z:
         z.writestr(f"RSFS999_{TAG.date()}_300.csv", tabelle.to_csv(sep=";", decimal=",", float_format="%.2f"))
         z.writestr(f"PSFS999_{TAG.date()}.csv", ";00:00\n")
-    k, _ = baue_kontext("dauertraeger", tmp_path, [TAG.date()], [], dict(cfg, cache={"directory": str(tmp_path / "cache")}))
+    k = lade(tmp_path, [TAG.date()], dict(cfg, cache={"directory": str(tmp_path / "cache")}))
     eigen, kaemme = _aufteilung(pruefe(k))
     assert eigen == [] and [len(x) for x in kaemme.values()] == [((linien >= 28.0e6) & (linien <= 29.7e6)).sum()]
 

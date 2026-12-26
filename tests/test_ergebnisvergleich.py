@@ -20,6 +20,7 @@ from test_muster import BERLIN, STANDORT, UTC, _band, _uebersicht, _zeiten
 from enams import merkmale as mm
 from enams.bericht import daten as daten_mod
 from enams.bericht.erzeugen import analysiere
+from enams.bericht.kontext import aus_daten
 from enams.protokoll import Eingriff
 from enams.quellen.wetter import parse_brightsky
 from enams.referenz import sonnenhoehe
@@ -34,7 +35,7 @@ FEHLT = object()                                                    # stands for
 
 def kw48(cfg):
     """Without weather, interventions and cross-check with the device database; muster covers those."""
-    return analysiere(daten_mod.lade(TESTDATEN, KW48, cfg, cfg["report"]["bands"], 332), cfg, STANDORT, ist_default=False)
+    return analysiere(aus_daten(daten_mod.lade(TESTDATEN, KW48, cfg, cfg["report"]["bands"], 332), cfg, STANDORT))
 
 
 def muster(cfg):
@@ -84,7 +85,7 @@ def muster(cfg):
                    for x, art, nr in zip(schalten, ("eingeschaltet", "ausgeschaltet") * 2, "₁₂₃₄")],
         zeitversatz=[{"messzeit_utc": t, "versatz_mstart_min": 60 if t < zeiten[1000] else 0} for t in zeiten],
         kalibrier_paare=[(tage[8], np.zeros((3, 2)), np.full((3, 2), 0.5))])
-    return analysiere(d, cfg, STANDORT, ist_default=True, wetter=wetter)
+    return analysiere(aus_daten(d, cfg, STANDORT, ist_default=True, wetter=wetter))
 
 
 # ---------- results as JSON ----------

@@ -55,8 +55,8 @@ def _lade(ordner, cfg, einsatz=None, tage=TAGE, **weiteres):
 
 
 def _kontext(d, cfg):
-    from enams.bericht.kennzahlen import kontext
-    return kontext(d, cfg, {"lat": 51.3, "lon": 9.5}, False)
+    from enams.bericht.kontext import aus_daten
+    return aus_daten(d, cfg, {"lat": 51.3, "lon": 9.5})
 
 
 # ---------- Grenzen ----------
@@ -129,9 +129,10 @@ def test_umzug_ist_weder_ereignis_noch_luecke(ordner, cfg):
     """Ohne Einsatz sieht der höhere Rauschboden am Standort A wie ein breitbandiges Ereignis aus. Im Bericht für B fehlt es,
     die Zeit davor gilt nicht als Lücke, und kein Merkmal beginnt vor dem Einsatz, auch keines für ganze Tage."""
     from enams.bericht.erzeugen import analysiere
-    ganz = analysiere(_lade(ordner, cfg), cfg, B, False)
+    from enams.bericht.kontext import aus_daten
+    ganz = analysiere(aus_daten(_lade(ordner, cfg), cfg, B))
     assert [f.spans for f in ganz.merkmale if f.kategorie == "BREITBAND_EREIGNIS"] == [[(t(0), ENDE_A)]]
-    b = analysiere(_lade(ordner, cfg, B), cfg, B, False)
+    b = analysiere(aus_daten(_lade(ordner, cfg, B), cfg, B))
     kategorien = {f.kategorie for f in b.merkmale}
     assert not kategorien & {"BREITBAND_EREIGNIS", "KEINE_MESSDATEN", "SYSTEMATISCHE_LUECKE"} and "BREITBAND_NEIGUNG" in kategorien
     assert min(von for f in b.merkmale for von, _ in f.spans) == BEGINN_B

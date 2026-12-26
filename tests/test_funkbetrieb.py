@@ -196,6 +196,7 @@ def test_lade_und_kontext_maskieren_funkbetrieb(tmp_path, cfg):
     ohne die gesperrten Messungen, Grund Funkbetrieb unter den ungültigen Messungen."""
     from conftest import TESTDATEN, KW48
     from enams.bericht import daten as daten_mod, kennzahlen as kz_mod
+    from enams.bericht.kontext import aus_daten
     from enams.protokoll import oeffne, erfasse, Eingriff
     tag = KW48[2]
     ein = dt.datetime.combine(tag, dt.time(14, 0), UTC)
@@ -211,7 +212,7 @@ def test_lade_und_kontext_maskieren_funkbetrieb(tmp_path, cfg):
     roh = d.rms[tag]
     spalten = [i for i, x in enumerate(roh.zeiten_utc) if x in d.gesperrt]
     assert not np.isnan(roh.werte_dbuvm[:, spalten]).all()                       # Rohdaten für die Diagramme unverändert
-    k = kz_mod.kontext(d, cfg, {"lat": 49.9, "lon": 11.6}, False)
+    k = aus_daten(d, cfg, {"lat": 49.9, "lon": 11.6})
     assert k.gesperrt == d.gesperrt and k.vorhanden == d.vorhanden
     for sp in k.spektren + k.lf + k.uebersicht:
         j = [i for i, x in enumerate(sp.zeiten_utc) if x in d.gesperrt]
