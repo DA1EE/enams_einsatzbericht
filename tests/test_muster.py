@@ -70,7 +70,7 @@ def test_tagesgang_folgt_der_sonne(cfg):
     k.wetter = _wetter(stunden)
     f = tagesgang.pruefe(k)
     assert f[0].schwere == "warnung" and f[0].kennzahlen["r_sonnenschein"] >= 0.4 and "Photovoltaik" in f[0].text
-    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.2.0"
+    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.0"
 
 
 def test_tagesgang_daemmerung_und_raumwelle(cfg):
@@ -100,6 +100,190 @@ def test_tagesgang_feste_uhrzeit(cfg):
     assert [x.kategorie for x in f] == ["WIEDERKEHRENDER_STOERER"]
     assert (f[0].kennzahlen["von"], f[0].kennzahlen["bis"]) == ("18:00", "20:00") and len(f[0].spans) == 4
     assert tagesgang.pruefe(_kontext(cfg, zeiten[:144 * 2], _band(zeiten[:144 * 2], pegel[:144 * 2]))) == []   # zu wenige Tage
+
+
+def _uhr(zeiten, von, bis, hub=6):
+    """Level of a source that runs every day from von to bis (hours of local time, also across midnight)."""
+    ort = [t.astimezone(BERLIN) for t in zeiten]
+    return [10 + hub * ((o.hour + o.minute / 60 - von) % 24 < (bis - von) % 24) for o in ort]
+
+
+def _taeglich(cfg, zeiten, pegel):
+    """Findings of tagesgang with fixed times of day."""
+    from enams.helfer import tagesgang
+    return [f for f in tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel))) if f.kategorie == "WIEDERKEHRENDER_STOERER"]
+
+
+@pytest.mark.parametrize("von, bis", [(21, 0), (0, 3), (22, 2), (23, 6), (8, 20), (6, 19), (17.5, 7), (8, 7)])
+def test_tagesgang_fenster_zu_jeder_uhrzeit(cfg, von, bis):
+    """The day is a ring: up to 0.2.0 windows that touch midnight and windows from 12 h on remained unnoticed."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)                                       # 01:00 local time on the first day
+    f, = _taeglich(cfg, zeiten, _uhr(zeiten, von, bis))
+    kz, uhr = f.kennzahlen, lambda h: f"{int(h):02d}:{round(h % 1 * 60):02d}"          # noqa: E731
+    assert (kz["von"], kz["bis"], kz["tage_aktiv"], kz["tage"], len(f.spans)) == (uhr(von), uhr(bis), 5, 5, 5)
+    assert kz["anstieg_db"] == pytest.approx(6, abs=0.3) and all(ja == n >= 4 for ja, n in (kz["beginn_scharf"], kz["ende_scharf"]))
+    assert (f"(Absenkung {uhr(bis)}–{uhr(von)} Uhr)" in f.text) == ((bis - von) % 24 > 12)
+    assert all(zeiten[0] <= a < b <= zeiten[-1] + dt.timedelta(minutes=10) for a, b in f.spans)   # only measured time
+
+
+def test_tagesgang_fenster_an_einer_taeglichen_messluecke(cfg):
+    """The day files of the device lack the last hour (23:00 UTC). A window across the gap is found; one that ends there is
+    proven by its beginning alone."""
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 5) if t.hour != 23]
+    ueber, = _taeglich(cfg, zeiten, _uhr(zeiten, 22, 6))
+    assert (ueber.kennzahlen["von"], ueber.kennzahlen["bis"]) == ("22:00", "06:00")
+    assert ueber.text.endswith("mit scharfen Kanten (Beginn 4 von 4, Ende 5 von 5)")    # first beginning before, last end after the data
+    am_rand, = _taeglich(cfg, zeiten, _uhr(zeiten, 20.5, 0))
+    assert (am_rand.kennzahlen["von"], am_rand.kennzahlen["bis"], am_rand.kennzahlen["ende_scharf"]) == ("20:30", "00:00", [0, 0])
+    assert am_rand.text.endswith("mit scharfen Kanten (Beginn 5 von 5, Ende wegen einer Messlücke nicht prüfbar)")
+
+
+def test_tagesgang_wechselnde_zeiten_und_untaetige_tage(cfg):
+    """A source that people switch: times vary by 80 minutes, off on two of seven days. In the mean profile the edges are blurred
+    (up to 0.2.0 no finding); the time ranges cover only the days on which it ran. Each day is compared with the pauses before
+    and after, so it does not matter that the whole band is 5 dB higher from noon of the fourth day on."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 7)
+    an = {23: (19.5, 22.5), 24: (20.5, 23.5), 25: (19.33, 23.0), 27: (20.0, 22.33), 29: (20.67, 23.67)}
+    ort = [t.astimezone(BERLIN) for t in zeiten]
+    pegel = [10 + 5 * ((o.day, o.hour) >= (26, 12)) + 6 * (o.day in an and an[o.day][0] <= o.hour + o.minute / 60 < an[o.day][1]) for o in ort]
+    f, = _taeglich(cfg, zeiten, pegel)
+    assert (f.kennzahlen["tage_aktiv"], f.kennzahlen["tage"]) == (5, 7) and "an 5 von 7 Tagen" in f.text
+    assert [a.astimezone(BERLIN).day for a, _ in f.spans] == sorted(an) and "nicht_ausgewertet" not in f.kennzahlen
+
+
+@pytest.mark.parametrize("paare", [((6, 12), (18, 0)), ((6, 14), (16, 1)), ((6, 8), (10, 12), (14, 16))])
+def test_tagesgang_mehrere_fenster_am_tag(cfg, paare):
+    """The windows are separate even if the pause between them is shorter than they are, and each one is compared with the
+    pauses alone, not with the other windows."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    funde = _taeglich(cfg, zeiten, np.max([_uhr(zeiten, *paar) for paar in paare], axis=0))
+    assert [(f.kennzahlen["von"], f.kennzahlen["bis"], f.kennzahlen["tage_aktiv"]) for f in funde] == [
+        (f"{a:02d}:00", f"{b:02d}:00", 5) for a, b in paare]
+
+
+@pytest.mark.parametrize("teile, von, bis", [
+    (((18, 22, 12), (22, 0, 4)), "18:00", "22:00"),                      # a weaker source right after it
+    (((12, 12.3, 20), (14.3, 19.3, 6)), "14:20", "19:20"),               # a short burst two hours before it
+    (((20, 0, 12), (0, 4, 8), (4, 12, 12)), "20:00", "12:00"),           # less strong for some time, but not off
+], ids=["schulter", "kurzer_stoss", "schwankung"])
+def test_tagesgang_grenzen_des_fensters(cfg, teile, von, bis):
+    """What is not part of the window, and what is no pause: there the level drops by at least half of the height."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)
+    f, = _taeglich(cfg, zeiten, np.max([_uhr(zeiten, *teil) for teil in teile], axis=0))
+    assert (f.kennzahlen["von"], f.kennzahlen["bis"]) == (von, bis)
+
+
+@pytest.mark.parametrize("tage, hub", [
+    (7, lambda o, h: 6 * (o.day in (23, 25, 27, 29) and 18 <= h < 20)),                              # on four of seven days
+    (3, lambda o, h: 6 * (o.day != 24 and 18 <= h < 20)),                                            # on two days
+    (5, lambda o, h: 6 * (18 <= h < 18.3)),                                                          # for 20 minutes
+    (5, lambda o, h: 8 * float(np.interp((h - 12) % 24, (5, 5.8, 18, 18.8), (0, 1, 1, 0)))),         # rises within 50 minutes
+    (5, lambda o, h: 6 * (17 <= h < 21) if o.day == 23 or min(abs(h - 17), abs(h - 21)) > 0.6 else None),   # edges in gaps
+], ids=["selten", "zwei_tage", "kurz", "allmaehlich", "kanten_in_luecken"])
+def test_tagesgang_kein_taegliches_fenster(cfg, tage, hub):
+    ort = [t.astimezone(BERLIN) for t in _zeiten(dt.date(2026, 11, 23), tage)]
+    pegel = {o.astimezone(UTC): hub(o, o.hour + o.minute / 60) for o in ort}
+    pegel = {t: 10 + x for t, x in pegel.items() if x is not None}
+    assert _taeglich(cfg, list(pegel), list(pegel.values())) == []
+
+
+def test_tagesgang_angebrochene_tage_verzerren_das_profil_nicht(cfg):
+    """Three whole days and three of which only the hours around the window are measured: their median lies between both
+    levels, in the mean profile the window would be 4.5 dB high instead of 6 dB."""
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 6) if (o := t.astimezone(BERLIN)).day < 26 or 17 <= o.hour < 21]
+    f, = _taeglich(cfg, zeiten, _uhr(zeiten, 18, 20))
+    assert f.kennzahlen["anstieg_db"] == pytest.approx(6, abs=0.3)
+
+
+def test_tagesgang_kanten_nur_in_der_richtigen_richtung():
+    """A window that begins where the source switches off and ends where it switches on has no sharp edges."""
+    from enams.helfer import tagesgang
+    from enams.zeitreihen import Bandreihe
+    zeiten = _zeiten(dt.date(2026, 11, 23), 3)
+    r = Bandreihe("80 m", 3.5e6, 3.8e6, zeiten, np.array(_uhr(zeiten, 20, 6), float))
+    for von, dauer, scharf in ((20, 10, True), (6, 14, False)):
+        tage = tagesgang.vorkommen(r, dt.time(von), dt.timedelta(hours=dauer), 6.0, np.ones(len(zeiten), bool), BERLIN,
+                                   dt.timedelta(minutes=10), tagesgang.STANDARD)
+        assert {v[kante] for v in tage for kante in ("beginn", "ende")} - {None} == {scharf}
+
+
+def test_tagesgang_nur_der_beginn_ist_puenktlich(cfg):
+    """As on 80 m in week 48: on every evening at the same time, off when people go to bed. Beginning and end count together."""
+    zeiten = _zeiten(dt.date(2026, 11, 23), 7)
+    ende, ort = (22, 24.5, 22.33, 25, 23.33, 23.5, 21.5), [t.astimezone(BERLIN) for t in zeiten]
+    pegel = [10 + 6 * (19.33 <= o.hour + o.minute / 60 < ende[min(o.day - 23, 6)] or o.hour + 24 + o.minute / 60 < ende[max(o.day - 24, 0)] and o.day > 23)
+             for o in ort]
+    f, = _taeglich(cfg, zeiten, pegel)
+    beginn, ende = f.kennzahlen["beginn_scharf"], f.kennzahlen["ende_scharf"]
+    assert f.kennzahlen["von"] == "19:20" and beginn == [7, 7] and ende[0] / ende[1] < 0.6 and f.kennzahlen["tage_aktiv"] == 7
+
+
+def test_tagesgang_fenster_ueber_die_zeitumstellung(cfg):
+    """The timer follows the clock: in the night of 2026-10-25 the window from 23:00 to 06:00 lasts eight hours."""
+    zeiten = _zeiten(dt.date(2026, 10, 23), 5)
+    f, = _taeglich(cfg, zeiten, _uhr(zeiten, 23, 6))
+    assert (f.kennzahlen["von"], f.kennzahlen["bis"]) == ("23:00", "06:00")
+    assert [(a.hour, b.hour) for a, b in f.spans] == [(0, 4), (21, 4), (21, 5), (22, 5), (22, 5)]
+
+
+def test_tagesgang_beleuchtung_nur_einmal(cfg):
+    """Lighting from sunset on: until a fixed time of the morning it is a finding of the dusk alone, not a window as well; a
+    source around noon in the same band is one of its own. Until 23:00 the light is mostly off at night: no dusk-to-dawn
+    source, but a window."""
+    from enams.helfer import tagesgang
+    zeiten = _zeiten(dt.date(2026, 11, 23), 5)                                       # sunset 16:22 local time
+    for paare, kategorien in ((((16.5, 6),), ["DAEMMERUNGSSTOERER"]), (((16.5, 23),), ["WIEDERKEHRENDER_STOERER"]),
+                              (((16.5, 6), (10, 12)), ["DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"])):
+        pegel = np.max([_uhr(zeiten, *paar) for paar in paare], axis=0)
+        funde = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, pegel)))
+        assert [f.kategorie for f in funde] == kategorien
+    assert (funde[1].kennzahlen["von"], funde[1].kennzahlen["bis"]) == ("10:00", "12:00")
+
+
+@pytest.mark.parametrize("sonne, hub, schwere, text", [
+    ((5, 3, 4, 2, 1), (8, 12, 10, 6, 4), "info", "nicht nachweisbar stärker (r = 0,60 mit der Sonnenscheindauer an 5 Tagen, p = 0,175)"),
+    ((1, 2, 3, 4), (4, 6, 8, 10), "warnung", "stärker (r = 1,00 mit der Sonnenscheindauer an 4 Tagen, p = 0,042)"),
+    ((8, 8, 7, 6, 4, 2, 1, 0, 0, 2), (11, 12, 12, 11, 10, 8, 6, 5, 4, 4), "info", "nicht nachweisbar stärker (r = 0,88 mit"),
+], ids=["zufall", "belegt", "ein_wetterwechsel"])
+def test_tagesgang_photovoltaik_nicht_aus_zufall(cfg, sonne, hub, schwere, text):
+    """Hours of sunshine and height of the daily rise. Five days in nearly the same order: one of six random orders fits as well
+    (up to 0.2.0 r ≥ 0.4 was enough). Four days in the same order are significant. A single change of the weather within ten
+    days counts like a single comparison, however well both match."""
+    from enams.helfer import tagesgang
+    from enams.referenz import sonnenhoehe
+    zeiten = _zeiten(dt.date(2026, 11, 20), len(hub))
+    pegel = [10 + hub[t.day - 20] * max(np.sin(np.radians(sonnenhoehe(t, 49.9, 11.6))), 0) / 0.33 for t in zeiten]
+    wetter = _wetter([{"zeit": t, "sonnenschein": 60 * (8 <= t.hour < 8 + sonne[t.day - 20])} for t in zeiten[::6]])
+    k = _kontext(cfg, zeiten, _band(zeiten, pegel), wetter=wetter)
+    f, = tagesgang.pruefe(k)
+    assert (f.kategorie, f.schwere) == ("SOLAR_WECHSELRICHTER", schwere) and text in f.text
+    assert ("Photovoltaik" in f.text) == (schwere == "warnung")
+    assert tagesgang.pruefe(k, min_r_irradiance=1.01)[0].schwere == "info"               # the strength counts as well
+
+
+def test_rangtest_exakt_und_genaehert():
+    """Few values: share of all orders (table values of Spearman's rank correlation). More values: like scipy, but with fewer
+    independent values if both series change slowly."""
+    from scipy.stats import spearmanr
+    from enams.zeitreihen import rangtest
+    tag, tage = dt.timedelta(days=1), _zeiten(dt.date(2026, 11, 1), 60)[::144]
+    eins = lambda x, y: rangtest(tage[:len(x)], np.array(x), np.array(y), 3, tag, nur_gleichsinnig=True)   # noqa: E731
+    assert [round(eins(range(len(y)), y)["p"], 4) for y in ([1, 2, 3, 4], [1, 2, 3, 5, 4], [1, 3, 2, 5, 4], [4, 3, 2, 1])] == [
+        0.0417, 0.0417, 0.0667, 1.0]                                                     # r = 1, 0.9, 0.8, −1
+    assert eins([0, 0, 0, 5], [1, 2, 3, 4])["p"] == 0.25                                   # sunshine only on the best of four days
+    assert rangtest(tage[:4], np.arange(4), np.arange(4), 3, tag)["p"] == pytest.approx(2 / 24)    # both directions
+    assert eins([3, 3, 3, 3], [1, 2, 3, 4]) is None
+    rng = np.random.default_rng(1)
+    x = rng.normal(size=60)
+    y = x + rng.normal(0, 3, 60)
+    ohne = rangtest(tage, x, y, 0, tag)
+    assert ohne["n_eff"] == 60 and ohne["p"] == pytest.approx(spearmanr(x, y).pvalue)
+    for richtung in ("greater", "less"):                                                 # one-sided
+        e = rangtest(tage, x, y if richtung == "greater" else -y, 0, tag, nur_gleichsinnig=True)
+        assert e["p"] == pytest.approx(spearmanr(x, y, alternative=richtung).pvalue)
+    x, y = _glatt(rng, 60, 8), _glatt(rng, 60, 8)
+    e = rangtest(tage, x, y, 7, tag)
+    assert e["n_eff"] < 30 and e["p"] > spearmanr(x, y).pvalue
 
 
 # ---------- wochengang (M6, F8) ----------

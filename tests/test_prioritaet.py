@@ -179,7 +179,7 @@ def test_neigung_nennt_nicht_ausgewertete_tage(cfg):
 
 def test_tagesgang_nennt_nicht_ausgewertete_tage_und_naechte(cfg):
     """Day 24 has six hours of data. Photovoltaics: the helper says nothing about this day. Lighting: nothing about the night that
-    begins on it, nor about the one before the first day, whose switching on nobody measured."""
+    begins on it, nor about the one before the first day, whose switching on nobody measured. Timer: nothing about the evening."""
     from enams.helfer import tagesgang
     from enams.merkmale import ohne_urteil
     from enams.referenz import sonnenhoehe, sonnenzeiten_utc
@@ -196,6 +196,11 @@ def test_tagesgang_nennt_nicht_ausgewertete_tage_und_naechte(cfg):
     f, = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, licht)))
     assert f.kategorie == "DAEMMERUNGSSTOERER"
     assert f.spans == [nacht(tag) for tag in (23, 25, 26, 27)] and ohne_urteil(f) == [nacht(22), nacht(24)]
+
+    f, = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, [16 if t.hour in (17, 18) else 10 for t in zeiten])))
+    abend = {tag: (dt.datetime(2026, 11, tag, 17, tzinfo=UTC), dt.datetime(2026, 11, tag, 19, tzinfo=UTC)) for tag in range(23, 28)}
+    assert f.kategorie == "WIEDERKEHRENDER_STOERER" and (f.kennzahlen["tage_aktiv"], f.kennzahlen["tage"]) == (4, 4)
+    assert f.spans == [abend[tag] for tag in (23, 25, 26, 27)] and ohne_urteil(f) == [abend[24]]
 
 
 # ---------- report and language model ----------

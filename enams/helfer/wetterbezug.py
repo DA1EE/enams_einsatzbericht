@@ -15,7 +15,8 @@ eine Stunde zu spät; kurze Schauer blieben dadurch unbemerkt.
 Absicherung gegen Zufallsbefunde (ab 0.2.0): Aufeinanderfolgende Stunden sind nicht unabhängig, und je Bericht laufen
 viele Tests (Bänder × Wettergrößen). Deshalb
 1. p-Wert je Test aus der effektiven Stichprobengröße N_eff = N / (1 + 2 Σₖ (1 − k/N) ρx(k) ρy(k)), k = 1 … highpass_h
-   Stunden (Pyper & Peterman 1998), ρx, ρy = Autokorrelation der beiden Rangreihen; t = r · √((N_eff − 2) / (1 − r²)).
+   Stunden (Pyper & Peterman 1998), ρx, ρy = Autokorrelation der beiden Rangreihen; t = r · √((N_eff − 2) / (1 − r²))
+   (zeitreihen.rangtest, derselbe Test wie in tagesgang).
    Nur der Abstand von einer Stunde (Bretherton et al. 1999) reicht nicht: Auf unabhängigen Zufallsreihen über 2 Tage
    ergäbe das in 20 % der Tests p < 0,05 statt 5 %; mit der Summe bis 24 h sind es 2–6 % (2 bis 14 Tage).
 2. Benjamini-Hochberg über alle Tests des Laufs: Ein Befund braucht q ≤ max_q und außerdem die Mindeststärke
@@ -29,7 +30,7 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from .. import merkmale as mm
-from ..zeitreihen import bandpegel, basislinie, nanmedian, z
+from ..zeitreihen import bandpegel, basislinie, rangtest, z
 from . import helfer
 
 STANDARD = {"min_r": 0.5, "min_hours": 48, "rain_threshold_db": 3.0, "min_rain_hours": 6, "highpass_h": 24, "max_q": 0.05}
@@ -67,43 +68,6 @@ def wetter_residuen(stunden: list[dict], groesse: str) -> dict[dt.datetime, floa
         je_stunde.setdefault(t.hour, []).append(float(v))
     med = {h: float(np.median(v)) for h, v in je_stunde.items()}
     return {t: float(v) - med[t.hour] for t, v in werte}
-
-
-def _acf(t: list[dt.datetime], x: np.ndarray, k: int) -> float:
-    """Autokorrelation bei k Stunden Abstand (nur Paare, deren Zeitabstand genau k Stunden ist)."""
-    index = {s: i for i, s in enumerate(t)}
-    j = [(i, index[s + dt.timedelta(hours=k)]) for i, s in enumerate(t) if s + dt.timedelta(hours=k) in index]
-    if len(j) < 3:
-        return 0.0
-    a, b = x[[i for i, _ in j]], x[[i for _, i in j]]
-    if np.std(a) == 0 or np.std(b) == 0:
-        return 0.0
-    return float(np.corrcoef(a, b)[0, 1])
-
-
-def n_effektiv(t: list[dt.datetime], rx: np.ndarray, ry: np.ndarray, max_abstand_h: int) -> float:
-    """Effektive Stichprobengröße N / (1 + 2 Σ (1 − k/N) ρx(k) ρy(k)), k = 1 … max_abstand_h (höchstens N)."""
-    n = len(t)
-    s = sum((1 - k / n) * _acf(t, rx, k) * _acf(t, ry, k) for k in range(1, min(max_abstand_h, n - 1) + 1))
-    nenner = 1 + 2 * s
-    return float(n if nenner <= 0 else min(n, n / nenner))
-
-
-def rangtest(t: list[dt.datetime], x: np.ndarray, y: np.ndarray, max_abstand_h: int) -> dict | None:
-    """Rangkorrelation r, effektive Stichprobengröße und zweiseitiger p-Wert; None = nicht bestimmbar."""
-    from scipy.stats import rankdata, t as student
-    if np.std(x) == 0 or np.std(y) == 0:
-        return None
-    rx, ry = rankdata(x), rankdata(y)
-    r = float(np.corrcoef(rx, ry)[0, 1])
-    n_eff = n_effektiv(t, rx, ry, max_abstand_h)
-    if n_eff <= 3:
-        p = 1.0
-    elif abs(r) >= 1:
-        p = 0.0
-    else:
-        p = float(2 * student.sf(abs(r) * np.sqrt((n_eff - 2) / (1 - r * r)), n_eff - 2))
-    return {"r": r, "n_eff": n_eff, "p": p}
 
 
 def bezug(pegel: dict[dt.datetime, float], stunden: list[dict], p: dict) -> list[dict]:
@@ -163,7 +127,7 @@ def _q_text(q: float) -> str:
     return "q < 0,001" if q < 0.001 else f"q = {z(q, 3)}"
 
 
-@helfer("wetterbezug", "0.3.0", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
+@helfer("wetterbezug", "0.3.1", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
         "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wetterbezug", {}).items() if x in STANDARD}, **parameter}

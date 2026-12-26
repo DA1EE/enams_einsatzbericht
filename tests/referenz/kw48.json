@@ -5,7 +5,7 @@
     "erwartet": 1008,
     "merkmale_je_schwere": {
       "fehler": 1,
-      "warnung": 48,
+      "warnung": 49,
       "info": 29
     },
     "dcf": {
@@ -33,9 +33,9 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 10.54733,
     "einordnung_geraetebuch": null,
-    "stoerer": 48,
+    "stoerer": 49,
     "ungueltig": [{"grund": "Gerätefehler", "merkmale": ["GERAETEFEHLER_PEGELEINBRUCH 2026-11-27 07:10"], "messungen": 3, "zeitbereiche": ["2026-11-27 07:10–07:40"]}],
-    "stoerbilder": 18,
+    "stoerbilder": 19,
     "unvollstaendige_tage": []
   },
   "nicht_geprueft": {
@@ -753,6 +753,15 @@
       "schwere": "warnung",
       "helfer": "luecken",
       "gliederung": []
+    },
+    "WIEDERKEHRENDER_STOERER 2026-11-23 18:20 3,500–3,800 MHz": {
+      "text": "80 m: täglich 19:20–23:50 Uhr Ortszeit um 4,4 dB höher als in der übrigen Zeit, an 7 von 7 Tagen, mit scharfen Kanten (Beginn 7 von 7, Ende wegen einer Messlücke nicht prüfbar)",
+      "spans": ["2026-11-23 18:20–22:50", "2026-11-24 18:20–22:50", "2026-11-25 18:20–22:50", "2026-11-26 18:20–22:50", "2026-11-27 18:20–22:50", "2026-11-28 18:20–22:50", "2026-11-29 18:20–22:50"],
+      "kennzahlen": {"band": "80 m", "von_mhz": 3.5, "bis_mhz": 3.8, "von": "19:20", "bis": "23:50", "zeitzone": "Europe/Berlin", "anstieg_db": 4.4, "tage_aktiv": 7, "tage": 7, "beginn_scharf": [7, 7], "ende_scharf": [0, 0]},
+      "typ": "Wiederkehrend zu festen Uhrzeiten",
+      "schwere": "warnung",
+      "helfer": "tagesgang",
+      "gliederung": [{"text": "80 m: täglich 19:20–23:50 Uhr Ortszeit", "unter": []}, {"text": "4,4 dB höher als in der übrigen Zeit, mit scharfen Kanten (Beginn 7 von 7, Ende wegen einer Messlücke nicht prüfbar)", "unter": []}, {"text": "an 7 von 7 Tagen", "unter": []}]
     }
   },
   "stoerbilder": {
@@ -1043,6 +1052,22 @@
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
       "hoehe_db": 13.0
+    },
+    "WIEDERKEHRENDER_STOERER 2026-11-23 18:20 3,500–3,800 MHz": {
+      "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-23 18:20 3,500–3,800 MHz"],
+      "hauptkategorie": "WIEDERKEHRENDER_STOERER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 189,
+      "dauer_h": 31.5,
+      "aktiv_prozent": 21,
+      "vergleichbar_prozent": 47,
+      "lange_aktiv": true,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null,
+      "hoehe_db": null
     }
   }
 }

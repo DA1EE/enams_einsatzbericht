@@ -287,10 +287,12 @@
     "min_days": 3,
     "min_r_sun": 0.7,
     "min_r_irradiance": 0.4,
+    "max_p_irradiance": 0.05,
     "twilight_tolerance_min": 45,
     "min_fraction_days": 0.6,
     "min_steepness": 0.4,
     "min_duration_min": 60,
+    "edge_tolerance_min": 60,
     "timezone": "Europe/Berlin"
   },
   "wochengang": {

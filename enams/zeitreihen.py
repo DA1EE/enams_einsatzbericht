@@ -6,6 +6,7 @@
   ab_khz ausgeblendet.
 - robuste Kennwerte (MAD) und Zeitbereiche aus aufeinanderfolgenden Messungen.
 - ganze_tage(): welche Tage die Helfer beurteilen, die ganze Tage auswerten, und welche nicht.
+- rangtest(): hängen zwei Reihen zusammen, mehr als der Zufall erwarten lässt?
 
 Nur Messdaten, keine KI. Änderungen hier wirken auf mehrere Helfer: deren Versionen gemeinsam prüfen.
 """
@@ -14,10 +15,12 @@ import datetime as dt, warnings
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import permutations
 import numpy as np
 from .referenz import db_ueber_rural
 
 UTC = dt.timezone.utc
+EXAKT_BIS = 8                                       # rangtest: bis zu so vielen Wertepaaren alle Vertauschungen (8! = 40320)
 # Rundfunkbänder (kHz) – dort liegen Sender dicht an dicht, sie werden für Rauschanalysen ausgeblendet
 RUNDFUNK_KHZ = [(148, 284), (522, 1611), (2300, 2495), (3200, 3400), (3900, 4000), (4750, 5060), (5900, 6200),
                 (7200, 7450), (9400, 9900), (11600, 12100), (13570, 13870), (15100, 15800), (17480, 17900),
@@ -113,6 +116,51 @@ def ganze_tage(zeiten: Iterable[dt.datetime], raster_min: int) -> tuple[list[dt.
 def tagesbereiche(tage: Iterable[dt.date]) -> list[tuple[dt.datetime, dt.datetime]]:
     """Time ranges of whole UTC days; consecutive days form one range."""
     return zeitbereiche([dt.datetime.combine(d, dt.time(), UTC) for d in tage], dt.timedelta(days=1), 0)
+
+
+def _acf(t: list[dt.datetime], x: np.ndarray, abstand: dt.timedelta) -> float:
+    """Autokorrelation bei diesem Abstand (nur Paare, deren Zeitabstand genau so groß ist)."""
+    index = {s: i for i, s in enumerate(t)}
+    j = [(i, index[s + abstand]) for i, s in enumerate(t) if s + abstand in index]
+    if len(j) < 3:
+        return 0.0
+    a, b = x[[i for i, _ in j]], x[[i for _, i in j]]
+    if np.std(a) == 0 or np.std(b) == 0:
+        return 0.0
+    return float(np.corrcoef(a, b)[0, 1])
+
+
+def n_effektiv(t: list[dt.datetime], rx: np.ndarray, ry: np.ndarray, max_abstand: int, schritt: dt.timedelta) -> float:
+    """Effektive Stichprobengröße N / (1 + 2 Σ (1 − k/N) ρx(k) ρy(k)), k = 1 … max_abstand Schritte (höchstens N)."""
+    n = len(t)
+    s = sum((1 - k / n) * _acf(t, rx, k * schritt) * _acf(t, ry, k * schritt) for k in range(1, min(max_abstand, n - 1) + 1))
+    nenner = 1 + 2 * s
+    return float(n if nenner <= 0 else min(n, n / nenner))
+
+
+def rangtest(t: list[dt.datetime], x: np.ndarray, y: np.ndarray, max_abstand: int, schritt: dt.timedelta = dt.timedelta(hours=1),
+             nur_gleichsinnig: bool = False) -> dict | None:
+    """Rangkorrelation r, effektive Stichprobengröße und p-Wert; None = nicht bestimmbar. Bis EXAKT_BIS Wertepaare ist der
+    p-Wert exakt: Anteil aller Vertauschungen mit mindestens so großem r, Gleichstände eingeschlossen. Darüber folgt er mit der
+    t-Verteilung aus der effektiven Stichprobengröße, weil aufeinanderfolgende Werte (Abstand schritt, bis max_abstand Schritte)
+    voneinander abhängen. Zweiseitig; nur_gleichsinnig: einseitig, wenn nur r > 0 als Zusammenhang zählt."""
+    from scipy.stats import rankdata, t as student
+    if np.std(x) == 0 or np.std(y) == 0:
+        return None
+    n = len(t)
+    rx, ry = rankdata(x) - (n + 1) / 2, rankdata(y) - (n + 1) / 2
+    r = float(np.corrcoef(rx, ry)[0, 1])
+    if n <= EXAKT_BIS:
+        n_eff, alle, hier = float(n), np.array(list(permutations(ry))) @ rx, ry @ rx           # proportional zu r
+        p = float(np.mean(alle >= hier - 1e-9 if nur_gleichsinnig else np.abs(alle) >= abs(hier) - 1e-9))
+    else:
+        n_eff = n_effektiv(t, rx, ry, max_abstand, schritt)
+        if n_eff <= 3:
+            p = 1.0
+        else:
+            wert = (r if nur_gleichsinnig else abs(r)) * np.sqrt((n_eff - 2) / max(1 - r * r, 1e-12))
+            p = float((1 if nur_gleichsinnig else 2) * student.sf(wert, n_eff - 2))
+    return {"r": r, "n_eff": n_eff, "p": p}
 
 
 @dataclass

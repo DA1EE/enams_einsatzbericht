@@ -7,15 +7,18 @@ beschreibung: >-
   Derselbe Störer tritt an mehreren Tagen zu ähnlicher Uhrzeit und auf ähnlichen Frequenzen auf.
   Das Muster ist der wichtigste Hinweis auf die Quelle: tägliche Zeiten deuten auf Zeitschaltuhren
   oder Gewohnheiten, Wochentagsmuster auf Arbeits- oder Betriebszeiten. Die Kategorie verknüpft
-  einzelne Vorkommen anderer Störer-Kategorien über die Zeit.
+  einzelne Vorkommen anderer Störer-Kategorien über die Zeit. Nachts steigt das Rauschen der unteren
+  Bänder jeden Tag auch ohne Störer, aber allmählich; ein Störer schaltet mit einer scharfen Kante.
 merkmale:
-  - gleiche Frequenzlage an mindestens zwei Tagen
-  - Beginn innerhalb eines Zeitfensters von etwa einer Stunde
+  - gleiche Frequenzlage und Uhrzeit an mindestens drei Tagen und an den meisten Tagen des Zeitraums
+  - Beginn oder Ende als scharfe Kante, höchstens eine Stunde von der üblichen Uhrzeit entfernt
 ursachen:
   - Zeitschaltuhren, Betriebszeiten, Gewohnheiten der Anwohner
 abgrenzung:
   - kategorie: SYSTEMATISCHE_LUECKE
     unterschied: dort fehlen Daten, hier sind erhöhte Pegel gemessen
+  - kategorie: DAEMMERUNGSSTOERER
+    unterschied: dort beginnt die Störung mit dem Sonnenuntergang, hier jeden Tag zur selben Uhrzeit
 massnahmen:
   - Muster im Bericht mit Wochentagen und Uhrzeiten nennen
 erkennung:
@@ -23,11 +26,15 @@ erkennung:
   helfer: tagesgang
   status: umgesetzt
   verfahren: >-
-    Je Band Pegel relativ zum Tagesmedian; Ortszeit-Fenster, in denen er an mindestens 60 % der Tage (mindestens 3)
-    um 3 dB oder mehr höher liegt, mindestens 60 Minuten lang und mit scharfen Kanten im mittleren Tagesprofil.
-    Fenster, die dem Sonnenstand folgen, meldet SOLAR_WECHSELRICHTER bzw. DAEMMERUNGSSTOERER.
-  parameter: [tagesgang.threshold_db, tagesgang.min_fraction_days, tagesgang.min_duration_min, tagesgang.timezone]
-  liefert: [Band, Uhrzeitfenster in Ortszeit, Anstieg in dB, Anteil der Tage]
+    Je Band das mittlere Tagesprofil in Ortszeit, als Ring über Mitternacht hinweg: gesucht ist das Fenster, das sich
+    am deutlichsten abhebt, danach das nächste. Es liegt mindestens 3 dB über den Pausen; Fenster und Pausen
+    dauern mindestens 60 Minuten. Geprüft wird an jedem einzelnen Tag: Der Pegel ist an mindestens 60 % der Tage
+    (mindestens 3) im Fenster höher, und von Beginn und Ende sind zusammen mindestens 60 % scharfe Kanten, höchstens
+    60 Minuten neben der üblichen Uhrzeit. Fenster, die dem Sonnenstand folgen, meldet SOLAR_WECHSELRICHTER bzw.
+    DAEMMERUNGSSTOERER.
+  parameter: [tagesgang.threshold_db, tagesgang.min_days, tagesgang.min_fraction_days, tagesgang.min_duration_min,
+              tagesgang.edge_tolerance_min, tagesgang.timezone]
+  liefert: [Band, Uhrzeitfenster in Ortszeit, Anstieg in dB, Anzahl aktiver Tage, scharfe Kanten bei Beginn und Ende]
 beispiele: []
-version: 3
-geaendert: 2026-12-05
+version: 4
+geaendert: 2026-12-26

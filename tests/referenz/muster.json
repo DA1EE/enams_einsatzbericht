@@ -5,7 +5,7 @@
     "erwartet": 1440,
     "merkmale_je_schwere": {
       "fehler": 1,
-      "warnung": 12,
+      "warnung": 13,
       "info": 13
     },
     "dcf": {
@@ -33,7 +33,7 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 24.05091,
     "einordnung_geraetebuch": null,
-    "stoerer": 16,
+    "stoerer": 17,
     "ungueltig": [{"grund": "Kalibrierung", "merkmale": ["KALIBRIERABWEICHUNG 2026-11-28 00:00"], "messungen": 144, "zeitbereiche": ["2026-11-28 00:00–2026-11-29 00:00"]}],
     "stoerbilder": 12,
     "unvollstaendige_tage": []
@@ -225,13 +225,13 @@
       "gliederung": []
     },
     "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz": {
-      "text": "3,50–3,51 MHz: Pegel tagsüber 4,7 dB über nachts und folgt dem Sonnenstand (r = 0,96); an sonnigen Tagen stärker (r = 0,99 mit der Sonnenscheindauer) – Hinweis auf Photovoltaik",
+      "text": "3,50–3,51 MHz: Pegel tagsüber 4,7 dB über nachts und folgt dem Sonnenstand (r = 0,96); an sonnigen Tagen stärker (r = 0,99 mit der Sonnenscheindauer an 10 Tagen, p < 0,001) – Hinweis auf Photovoltaik",
       "spans": ["2026-11-20 06:33–15:25", "2026-11-21 06:34–15:24", "2026-11-22 06:36–15:23", "2026-11-23 06:37–15:22", "2026-11-24 06:39–15:21", "2026-11-25 06:40–15:20", "2026-11-26 06:42–15:20", "2026-11-27 06:43–15:19", "2026-11-28 06:45–15:18", "2026-11-29 06:46–15:17"],
-      "kennzahlen": {"band": "3,50–3,51 MHz", "von_mhz": 3.5, "bis_mhz": 3.509, "tag_minus_nacht_db": 4.7, "r_sonne": 0.96, "r_sonnenschein": 0.99, "tage": 10, "tage_mit_anstieg": ["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"]},
+      "kennzahlen": {"band": "3,50–3,51 MHz", "von_mhz": 3.5, "bis_mhz": 3.509, "tag_minus_nacht_db": 4.7, "r_sonne": 0.96, "r_sonnenschein": 0.99, "p_sonnenschein": 0.0, "tage_sonnenschein": 10, "tage": 10, "tage_mit_anstieg": ["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"]},
       "typ": "Tagesgang Sonne",
       "schwere": "warnung",
       "helfer": "tagesgang",
-      "gliederung": [{"text": "3,50–3,51 MHz: Pegel tagsüber 4,7 dB über nachts", "unter": []}, {"text": "folgt dem Sonnenstand (r = 0,96)", "unter": []}, {"text": "an sonnigen Tagen stärker (r = 0,99 mit der Sonnenscheindauer)", "unter": ["Hinweis auf Photovoltaik"]}]
+      "gliederung": [{"text": "3,50–3,51 MHz: Pegel tagsüber 4,7 dB über nachts", "unter": []}, {"text": "folgt dem Sonnenstand (r = 0,96)", "unter": []}, {"text": "an sonnigen Tagen stärker (r = 0,99 mit der Sonnenscheindauer an 10 Tagen, p < 0,001)", "unter": ["Hinweis auf Photovoltaik"]}]
     },
     "STANDORT_UNBEKANNT 2026-11-20 00:00": {
       "text": "Keine Standortdaten – Sonnenstand und Wetter für Ersatzstandort Test",
@@ -261,22 +261,31 @@
       "gliederung": [{"text": "24,89–24,90 MHz: Pegel hängt mit dem Wetter zusammen:", "unter": ["bei Regen 5,0 dB höher (27 h Regen, q < 0,001)"]}, {"text": "Wetter am Einsatzort geschätzt", "unter": []}]
     },
     "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz": {
-      "text": "1,81–1,82 MHz: täglich 07:00–17:00 Uhr Ortszeit um 4,9 dB über dem Tagesmedian, an mindestens 60 % von 10 Tagen, mit scharfen Kanten",
-      "spans": ["2026-11-20 06:00–16:00", "2026-11-21 06:00–16:00", "2026-11-22 06:00–16:00", "2026-11-23 06:00–16:00", "2026-11-24 06:00–16:00", "2026-11-25 06:00–16:00", "2026-11-26 06:00–16:00", "2026-11-27 06:00–16:00", "2026-11-28 06:00–16:00", "2026-11-29 06:00–16:00"],
-      "kennzahlen": {"band": "1,81–1,82 MHz", "von_mhz": 1.81, "bis_mhz": 1.819, "von": "07:00", "bis": "17:00", "anstieg_db": 4.9, "anteil_tage": 0.6, "tage": 10, "zeitzone": "Europe/Berlin"},
+      "text": "1,81–1,82 MHz: täglich 07:00–17:00 Uhr Ortszeit um 4,9 dB höher als in der übrigen Zeit, an 6 von 10 Tagen, mit scharfen Kanten (Beginn 6 von 6, Ende 6 von 6)",
+      "spans": ["2026-11-20 06:00–16:00", "2026-11-23 06:00–16:00", "2026-11-24 06:00–16:00", "2026-11-25 06:00–16:00", "2026-11-26 06:00–16:00", "2026-11-27 06:00–16:00"],
+      "kennzahlen": {"band": "1,81–1,82 MHz", "von_mhz": 1.81, "bis_mhz": 1.819, "von": "07:00", "bis": "17:00", "zeitzone": "Europe/Berlin", "anstieg_db": 4.9, "tage_aktiv": 6, "tage": 10, "beginn_scharf": [6, 6], "ende_scharf": [6, 6]},
       "typ": "Wiederkehrend zu festen Uhrzeiten",
       "schwere": "warnung",
       "helfer": "tagesgang",
-      "gliederung": [{"text": "1,81–1,82 MHz: täglich 07:00–17:00 Uhr Ortszeit", "unter": []}, {"text": "4,9 dB über dem Tagesmedian, mit scharfen Kanten", "unter": []}, {"text": "an mindestens 60 % von 10 Tagen", "unter": []}]
+      "gliederung": [{"text": "1,81–1,82 MHz: täglich 07:00–17:00 Uhr Ortszeit", "unter": []}, {"text": "4,9 dB höher als in der übrigen Zeit, mit scharfen Kanten (Beginn 6 von 6, Ende 6 von 6)", "unter": []}, {"text": "an 6 von 10 Tagen", "unter": []}]
     },
     "WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz": {
-      "text": "7,00–7,01 MHz: täglich 18:00–20:00 Uhr Ortszeit um 6,0 dB über dem Tagesmedian, an mindestens 100 % von 10 Tagen, mit scharfen Kanten",
+      "text": "7,00–7,01 MHz: täglich 18:00–20:00 Uhr Ortszeit um 6,0 dB höher als in der übrigen Zeit, an 10 von 10 Tagen, mit scharfen Kanten (Beginn 10 von 10, Ende 10 von 10)",
       "spans": ["2026-11-20 17:00–19:00", "2026-11-21 17:00–19:00", "2026-11-22 17:00–19:00", "2026-11-23 17:00–19:00", "2026-11-24 17:00–19:00", "2026-11-25 17:00–19:00", "2026-11-26 17:00–19:00", "2026-11-27 17:00–19:00", "2026-11-28 17:00–19:00", "2026-11-29 17:00–19:00"],
-      "kennzahlen": {"band": "7,00–7,01 MHz", "von_mhz": 7.0, "bis_mhz": 7.009, "von": "18:00", "bis": "20:00", "anstieg_db": 6.0, "anteil_tage": 1.0, "tage": 10, "zeitzone": "Europe/Berlin"},
+      "kennzahlen": {"band": "7,00–7,01 MHz", "von_mhz": 7.0, "bis_mhz": 7.009, "von": "18:00", "bis": "20:00", "zeitzone": "Europe/Berlin", "anstieg_db": 6.0, "tage_aktiv": 10, "tage": 10, "beginn_scharf": [10, 10], "ende_scharf": [10, 10]},
       "typ": "Wiederkehrend zu festen Uhrzeiten",
       "schwere": "warnung",
       "helfer": "tagesgang",
-      "gliederung": [{"text": "7,00–7,01 MHz: täglich 18:00–20:00 Uhr Ortszeit", "unter": []}, {"text": "6,0 dB über dem Tagesmedian, mit scharfen Kanten", "unter": []}, {"text": "an mindestens 100 % von 10 Tagen", "unter": []}]
+      "gliederung": [{"text": "7,00–7,01 MHz: täglich 18:00–20:00 Uhr Ortszeit", "unter": []}, {"text": "6,0 dB höher als in der übrigen Zeit, mit scharfen Kanten (Beginn 10 von 10, Ende 10 von 10)", "unter": []}, {"text": "an 10 von 10 Tagen", "unter": []}]
+    },
+    "WIEDERKEHRENDER_STOERER 2026-11-20 22:00 7,000–7,009 MHz": {
+      "text": "7,00–7,01 MHz: täglich 23:00–02:00 Uhr Ortszeit um 6,0 dB höher als in der übrigen Zeit, an 10 von 10 Tagen, mit scharfen Kanten (Beginn 10 von 10, Ende 9 von 9)",
+      "spans": ["2026-11-20 22:00–2026-11-21 01:00", "2026-11-21 22:00–2026-11-22 01:00", "2026-11-22 22:00–2026-11-23 01:00", "2026-11-23 22:00–2026-11-24 01:00", "2026-11-24 22:00–2026-11-25 01:00", "2026-11-25 22:00–2026-11-26 01:00", "2026-11-26 22:00–2026-11-27 01:00", "2026-11-27 22:00–2026-11-28 01:00", "2026-11-28 22:00–2026-11-29 01:00", "2026-11-29 22:00–2026-11-30 00:00"],
+      "kennzahlen": {"band": "7,00–7,01 MHz", "von_mhz": 7.0, "bis_mhz": 7.009, "von": "23:00", "bis": "02:00", "zeitzone": "Europe/Berlin", "anstieg_db": 6.0, "tage_aktiv": 10, "tage": 10, "beginn_scharf": [10, 10], "ende_scharf": [9, 9], "nicht_ausgewertet": [["2026-11-20T00:00:00+00:00", "2026-11-20T01:00:00+00:00"]]},
+      "typ": "Wiederkehrend zu festen Uhrzeiten",
+      "schwere": "warnung",
+      "helfer": "tagesgang",
+      "gliederung": [{"text": "7,00–7,01 MHz: täglich 23:00–02:00 Uhr Ortszeit", "unter": []}, {"text": "6,0 dB höher als in der übrigen Zeit, mit scharfen Kanten (Beginn 10 von 10, Ende 9 von 9)", "unter": []}, {"text": "an 10 von 10 Tagen", "unter": []}]
     },
     "WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz": {
       "text": "1,81–1,82 MHz: werktags 06–18 Uhr Ortszeit um 5,0 dB höher als am Wochenende (7 Werktage, 4 Tage am Wochenende, 2 Wochen gleichsinnig) – Hinweis auf Gewerbe oder Arbeitszeiten",
@@ -410,6 +419,22 @@
       "prioritaet_dbh": 1,
       "hoehe_db": null
     },
+    "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz": {
+      "merkmale": ["SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz"],
+      "hauptkategorie": "SOLAR_WECHSELRICHTER",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "aktive_messungen": 522,
+      "dauer_h": 78.5,
+      "aktiv_prozent": 36,
+      "vergleichbar_prozent": 36,
+      "lange_aktiv": true,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null,
+      "hoehe_db": null
+    },
     "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {
       "merkmale": ["WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz"],
       "hauptkategorie": "WETTERBEZUG",
@@ -442,43 +467,27 @@
       "prioritaet_dbh": null,
       "hoehe_db": null
     },
-    "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz": {
-      "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz", "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz"],
-      "hauptkategorie": "WIEDERKEHRENDER_STOERER",
-      "korrelation_min": 0.892,
-      "gleichzeitig": [["WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz", "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz"]],
-      "wiederkehrend": [],
-      "aktive_messungen": 600,
-      "dauer_h": 90.0,
-      "aktiv_prozent": 42,
-      "vergleichbar_prozent": 32,
-      "lange_aktiv": true,
-      "erhoehung_db": null,
-      "erhoehung_roh_db": null,
-      "prioritaet_dbh": null,
-      "hoehe_db": null
-    },
     "WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz": {
-      "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz"],
+      "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 22:00 7,000–7,009 MHz"],
       "hauptkategorie": "WIEDERKEHRENDER_STOERER",
       "korrelation_min": null,
       "gleichzeitig": [],
-      "wiederkehrend": [],
-      "aktive_messungen": 120,
-      "dauer_h": 18.0,
-      "aktiv_prozent": 8,
-      "vergleichbar_prozent": 100,
+      "wiederkehrend": [{"kategorie": "WIEDERKEHRENDER_STOERER", "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 22:00 7,000–7,009 MHz"], "tage": 10}],
+      "aktive_messungen": 294,
+      "dauer_h": 44.0,
+      "aktiv_prozent": 20,
+      "vergleichbar_prozent": 98,
       "lange_aktiv": false,
       "erhoehung_db": 6.0,
       "erhoehung_roh_db": 6.0,
-      "prioritaet_dbh": 108,
+      "prioritaet_dbh": 264,
       "hoehe_db": null
     },
     "WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz": {
-      "merkmale": ["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz"],
+      "merkmale": ["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz"],
       "hauptkategorie": "WOCHENMUSTER",
-      "korrelation_min": null,
-      "gleichzeitig": [],
+      "korrelation_min": 0.882,
+      "gleichzeitig": [["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz"]],
       "wiederkehrend": [],
       "aktive_messungen": 432,
       "dauer_h": 72.0,
