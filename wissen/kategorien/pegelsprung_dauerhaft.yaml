@@ -14,6 +14,7 @@ beschreibung: >-
 merkmale:
   - Stufe von mindestens 3 dB gegenüber dem Tagesgang vor dem Sprung
   - an mindestens 80 % der Tage danach mindestens die halbe Stufe
+  - das Rauschen neben dem Band ändert sich mit; ändert es sich nur im Band, ist es meist Funkbetrieb
   - alter und neuer Pegel halten jeweils mindestens 24 h an
 ursachen:
   - neues Gerät in der Nachbarschaft (Wallbox, Wärmepumpe, Photovoltaik), Defekt, Abschaltung, Änderung am Messaufbau
@@ -24,8 +25,8 @@ abgrenzung:
   - kategorie: EINGRIFF_WIRKUNG
     unterschied: dort ist die Ursache als Eingriff vor Ort protokolliert
   - kategorie: NUTZSIGNAL_CONTEST
-    unterschied: dort hebt Funkbetrieb nur den Pegel im Band an, nicht das Rauschen daneben (9A DX Contest am 19./20.12.2026
-      auf 40 m, im Band 2,5 dB, daneben 0,4 dB); der Helfer unterscheidet das noch nicht
+    unterschied: dort hebt Funkbetrieb nur den Pegel im Band an, nicht das Rauschen daneben (Ende des 9A DX Contest am
+      20.12.2026 auf 40 m, im Band 3,8 dB, daneben 0,9 dB); der Helfer meldet solche Stufen nicht
 massnahmen:
   - Zeitpunkt mit Eingriffsprotokoll und Gerätebuch abgleichen; Nachbarn nach neuen, defekten, abgeschalteten oder
     reparierten Geräten fragen
@@ -38,19 +39,21 @@ erkennung:
   verfahren: >-
     Je Band Residuum gegen den Median je Tageszeit; binäre Segmentierung mit Medianen (mindestens 24 h je Abschnitt).
     Die Stufe wird gegen den Tagesgang vor dem Sprung geprüft und muss an 80 % der Tage danach halb erreicht werden;
-    Kandidaten bis Tiefe 3, höchstens drei Stufen je Band. Fällt der Pegel danach (Abschnitte ab 2 h) wieder auf den
+    Kandidaten bis Tiefe 3, höchstens drei Stufen je Band. Das Rauschen neben dem Band muss sich im Mittel beider Seiten
+    um mindestens 40 % der Stufe in dieselbe Richtung ändern. Fällt der Pegel danach (Abschnitte ab 2 h) wieder auf den
     alten Pegel zurück, endet die Stufe dort. Zeitpunkt und Dauer bestimmt die Mehrheit: Jede Messung zählt zu dem
     Pegel, auf dessen Seite der Mitte zwischen beiden sie liegt; ein Pegel endet, wenn die Messungen des anderen um 24 h
     überwiegen. Hält einer von beiden weniger als 24 h an, ist es keine dauerhafte Stufe, sondern ein Ereignis
     (geschalteter Breitbandstörer, gegebenenfalls mit offenem Ende). Zeitbereich ist die Zeit mit dem höheren Pegel: nach
     einem Anstieg bis zum Ende der Stufe, vor einem Abfall ab der letzten Änderung und wieder ab einer Rückkehr.
   parameter: [sprung.threshold_db, sprung.min_hours, sprung.min_fraction_days, sprung.max_jumps, sprung.max_depth,
-              sprung.min_return_hours]
-  liefert: [Band, Zeitpunkt, Stufe in dB, Anteil der Tage danach, Ende der Stufe, Rückkehr auf den alten Pegel,
-            Zeitbereich mit dem höheren Pegel]
+              sprung.min_return_hours, sprung.beside_min_fraction, aenderung.beside_gap_khz, aenderung.beside_width_khz,
+              aenderung.beside_block_khz]
+  liefert: [Band, Zeitpunkt, Stufe in dB, Änderung des Rauschens neben dem Band, Anteil der Tage danach, Ende der Stufe,
+            Rückkehr auf den alten Pegel, Zeitbereich mit dem höheren Pegel]
 beispiele:
   - station: 332
     zeitraum: ab 2026-11-15 14:00 UTC, ab 2026-11-23 15:30 UTC und ab 2026-11-24 22:40 UTC
     notiz: 630 m, Rauschboden erst etwa 7 dB tiefer, dann in zwei Stufen von je etwa 4 dB höher (Testdaten 13.11.–03.12.2026, Zeiten mit sprung 0.3.0)
-version: 4
+version: 5
 geaendert: 2026-12-26

@@ -5,7 +5,7 @@
     "erwartet": 1440,
     "merkmale_je_schwere": {
       "fehler": 1,
-      "warnung": 10,
+      "warnung": 12,
       "info": 11
     },
     "dcf": {
@@ -33,7 +33,7 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 24.05091,
     "einordnung_geraetebuch": null,
-    "stoerer": 18,
+    "stoerer": 20,
     "ungueltig": [{"grund": "Kalibrierung", "merkmale": ["KALIBRIERABWEICHUNG 2026-11-28 00:00"], "messungen": 144, "zeitbereiche": ["2026-11-28 00:00–2026-11-29 00:00"]}],
     "stoerbilder": 13,
     "unvollstaendige_tage": []
@@ -109,6 +109,24 @@
       "helfer": "streuung",
       "gliederung": [{"text": "Pegel schwankt stark von Messung zu Messung (Streuung statt typisch):", "unter": ["10,10–10,11 MHz 3,1 dB statt 0,1 dB"]}, {"text": "Impuls- oder Lastquelle?", "unter": []}]
     },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-20 00:00 18,068–18,077 MHz": {
+      "text": "Pegel fällt schlagartig um bis zu 5,1 dB, ein Anstieg davor ist nicht beobachtet (Fr 20.11. 00:00 UTC, Beginn der Daten, bis 26.11. 06:00 UTC; 1 Bereich: 18,07–18,08 MHz +5,1 dB)",
+      "spans": ["2026-11-20 00:00–2026-11-26 06:00"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 18.068, "bis_mhz": 18.077, "anstieg_db": 5.1, "daneben_db": 5.0}], "anstieg_max_db": 5.1, "von_mhz": 18.068, "bis_mhz": 18.077, "dauer_min": 9000, "wochentag": "Fr", "messungen": 900, "beginn_offen": true, "beginn_grund": "datenbeginn"},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel fällt schlagartig um bis zu 5,1 dB", "unter": []}, {"text": "ein Anstieg davor ist nicht beobachtet (Beginn der Daten)", "unter": []}, {"text": "1 Bereich:", "unter": ["18,07–18,08 MHz +5,1 dB"]}]
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz": {
+      "text": "Pegel steigt schlagartig um bis zu 5,0 dB, ein Abfall ist nicht beobachtet (So 22.11. 12:00 UTC bis mindestens 30.11. 00:00 UTC, Ende der Daten; 1 Bereich: 14,00–14,01 MHz +5,0 dB)",
+      "spans": ["2026-11-22 12:00–2026-11-30 00:00"],
+      "kennzahlen": {"bereiche": [{"von_mhz": 14.0, "bis_mhz": 14.009, "anstieg_db": 5.0, "daneben_db": 5.0}], "anstieg_max_db": 5.0, "von_mhz": 14.0, "bis_mhz": 14.009, "dauer_min": 10800, "wochentag": "So", "messungen": 1080, "ende_offen": true, "ende_grund": "datenende"},
+      "typ": "Geschalteter Breitbandstörer",
+      "schwere": "warnung",
+      "helfer": "aenderung",
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 5,0 dB", "unter": []}, {"text": "ein Abfall ist nicht beobachtet (Ende der Daten)", "unter": []}, {"text": "1 Bereich:", "unter": ["14,00–14,01 MHz +5,0 dB"]}]
+    },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz": {
       "text": "Pegel steigt schlagartig um bis zu 6,1 dB und fällt wieder ab (Mi 25.11. 10:10–14:00 UTC, 1 Bereich: 28,00–28,01 MHz +6,1 dB)",
       "spans": ["2026-11-25 10:10–14:00"],
@@ -148,7 +166,7 @@
     "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz": {
       "text": "18,07–18,08 MHz: Pegel sinkt ab 26.11. 06:00 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage); Störer vermutlich davor (seit Beginn des Zeitraums) aktiv – Abschaltung, Reparatur oder Änderung am Messaufbau?",
       "spans": ["2026-11-20 00:00–2026-11-26 06:00"],
-      "kennzahlen": {"band": "18,07–18,08 MHz", "von_mhz": 18.068, "bis_mhz": 18.077, "stufe_db": -5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-26T06:00:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
+      "kennzahlen": {"band": "18,07–18,08 MHz", "von_mhz": 18.068, "bis_mhz": 18.077, "stufe_db": -5.0, "daneben_db": -5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-26T06:00:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
       "typ": "Dauerhafter Pegelsprung",
       "schwere": "warnung",
       "helfer": "sprung",
@@ -157,7 +175,7 @@
     "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz": {
       "text": "14,00–14,01 MHz: Pegel steigt ab 22.11. 12:00 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage) – neues Gerät, Defekt oder Änderung am Messaufbau?",
       "spans": ["2026-11-22 12:00–2026-11-30 00:00"],
-      "kennzahlen": {"band": "14,00–14,01 MHz", "von_mhz": 14.0, "bis_mhz": 14.009, "stufe_db": 5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-22T12:00:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
+      "kennzahlen": {"band": "14,00–14,01 MHz", "von_mhz": 14.0, "bis_mhz": 14.009, "stufe_db": 5.0, "daneben_db": 5.0, "anteil_tage": 1.0, "tage_danach": 2, "zeitpunkt": "2026-11-22T12:00:00+00:00", "bis": "2026-11-29T23:50:00+00:00", "rueckkehr": false},
       "typ": "Dauerhafter Pegelsprung",
       "schwere": "warnung",
       "helfer": "sprung",
@@ -310,6 +328,38 @@
       "prioritaet_dbh": 0,
       "hoehe_db": null
     },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-20 00:00 18,068–18,077 MHz": {
+      "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-20 00:00 18,068–18,077 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz"],
+      "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",
+      "korrelation_min": 1.0,
+      "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-20 00:00 18,068–18,077 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz"]],
+      "wiederkehrend": [],
+      "aktive_messungen": 900,
+      "dauer_h": 150.0,
+      "aktiv_prozent": 69,
+      "vergleichbar_prozent": 100,
+      "lange_aktiv": false,
+      "erhoehung_db": 5.0,
+      "erhoehung_roh_db": 5.0,
+      "prioritaet_dbh": 750,
+      "hoehe_db": null
+    },
+    "GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz": {
+      "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz"],
+      "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",
+      "korrelation_min": 1.0,
+      "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz"]],
+      "wiederkehrend": [],
+      "aktive_messungen": 1080,
+      "dauer_h": 156.0,
+      "aktiv_prozent": 72,
+      "vergleichbar_prozent": 100,
+      "lange_aktiv": false,
+      "erhoehung_db": 5.0,
+      "erhoehung_roh_db": 5.0,
+      "prioritaet_dbh": 780,
+      "hoehe_db": null
+    },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz": {
       "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz"],
       "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",
@@ -340,38 +390,6 @@
       "erhoehung_db": 8.0,
       "erhoehung_roh_db": 8.0,
       "prioritaet_dbh": 1,
-      "hoehe_db": null
-    },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz": {
-      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz"],
-      "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
-      "korrelation_min": null,
-      "gleichzeitig": [],
-      "wiederkehrend": [],
-      "aktive_messungen": 900,
-      "dauer_h": 150.0,
-      "aktiv_prozent": 69,
-      "vergleichbar_prozent": 100,
-      "lange_aktiv": false,
-      "erhoehung_db": 5.0,
-      "erhoehung_roh_db": 5.0,
-      "prioritaet_dbh": 750,
-      "hoehe_db": null
-    },
-    "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz": {
-      "merkmale": ["PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz"],
-      "hauptkategorie": "PEGELSPRUNG_DAUERHAFT",
-      "korrelation_min": null,
-      "gleichzeitig": [],
-      "wiederkehrend": [],
-      "aktive_messungen": 1080,
-      "dauer_h": 156.0,
-      "aktiv_prozent": 72,
-      "vergleichbar_prozent": 100,
-      "lange_aktiv": false,
-      "erhoehung_db": 5.0,
-      "erhoehung_roh_db": 5.0,
-      "prioritaet_dbh": 780,
       "hoehe_db": null
     },
     "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {

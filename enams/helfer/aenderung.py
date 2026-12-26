@@ -84,10 +84,6 @@ def parameter_aus(cfg: dict) -> dict:
     return {**STANDARD, **{x: y for x, y in cfg.get("aenderung", {}).items() if x in STANDARD}}
 
 
-def _bereich_schluessel(f: np.ndarray) -> tuple[int, int]:
-    return round(float(f[0])), round(float(f[-1]))
-
-
 def nachbarpegel(sp, bereiche: list[tuple[float, float]], cfg: dict) -> dict:
     """Noise floor beside each range for one day (full spectrum): {"zeiten": [...], "bereiche": {(first bin, last bin):
     array (2, n_times) with the level below and above the range}}. A side without a complete block is NaN."""
@@ -107,13 +103,14 @@ def nachbarpegel(sp, bereiche: list[tuple[float, float]], cfg: dict) -> dict:
                 with warnings.catch_warnings():                       # masked measurements: columns of NaN only
                     warnings.simplefilter("ignore", RuntimeWarning)
                     seiten[s] = np.nanmedian(np.nanpercentile(w[:m * n].reshape(m, n, -1), 25, axis=1), axis=0)
-        out[_bereich_schluessel(im_band)] = seiten
+        out[round(float(im_band[0])), round(float(im_band[-1]))] = seiten
     return {"zeiten": list(sp.zeiten_utc), "bereiche": out}
 
 
-def _nachbarreihe(nachbarn: list[dict], f: np.ndarray, zeiten: list) -> np.ndarray | None:
-    """Level beside the range f at the given times, (2, n); None = no data beside the range."""
-    schluessel, spalten = _bereich_schluessel(f), {}
+def nachbarreihe(nachbarn: list[dict], lo_hz: float, hi_hz: float, zeiten: list) -> np.ndarray | None:
+    """Level beside the range with the first bin lo_hz and the last bin hi_hz at the given times, (2, n), from the days of
+    nachbarpegel; None = no data beside the range. Also used by the helper sprung."""
+    schluessel, spalten = (round(float(lo_hz)), round(float(hi_hz))), {}
     for tag in nachbarn:
         if schluessel in tag["bereiche"]:
             spalten.update(zip(tag["zeiten"], tag["bereiche"][schluessel].T))
@@ -332,7 +329,7 @@ def gemeinsamer_grund(gruende: list[str]) -> str:
     return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
 
 
-@helfer("aenderung", "0.4.0", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.4.1", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**parameter_aus(k.cfg), **parameter}
@@ -341,7 +338,7 @@ def pruefe(k, **parameter):
     for b in bereiche_zusammenfuehren(k.spektren):
         with np.errstate(all="ignore"):
             pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
-        daneben = _nachbarreihe(k.nachbarn, b["f"], b["zeiten"])
+        daneben = nachbarreihe(k.nachbarn, b["f"][0], b["f"][-1], b["zeiten"])
         for e in ereignisse(pegel, b["zeiten"], schritt, p):
             w, n = p["window"], len(b["zeiten"])
             ende_offen, beginn_offen = e.get("ende_offen", False), e.get("beginn_offen", False)

@@ -71,6 +71,17 @@ def test_nachbarpegel_robust_gegen_sender_und_fehlende_seite():
     assert aenderung.nachbarpegel(sp, [B40], {})["bereiche"] == {}          # range outside the data
 
 
+def test_nachbarreihe_ordnet_nach_messzeit():
+    """Days in any order, one measurement without a value beside the band: each value at its own time, NaN where none exists."""
+    tage = [_voll(*B80, [0.0] * 3, [x] * 3, t0=T0 + dt.timedelta(days=d)) for d, x in ((1, 8.0), (0, 3.0))]
+    nachbarn = [aenderung.nachbarpegel(sp, [B80], {}) for sp in tage]
+    f = tage[0].band(*B80).frequenzen_hz
+    zeiten = [*tage[1].zeiten_utc, T0 + dt.timedelta(hours=6), *tage[0].zeiten_utc]
+    reihe = aenderung.nachbarreihe(nachbarn, f[0], f[-1], zeiten)
+    assert np.isnan(reihe[:, 3]).all() and np.allclose(np.delete(reihe, 3, axis=1), [[3.0] * 3 + [8.0] * 3] * 2, atol=1.0)
+    assert aenderung.nachbarreihe(nachbarn, *B40, zeiten) is None
+
+
 def test_periode_nur_an_einem_echten_maximum():
     """A smooth spectrum has a high autocorrelation at small lags; this falling edge is no comb."""
     rng, f = np.random.default_rng(5), 3.5e6 + BIN * np.arange(984)

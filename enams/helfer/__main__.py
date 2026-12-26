@@ -54,7 +54,7 @@ def baue_kontext(helfer_name: str, ordner: Path, tage: list[dt.date], bereiche: 
             kz = kennzahlen(sp)
             zeilen += [(t, kz["traeger"][j], kz["rauschen"][j], kz["1.52 kHz"][j], kz["9.15 kHz"][j]) for j, t in enumerate(sp.zeiten_utc)]
         k.dcf = pd.DataFrame(zeilen, columns=["zeit", "traeger", "rauschen", "l152", "l915"])
-    if helfer_name == "aenderung":                                      # ranges and the noise beside them in one pass
+    if helfer_name in ("aenderung", "sprung"):                          # ranges and the noise beside them in one pass
         from .aenderung import nachbarpegel
         for z in zips.values():
             voll = lese_tageszip(z, "RMS")

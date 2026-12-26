@@ -68,8 +68,8 @@ def muster(cfg):
              "10 m": 6 * (np.searchsorted(schalten + [1, 0, 0, 0], i, "right") % 2)}          # first time logged 10 min too early
     baender = daten_mod.band_bereiche(cfg, list(pegel))
     spektren = [_band(zeiten, 10 + p, seed, lo) for seed, (p, (lo, _)) in enumerate(zip(pegel.values(), baender.values()))]
-    # noise beside the bands: only the device, otherwise the helper aenderung reports all other patterns as well
-    daneben = {(round(s[0].frequenzen_hz[0]), round(s[0].frequenzen_hz[-1])): np.tile(p * (b == "10 m"), (2, 1))
+    # noise beside the bands: only the device and the two steps, otherwise the helper aenderung reports all other patterns as well
+    daneben = {(round(s[0].frequenzen_hz[0]), round(s[0].frequenzen_hz[-1])): np.tile(p * (b in ("20 m", "17 m", "10 m")), (2, 1))
                for s, (b, p) in zip(spektren, pegel.items())}
     # whole range on three days: falls to high frequencies, one impulse
     uebersicht = _uebersicht(zeiten[:3 * 144], lambda f, t: 13 - 10 * np.log10(f / 1.5e6) + 8 * (t == zeiten[200]))

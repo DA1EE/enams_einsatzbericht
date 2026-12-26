@@ -568,6 +568,82 @@ def test_sprung_in_diagrammen_an_stufe_und_rueckkehr(cfg):
     assert _marken([f], 3.4e6, 3.6e6)[0][1] == f.spans
 
 
+def _neben_dem_band(spektren, unter, ueber=None):
+    """Noise beside the band of _band per day, as nachbarpegel delivers it: one level per measurement below and above."""
+    beide = np.array([unter, unter if ueber is None else ueber], float)
+    grenzen = np.cumsum([0, *(len(sp.zeiten_utc) for sp in spektren)])
+    return [{"zeiten": sp.zeiten_utc, "bereiche": {(round(sp.frequenzen_hz[0]), round(sp.frequenzen_hz[-1])): beide[:, a:e]}}
+            for sp, a, e in zip(spektren, grenzen, grenzen[1:])]
+
+
+TAGE_9 = _zeiten(dt.date(2026, 12, 14), 9)
+CONTEST = np.array([dt.datetime(2026, 12, 19, 5, tzinfo=UTC) <= t < dt.datetime(2026, 12, 20, 14, tzinfo=UTC) for t in TAGE_9])
+QUELLE = np.array([t >= dt.datetime(2026, 12, 17, 9, tzinfo=UTC) for t in TAGE_9])
+TAGESGANG = 10 + 2 * np.sin(2 * np.pi * np.array([t.hour * 60 + t.minute for t in TAGE_9]) / 1440)
+
+
+def _sprung_mit_nachbarn(cfg, im_band, unter, ueber=None, **parameter):
+    from enams.helfer import sprung
+    spektren = _band(TAGE_9, TAGESGANG + im_band)
+    ueber = None if ueber is None else TAGESGANG[::-1] + ueber
+    return sprung.pruefe(_kontext(cfg, TAGE_9, spektren, nachbarn=_neben_dem_band(spektren, TAGESGANG + unter, ueber)), **parameter)
+
+
+def test_sprung_funkbetrieb_im_band_ist_kein_stoerer(cfg):
+    """Like 40 m at DR4W during the 9A DX Contest on 19 and 20 December 2026: the level in the band is higher for 33 h, the
+    noise beside it is not. The same course with the noise beside it is a source; without data beside it stays unchecked."""
+    from enams.helfer import sprung
+    assert _sprung_mit_nachbarn(cfg, 6 * CONTEST, 0 * CONTEST) == []
+    an, aus = _sprung_mit_nachbarn(cfg, 6 * CONTEST, 5 * CONTEST, 3 * CONTEST)
+    assert [f.kennzahlen["stufe_db"] for f in (an, aus)] == pytest.approx([6, -6], abs=0.3)
+    assert [f.kennzahlen["daneben_db"] for f in (an, aus)] == pytest.approx([4, -4], abs=0.3)                 # mean of both sides
+    ohne = sprung.pruefe(_kontext(cfg, TAGE_9, _band(TAGE_9, TAGESGANG + 6 * CONTEST)))
+    assert [(f.text, f.spans) for f in ohne] == [(f.text, f.spans) for f in (an, aus)]
+    assert not any("daneben_db" in f.kennzahlen for f in ohne)
+
+
+@pytest.mark.parametrize("richtung", [1, -1])
+def test_sprung_nachbarvergleich_schwelle_und_richtung(cfg, richtung):
+    """At least 40 % of the step in the same direction, also for a fall."""
+    stufe = richtung * 6 * QUELLE
+    assert [len(_sprung_mit_nachbarn(cfg, stufe, anteil * stufe)) for anteil in (0.45, 0.35, -1.0)] == [1, 0, 0]
+    assert len(_sprung_mit_nachbarn(cfg, stufe, 0.45 * stufe, beside_min_fraction=0.5)) == 0
+    from enams.helfer import sprung
+    assert cfg["sprung"] == sprung.STANDARD and sprung.STANDARD["beside_min_fraction"] == 0.4
+
+
+def test_sprung_nachbarvergleich_mit_fehlenden_daten(cfg):
+    """One side without data (edge of the measuring range): the other side decides. Neither side: no comparison."""
+    stufe, leer = 6 * QUELLE, np.full(len(TAGE_9), np.nan)
+    assert len(_sprung_mit_nachbarn(cfg, stufe, leer, stufe)) == 1 and _sprung_mit_nachbarn(cfg, stufe, leer, 0 * stufe) == []
+    f, = _sprung_mit_nachbarn(cfg, stufe, leer, leer)
+    assert "daneben_db" not in f.kennzahlen
+    luecke = np.where(np.arange(len(TAGE_9)) % 5 == 1, np.nan, 0.0)                               # masked measurements
+    f, = _sprung_mit_nachbarn(cfg, stufe + luecke, stufe + luecke)
+    assert f.kennzahlen["daneben_db"] == pytest.approx(6, abs=0.3) and f.spans[0][1] == TAGE_9[-1] + dt.timedelta(minutes=10)
+
+
+def test_sprung_contest_begrenzt_keine_echte_quelle(cfg):
+    """A source from 17 December on and a contest two days later: the source lasts until the end of the data, not until the
+    contest, and the larger steps of the contest take none of the places per band."""
+    ende = TAGE_9[-1] + dt.timedelta(minutes=10)
+    for parameter in ({}, {"max_jumps": 1}):
+        f, = _sprung_mit_nachbarn(cfg, 5 * QUELLE + 8 * CONTEST, 5 * QUELLE, **parameter)
+        assert f.spans == [(dt.datetime(2026, 12, 17, 9, tzinfo=UTC), ende)] and "bis zum Ende des Zeitraums" in f.text
+
+
+@pytest.mark.testdaten
+def test_sprung_kommandozeile_liest_das_rauschen_daneben(cfg):
+    """The command line reads the noise beside the band, and its entry fits the first and last bin of the band."""
+    from conftest import TESTDATEN
+    from enams.helfer.__main__ import baue_kontext
+    from enams.helfer.aenderung import nachbarreihe
+    from enams.zeitreihen import bandpegel
+    k, _ = baue_kontext("sprung", TESTDATEN, [dt.date(2026, 11, 28)], [(7.0, 7.2)], cfg)
+    r, = bandpegel(k.spektren, cfg)
+    assert r.name == "40 m" and np.isfinite(nachbarreihe(k.nachbarn, r.lo_hz, r.hi_hz, r.zeiten)).all()
+
+
 # ---------- wetterbezug (M9) ----------
 
 def test_wetterbezug_feuchte_und_regen(cfg):
