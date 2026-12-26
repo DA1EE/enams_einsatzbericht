@@ -1,49 +1,56 @@
 schluessel: OBERWELLEN_TAKTFREQUENZ
-titel: Geschaltete Oberwellen einer Taktfrequenz
+titel: Gemeinsam schaltende Linien im Langwellenbereich
 art: stoerer
 farbe: "#8a2078"
 schwere_default: warnung
 beschreibung: >-
-  Im LF-Bereich (66–200 kHz) erscheinen mehrere schmale, kräftige Linien, die gemeinsam ein- und ausschalten
-  und Vielfache derselben Grundfrequenz sind. Die Grundfrequenz ist die Taktfrequenz eines Schaltnetzteils
-  oder Umrichters, typisch 10–100 kHz. In den Amateurfunkbändern zeigt sich derselbe Störer oft nur als
-  flacher Kamm mit breiten Linien im Abstand der Grundfrequenz, der für die Raster-Erkennung zu schwach ist.
-  Die LF-Linien sind dann die deutlichste Spur, liefern die genauen Schaltzeiten und eignen sich zur Peilung.
+  Im Langwellenbereich (66–200 kHz) erscheinen mehrere schmale, kräftige Linien, die gemeinsam ein- und ausschalten.
+  Meist sind es Oberwellen, also Vielfache der Taktfrequenz eines Schaltnetzteils oder Umrichters (typisch 10–100 kHz).
+  Welche Taktfrequenz es ist, zeigen wenige Linien allein oft nicht: Zu fast jeder Auswahl von Linien findet sich eine
+  Frequenz, deren Vielfache passen. Als gesichert gilt die Grundfrequenz deshalb erst, wenn mindestens drei Linien
+  genauer auf ihren Vielfachen liegen, als es der Zufall erwarten lässt, und keine andere Frequenz ähnlich gut passt,
+  oder wenn ein Amateurfunkband einen Linienkamm mit diesem Abstand zeigt. In den Bändern ist derselbe Störer sonst
+  oft nur als flacher Kamm sichtbar, der für die Raster-Erkennung zu schwach ist. Die Linien im Langwellenbereich sind
+  dann die deutlichste Spur, liefern die genauen Schaltzeiten und eignen sich zur Peilung.
 merkmale:
-  - mindestens zwei schmale Linien im LF-Bereich auf Vielfachen derselben Grundfrequenz
-  - alle Linien schalten zur gleichen Zeit ein und aus
+  - mindestens zwei schmale Linien zwischen 66 und 200 kHz, die zur gleichen Zeit ein- und ausschalten
+  - oft liegen sie auf Vielfachen derselben Grundfrequenz; der Bericht nennt sie gesichert oder möglich, sonst gar nicht
   - im Differenzspektrum eines Bandes (Gerät an minus aus) Periode gleich der Grundfrequenz
-  - oder der Rauschboden eines Bandes schaltet zur selben Zeit wie die LF-Linien (Kamm im Band verwischt, z. B. bei
+  - oder der Rauschboden eines Bandes schaltet zur selben Zeit wie die Linien (Kamm im Band verwischt, z. B. bei
     wandernder Taktfrequenz)
 ursachen:
   - Schaltnetzteile, Umrichter von Wärmepumpen, Ladegeräten oder Haushaltsgeräten
   - Induktionskochfelder, Motorsteuerungen
 abgrenzung:
   - kategorie: RASTERSTOERER
-    unterschied: dort ist der Kamm in einem Band selbst deutlich, hier ist die Taktfrequenz aus den LF-Oberwellen bestimmt
+    unterschied: dort ist der Kamm in einem Band selbst deutlich, hier zeigen ihn erst die Schaltzeiten der Linien im
+      Langwellenbereich
   - kategorie: SCHMALBANDIGER_DAUERTRAEGER
     unterschied: einzelne Linie ohne Schaltverhalten und ohne Oberwellenbezug
   - kategorie: REFERENZSENDER_AUS
-    unterschied: bekannte LF-Sender wie DCF77 und Langwellen-Rundfunk werden nicht als Oberwellen gewertet
+    unterschied: bekannte Sender wie DCF77 und der Langwellen-Rundfunk zählen hier nicht als Linien
 massnahmen:
-  - Grundfrequenz und Schaltzeiten im Bericht nennen und mit Anwohnern oder Betreibern abgleichen
-  - zur Peilung die stärkste LF-Oberwelle verwenden
+  - Schaltzeiten und Linien im Bericht nennen und mit Anwohnern oder Betreibern abgleichen; eine Grundfrequenz nur mit
+    dem Zusatz gesichert oder möglich
+  - zur Peilung die stärkste Linie im Langwellenbereich verwenden
   - Wochenvergleich auf Wiederholung nach Wochentag und Uhrzeit prüfen
 erkennung:
   funktion: enams.erkenner.oberwellen_taktfrequenz
   helfer: linien
   status: umgesetzt
   parameter: [linien.threshold_db, linien.min_measurements, linien.min_sync, linien.known_khz,
-              linien.min_band_r, linien.ref_tolerance_db, linien.sync_db, linien.sync_steps]
-  liefert: [Grundfrequenz in kHz, Oberwellen mit Ordnung und Anhebung, Zeitbereiche, Bänder mit nachgewiesenem Kamm,
+              linien.max_chance_probability, linien.max_chance_possible, linien.min_band_r,
+              linien.ref_tolerance_db, linien.sync_db, linien.sync_steps, linien.sync_min_fraction]
+  liefert: [Linien mit Frequenz und Anhebung, Grundfrequenz in kHz mit Einstufung und Zufallswahrscheinlichkeit,
+            Ordnung der Linien, Zeitbereiche, Bänder mit nachgewiesenem Kamm,
             Bänder mit gleichzeitig schaltendem Rauschboden]
 beispiele:
   - station: 332
     zeitraum: 2026-11-26 11:10–14:20 UTC und 2026-11-29 10:50–17:10 UTC
-    notiz: Grundfrequenz ca. 15,97 kHz, Oberwellen bei 80,0 und 95,8 kHz; auf 160 m nur 2–4 dB flacher Kamm
+    notiz: Linien bei 79,9 und 95,8 kHz; Grundfrequenz 15,98 kHz, gesichert durch den 2–4 dB flachen Kamm auf 160 m
   - station: 332
-    zeitraum: 2026-12-06 15:10 UTC – 2026-12-07 01:50 UTC (LF-Linien; im Band länger)
-    notiz: Grundfrequenz 6,40 kHz (wandert bis ca. 6,43 kHz), Oberwellen bei 153,8 und 159,9 kHz; Rauschboden 160 m
-      +17 dB und 80 m +7 dB schaltet mit, Kamm im Band verwischt
-version: 3
-geaendert: 2026-12-07
+    zeitraum: 2026-12-06 15:10 UTC – 2026-12-07 01:50 UTC (Linien; im Band länger)
+    notiz: Linien um 153,8 und 160,0 kHz, über Nacht um 1 bis 1,5 kHz steigend; Grundfrequenz 6,15–6,17 kHz, gesichert
+      durch den Kamm auf 160 m; Rauschboden 160 m +17 dB und 80 m +7 dB schaltet mit
+version: 4
+geaendert: 2026-12-26

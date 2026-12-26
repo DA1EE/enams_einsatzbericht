@@ -242,31 +242,31 @@
       "gliederung": []
     },
     "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:20 0,090–0,120 MHz": {
-      "text": "Oberwellen einer Taktfrequenz von 30,00 kHz schalten gemeinsam (3. 90,0 kHz +30 dB, 4. 119,9 kHz +14 dB; 23.11. 08:20–15:20 UTC)",
+      "text": "Linien im Langwellenbereich schalten gemeinsam (3. 90,1 kHz +31 dB, 4. 120,0 kHz +14 dB; 23.11. 08:20–15:20 UTC); mögliche Grundfrequenz 30,02 kHz oder ein ganzzahliger Bruchteil davon (Zufallswahrscheinlichkeit 9,9 %)",
       "spans": ["2026-11-23 08:20–15:20"],
-      "kennzahlen": {"grundfrequenz_khz": 29.996, "grundfrequenz_min_khz": 29.996, "grundfrequenz_max_khz": 29.996, "linien": [{"f_khz": 90.03, "ordnung": 3, "anhebung_db": 30.5}, {"f_khz": 119.93, "ordnung": 4, "anhebung_db": 14.3}], "baender_nachgewiesen": [], "messungen": 42, "tage": 1, "zeitbereiche": 1, "von_mhz": 0.09, "bis_mhz": 0.1199},
-      "typ": "Geschaltete Oberwellen",
+      "kennzahlen": {"grundfrequenz": "möglich", "grundfrequenz_khz": 30.016, "grundfrequenz_min_khz": 30.016, "grundfrequenz_max_khz": 30.016, "zufall": 0.099, "linien": [{"f_khz": 90.09, "ordnung": 3, "anhebung_db": 30.5}, {"f_khz": 120.0, "ordnung": 4, "anhebung_db": 14.3}], "baender_nachgewiesen": [], "messungen": 42, "tage": 1, "zeitbereiche": 1, "bereiche": [{"von_mhz": 0.0901, "bis_mhz": 0.12}]},
+      "typ": "Gemeinsam schaltende Linien im Langwellenbereich",
       "schwere": "warnung",
       "helfer": "linien",
-      "gliederung": [{"text": "Oberwellen einer Taktfrequenz von 30,00 kHz schalten gemeinsam", "unter": []}, {"text": "Oberwellen (Ordnung, Frequenz, Anhebung):", "unter": ["3. 90,0 kHz +30 dB", "4. 119,9 kHz +14 dB"]}]
+      "gliederung": [{"text": "Linien im Langwellenbereich schalten gemeinsam", "unter": []}, {"text": "Mögliche Grundfrequenz 30,02 kHz oder ein ganzzahliger Bruchteil davon (Zufallswahrscheinlichkeit 9,9 %)", "unter": []}, {"text": "Linien (Ordnung, Frequenz, Anhebung):", "unter": ["3. 90,1 kHz +31 dB", "4. 120,0 kHz +14 dB"]}]
     },
     "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:40 0,085–0,197 MHz": {
-      "text": "Oberwellen einer Taktfrequenz von 5,31 kHz (5,31–5,32) schalten gemeinsam (16. 84,8–85,1 kHz +14 dB, 20. 106,2 kHz +10 dB, 28. 148,6–149,2 kHz +14 dB, 31. 164,8–165,1 kHz +11 dB, 36. 191,7 kHz +9 dB, 37. 196,5–197,1 kHz +13 dB; 23.11. 08:40–09:40, 24.11. 08:30–09:20 UTC)",
+      "text": "Linien im Langwellenbereich schalten gemeinsam (16. 85,0–85,2 kHz +14 dB, 20. 106,5 kHz +10 dB, 28. 148,7–149,1 kHz +15 dB, 31. 164,7–165,1 kHz +11 dB, 36. 191,7 kHz +9 dB, 37. 196,5–197,0 kHz +13 dB; 23.11. 08:40–09:40, 24.11. 08:30–09:20 UTC); Grundfrequenz 5,32 kHz (5,31–5,32), gesichert durch die Lage der Linien (Zufallswahrscheinlichkeit unter 0,1 %)",
       "spans": ["2026-11-23 08:40–09:40", "2026-11-24 08:30–09:20"],
-      "kennzahlen": {"grundfrequenz_khz": 5.312, "grundfrequenz_min_khz": 5.311, "grundfrequenz_max_khz": 5.325, "linien": [{"f_khz": 84.84, "ordnung": 16, "anhebung_db": 10.9}, {"f_khz": 85.14, "ordnung": 16, "anhebung_db": 14.1}, {"f_khz": 106.2, "ordnung": 20, "anhebung_db": 10.4}, {"f_khz": 148.62, "ordnung": 28, "anhebung_db": 11.5}, {"f_khz": 149.23, "ordnung": 28, "anhebung_db": 14.5}, {"f_khz": 164.79, "ordnung": 31, "anhebung_db": 9.8}, {"f_khz": 165.1, "ordnung": 31, "anhebung_db": 10.6}, {"f_khz": 191.65, "ordnung": 36, "anhebung_db": 8.9}, {"f_khz": 196.53, "ordnung": 37, "anhebung_db": 12.3}, {"f_khz": 196.84, "ordnung": 37, "anhebung_db": 10.6}, {"f_khz": 197.14, "ordnung": 37, "anhebung_db": 13.1}], "baender_nachgewiesen": [], "messungen": 11, "tage": 2, "zeitbereiche": 2, "von_mhz": 0.0848, "bis_mhz": 0.1971},
-      "typ": "Geschaltete Oberwellen",
+      "kennzahlen": {"grundfrequenz": "gesichert", "grundfrequenz_khz": 5.324, "grundfrequenz_min_khz": 5.311, "grundfrequenz_max_khz": 5.324, "zufall": 1.6e-08, "linien": [{"f_khz": 85.1, "ordnung": 16, "anhebung_db": 14.1}, {"f_khz": 106.48, "ordnung": 20, "anhebung_db": 10.4}, {"f_khz": 148.88, "ordnung": 28, "anhebung_db": 14.5}, {"f_khz": 164.87, "ordnung": 31, "anhebung_db": 10.6}, {"f_khz": 191.67, "ordnung": 36, "anhebung_db": 8.9}, {"f_khz": 196.65, "ordnung": 37, "anhebung_db": 13.1}], "baender_nachgewiesen": [], "messungen": 11, "tage": 2, "zeitbereiche": 2, "bereiche": [{"von_mhz": 0.085, "bis_mhz": 0.197}]},
+      "typ": "Gemeinsam schaltende Linien im Langwellenbereich",
       "schwere": "warnung",
       "helfer": "linien",
-      "gliederung": [{"text": "Oberwellen einer Taktfrequenz von 5,31 kHz (5,31–5,32) schalten gemeinsam", "unter": []}, {"text": "Oberwellen (Ordnung, Frequenz, Anhebung):", "unter": ["16. 84,8–85,1 kHz +14 dB", "20. 106,2 kHz +10 dB", "28. 148,6–149,2 kHz +14 dB", "31. 164,8–165,1 kHz +11 dB", "36. 191,7 kHz +9 dB", "37. 196,5–197,1 kHz +13 dB"]}]
+      "gliederung": [{"text": "Linien im Langwellenbereich schalten gemeinsam", "unter": []}, {"text": "Grundfrequenz 5,32 kHz (5,31–5,32), gesichert durch die Lage der Linien (Zufallswahrscheinlichkeit unter 0,1 %)", "unter": []}, {"text": "Linien (Ordnung, Frequenz, Anhebung):", "unter": ["16. 85,0–85,2 kHz +14 dB", "20. 106,5 kHz +10 dB", "28. 148,7–149,1 kHz +15 dB", "31. 164,7–165,1 kHz +11 dB", "36. 191,7 kHz +9 dB", "37. 196,5–197,0 kHz +13 dB"]}]
     },
     "OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz": {
-      "text": "Oberwellen einer Taktfrequenz von 16,04 kHz (15,98–16,09) schalten gemeinsam (5. 80,0–80,6 kHz +17 dB, 6. 95,8–96,4 kHz +15 dB; 25.11. 15:50–16:40, 26.11. 11:10–14:10, 29.11. 10:50–13:40, 29.11. 14:20–17:10 UTC); Kamm auch nachweisbar in 1,81–2,00 MHz (26.11. 11:10–14:10, 29.11. 10:50–13:40)",
+      "text": "Linien im Langwellenbereich schalten gemeinsam (5. 79,9 kHz +17 dB, 6. 95,8 kHz +15 dB; 25.11. 15:50–16:40, 26.11. 11:10–14:10, 29.11. 10:50–13:40, 29.11. 14:20–17:10 UTC); Grundfrequenz 15,98 kHz, gesichert durch den Kamm im Band; Kamm nachweisbar in 1,81–2,00 MHz (26.11. 11:10–14:10, 29.11. 10:50–13:40)",
       "spans": ["2026-11-25 15:50–16:40", "2026-11-26 11:10–14:10", "2026-11-29 10:50–13:40", "2026-11-29 14:20–17:10"],
-      "kennzahlen": {"grundfrequenz_khz": 16.037, "grundfrequenz_min_khz": 15.981, "grundfrequenz_max_khz": 16.093, "linien": [{"f_khz": 79.95, "ordnung": 5, "anhebung_db": 17.1}, {"f_khz": 80.57, "ordnung": 5, "anhebung_db": 10.3}, {"f_khz": 95.82, "ordnung": 6, "anhebung_db": 15.3}, {"f_khz": 96.43, "ordnung": 6, "anhebung_db": 12.4}], "baender_nachgewiesen": [{"von_mhz": 1.81, "bis_mhz": 2.0, "r": 1.19, "anhebung_db": 1.9, "zeitbereiche": ["26.11. 11:10–14:10", "29.11. 10:50–13:40"], "gleichlauf_zeitbereiche": []}], "messungen": 57, "tage": 3, "zeitbereiche": 4, "von_mhz": 0.08, "bis_mhz": 2.0},
-      "typ": "Geschaltete Oberwellen",
+      "kennzahlen": {"grundfrequenz": "gesichert", "grundfrequenz_khz": 15.976, "grundfrequenz_min_khz": 15.971, "grundfrequenz_max_khz": 15.976, "zufall": 0.063, "linien": [{"f_khz": 79.87, "ordnung": 5, "anhebung_db": 17.1}, {"f_khz": 95.85, "ordnung": 6, "anhebung_db": 15.3}], "baender_nachgewiesen": [{"von_mhz": 1.81, "bis_mhz": 2.0, "r": 1.07, "anhebung_db": 1.9, "zeitbereiche": ["26.11. 11:10–14:10", "29.11. 10:50–13:40"], "gleichlauf_zeitbereiche": []}], "messungen": 57, "tage": 3, "zeitbereiche": 4, "bereiche": [{"von_mhz": 0.0799, "bis_mhz": 0.0959}, {"von_mhz": 1.81, "bis_mhz": 2.0}]},
+      "typ": "Gemeinsam schaltende Linien im Langwellenbereich",
       "schwere": "warnung",
       "helfer": "linien",
-      "gliederung": [{"text": "Oberwellen einer Taktfrequenz von 16,04 kHz (15,98–16,09) schalten gemeinsam", "unter": []}, {"text": "Oberwellen (Ordnung, Frequenz, Anhebung):", "unter": ["5. 80,0–80,6 kHz +17 dB", "6. 95,8–96,4 kHz +15 dB"]}, {"text": "Kamm auch nachweisbar in:", "unter": ["1,81–2,00 MHz (26.11. 11:10–14:10, 29.11. 10:50–13:40)"]}]
+      "gliederung": [{"text": "Linien im Langwellenbereich schalten gemeinsam", "unter": []}, {"text": "Grundfrequenz 15,98 kHz, gesichert durch den Kamm im Band", "unter": []}, {"text": "Linien (Ordnung, Frequenz, Anhebung):", "unter": ["5. 79,9 kHz +17 dB", "6. 95,8 kHz +15 dB"]}, {"text": "Kamm nachweisbar in:", "unter": ["1,81–2,00 MHz (26.11. 11:10–14:10, 29.11. 10:50–13:40)"]}]
     },
     "PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz": {
       "text": "Rauschboden mit scharfen Strukturen: Kanten bei 20,90 MHz (−6,6 dB); Notches in 10 m (−3,0 dB) – technische Quelle?",
@@ -834,7 +834,7 @@
       "erhoehung_db": 1.5,
       "erhoehung_roh_db": 1.5,
       "prioritaet_dbh": 3,
-      "hoehe_db": 10.9
+      "hoehe_db": 11.8
     },
     "OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz": {
       "merkmale": ["OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz"],
@@ -847,10 +847,10 @@
       "aktiv_prozent": 6,
       "vergleichbar_prozent": 100,
       "lange_aktiv": false,
-      "erhoehung_db": 0.1,
-      "erhoehung_roh_db": 0.1,
-      "prioritaet_dbh": 1,
-      "hoehe_db": 13.9
+      "erhoehung_db": 2.3,
+      "erhoehung_roh_db": 2.3,
+      "prioritaet_dbh": 22,
+      "hoehe_db": 16.2
     },
     "PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz": {
       "merkmale": ["PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz"],

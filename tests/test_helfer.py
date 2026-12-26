@@ -284,50 +284,196 @@ def test_sprung_06_12_kein_dauerhafter_sprung(tageszip):
 
 # --- Helfer linien ----------------------------------------------------------------------------------------------
 
-def _lf_reihe(f0_hz, an, n=20, seed=0):
-    """LF 66–200 kHz: DCF77 dauernd, Oberwellen von f0 nur in den Messungen an (+20 dB)."""
+def _lf(teile, n=20, seed=0):
+    """LF 66–200 kHz: DCF77 dauernd; teile: (Linien in Hz, Messungen, in denen sie an sind), je +20 dB. Eine Linie verteilt sich
+    wie im echten Spektrum auf die Nachbarbins, sodass auch ihre Lage zwischen zwei Bins zu erkennen ist."""
     from enams.modell import Spektren
     rng = np.random.default_rng(seed)
     f = 66e3 + 305.173 * np.arange(440)
     werte = rng.normal(0, 1.0, (f.size, n))
     werte[np.argmin(np.abs(f - 77.5e3)), :] += 40
-    for k in range(int(66e3 // f0_hz) + 1, int(200e3 // f0_hz) + 1):
-        werte[np.argmin(np.abs(f - k * f0_hz)), list(an)] += 20
+    for linien, an in teile:
+        for x in linien:
+            werte[:, list(an)] += np.maximum(20 - 6 * ((f - x) / 305.173) ** 2, 0)[:, None]
     t0 = dt.datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
     return Spektren(332, "RMS", f, [t0 + dt.timedelta(minutes=10 * i) for i in range(n)], werte, 305.173, "test")
 
 
-def test_linien_gemeinsam_schaltende_oberwellen():
-    """Oberwellen von 16 kHz schalten gemeinsam -> ein Merkmal; Kamm im 160-m-Band nachgewiesen; DCF77 bleibt außen vor."""
+def _lf_reihe(f0_hz, an):
+    """Alle Oberwellen von f0 im LF-Bereich, nur in den Messungen an."""
+    return _lf([(f0_hz * np.arange(66e3 // f0_hz + 1, 200e3 // f0_hz + 1), an)])
+
+
+def _linien(lf, *baender):
+    """Merkmale des Helfers linien für eine LF-Reihe und Bänder ab demselben Zeitpunkt."""
     from enams.helfer import linien
     from enams.erkenner import Kontext
+    return linien.pruefe(Kontext(cfg={"linien": {}}, tage=[lf.zeiten_utc[0].date()], raster_min=10, spektren=list(baender), lf=[lf]))
+
+
+def test_linien_gemeinsam_schaltende_oberwellen():
+    """Oberwellen von 16 kHz schalten gemeinsam -> ein Merkmal; Kamm im 160-m-Band nachgewiesen; DCF77 bleibt außen vor.
+    Frequenzbereiche sind nur das Stück mit den Linien und das Band mit Nachweis, nicht 40 m."""
     an = range(6, 14)
     lf = _lf_reihe(16e3, an)
-    band = _band_reihe(1.81e6, 622, [0.0] * 20, 3, kamm_hz=16e3, kamm_an=an, t0=lf.zeiten_utc[0])
-    f = linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[band], lf=[lf]))
-    assert len(f) == 1 and f[0].kategorie == "OBERWELLEN_TAKTFREQUENZ" and f[0].helfer == "linien"
-    kz = f[0].kennzahlen
-    assert kz["grundfrequenz_khz"] == pytest.approx(16.0, abs=0.1) and kz["messungen"] == 8
-    assert all(abs(l["f_khz"] - 77.5) > 1 for l in kz["linien"])
+    f, = _linien(lf, _band_reihe(1.81e6, 622, [0.0] * 20, 3, kamm_hz=16e3, kamm_an=an, t0=lf.zeiten_utc[0]),
+                 _band_reihe(7.0e6, 656, [0.0] * 20, 4, t0=lf.zeiten_utc[0]))
+    assert f.kategorie == "OBERWELLEN_TAKTFREQUENZ" and f.helfer == "linien"
+    kz = f.kennzahlen
+    assert kz["grundfrequenz"] == "gesichert" and kz["grundfrequenz_khz"] == pytest.approx(16.0, abs=0.01) and kz["messungen"] == 8
+    assert [(l["ordnung"], round(l["f_khz"])) for l in kz["linien"]] == [(n, 16 * n) for n in (5, 6, 7, 8, 9, 10, 11, 12)]
     assert [n["von_mhz"] for n in kz["baender_nachgewiesen"]] == [1.81]
-    assert f[0].spans == [(dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 20, tzinfo=UTC))]
+    assert [(b["von_mhz"], b["bis_mhz"]) for b in kz["bereiche"]] == [(pytest.approx(0.08, abs=1e-4), pytest.approx(0.192, abs=1e-4)), (1.81, 2.0)]
+    assert "gesichert durch die Lage der Linien" in f.text and "und den Kamm im Band; Kamm nachweisbar in 1,81–2,00 MHz" in f.text
+    assert f.spans == [(dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 20, tzinfo=UTC))]
 
 
 def test_linien_dauerlinien_sind_kein_merkmal():
-    from enams.helfer import linien
-    from enams.erkenner import Kontext
-    lf = _lf_reihe(16e3, range(20))                                         # immer an: Dauerträger, kein Schaltvorgang
-    assert linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, lf=[lf])) == []
+    assert _linien(_lf_reihe(16e3, range(20))) == []                        # immer an: Dauerträger, kein Schaltvorgang
+
+
+def test_linien_flanke_eines_senders_ist_keine_linie():
+    """Real case at DR4W: beside DCF49 (129.1 kHz) its flank rises above the threshold and falls again with its level. It has no
+    maximum of its own; a line at the same place has one."""
+    from enams.helfer.linien import STANDARD, geschaltete_linien
+    def gefunden(lf):
+        return [round(l["f"] / 1e3) for l in geschaltete_linien(lf.frequenzen_hz, lf.werte_dbuvm, lf.zeiten_utc, dt.timedelta(minutes=10), STANDARD)]
+    lf = _lf([([195.8e3], range(6, 14))])
+    abstand = np.abs(lf.frequenzen_hz - 129.1e3) / 305.173
+    lf.werte_dbuvm[:] += np.maximum(35 - 5 * abstand, 0)[:, None]
+    lf.werte_dbuvm[:, 6:14] += np.where(abstand <= 6, 10, 0)[:, None]
+    assert gefunden(lf) == [196]
+    assert gefunden(_lf([([130.6e3, 195.8e3], range(6, 14))])) == [131, 196]
+
+
+def test_linien_genaue_lage():
+    """The position of a line is known to a tenth of a bin. If two neighbouring bins both count as the line, it is one line."""
+    from enams.helfer.linien import genaue_lagen
+    lf = _lf([([88.76e3, 155.33e3], range(6, 14))])
+    an = np.isin(np.arange(20), range(6, 14))
+    i, j = (int(np.argmin(np.abs(lf.frequenzen_hz - x))) for x in (88.76e3, 155.33e3))
+    lagen = genaue_lagen(lf.frequenzen_hz, lf.werte_dbuvm, [{"i": x, "an": an, "anhebung_db": y} for x, y in ((i, 20.0), (i + 1, 19.0), (j, 18.0))])
+    assert [(l["f"], l["anhebung_db"]) for l in lagen] == [(pytest.approx(88.76e3, abs=30), 20.0), (pytest.approx(155.33e3, abs=30), 18.0)]
+
+
+def test_grundfrequenz_zufaellige_linien():
+    """Random lines seldom reach the chance of a secured base frequency, true harmonics with an exact position do."""
+    from enams.helfer.linien import STANDARD, grundfrequenz
+    rng = np.random.default_rng(8)
+    for n in (2, 3, 5):
+        zufall = np.array([grundfrequenz(np.sort(rng.uniform(66e3, 200e3, n)), 305.173, STANDARD)["zufall"] for _ in range(400)])
+        assert np.mean(zufall <= STANDARD["max_chance_probability"]) <= 0.02 and np.mean(zufall <= STANDARD["max_chance_possible"]) <= 0.25, n
+    e = grundfrequenz([88.76e3, 110.95e3, 155.33e3], 305.173, STANDARD)                     # 4, 5 and 7 times 22.19 kHz
+    assert e["f0"] == pytest.approx(22.19e3, abs=5) and e["zufall"] < 0.0003 and e["sicher"]
+    assert grundfrequenz([66e3, 199e3], 305.173, {**STANDARD, "max_order": 1}) == {"f0": None, "zufall": 1.0, "sicher": False}
+
+
+def _ein_merkmal(*linien_khz):
+    """Einstufung der Grundfrequenz und Ordnungen, wenn diese Linien gemeinsam schalten; dazu das Merkmal."""
+    f, = _linien(_lf([([x * 1e3 for x in linien_khz], range(6, 14))]))
+    assert [round(l["f_khz"], 1) for l in f.kennzahlen["linien"]] == [round(x, 1) for x in linien_khz]
+    return f.kennzahlen["grundfrequenz"], [l["ordnung"] for l in f.kennzahlen["linien"]], f
+
+
+def test_linien_grundfrequenz_nur_mit_nachweis():
+    """The lines switching together are the finding in every case; the base frequency needs evidence. Three exact harmonics secure
+    it, two never do: 80.0 and 160.0 kHz were the 2nd and 4th harmonic of 40.0 kHz at station 332."""
+    status, ordnung, f = _ein_merkmal(88.76, 110.95, 155.33)
+    assert (status, ordnung) == ("gesichert", [4, 5, 7]) and "Grundfrequenz 22,19 kHz, gesichert durch die Lage der Linien (" in f.text
+    status, ordnung, f = _ein_merkmal(80.01, 160.02)
+    assert (status, ordnung) == ("möglich", [1, 2]) and f.kennzahlen["zufall"] < 0.01
+    assert "mögliche Grundfrequenz 80,0" in f.text and "oder ein ganzzahliger Bruchteil davon" in f.text
+
+
+@pytest.mark.parametrize("linien_khz, status, ordnung", [
+    ((80.01, 104.2, 160.02), "möglich", [1, None, 2]),                      # only two of three lines fit
+    ((94.4, 122.8, 160.4), "möglich", [10, 13, 17]),                        # inexact: chance 4 %
+    ((103.4, 120.5, 185.1), "unklar", [None] * 3),                          # 24, 28 and 43 times 4.305 kHz, but chance 46 %
+])
+def test_linien_drei_linien_sind_noch_kein_nachweis(linien_khz, status, ordnung):
+    assert _ein_merkmal(*linien_khz)[:2] == (status, ordnung)
+
+
+@pytest.mark.parametrize("linien_khz, ordnung", [
+    ((80.01, 113.3, 160.02), [1, None, 2]),                                 # 113.3 kHz happens to be 17/12 of the first line
+    ((88.76, 110.95, 116.5, 155.33), [4, 5, None, 7]),                      # station 331, KW 47: 22.19 kHz or a quarter of it
+])
+def test_linien_mehrdeutige_grundfrequenz(linien_khz, ordnung):
+    """An additional line often fits a fraction of the base frequency of the others. If both are about equally good, the larger one
+    is named, but not as secured. That covers the fraction as well."""
+    status, gefunden, f = _ein_merkmal(*linien_khz)
+    assert (status, gefunden) == ("möglich", ordnung) and f.kennzahlen["zufall"] < 0.01
+    assert "oder ein ganzzahliger Bruchteil davon" in f.text
+
+
+def test_linien_ohne_grundfrequenz():
+    """Without a recognisable base frequency neither text nor key figures name one, nor the order of a line."""
+    status, ordnung, f = _ein_merkmal(113.3, 116.4)
+    assert (status, ordnung) == ("unklar", [None, None])
+    assert [f.kennzahlen[x] for x in ("grundfrequenz_khz", "grundfrequenz_min_khz", "grundfrequenz_max_khz")] == [None] * 3
+    assert "(113,3 kHz +" in f.text and f.text.endswith("; keine gemeinsame Grundfrequenz erkennbar")
+    assert [p["text"] for p in f.gliederung] == [
+        "Linien im Langwellenbereich schalten gemeinsam", "Keine gemeinsame Grundfrequenz erkennbar", "Linien (Frequenz, Anhebung):"]
+
+
+def test_linien_kamm_im_band_sichert_die_grundfrequenz():
+    """Two harmonics alone leave the clock open, a comb with this spacing in a band secures it. A comb with half or a third of the
+    spacing does not: the clock would be a fraction."""
+    an = range(6, 14)
+    lf = _lf([([5 * 15.97e3, 6 * 15.97e3], an)])
+    for abstand, status in ((15.97e3, "gesichert"), (15.97e3 / 2, "möglich"), (15.97e3 / 3, "möglich"), (None, "möglich")):
+        band = _band_reihe(1.81e6, 622, [0.0] * 20, 3, kamm_hz=abstand, kamm_an=an, t0=lf.zeiten_utc[0])
+        f, = _linien(lf, band)
+        assert f.kennzahlen["grundfrequenz"] == status and ("gesichert durch den Kamm im Band" in f.text) == (status == "gesichert"), abstand
+
+
+def test_linien_eine_quelle_trotz_drift_und_fehlender_oberwellen():
+    """Real case at station 331: on the next day only two of four harmonics, which alone suggest three times the clock, 0.5 %
+    higher. Same lines, same source. So is a third group with other harmonics of the same clock."""
+    f0 = 15.63e3
+    f, = _linien(_lf([(f0 * np.array([8, 9, 11, 12]), range(3, 8)), (1.005 * f0 * np.array([9, 12]), range(12, 17)),
+                      (f0 * np.array([6, 7, 10]), range(20, 25))], n=28))
+    kz = f.kennzahlen
+    assert kz["grundfrequenz"] == "gesichert" and kz["zeitbereiche"] == 3
+    assert [l["ordnung"] for l in kz["linien"]] == [6, 7, 8, 9, 10, 11, 12]
+    assert [kz[x] for x in ("grundfrequenz_khz", "grundfrequenz_min_khz", "grundfrequenz_max_khz")] == \
+        [pytest.approx(x, abs=0.01) for x in (15.63, 15.63, 15.708)]
+    assert "9. 140,7–141,4 kHz" in f.text
+
+
+def test_linien_sichere_gruppe_fuehrt_die_quelle():
+    """99.0 kHz switches along only on the first day and makes the base frequency ambiguous. On the next day the same lines without
+    it secure the clock; this holds for the whole source."""
+    f0 = 15.63e3
+    f, = _linien(_lf([(np.append(f0 * np.array([8, 9, 11, 12]), 99.0e3), range(3, 8)), (1.005 * f0 * np.array([8, 9, 12]), range(12, 17))]))
+    assert f.kennzahlen["grundfrequenz"] == "gesichert" and f.kennzahlen["zeitbereiche"] == 2
+    assert [l["ordnung"] for l in f.kennzahlen["linien"]] == [None, 8, 9, 11, 12]
+
+
+def test_linien_verschiedene_quellen_bleiben_getrennt():
+    """Another clock at another time is a source of its own. An unproven base frequency that happens to agree does not join two
+    groups: 95.8 and 122.4 kHz are close to 18 and 23 times 5.32 kHz, but many other frequencies fit as well (chance 70 %)."""
+    zwei = _linien(_lf([(15.63e3 * np.array([8, 9, 11, 12]), range(3, 8)), (22.19e3 * np.array([4, 5, 7]), range(12, 17))]))
+    assert sorted(round(x.kennzahlen["grundfrequenz_khz"], 1) for x in zwei) == [15.6, 22.2]
+    zwei = _linien(_lf([(5.324e3 * np.array([16, 20, 28, 31, 37]), range(3, 8)), ([95.8e3, 122.4e3], range(12, 17))]))
+    assert [(x.kennzahlen["grundfrequenz"], len(x.kennzahlen["linien"])) for x in zwei] == [("gesichert", 5), ("unklar", 2)]
+
+
+def test_linien_gruppen_ganz_ohne_grundfrequenz():
+    """No frequency at all fits about every tenth pair of lines. Such a group neither joins another one nor stops the check, even if
+    the configuration accepts every chance."""
+    from enams.helfer.linien import STANDARD, quellen
+    ohne, mit = ({"linien": [{"f": x} for x in f], "f0": f0, "zufall": 1.0, "sicher": False}
+                 for f, f0 in (((91.1e3, 137.2e3), None), ((95.8e3, 122.4e3), 5.32e3)))
+    for gruppen in ([ohne, mit], [mit, ohne]):
+        assert [len(q) for q in quellen(gruppen, 305.173, {**STANDARD, "max_chance_possible": 1.0})] == [1, 1]
 
 
 def _linien_breitband(versatz: int):
     """LF-Oberwellen von 16 kHz in den Messungen 6–13; im 160-m-Band ab Messung 6 + versatz +12 dB breitbandig bis zum
     Ende (ohne Kamm), wie eine Quelle, deren LF-Linie früher verloren geht als ihr Breitbandrauschen."""
-    from enams.helfer import linien
-    from enams.erkenner import Kontext
     lf = _lf_reihe(16e3, range(6, 14))
-    band = _band_reihe(1.81e6, 622, [0.0] * (6 + versatz) + [12.0] * (14 - versatz), 3, t0=lf.zeiten_utc[0])
-    return linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[band], lf=[lf]))
+    return _linien(lf, _band_reihe(1.81e6, 622, [0.0] * (6 + versatz) + [12.0] * (14 - versatz), 3, t0=lf.zeiten_utc[0]))
 
 
 def test_linien_gleichlauf_ohne_kamm():
@@ -337,7 +483,7 @@ def test_linien_gleichlauf_ohne_kamm():
     n, = f.kennzahlen["baender_nachgewiesen"]
     assert n["von_mhz"] == 1.81 and n["zeitbereiche"] == [] and n["r"] is None
     assert n["gleichlauf_zeitbereiche"] == ["29.11. 11:00–12:20"] and n["gleichlauf_anhebung_db"] == pytest.approx(12, abs=1)
-    assert "Rauschboden schaltet mit in 1,81–2,00 MHz" in f.text and "Kamm auch" not in f.text
+    assert "Rauschboden schaltet mit in 1,81–2,00 MHz" in f.text and "Kamm" not in f.text
 
 
 def test_linien_kein_gleichlauf_bei_versetzter_kante():
@@ -346,9 +492,23 @@ def test_linien_kein_gleichlauf_bei_versetzter_kante():
     assert f.kennzahlen["baender_nachgewiesen"] == []
 
 
+def test_linien_gleichlauf_in_der_haelfte_der_zeitbereiche():
+    """Four time ranges, the band rises with one of them: a coincidence that happens to every source with many switching times.
+    With two of four it counts."""
+    zeiten = [range(6 + 14 * i, 12 + 14 * i) for i in range(4)]
+    lf = _lf([(16e3 * np.arange(5, 13), [j for z in zeiten for j in z])], n=62)
+    for mit, erwartet in ((1, []), (2, [1.81])):
+        pegel = [12.0 * any(j in z for z in zeiten[:mit]) for j in range(62)]
+        f, = _linien(lf, _band_reihe(1.81e6, 622, pegel, 3, t0=lf.zeiten_utc[0]))
+        assert f.kennzahlen["zeitbereiche"] == 4 and [n["von_mhz"] for n in f.kennzahlen["baender_nachgewiesen"]] == erwartet
+        assert len(f.kennzahlen["bereiche"]) == 1 + len(erwartet)
+
+
 @pytest.mark.testdaten
 def test_linien_06_12_gleichlauf_160m(tageszip):
-    """Echte Daten: 6,40-kHz-Quelle ab 06.12.2026 15:10 UTC; Kamm in 160 m verwischt, Rauschboden schaltet mit."""
+    """Echte Daten: Linien bei 153,8 und 160,0 kHz ab 06.12.2026 15:10 UTC; Rauschboden in 160 m schaltet mit. Über beide Tage
+    verwischt der Kamm, weil die Linien wandern; zwei Linien allein erlauben keine Grundfrequenz (bis 0.2.2: 6,40 kHz). Am 06.12.
+    allein bilden die gewanderten Linien ab 20:20 UTC eine eigene Gruppe; in ihrer Zeit ist der Kamm zu sehen."""
     from enams.helfer import linien
     from enams.erkenner import Kontext
     lf, band = [], []
@@ -357,11 +517,17 @@ def test_linien_06_12_gleichlauf_160m(tageszip):
         lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
     f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 12, 6), dt.date(2026, 12, 7)],
                                           raster_min=10, spektren=band, lf=lf))
-         if abs(x.kennzahlen["grundfrequenz_khz"] - 6.40) < 0.05]
+         if [round(l["f_khz"]) for l in x.kennzahlen["linien"]] == [154, 160]]
     assert len(f) == 1 and f[0].spans[0][0] == dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC)
+    assert f[0].kennzahlen["grundfrequenz"] == "unklar"
     n, = f[0].kennzahlen["baender_nachgewiesen"]
     assert n["von_mhz"] == 1.81 and n["gleichlauf_zeitbereiche"][0].startswith("06.12. 15:10")
     assert n["gleichlauf_anhebung_db"] > 15
+    f = linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 12, 6)], raster_min=10, spektren=band[:1], lf=lf[:1]))
+    f, = [x for x in f if x.spans[0][0] == dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC)]
+    assert f.kennzahlen["grundfrequenz"] == "gesichert" and f.kennzahlen["grundfrequenz_khz"] == pytest.approx(6.153, abs=0.01)
+    n, = f.kennzahlen["baender_nachgewiesen"]
+    assert n["zeitbereiche"] == ["06.12. 20:20–00:00"] and n["gleichlauf_zeitbereiche"] == ["06.12. 15:10–00:00"]
 
 
 @pytest.mark.testdaten
@@ -375,9 +541,9 @@ def test_linien_16khz_quelle(tageszip):
         lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
     f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 26), dt.date(2026, 11, 29)],
                                           raster_min=10, spektren=band, lf=lf))
-         if abs(x.kennzahlen["grundfrequenz_khz"] - 16.0) < 0.2]
+         if [round(l["f_khz"]) for l in x.kennzahlen["linien"]] == [80, 96]]
     assert len(f) == 1 and f[0].kennzahlen["tage"] == 2
-    assert {round(l["f_khz"]) for l in f[0].kennzahlen["linien"]} >= {80, 96}
+    assert f[0].kennzahlen["grundfrequenz"] == "gesichert" and f[0].kennzahlen["grundfrequenz_khz"] == pytest.approx(15.97, abs=0.01)
     nachweis, = f[0].kennzahlen["baender_nachgewiesen"]
     assert nachweis["von_mhz"] == 1.81 and {z[:6] for z in nachweis["zeitbereiche"]} == {"26.11.", "29.11."}
 

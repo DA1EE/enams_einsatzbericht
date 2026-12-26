@@ -272,10 +272,13 @@
     "min_measurements": 3,
     "max_fraction": 0.8,
     "min_sync": 0.6,
+    "max_chance_probability": 0.01,
+    "max_chance_possible": 0.2,
     "min_band_r": 0.5,
     "ref_tolerance_db": 1.5,
     "sync_db": 3.0,
     "sync_steps": 1,
+    "sync_min_fraction": 0.5,
     "known_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
     "known_tolerance_khz": 0.8
   },

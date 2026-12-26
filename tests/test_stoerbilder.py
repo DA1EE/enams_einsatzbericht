@@ -88,6 +88,26 @@ def test_diagramme_zeigen_stoerbild_statt_stoerer_merkmalen():
     assert [t for t, *_ in _marken(eintraege, 21.0e6, 21.45e6)] == ["3"]   # Störbild A betrifft 15 m nicht
 
 
+def test_marken_der_frequenzachse_je_band():
+    """Second frequency axis: ticks at the lines of a finding, a bracket over a frequency range without single lines. LF lines
+    that switch together appear only in the bands with evidence, not in all bands in between."""
+    from enams.merkmale import Merkmal
+    from enams.stoerbilder import bilde
+    from enams.bericht.diagramme import frequenz_marken
+    kz = [{"linien": [{"f_khz": 153.8, "ordnung": 25, "anhebung_db": 20.0}, {"f_khz": 160.0, "ordnung": 26, "anhebung_db": 17.0}],
+           "bereiche": [{"von_mhz": 0.1538, "bis_mhz": 0.16}, {"von_mhz": 1.81, "bis_mhz": 2.0}, {"von_mhz": 7.0, "bis_mhz": 7.2}]},
+          {"von_mhz": 3.5, "bis_mhz": 3.8, "linien_mhz": [3.51, 3.6]}]
+    m = [Merkmal("x", "warnung", "", [(T0 + RASTER * a, T0 + RASTER * (a + 10))], nr=nr, kategorie="RASTER", kennzahlen=x)
+         for nr, a, x in zip((1, 2), (10, 60), kz)]
+    sb = bilde(m, KATALOG, ZEITEN)
+    def marken(lo, hi):
+        return [(x["kennung"], x["linien"], x["bereiche"]) for x in frequenz_marken(sb, lo * 1e6, hi * 1e6, T0, ZEITEN[-1])]
+    a, b = (next(x.kennung for x in sb if x.nummern == [nr]) for nr in (1, 2))
+    assert marken(1.81, 2.0) == [(a, [], [(1.81e6, 2.0e6)])] and marken(7.0, 7.2) == [(a, [], [(7.0e6, 7.2e6)])]
+    assert marken(3.5, 3.8) == [(b, [3.51e6, 3.6e6], [])]                  # Merkmal 1 reicht nicht über die Lücke dazwischen
+    assert marken(14.0, 14.35) == []
+
+
 def test_ueberdeckung_der_frequenzbereiche():
     from enams.stoerbilder import ueberdeckung
     assert ueberdeckung([(3.5, 3.8)], [(3.5, 3.8)]) == pytest.approx(1.0)

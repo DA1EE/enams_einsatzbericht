@@ -58,6 +58,6 @@ beispiele:
     notiz: ca. 0,2–18 MHz, bis +20 dB auf 160 und 80 m, Peak/RMS sinkt auf etwa 0 dB (Dauerrauschen)
   - station: 332
     zeitraum: ab 2026-12-06 15:10 UTC, Ende nicht beobachtet (Datenlücke ab 2026-12-07 11:10 UTC)
-    notiz: 160 m +17 dB, 80 m +7 dB; gleichzeitig LF-Oberwellen einer Taktfrequenz von 6,40 kHz (153,8 und 159,9 kHz)
-version: 6
-geaendert: 2026-12-24
+    notiz: 160 m +17 dB, 80 m +7 dB; gleichzeitig Linien im Langwellenbereich (153,8 und 160,0 kHz, Takt etwa 6,15 kHz)
+version: 7
+geaendert: 2026-12-26

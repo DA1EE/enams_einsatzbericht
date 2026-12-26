@@ -70,16 +70,27 @@ def test_ansicht_je_kategorie():
     raster = _m(1, "RASTERSTOERER", [(T0, T0 + H)], abstand_khz=86.035, versatz_khz=-0.63, von_mhz=28.04, bis_mhz=29.69)
     w = ansicht(raster, P)[0][0]
     assert w.marken_hz and all(abs((m + 630) % 86035) < 1e-3 or abs((m + 630) % 86035 - 86035) < 1e-3 for m in w.marken_hz)
-    linien = _m(2, "OBERWELLEN_TAKTFREQUENZ", [(T0, T0 + H)], helfer="linien", grundfrequenz_khz=3.073,
-                linien=[{"f_khz": 88.8, "ordnung": 29}], baender_nachgewiesen=[{"von_mhz": 1.81, "bis_mhz": 2.0}],
-                von_mhz=0.0888, bis_mhz=24.99)
-    fenster, _ = ansicht(linien, P)
-    assert (fenster[0].lo_hz, fenster[0].hi_hz) == (66e3, 200e3) and len(fenster) == 2
-    assert fenster[0].marken_hz[0] == pytest.approx(3073 * 22)                                   # erstes Vielfaches ab 66 kHz
     luecke = _m(3, "KEINE_MESSDATEN", [(T0, T0 + H)], helfer="luecken")
     assert ansicht(luecke, P) == ([], 0)
     sprung = _m(4, "PEGELSPRUNG_DAUERHAFT", [(T0, T0 + H)], helfer="sprung")
     assert zeitparameter(sprung, P)["time_margin_h"] == 12.0 and zeitparameter(raster, P) is P
+
+
+def test_ansicht_der_lf_linien():
+    """One window over the lines, one for each band with evidence. Only the lines are highlighted, so that the level curve shows
+    them switching; the marks are the multiples of the base frequency or, without one, the lines."""
+    from enams.pruefansicht.ansichten import ansicht
+    kz = dict(linien=[{"f_khz": 88.76, "ordnung": 4}, {"f_khz": 155.33, "ordnung": 7}],
+              bereiche=[{"von_mhz": 0.0888, "bis_mhz": 0.1553}, {"von_mhz": 1.81, "bis_mhz": 2.0}])
+    f = _m(2, "OBERWELLEN_TAKTFREQUENZ", [(T0, T0 + H)], helfer="linien", grundfrequenz_khz=22.19, **kz)
+    (lf, band), ohne = ansicht(f, P)
+    assert ohne == 0 and [round(x / 1e3, 1) for x in (lf.lo_hz, lf.hi_hz)] == [66.0, 188.6]       # Messbereich ab 66 kHz
+    assert lf.marken_hz == pytest.approx([22190 * n for n in range(3, 9)]) and "22,190 kHz" in lf.marken_text
+    assert [round((a + b) / 2e3, 2) for a, b in lf.markiert] == [88.76, 155.33] and all(b - a < 1e3 for a, b in lf.markiert)
+    assert band.markiert == [(1.81e6, 2.0e6)] and band.marken_hz == [] and band.marken_text == ""
+    f.kennzahlen["grundfrequenz_khz"] = None
+    (lf, band), _ = ansicht(f, P)
+    assert (lf.marken_hz, lf.marken_text) == ([88.76e3, 155.33e3], "Linien") and band.marken_hz == []
 
 
 def test_pegelsprung_an_stufe_und_rueckkehr():

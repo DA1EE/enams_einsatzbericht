@@ -11,7 +11,7 @@ mit vektor=True als SVG (Linien als Vektoren, ab Programmversion 0.14.0).
 Merkmale erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich), Störer-Merkmale
 zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchstaben unten (7f, 7j). In den
 Wochenvergleichen je Band stehen rechts als zweite Frequenzachse die Störbilder mit
-Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren Linien (Kamm, Oberwellen, Dauerträger, Kanten),
+Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren Linien (Kamm, Dauerträger, Kanten),
 Klammern über Frequenzbereichen ohne einzelne Linien, je Störbild eine Spalte mit seinem Großbuchstaben.
 Nächtliche Unruhe (naechtliche_unruhe) steht nur im Anhang: Ihre Nummer erscheint in den Wochen-Spektren (Anhang D), nicht
 im Wochenvergleich.
@@ -242,14 +242,11 @@ RECHTS_SPALTE = 0.034                             # Breite einer Störbild-Spalt
 
 
 def frequenzlinien(f: Merkmal) -> list[float] | None:
-    """Einzelne Linien eines Merkmals in Hz: beobachtete Kammlinien (raster ab 0.5.0, linien_mhz), Oberwellen der
-    LF-Linien (linien mit f_khz), Dauerträger (frequenz_khz) oder Kanten (kanten mit mhz). None = keine einzelnen
-    Linien bekannt (dann zählt der Frequenzbereich)."""
+    """Einzelne Linien eines Merkmals in Hz: beobachtete Kammlinien (raster ab 0.5.0, linien_mhz), Dauerträger
+    (frequenz_khz) oder Kanten (kanten mit mhz). None = keine einzelnen Linien bekannt (dann zählt der Frequenzbereich)."""
     kz = f.kennzahlen
     if kz.get("linien_mhz"):
         return [x * 1e6 for x in kz["linien_mhz"]]
-    if isinstance(kz.get("linien"), list) and kz["linien"] and all(isinstance(x, dict) and "f_khz" in x for x in kz["linien"]):
-        return [x["f_khz"] * 1e3 for x in kz["linien"]]
     if kz.get("frequenz_khz") is not None:
         return [kz["frequenz_khz"] * 1e3]
     if isinstance(kz.get("kanten"), list) and kz["kanten"] and all(isinstance(x, dict) and "mhz" in x for x in kz["kanten"]):
@@ -260,7 +257,7 @@ def frequenzlinien(f: Merkmal) -> list[float] | None:
 def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetime, bis: dt.datetime) -> list[dict]:
     """Störbilder mit Frequenzbezug im Ausschnitt [lo_hz, hi_hz], von denen ein Merkmal in [von, bis) aktiv ist:
     je Störbild Kennung, Farbe, Schwere, Linien in Hz (nur der aktiven Merkmale) und Bereiche in Hz (Merkmale ohne
-    einzelne Linien sowie die Bänder, in denen die linien-Prüfung den Kamm der Oberwellen nachweist)."""
+    einzelne Linien)."""
     out = []
     for e in eintraege:
         if not isinstance(e, Stoerbild):
@@ -273,12 +270,9 @@ def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetim
             fehler |= f.schwere == "fehler"
             fl = frequenzlinien(f)
             if fl is None:
-                quelle = fb
+                bereiche += [(max(a, lo_hz), min(b, hi_hz)) for a, b in fb if a <= hi_hz and b >= lo_hz]
             else:
                 linien += [x for x in fl if lo_hz <= x <= hi_hz]
-                quelle = [(n["von_mhz"] * 1e6, n["bis_mhz"] * 1e6) for n in f.kennzahlen.get("baender_nachgewiesen") or []
-                          if isinstance(n, dict) and "von_mhz" in n and "bis_mhz" in n]
-            bereiche += [(max(a, lo_hz), min(b, hi_hz)) for a, b in quelle if a <= hi_hz and b >= lo_hz]
         if linien or bereiche:
             out.append({"kennung": e.kennung, "farbe": e.farbe, "schwere": "fehler" if fehler else "warnung",
                         "linien": sorted(set(linien)), "bereiche": [tuple(b) for b in zusammenfassen(bereiche, 0.0)]})
