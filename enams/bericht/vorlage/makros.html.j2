@@ -2,5 +2,6 @@
 {% macro wert(x) %}{% if x %}{{ x }}{% else %}<span class="leer">nicht angegeben</span>{% endif %}{% endmacro %}
 {% macro sb_marke(kennung, farbe, schrift) %}<span class="sb-marke" style="background: {{ farbe }}; color: {{ schrift }}">{{ kennung }}</span>{% endmacro %}
 {% macro kategorie(titel, farbe) %}{% if farbe %}<span class="kat-farbe" style="color: {{ farbe }}">■</span> {% endif %}{{ titel }}{% endmacro %}
-{% macro prioritaet(s) %}<b>{{ s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}<br>{{ s.erhoehung_db | zahl(1, "dB") }}</span>{% endmacro %}
+{% macro hauptkategorie(s) %}{{ kategorie(s.hauptkategorie, s.farbe) }}{% if s.kategorien | length > 1 %} <span class="grau">+{{ s.kategorien | length - 1 }}</span>{% endif %}{% endmacro %}
+{% macro prioritaet(s) %}<b>{{ "offen" if s.lange_aktiv else s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}<br>{% if s.lange_aktiv %}Höhe<br>{{ s.hoehe_db | zahl(1, "dB") }}{% else %}{{ s.erhoehung_db | zahl(1, "dB") }}{% endif %}</span>{% endmacro %}
 {% macro css_text(x) %}{{ x | replace('\\', '') | replace('"', "'") }}{% endmacro %}

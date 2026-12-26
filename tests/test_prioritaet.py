@@ -1,0 +1,286 @@
+"""Priority of interference patterns only from comparable quiet measurements (architecture 7k, stoerbilder 0.4.0): never compared
+with other times of day, open for patterns that are active all the time or for many hours, with their height instead. Days that a
+helper does not judge count neither as active nor as quiet."""
+import copy, datetime as dt, html, json, re, zipfile
+import numpy as np
+import pandas as pd
+import pytest
+from conftest import WURZEL
+from test_muster import BIN, STANDORT, _band, _kontext, _uebersicht, _zeiten
+
+UTC = dt.timezone.utc
+T0 = dt.datetime(2026, 11, 23, tzinfo=UTC)
+SCHRITT = dt.timedelta(minutes=10)
+
+
+@pytest.fixture(scope="module")
+def katalog(cfg):
+    from enams.wissen import lade_katalog
+    return lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
+
+
+def _tage(*paare):
+    """Time ranges from days of November."""
+    return [(dt.datetime(2026, 11, a, tzinfo=UTC), dt.datetime(2026, 11, b, tzinfo=UTC)) for a, b in paare]
+
+
+def _merkmal(nr, kategorie, *bereiche, ohne_urteil=(), **kennzahlen):
+    """Finding on 80 m; time ranges as numbers of measurements since T0."""
+    from enams import merkmale as mm
+    zeit = lambda paare: [(T0 + a * SCHRITT, T0 + b * SCHRITT) for a, b in paare]                # noqa: E731
+    kz = {"von_mhz": 3.5, "bis_mhz": 3.8, **kennzahlen, **mm.nicht_ausgewertet(zeit(ohne_urteil))}
+    return mm.Merkmal("x", "warnung", "", zeit(bereiche), nr=nr, kategorie=kategorie, kennzahlen=kz)
+
+
+def _bilder(katalog, merkmale, pegel, messungen=None):
+    """Rated patterns; pegel: noise floor of every measurement, None: the frequency range has no levels."""
+    from enams.stoerbilder import bewerte, bilde
+    zeiten = [T0 + i * SCHRITT for i in range(messungen or len(pegel))]
+    bilder = bilde(merkmale, katalog, set(zeiten))
+    bewerte(bilder, lambda lo, hi: None if pegel is None else dict(zip(zeiten, map(float, pegel))), zeiten, 10)
+    return bilder
+
+
+# ---------- priority: only from comparable quiet measurements ----------
+
+def test_ruhe_zu_anderen_tageszeiten_ist_kein_vergleich(katalog):
+    """Active for three days except the last five hours, when the band is quieter anyway. Up to 0.3.0 these few measurements
+    were the quiet level for every time of day; the pattern got the priority 333."""
+    pegel = 10 - 5 * (np.arange(432) >= 400)
+    sb, = _bilder(katalog, [_merkmal(1, "RASTERSTOERER", (0, 400), anhebung_db=12.0)], pegel)
+    assert sb.lange_aktiv is True and (sb.erhoehung_db, sb.erhoehung_roh_db, sb.prioritaet_dbh) == (None, None, None)
+    assert (sb.dauer_h, sb.aktiv_prozent, sb.vergleichbar_prozent, sb.hoehe_db) == (66.67, 93, 2, 12.0)
+    assert sb.kennzahlen.items() >= {"dauer_h": 66.67, "aktiv_prozent": 93, "vergleichbar_prozent": 2, "lange_aktiv": True,
+                                     "erhoehung_db": None, "erhoehung_roh_db": None, "prioritaet_dbh": None, "hoehe_db": 12.0}.items()
+
+
+@pytest.mark.parametrize("messungen, offen", [(38, False), (39, True)])
+def test_mindestens_die_haelfte_vergleichbar(katalog, messungen, offen):
+    """In a report of one day only the measurements shortly before and after the pattern are comparable. They cover half of it
+    up to a duration of 6 h 20 min."""
+    ein, aus = 50, 50 + messungen
+    pegel = [16 if ein <= i < aus else 10 for i in range(144)]
+    sb, = _bilder(katalog, [_merkmal(1, "GESCHALTETER_BREITBANDSTOERER", (ein, aus))], pegel)
+    assert (sb.lange_aktiv, sb.erhoehung_db, sb.prioritaet_dbh) == ((True, None, None) if offen else (False, 6.0, 38))
+
+
+def test_dauernd_aktiv_auch_ohne_pegel(katalog):
+    """A carrier at the edge of a band has no noise floor of its own. Whether it is active all the time does not depend on that;
+    a short pattern without levels is not determinable, but not open."""
+    dauernd, kurz = _bilder(katalog, [_merkmal(1, "SCHMALBANDIGER_DAUERTRAEGER", (0, 432), hub_db=9.0),
+                                      _merkmal(2, "BREITBAND_EREIGNIS", (10, 20))], None, messungen=432)
+    assert (dauernd.lange_aktiv, dauernd.prioritaet_dbh, dauernd.hoehe_db) == (True, None, 9.0)
+    assert (kurz.lange_aktiv, kurz.prioritaet_dbh, kurz.hoehe_db) == (False, None, None)
+
+
+def test_nicht_ausgewertete_tage_sind_keine_ruhe(katalog):
+    """Edges on the first day, too few measurements to judge the next two, where the source is still active, then two quiet
+    days: only these are the comparison, even if another finding of the pattern has been judged all the time."""
+    pegel = np.repeat([16, 16, 16, 10, 10], 144)
+    kanten, kamm = _merkmal(1, "PLATEAU_KANTEN", (0, 144), ohne_urteil=[(144, 432)]), _merkmal(2, "RASTERSTOERER", (0, 144), anhebung_db=9.0)
+    for merkmale in ([kanten], [kanten, kamm]):
+        sb, = _bilder(katalog, merkmale, pegel)
+        assert (sb.dauer_h, sb.aktiv_prozent, sb.vergleichbar_prozent, sb.erhoehung_db) == (24.0, 20, 100, 6.0)
+    sb, = _bilder(katalog, [_merkmal(1, "PLATEAU_KANTEN", (0, 144))], pegel)                      # as if they had been judged
+    assert sb.erhoehung_db == 3.0
+
+
+# ---------- grouping: only times judged for both findings ----------
+
+def test_gruppierung_ohne_nicht_ausgewertete_tage(katalog):
+    """One source found by two helpers on days 1, 2 and 4; the second one judges whole days and cannot judge the last one."""
+    from enams.stoerbilder import bilde
+    zeiten = {T0 + i * SCHRITT for i in range(4 * 144)}
+    kamm = _merkmal(1, "RASTERSTOERER", (0, 288), (432, 576))
+
+    def gruppen(ohne_urteil):
+        return [x.nummern for x in bilde([kamm, _merkmal(2, "PLATEAU_KANTEN", (0, 288), ohne_urteil=ohne_urteil)], katalog, zeiten)]
+    assert gruppen([(432, 576)]) == [[1, 2]] and gruppen([]) == [[1], [2]]
+
+
+def test_korrelation_ueber_die_gemeinsam_beurteilten_zeiten():
+    from enams.stoerbilder import korrelation
+    rng = np.random.default_rng(5)
+    x, beurteilt = rng.random((5, 300)) < 0.4, rng.random((5, 300)) < 0.8
+    x[4] = True                                                                                   # never changes
+    r = korrelation(x, beurteilt)
+    for i in range(4):
+        for j in range(i):
+            m = beurteilt[i] & beurteilt[j]
+            assert r[i, j] == r[j, i] == pytest.approx(np.corrcoef(x[i, m], x[j, m])[0, 1])
+    assert np.isnan(r[4, :4]).all() and np.isnan(r[:4, 4]).all() and (np.diag(r) == 1).all()
+
+
+# ---------- height ----------
+
+def test_hoehe_aus_den_kennzahlen_der_helfer():
+    """Every comb, carrier and edge finding of KW 48 has a height; the names of the key figures are those of the helpers."""
+    from enams.stoerbilder import LINIENHOEHE, hoehe
+    referenz = json.loads((WURZEL / "tests" / "referenz" / "kw48.json").read_text(encoding="utf-8"))["merkmale"]
+    hoehen = {}
+    for name, f in referenz.items():
+        if (kategorie := name.split()[0]) in {*LINIENHOEHE, "PLATEAU_KANTEN"}:
+            hoehen.setdefault(kategorie, []).append(hoehe(_merkmal(1, kategorie, **f["kennzahlen"])))
+    assert hoehen.keys() == {*LINIENHOEHE, "PLATEAU_KANTEN"} and all(3 < h < 40 for x in hoehen.values() for h in x)
+
+    assert hoehe(_merkmal(1, "OBERWELLEN_TAKTFREQUENZ", linien=[{"anhebung_db": x} for x in (5.0, 9.0, 22.0)])) == 9.0
+    assert hoehe(_merkmal(1, "PLATEAU_KANTEN", kanten=[{"db": -6.6}, {"db": 5.0}], notches=[{"tiefe_db": 8.0}])) == 6.6
+    assert hoehe(_merkmal(1, "WETTERBEZUG")) is None                                              # neither lines nor edges
+
+
+def test_hoehe_des_stoerbilds_nach_dauer():
+    """The highest finding of each active measurement, over these the median: two strong findings that show for an hour do not
+    stand for the pattern, nor does the weak one that lasts longest."""
+    from enams.stoerbilder import Stoerbild, bewerte
+    sb = Stoerbild("A", [_merkmal(nr, "RASTERSTOERER", (0, bis), anhebung_db=db)
+                         for nr, (bis, db) in enumerate([(6, 20.0), (6, 18.0), (100, 8.0), (150, 5.0)], 1)])
+    bewerte([sb], lambda lo, hi: None, [T0 + i * SCHRITT for i in range(432)], 10)
+    assert sb.hoehe_db == 8.0
+
+
+# ---------- helpers that judge whole days ----------
+
+def test_ganze_tage_und_ihre_bereiche():
+    from enams.zeitreihen import ganze_tage, tagesbereiche
+    zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 4) if not (t.day == 24 and t.hour < 12 or t.day == 25 and t.hour >= 12)][1:]
+    zeiten.remove(dt.datetime(2026, 11, 24, 12, tzinfo=UTC))                          # 71 of 144; on the 25th exactly half
+    ganze, uebrige = ganze_tage(zeiten, 10)
+    assert [d.day for d in ganze] == [23, 25, 26] and [d.day for d in uebrige] == [24]
+    assert tagesbereiche(ganze) == _tage((23, 24), (25, 27)) and tagesbereiche([]) == []
+
+
+def _mit_luecken(tage, *ohne, raster_min=10):
+    """Days from 2026-11-23; of the days ohne only the first six hours."""
+    return [t for t in _zeiten(T0.date(), tage, raster_min) if t.day not in ohne or t.hour < 6]
+
+
+def test_kanten_zeitbereich_sind_die_ausgewerteten_tage(cfg):
+    """Up to 0.1.3 the time range reached from the first to the last judged day, including the days without judgement between."""
+    from enams.helfer import kanten
+    from enams.merkmale import ohne_urteil
+    for ohne, bereiche, uebrige in (((24, 27), [(23, 24), (25, 27)], [(24, 25), (27, 28)]), ((), [(23, 28)], [])):
+        zeiten = _mit_luecken(5, *ohne, raster_min=60)
+        k = _kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, lambda f, t: np.where((f >= 8.0e6) & (f < 9.2e6), 8.0, 0.0)))
+        k.raster_min = 60
+        f, = kanten.pruefe(k)
+        assert f.spans == _tage(*bereiche) and ohne_urteil(f) == _tage(*uebrige)
+        assert ("nicht_ausgewertet" in f.kennzahlen) == bool(ohne)
+
+
+def test_neigung_nennt_nicht_ausgewertete_tage(cfg):
+    from enams.helfer import breitband
+    from enams.merkmale import ohne_urteil
+    zeiten = _mit_luecken(3, 24)
+    k = _kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, lambda f, t: 18 - 10 * np.log10(f / 1.5e6)))
+    neigung = [f for f in breitband.pruefe(k) if f.kategorie == "BREITBAND_NEIGUNG"]
+    assert [f.spans for f in neigung] == [_tage((23, 24)), _tage((25, 26))]
+    assert all(ohne_urteil(f) == _tage((24, 25)) for f in neigung)
+
+
+def test_tagesgang_nennt_nicht_ausgewertete_tage_und_naechte(cfg):
+    """Day 24 has six hours of data. Photovoltaics: the helper says nothing about this day. Lighting: nothing about the night that
+    begins on it, nor about the one before the first day, whose switching on nobody measured."""
+    from enams.helfer import tagesgang
+    from enams.merkmale import ohne_urteil
+    from enams.referenz import sonnenhoehe, sonnenzeiten_utc
+    lat, lon = STANDORT["lat"], STANDORT["lon"]
+    zeiten = _mit_luecken(5, 24)
+    pv = [10 + 30 * max(np.sin(np.radians(sonnenhoehe(t, lat, lon))), 0) for t in zeiten]
+    f, = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, pv)))
+    assert f.kategorie == "SOLAR_WECHSELRICHTER" and ohne_urteil(f) == _tage((24, 25))
+
+    def nacht(tag):
+        d = dt.date(2026, 11, tag)
+        return sonnenzeiten_utc(d, lat, lon)[1], sonnenzeiten_utc(d + dt.timedelta(days=1), lat, lon)[0]
+    licht = [16 if any(a <= t < b for a, b in map(nacht, range(22, 28))) else 10 for t in zeiten]
+    f, = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, licht)))
+    assert f.kategorie == "DAEMMERUNGSSTOERER"
+    assert f.spans == [nacht(tag) for tag in (23, 25, 26, 27)] and ohne_urteil(f) == [nacht(22), nacht(24)]
+
+
+# ---------- report and language model ----------
+
+def test_lange_aktive_je_kategorie_eine_zeile():
+    """Single carriers would otherwise fill the Executive Summary and push the comb down."""
+    from enams.bericht.erzeugen import _lange_aktive
+    zeilen = [{"kennung": k, "hauptkategorie": kat, "lange_aktiv": lange, "hoehe_db": h} for k, kat, lange, h in (
+        ("A", "Wetterbezug", True, None), ("B", "Träger", True, 9.0), ("C", "Kamm", True, 8.0), ("D", "Träger", True, 14.0),
+        ("E", "Kamm", False, 30.0), ("F", "Träger", True, 12.0))]
+    assert [(z["kennung"], z["auch"]) for z in _lange_aktive(zeilen)] == [("D", ["F", "B"]), ("C", []), ("A", [])]
+    assert _lange_aktive(zeilen[4:5]) == []
+
+
+def _tagesdatei(ordner, traeger, geschaltet):
+    """Day file in the format of the device: window of DCF77 and 80 m; two carriers all day, broadband source 12:00–14:00."""
+    f = np.concatenate([lo + BIN * np.arange(n) for lo, n in ((70066.0, 49), (3.499e6, 990))])
+    werte = np.random.default_rng(1).normal(10, 1.5, (f.size, 144))
+    werte[np.argmin(np.abs(f - 77.5e3))] = 60.0                                                   # DCF77
+    if traeger:
+        for mhz, hub in ((3.6123, 14), (3.7171, 18)):
+            werte[np.argmin(np.abs(f - mhz * 1e6))] = 10 + hub
+    if geschaltet:
+        werte[49:, 72:84] += 6
+    tabelle = pd.DataFrame(werte, index=f, columns=[f"{i // 6:02d}:{i % 6}0" for i in range(144)])
+    with zipfile.ZipFile(ordner / "999_2026-11-23.zip", "w") as z:
+        z.writestr("RSFS999_2026-11-23_300.csv", tabelle.to_csv(sep=";", decimal=",", float_format="%.2f"))
+        z.writestr("PSFS999_2026-11-23.csv", ";00:00\n")
+
+
+def _text(teil):
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", teil)).split())
+
+
+def _tabelle(seite, spalte):
+    """Cell texts of the rows below the header of the first table with this column; None: no such table."""
+    for t in re.findall(r"<table.*?</table>", seite, re.S):
+        kopf, *zeilen = [[_text(z) for z in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S)] for r in re.findall(r"<tr.*?</tr>", t, re.S)]
+        if spalte in kopf:
+            return zeilen
+    return None
+
+
+@pytest.mark.parametrize("traeger, geschaltet", [(True, True), (True, False), (False, True)])
+def test_bericht_zeigt_dauernd_aktive_als_eigene_gruppe(tmp_path, monkeypatch, cfg, ohne_diagramme, traeger, geschaltet):
+    from enams.bericht import ki
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    c = copy.deepcopy(cfg)
+    c["language_model"]["enabled"], c["cache"]["directory"] = True, str(tmp_path / "cache")
+    anfragen = []
+
+    def anfrage(p, system, nutzer):
+        anfragen.append((system, json.loads(nutzer.split("\n", 1)[1])))
+        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [], "abschnitte": ["3.1"]}
+        return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
+    monkeypatch.setattr(ki, "anfrage", anfrage)
+    _tagesdatei(tmp_path, traeger, geschaltet)
+    e = erzeuge(Auftrag(tageszips=tmp_path, von=T0.date(), bis=T0.date(), ausgabe=tmp_path / "aus", cfg=c, baender=["80 m"],
+                        rohdaten_zip=False, pdf=False))
+    seite = re.sub(r' data-erklaerung="[^"]*"', "", e.dateien["html"].read_text(encoding="utf-8"))
+    summary = seite.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
+    schalter = "C" if traeger else "A"
+
+    # Executive Summary: ranked patterns first, below them one row for both carriers; no group without patterns
+    ohne_wert = "Dauernd oder lange aktiv, Priorität offen"
+    assert _tabelle(summary, "Priorität") == (
+        [[schalter, "■ Geschalteter Breitbandstörer", "3,5–3,8", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]] if geschaltet else None)
+    assert _tabelle(summary, ohne_wert) == (
+        [["A", "■ Schmalbandiger Dauerträger auch B", "3,715–3,719", "100 %", "18,0 dB"]] if traeger else None)
+    assert ("mit der höchsten Priorität" in _text(summary)) == geschaltet and ("Offen: Es fehlen" in _text(summary)) == traeger
+    assert "für keines ließ sich eine Priorität bestimmen" not in _text(summary)
+
+    # table of all patterns
+    abschnitt = seite.split('id="stoerbilder"')[1]
+    erwartet = {**({"A": "offen 24,0 h Höhe 18,0 dB", "B": "offen 24,0 h Höhe 14,0 dB"} if traeger else {}),
+                **({schalter: "12 2,0 h 6,0 dB"} if geschaltet else {})}
+    assert {z[0].split()[0]: z[-1] for z in _tabelle(abschnitt, "Störbild, Kategorie und Beschreibung")} == erwartet
+    assert ("„offen“ : Das Störbild ist dauernd oder viele Stunden am Stück aktiv" in _text(abschnitt)) == traeger
+
+    # language model: height instead of rise, and the rule how to read it
+    (system, eingabe), = anfragen
+    werte = {s["kennung"]: {k: s.get(k) for k in ("lange_aktiv", "aktiv_prozent", "hoehe_db", "erhoehung_db", "prioritaet_dbh")}
+             for s in eingabe["stoerbilder"]}
+    lange = {"lange_aktiv": True, "aktiv_prozent": 100, "erhoehung_db": None, "prioritaet_dbh": None}
+    assert werte == {**({"A": {**lange, "hoehe_db": 18.0}, "B": {**lange, "hoehe_db": 14.0}} if traeger else {}),
+                     **({schalter: {"lange_aktiv": None, "aktiv_prozent": None, "hoehe_db": None, "erhoehung_db": 6.0,
+                                    "prioritaet_dbh": 12}} if geschaltet else {})}
+    assert "lange_aktiv = true" in system and "schreibe nie, ihre Priorität sei niedrig" in system

@@ -82,8 +82,14 @@ mindestens einen Verweis. Erlaubt sind nur Merkmalsnummern, Störbild-Kennungen 
 Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzlich in den Text. Eine Kategorie mit \
 anzahl_merkmale statt vorkommen hat ihre Merkmale nur in Anhang B; nenne sie höchstens zusammenfassend mit Verweis auf \
 Anhang B.
-- Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Das Störbild mit der höchsten Priorität ist das \
+- Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Unter denen mit Priorität ist das mit der höchsten das \
 wichtigste. Ein Störbild mit Erhöhung 0 hebt den Bandpegel nicht an; viele Merkmale machen es nicht bedeutend.
+- lange_aktiv = true: Das Störbild ist dauernd oder viele Stunden am Stück aktiv (aktiv_prozent = Anteil der Messungen). Für \
+den größten Teil dieser Zeit fehlen vergleichbare Messungen ohne das Störbild, deshalb bleiben erhoehung_db und prioritaet_dbh \
+leer. Es steht damit außerhalb der Rangfolge und ist nicht unwichtig: Nenne die auffälligsten davon in den Kernaussagen neben \
+dem Störbild mit der höchsten Priorität, und schreibe nie, ihre Priorität sei niedrig. hoehe_db ist die mittlere Höhe ihrer \
+Linien über dem Rauschboden, bei Kanten die Stufe im Rauschboden. Das ist keine Erhöhung des Bandpegels; vergleiche es nicht mit \
+erhoehung_db.
 - Übernimm Bänder, Frequenzen, Tage und Uhrzeiten eines Störbilds oder Merkmals genau aus dessen Eintrag; ordne nichts \
 einem anderen Band zu.
 - Eine Prüfung aus ohne_befund hat in diesem Zeitraum nichts gefunden; die Ursache ist damit nicht ausgeschlossen (sie kann \
@@ -265,6 +271,8 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
         "stoerbilder": [{"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
                          "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
                          "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"],
+                         **({"lange_aktiv": True, "aktiv_prozent": s["aktiv_prozent"], "hoehe_db": s["hoehe_db"]}
+                            if s.get("lange_aktiv") else {}),
                          **({"im_schaltfenster": s["schaltfenster"]} if s.get("schaltfenster") else {})}
                         for s in stoerbilder],
         "eingriffe": [{"buchstabe": e["buchstabe"], "zeit_utc": e["beginn_utc"].astimezone(dt.timezone.utc).isoformat(),

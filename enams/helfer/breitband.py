@@ -6,7 +6,8 @@ sich im Residuum auf, zeitweise belegte sind zu wenige für min_anteil.
 - Neigung (F2): Regressionsgerade dB über Rural gegen log10 f je Messung, in dB je Dekade. 0 = Verlauf wie die
   Rural-Kurve nach ITU-R P.372; negativ = fällt zu hohen Frequenzen stärker ab (Schaltnetzteile, LED, Stromleitung,
   Gewitter). Liegt der Tagesmedian unter neigung_schwelle_db und der Rauschboden mindestens neigung_min_niveau_db über
-  Rural, entsteht je Tagesfolge ein Merkmal BREITBAND_NEIGUNG.
+  Rural, entsteht je Tagesfolge ein Merkmal BREITBAND_NEIGUNG. Tage mit weniger als der Hälfte der Messungen werden dafür
+  nicht ausgewertet; ab 0.3.0 nennt die Kennzahl nicht_ausgewertet sie, vorher galten sie als Tage ohne die Neigung.
 - Kurzer Impuls (F1 gegen die Nachbarn): Residuum gegen den Median der nachbarn Messungen davor und danach; Anteil der
   Blöcke über max(faktor_mad · MAD, min_hub_db). Höchstens impuls_max_messungen Messungen in Folge mit Anteil über
   min_anteil und betroffene Blöcke über mindestens min_breite_mhz: KURZER_BREITBANDIMPULS (je Tag ein Merkmal).
@@ -25,7 +26,7 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from .. import merkmale as mm
-from ..zeitreihen import Uebersicht, mad, nanmedian, uebersicht, z
+from ..zeitreihen import Uebersicht, ganze_tage, mad, nanmedian, tagesbereiche, uebersicht, z
 from . import helfer
 
 STANDARD = {"start_khz": 1500.0, "factor_mad": 3.0, "min_swing_db": 1.5, "min_fraction": 0.5, "min_width_mhz": 3.0,
@@ -108,7 +109,7 @@ def _gewitter(wetter, von: dt.datetime, bis: dt.datetime) -> int:
     return sum(1 for s in wetter.stunden if s.get("gewitter") and von - dt.timedelta(hours=1) < s["zeit"] < bis)
 
 
-@helfer("breitband", "0.2.0", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.3.0", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
@@ -185,12 +186,10 @@ def pruefe(k, **parameter):
                               gliederung=gliederung))
 
     # Neigung je Tag
-    tage = sorted({t.date() for t in u.zeiten})
+    tage, uebrige = ganze_tage(u.zeiten, k.raster_min)
     auffaellig = []
     for d in tage:
         m = np.array([t.date() == d for t in u.zeiten])
-        if m.sum() < 0.5 * 24 * 60 / k.raster_min:
-            continue
         s, n = float(nanmedian(steig[m])), float(nanmedian(niveau[m]))
         if s <= p["slope_threshold_db"] and n >= p["slope_min_level_db"]:
             auffaellig.append((d, s, n))
@@ -210,7 +209,8 @@ def pruefe(k, **parameter):
                               "stärker ab als die Rural-Kurve (Schaltnetzteile, LED, Stromleitung?)", [(von, bis)],
                               kategorie="BREITBAND_NEIGUNG",
                               kennzahlen={"neigung_db_dekade": round(s, 1), "niveau_db": round(n, 1), "tage": len(g),
-                                          "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3)},
+                                          "von_mhz": round(p["start_khz"] / 1e3, 3), "bis_mhz": round(float(u.f_hz.max()) / 1e6, 3),
+                                          **mm.nicht_ausgewertet(tagesbereiche(uebrige))},
                               gliederung=[mm.punkt(f"Rauschboden {z(n)} dB über Rural"),
                                           mm.punkt(f"fällt zu hohen Frequenzen um {z(abs(s))} dB je Dekade stärker ab als die Rural-Kurve"),
                                           mm.punkt("mögliche Quellen: Schaltnetzteile, LED, Stromleitung")]))

@@ -33,6 +33,17 @@ def punkt(text: str, *unter: str) -> dict:
     return {"text": text, "unter": [u for u in unter if u]}
 
 
+def nicht_ausgewertet(bereiche: list[tuple[dt.datetime, dt.datetime]]) -> dict:
+    """Key figure of helpers that judge whole days or nights: time ranges they say nothing about, e.g. days with less than half
+    of the measurements. The finding is neither present nor absent there (ohne_urteil). Empty if there are none."""
+    return {"nicht_ausgewertet": [[a.isoformat(), b.isoformat()] for a, b in bereiche]} if bereiche else {}
+
+
+def ohne_urteil(f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Time ranges in which the helper did not judge whether the finding is present (key figure nicht_ausgewertet)."""
+    return [(dt.datetime.fromisoformat(a), dt.datetime.fromisoformat(b)) for a, b in f.kennzahlen.get("nicht_ausgewertet", [])]
+
+
 def anzeigebereiche(f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
     """Where diagrams and the review page show a finding on the time axis: in its time ranges. A lasting level step (helper
     sprung, key figure zeitpunkt) is shown at the step and at the return, because its time range covers the whole time

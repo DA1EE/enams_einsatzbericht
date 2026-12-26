@@ -625,7 +625,7 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert 'id="stoerbilder"' in html and "<th>Störbild</th>" in anhang_b
         assert 'id="stoerer-merkmale"' in anhang_b and 'class="sb-marke" style="background: #' in anhang_b
         zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
-        assert "<h3>Störbilder</h3>" in zusammenfassung and zusammenfassung.count('class="sb-marke"') == 5
+        assert "<h3>Störbilder</h3>" in zusammenfassung and zusammenfassung.count('class="sb-marke"') == 8   # 5 ranked, 3 always active
         teil52 = html.split('id="verworfen"')[1].split("</table>")[0]
         assert "27.11. 07:10–07:40" in teil52                                   # Zeitbereich mit Datum
         schalter_zeile = next(x for x in sb if x in schalter)

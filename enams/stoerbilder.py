@@ -4,8 +4,11 @@ Verfahren (deterministisch, ohne KI):
 1. Je Störer-Merkmal (Art „stoerer“ im Wissenskatalog, ab 0.2.0 ohne Merkmale mit Kennzahl relevant = False, z. B.
    Rasterstörer außerhalb der Amateurfunkbänder, ab 0.3.0 auch ohne Merkmale mit eigenstaendig = False, die nur einen
    schon gemeldeten Störer beschreiben, z. B. Dauerträger auf den Linien eines Kamms) eine Aktivitätsreihe auf den vorhandenen Messzeitpunkten:
-   1 = Messzeitpunkt liegt in einem Zeitbereich des Merkmals, sonst 0. Zeitpunkte ohne Messung zählen nicht.
-2. Paarweise Korrelation dieser Reihen (Pearson; bei 0/1-Reihen der Phi-Koeffizient).
+   1 = Messzeitpunkt liegt in einem Zeitbereich des Merkmals, sonst 0. Zeitpunkte ohne Messung zählen nicht, ab 0.4.0
+   auch nicht die, über die der Helfer nichts aussagt (Kennzahl nicht_ausgewertet, z. B. Tage mit weniger als der Hälfte
+   der Messungen beim Helfer kanten): Dort gilt das Merkmal weder als aktiv noch als ruhig.
+2. Paarweise Korrelation dieser Reihen (Pearson; bei 0/1-Reihen der Phi-Koeffizient) über die Messzeitpunkte, über die
+   beide Helfer etwas aussagen.
 3. Gruppierung mit vollständiger Verknüpfung (complete linkage): Merkmale bilden nur dann ein gemeinsames Störbild,
    wenn JEDES Paar darin mindestens die Schwelle interference_patterns.correlation_min erreicht. Ketten (A ähnlich B,
    B ähnlich C, A aber nicht C) werden so nicht zusammengefasst.
@@ -25,9 +28,16 @@ Verfahren (deterministisch, ohne KI):
 7. Priorität in dB·h (bewerte): Dauer × Erhöhung. Dauer = aktive Messzeitpunkte des Störbilds × Messraster.
    Erhöhung = Median über die aktiven Messzeitpunkte der Pegelerhöhung gegenüber der Ruhe: je Frequenzbereich eines
    aktiven Merkmals Rauschboden (Median über die Bins) minus Ruhepegel desselben Bereichs, bei mehreren Bereichen
-   der größte Wert. Ruhepegel aus den Messungen ohne aktives Merkmal des Störbilds (Ruhemessungen): bevorzugt die
-   innerhalb ±2 h (vor dem Einschalten, nach dem Ausschalten), sonst dieselbe Uhrzeit an anderen Tagen, sonst alle
-   (siehe _ruhepegel). Ohne Frequenzbereich oder ohne genug Ruhemessungen bleibt die Erhöhung offen.
+   der größte Wert. Ruhepegel aus vergleichbaren Messungen ohne aktives Merkmal des Störbilds (Ruhemessungen):
+   bevorzugt die innerhalb ±2 h (vor dem Einschalten, nach dem Ausschalten), sonst dieselbe Uhrzeit an anderen Tagen
+   (siehe _ruhepegel). Hat weniger als die Hälfte der aktiven Messzeitpunkte einen Ruhepegel, bleiben Erhöhung und
+   Priorität offen; fehlen dafür die Ruhemessungen und nicht die Pegel, ist das Störbild dauernd oder lange aktiv
+   (lange_aktiv). Bis 0.3.0 galt ersatzweise der Median aller Ruhemessungen: Bei fast immer aktiven Störern verglich
+   das verschiedene Tageszeiten, und wenige Ruhemessungen ergaben die höchste Priorität.
+8. Höhe in dB (hoehe, ab 0.4.0): Maß für Störbilder ohne Priorität, weil sie dauernd oder lange aktiv sind. Sie braucht
+   keine Ruhemessungen, denn sie vergleicht mit dem Rauschen auf den Nachbarfrequenzen: mittlere Höhe der Linien über
+   dem Rauschboden, bei Kanten die Stufe im Rauschboden. Je aktivem Messzeitpunkt zählt das höchste Merkmal, für das
+   Störbild der Median. Sie ist keine Erhöhung des Bandpegels und geht nicht in die Priorität ein.
 
 Ein Störbild ist eine Hypothese (gleiche Ursache), keine bestätigte Störquelle.
 Versionsregel wie bei den Analyse-Helfern (tools/versions_pruefung.py prüft VERSION).
@@ -36,15 +46,17 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 import numpy as np
-from .merkmale import Merkmal
+from .merkmale import Merkmal, ohne_urteil
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
 FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
-RUHE_MIN = 6                               # Ruhemessungen, ohne die kein Ruhepegel bestimmt wird
 RUHE_MIN_JE_UHRZEIT = 2                    # Ruhemessungen zur selben Uhrzeit für den Ruhepegel je Uhrzeit
 RUHE_UMGEBUNG = np.timedelta64(2, "h")     # Ruhemessungen vor dem Einschalten und nach dem Ausschalten …
 RUHE_MIN_UMGEBUNG = 3                      # … mindestens so viele, sonst Ruhepegel je Uhrzeit
+VERGLEICHBAR_MIN = 0.5                     # Anteil der aktiven Messungen mit Ruhepegel; darunter bleibt die Priorität offen
+LINIENHOEHE = {"RASTERSTOERER": "anhebung_db", "OBERWELLEN_TAKTFREQUENZ": "anhebung_db",       # Kennzahl mit der Höhe der Linien
+               "SCHMALBANDIGER_DAUERTRAEGER": "hub_db"}                                        # (des Merkmals oder je Linie)
 FARBE_OHNE_KATALOG = "#283593"
 
 
@@ -59,9 +71,13 @@ class Stoerbild:
     hauptkategorie: str = ""
     farbe: str = FARBE_OHNE_KATALOG
     dauer_h: float | None = None           # aus bewerte()
+    aktiv_prozent: int | None = None       # Anteil der gültigen Messungen, in denen das Störbild aktiv ist
     erhoehung_db: float | None = None      # ≥ 0; ohne messbaren Anstieg 0
     erhoehung_roh_db: float | None = None  # gemessen, auch negativ (Protokoll)
-    prioritaet_dbh: float | None = None
+    vergleichbar_prozent: int | None = None   # Anteil der aktiven Messungen, zu denen es vergleichbare Ruhemessungen gibt
+    lange_aktiv: bool = False              # … bei weniger als der Hälfte: Störbild dauernd oder viele Stunden aktiv
+    prioritaet_dbh: float | None = None    # None: offen, weil lange_aktiv, oder ohne Pegel (z. B. ohne Frequenzbereich)
+    hoehe_db: float | None = None          # None: weder Linien noch Kanten
     kennzahlen: dict = field(default_factory=dict)
 
     @property
@@ -112,10 +128,19 @@ def ist_stoerer(f: Merkmal, katalog: dict) -> bool:
 
 def aktivitaet(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
     """Matrix Merkmale × Messzeitpunkte (bool): Messzeitpunkt t liegt in einem Zeitbereich [a, b) des Merkmals."""
+    return _in_bereichen([f.spans for f in merkmale], zeiten)
+
+
+def beurteilt(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
+    """Matrix findings × measurement times (bool): the helper judged at this time whether the finding is present."""
+    return ~_in_bereichen([ohne_urteil(f) for f in merkmale], zeiten)
+
+
+def _in_bereichen(bereiche: list[list[tuple[dt.datetime, dt.datetime]]], zeiten: list[dt.datetime]) -> np.ndarray:
     z = np.array(sorted(_naiv(t) for t in zeiten), dtype="datetime64[us]")
-    x = np.zeros((len(merkmale), z.size), bool)
-    for i, f in enumerate(merkmale):
-        for a, b in f.spans:
+    x = np.zeros((len(bereiche), z.size), bool)
+    for i, eigene in enumerate(bereiche):
+        for a, b in eigene:
             lo = np.searchsorted(z, np.datetime64(_naiv(a), "us"), side="left")
             hi = np.searchsorted(z, np.datetime64(_naiv(b), "us"), side="left")
             x[i, lo:hi] = True
@@ -127,18 +152,15 @@ def _naiv(t: dt.datetime) -> dt.datetime:
     return t.astimezone(dt.timezone.utc).replace(tzinfo=None) if t.tzinfo else t
 
 
-def korrelation(x: np.ndarray) -> np.ndarray:
-    """Paarweise Pearson-Korrelation der Zeilen; nicht bestimmbar (Reihe ohne Änderung) = NaN, Diagonale 1."""
-    n = x.shape[0]
-    if n == 0:
-        return np.zeros((0, 0))
-    v = x.astype(float)
-    v -= v.mean(axis=1, keepdims=True)
-    norm = np.sqrt((v * v).sum(axis=1))
+def korrelation(x: np.ndarray, beurteilt: np.ndarray | None = None) -> np.ndarray:
+    """Paarweise Pearson-Korrelation der 0/1-Reihen in den Zeilen, je Paar nur über die Spalten, die für beide beurteilt sind
+    (None = alle); nicht bestimmbar (Reihe ohne Änderung) = NaN, Diagonale 1."""
+    b = np.ones(x.shape) if beurteilt is None else beurteilt.astype(float)
+    v = x * b
+    n, aktiv, beide = b @ b.T, v @ b.T, v @ v.T          # je Paar: Zeitpunkte, aktive der ersten Reihe, in beiden aktive
+    varianz = aktiv * (n - aktiv)
     with np.errstate(invalid="ignore", divide="ignore"):
-        r = (v @ v.T) / np.outer(norm, norm)
-    r[norm == 0, :] = np.nan
-    r[:, norm == 0] = np.nan
+        r = (n * beide - aktiv * aktiv.T) / np.sqrt(varianz * varianz.T)          # 0/0 = NaN, wenn eine Reihe konstant ist
     np.fill_diagonal(r, 1.0)
     return r
 
@@ -213,7 +235,7 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
     if not stoerer:
         return []
     x = aktivitaet(stoerer, list(vorhanden))
-    r = korrelation(x)
+    r = korrelation(x, beurteilt(stoerer, list(vorhanden)))
     gleichzeitig = [sorted(g) for g in _gruppen(r, schwelle)]          # Indizes; Reihenfolge = Nummern
 
     # Schritt 4: Gruppen über Wiederholungen verbinden (Union-Find über die Gruppen)
@@ -270,30 +292,46 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
 def _ruhepegel(reihe: dict, ruhe: list[dt.datetime]):
     """Ruhepegel zu einem Messzeitpunkt t, in dieser Reihenfolge: Median der Ruhemessungen innerhalb ±RUHE_UMGEBUNG
     um t (mindestens RUHE_MIN_UMGEBUNG; vor dem Einschalten und nach dem Ausschalten), Median der Ruhemessungen zur
-    selben Uhrzeit an anderen Tagen (mindestens RUHE_MIN_JE_UHRZEIT), Median aller Ruhemessungen (mindestens RUHE_MIN).
-    None, wenn es insgesamt zu wenige Ruhemessungen gibt."""
+    selben Uhrzeit an anderen Tagen (mindestens RUHE_MIN_JE_UHRZEIT). None, wenn es beides nicht gibt: Messungen zu
+    anderen Uhrzeiten sind kein Vergleich, der Rauschboden ändert sich im Lauf des Tages auch ohne Störer."""
     werte = sorted((t, reihe[t]) for t in ruhe if t in reihe and np.isfinite(reihe[t]))
-    if len(werte) < RUHE_MIN:
-        return None
     zeiten = np.array([_naiv(t) for t, _ in werte], dtype="datetime64[us]")
     w = np.array([x for _, x in werte])
-    gesamt = float(np.median(w))
     je_uhrzeit: dict[tuple[int, int], list[float]] = {}
     for t, x in werte:
         je_uhrzeit.setdefault((t.hour, t.minute), []).append(x)
     median = {k: float(np.median(v)) for k, v in je_uhrzeit.items() if len(v) >= RUHE_MIN_JE_UHRZEIT}
 
-    def basis(t: dt.datetime) -> float:
+    def basis(t: dt.datetime) -> float | None:
         mitte = np.datetime64(_naiv(t), "us")
         i0, i1 = np.searchsorted(zeiten, [mitte - RUHE_UMGEBUNG, mitte + RUHE_UMGEBUNG], side="left")
         if i1 - i0 >= RUHE_MIN_UMGEBUNG:
             return float(np.median(w[i0:i1]))
-        return median.get((t.hour, t.minute), gesamt)
+        return median.get((t.hour, t.minute))
     return basis
 
 
+def hoehe(f: Merkmal) -> float | None:
+    """How far a finding stands out from the noise on the frequencies beside it: median height of its lines over the noise
+    floor, for edges and notches in the noise floor the median step. None for findings without either."""
+    kz, name = f.kennzahlen, LINIENHOEHE.get(f.kategorie)
+    werte = [x[name] for x in kz.get("linien", [kz])] if name else \
+        [abs(x["db"]) for x in kz.get("kanten", [])] + [x["tiefe_db"] for x in kz.get("notches", [])]
+    return float(np.median(werte)) if werte else None
+
+
+def _hoehe(merkmale: list[Merkmal], x: np.ndarray) -> float | None:
+    """Median over the active measurements (x: findings × measurements) of the largest height among the active findings, so
+    that a finding present for a short time does not stand for the whole pattern."""
+    hoehen = np.array([np.nan if (h := hoehe(f)) is None else h for f in merkmale])
+    mit = ~np.isnan(hoehen)
+    je_messung = np.where(x[mit], hoehen[mit, None], 0).max(axis=0, initial=0)
+    je_messung = je_messung[je_messung > 0]
+    return round(float(np.median(je_messung)), 1) if je_messung.size else None
+
+
 def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> None:
-    """Dauer, Erhöhung und Priorität (dB·h) je Störbild. pegel(lo_mhz, hi_mhz) liefert {Messzeitpunkt: Pegel in
+    """Dauer, Erhöhung und Priorität (dB·h) sowie Höhe je Störbild. pegel(lo_mhz, hi_mhz) liefert {Messzeitpunkt: Pegel in
     dB(µV/m)} (Rauschboden des Frequenzbereichs) oder None, wenn der Bereich nicht in den Daten liegt. zeiten: gültige
     Messzeitpunkte (ohne die ungültigen aus Merkmalen mit Schweregrad fehler). Eine negative Erhöhung (kein
     messbarer Anstieg) zählt als 0."""
@@ -301,24 +339,30 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
     for sb in stoerbilder:
         x = aktivitaet(sb.merkmale, z)
         aktiv = x.any(axis=0)
-        ruhe = [t for t, a in zip(z, aktiv) if not a]
-        sb.dauer_h = round(float(aktiv.sum()) * raster_min / 60, 2)
+        ruhe = [t for t, r in zip(z, ~aktiv & beurteilt(sb.merkmale, z).all(axis=0)) if r]
         erhoehung: dict[dt.datetime, float] = {}
         for f, akt in zip(sb.merkmale, x):
             for lo, hi in frequenzen_mhz(f) or []:
-                reihe = pegel(lo, hi)
-                basis = _ruhepegel(reihe, ruhe) if reihe else None
-                if basis is None:
-                    continue
+                reihe = pegel(lo, hi) or {}
+                basis = _ruhepegel(reihe, ruhe)
                 for t, a in zip(z, akt):
-                    if a and t in reihe and np.isfinite(reihe[t]):
-                        d = reihe[t] - basis(t)
-                        erhoehung[t] = max(erhoehung.get(t, -np.inf), d)
-        sb.erhoehung_roh_db = round(float(np.median(list(erhoehung.values()))), 1) if erhoehung else None
+                    if a and t in reihe and np.isfinite(reihe[t]) and (b := basis(t)) is not None:
+                        erhoehung[t] = max(erhoehung.get(t, -np.inf), reihe[t] - b)
+        anzahl, mindestens = int(aktiv.sum()), VERGLEICHBAR_MIN * aktiv.sum()
+        ruhe_zu = _ruhepegel(dict.fromkeys(ruhe, 0.0), ruhe)            # nur ob es Ruhemessungen gibt, ohne Pegel
+        vergleichbar = sum(ruhe_zu(t) is not None for t, a in zip(z, aktiv) if a)
+        sb.dauer_h = round(anzahl * raster_min / 60, 2)
+        sb.aktiv_prozent = round(100 * anzahl / len(z)) if z else None
+        sb.vergleichbar_prozent = round(100 * vergleichbar / anzahl) if anzahl else None
+        sb.lange_aktiv = bool(vergleichbar < mindestens)
+        sb.erhoehung_roh_db = round(float(np.median(list(erhoehung.values()))), 1) \
+            if erhoehung and len(erhoehung) >= mindestens else None
         sb.erhoehung_db = None if sb.erhoehung_roh_db is None else max(0.0, sb.erhoehung_roh_db)
         sb.prioritaet_dbh = None if sb.erhoehung_db is None else round(sb.dauer_h * sb.erhoehung_db)
-        sb.kennzahlen.update(dauer_h=sb.dauer_h, erhoehung_db=sb.erhoehung_db, erhoehung_roh_db=sb.erhoehung_roh_db,
-                             prioritaet_dbh=sb.prioritaet_dbh)
+        sb.hoehe_db = _hoehe(sb.merkmale, x)
+        sb.kennzahlen.update({name: getattr(sb, name) for name in (
+            "dauer_h", "aktiv_prozent", "vergleichbar_prozent", "lange_aktiv", "erhoehung_db", "erhoehung_roh_db",
+            "prioritaet_dbh", "hoehe_db")})
 
 
 def begruendung(sb: Stoerbild, titel=lambda kategorie: kategorie) -> list[str]:

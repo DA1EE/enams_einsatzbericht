@@ -13,6 +13,8 @@ Drei Formen, die auf eine Quelle hinweisen (nur eine Station, keine Peilung):
    selben Ortszeit-Fenster mindestens schwelle_db höher, mindestens min_dauer_min lang, mit scharfen Kanten im
    mittleren Tagesprofil (Sprung ≥ min_steilheit · schwelle_db zwischen zwei Messungen).
 Alle Formen brauchen mindestens min_tage Tage mit Daten (je Tag mindestens die Hälfte der Messungen).
+Tage (1) und Nächte (2), für die zu wenige Messungen vorliegen, nennt ab 0.2.0 die Kennzahl nicht_ausgewertet, auch die Nacht
+vor dem ersten Tag. Vorher galten sie als Zeit ohne den Störer.
 """
 from __future__ import annotations
 import datetime as dt, math, warnings
@@ -20,20 +22,27 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from .. import merkmale as mm
 from ..referenz import sonnenhoehe, sonnenzeiten_utc
-from ..zeitreihen import bandpegel, nanmedian, z
+from ..zeitreihen import Bandreihe, bandpegel, ganze_tage, nanmedian, tagesbereiche, z
 from . import helfer
 
 STANDARD = {"threshold_db": 3.0, "min_days": 3, "min_r_sun": 0.7, "min_r_irradiance": 0.4, "twilight_tolerance_min": 45,
             "min_fraction_days": 0.6, "min_steepness": 0.4, "min_duration_min": 60, "timezone": "Europe/Berlin"}
 
 
-def _tage(zeiten: list[dt.datetime], pegel: np.ndarray, raster_min: int) -> dict[dt.date, np.ndarray]:
-    """Indizes je UTC-Tag, nur Tage mit mindestens der Hälfte der Messungen."""
-    tage: dict[dt.date, list[int]] = {}
-    for i, t in enumerate(zeiten):
-        if not np.isnan(pegel[i]):
-            tage.setdefault(t.date(), []).append(i)
-    return {d: np.array(ix) for d, ix in tage.items() if len(ix) >= 0.5 * 24 * 60 / raster_min}
+def tage_mit_daten(r: Bandreihe, raster_min: int) -> list[dt.date]:
+    """UTC days on which at least half of the measurements have a level for this band."""
+    return ganze_tage((t for t, x in zip(r.zeiten, r.pegel) if not np.isnan(x)), raster_min)[0]
+
+
+def naechte(r: Bandreihe, standort: dict) -> dict[dt.date, tuple[dt.datetime, dt.datetime]]:
+    """Sunset to sunrise for every night of the period, by the day on which it begins (the first one on the day before)."""
+    out, lat, lon = {}, standort["lat"], standort["lon"]
+    for i in range(-1, (r.zeiten[-1].date() - r.zeiten[0].date()).days + 1):
+        d = r.zeiten[0].date() + dt.timedelta(days=i)
+        unter, auf = sonnenzeiten_utc(d, lat, lon)[1], sonnenzeiten_utc(d + dt.timedelta(days=1), lat, lon)[0]
+        if unter is not None and auf is not None:
+            out[d] = unter, auf
+    return out
 
 
 def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
@@ -62,7 +71,8 @@ def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
         r_einstr = float(spearmanr([je_tag[d] for d in gemeinsam], [sonnenschein[d] for d in gemeinsam]).statistic)
     return {"tag_minus_nacht_db": round(abstand, 1), "r_sonne": round(rs, 2),
             "r_sonnenschein": None if r_einstr is None else round(r_einstr, 2), "tage": len(je_tag),
-            "tage_mit_anstieg": [d.isoformat() for d, v in je_tag.items() if v >= p["threshold_db"] / 2]}
+            "tage_mit_anstieg": [d.isoformat() for d, v in je_tag.items() if v >= p["threshold_db"] / 2],
+            **mm.nicht_ausgewertet(tagesbereiche({t.date() for t in r.zeiten} - je_tag.keys()))}
 
 
 def daemmerung(r, h: np.ndarray, schritt: dt.timedelta, standort: dict, p: dict) -> dict | None:
@@ -153,7 +163,7 @@ def _spans_lokal(r, fenster: dict, tz: ZoneInfo, schritt: dt.timedelta) -> list[
     return out
 
 
-@helfer("tagesgang", "0.1.2", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
+@helfer("tagesgang", "0.2.0", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
         ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("tagesgang", {}).items() if x in STANDARD}, **parameter}
@@ -163,7 +173,7 @@ def pruefe(k, **parameter):
     lat, lon = k.standort["lat"], k.standort["lon"]
     out = []
     for r in bandpegel(k.spektren, k.cfg):
-        tage = _tage(r.zeiten, r.pegel, k.raster_min)
+        tage = tage_mit_daten(r, k.raster_min)
         if len(tage) < p["min_days"]:
             continue
         h = np.array([sonnenhoehe(t, lat, lon) for t in r.zeiten])
@@ -191,18 +201,15 @@ def pruefe(k, **parameter):
             text = (f"{r.name}: Pegel nachts {z(dm['nacht_minus_tag_db'])} dB über tagsüber; Anstieg als scharfe Kante etwa "
                     f"{dm['beginn_nach_sonnenuntergang_min']:+d} min nach Sonnenuntergang an {dm['tage_mit_kante']} von {dm['tage']} Tagen "
                     "(Beleuchtung mit Dämmerungsschalter?)")
-            spans = []
-            for d in tage:
-                _, unter = sonnenzeiten_utc(d, lat, lon)
-                auf, _ = sonnenzeiten_utc(d + dt.timedelta(days=1), lat, lon)
-                if unter is not None and auf is not None:
-                    spans.append((unter, auf))
+            nacht = naechte(r, k.standort)
+            spans = [x for d, x in nacht.items() if d in tage]
             gliederung = [mm.punkt(f"{r.name}: Pegel nachts {z(dm['nacht_minus_tag_db'])} dB über tagsüber"),
                           mm.punkt(f"Anstieg als scharfe Kante etwa {dm['beginn_nach_sonnenuntergang_min']:+d} min nach Sonnenuntergang",
                                    f"an {dm['tage_mit_kante']} von {dm['tage']} Tagen"),
                           mm.punkt("Beleuchtung mit Dämmerungsschalter?")]
             out.append(mm.Merkmal("Tagesgang Dämmerung", "warnung", text, spans, kategorie="DAEMMERUNGSSTOERER",
-                                  kennzahlen={**r.kennzahlen, **dm}, gliederung=gliederung))
+                                  kennzahlen={**r.kennzahlen, **dm, **mm.nicht_ausgewertet([x for d, x in nacht.items() if d not in tage])},
+                                  gliederung=gliederung))
         for f in feste_zeiten(r, k.raster_min, tz, p):
             text = (f"{r.name}: täglich {f['von']:%H:%M}–{f['bis']:%H:%M} Uhr Ortszeit um {z(f['anstieg_db'])} dB über dem "
                     f"Tagesmedian, an mindestens {round(f['anteil_tage'] * 100)} % von {f['tage']} Tagen, mit scharfen Kanten")

@@ -18,7 +18,7 @@ def _tage(n: int, noetig: int, zusatz: str = "") -> str | None:
 
 def _tagesgang(k, reihen: list) -> str | None:
     p = _parameter(k, "tagesgang", tagesgang)
-    return _tage(max((len(tagesgang._tage(r.zeiten, r.pegel, k.raster_min)) for r in reihen), default=0), p["min_days"])
+    return _tage(max((len(tagesgang.tage_mit_daten(r, k.raster_min)) for r in reihen), default=0), p["min_days"])
 
 
 def _streuung(k, reihen: list) -> str | None:

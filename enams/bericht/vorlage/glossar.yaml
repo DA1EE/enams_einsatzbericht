@@ -181,8 +181,10 @@
 - begriff: Priorität
   erklaerung: >-
     Kennzahl eines Störbilds in dB h: Dauer in Stunden, in der das Störbild aktiv ist, mal Erhöhung des Pegels in dB
-    gegenüber den Messungen ohne das Störbild zur selben Uhrzeit. Je größer der Wert, desto stärker und länger stört
-    es; Abschnitt 3 sortiert die Störbilder danach.
+    gegenüber Messungen ohne das Störbild kurz davor und danach, sonst zur selben Uhrzeit an anderen Tagen. Je größer
+    der Wert, desto stärker und länger stört es. Offen bleibt sie bei Störbildern, die dauernd oder viele Stunden am
+    Stück aktiv sind, weil ihnen dieser Vergleich fehlt; für sie nennt der Bericht die Höhe der Linien über dem
+    Rauschboden.
 
 - begriff: Tag und Nacht
   formen: [Tag/Nacht]

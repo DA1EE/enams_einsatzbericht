@@ -1,7 +1,7 @@
 {#- Vorlage „Einsatzbericht ENAMS“ (Architektur 7d/7g). Jeder Textblock trägt data-herkunft:
     formular | messung | system (schwarz) oder ki (blau, Randbalken, Kürzel „KI“).
     Die Anhänge A–E stehen in einem eigenen Dokument (anhang.html.j2); Verweise dorthin beginnen mit anhang_href. -#}
-{% from "makros.html.j2" import wert, sb_marke, kategorie, prioritaet, css_text %}
+{% from "makros.html.j2" import wert, sb_marke, kategorie, hauptkategorie, prioritaet, css_text %}
 {#- Verweise der KI-Texte; Sprungmarken aus anhang_anker liegen im Anhang-Dokument (anhang_href = dessen Datei im selben Format) -#}
 {% macro ki_verweise(e) %}{% if e.verweise %} <span class="ki-verweis">(siehe {% for v in e.verweise %}<a href="{% if v.href.startswith(anhang_anker) %}{{ anhang_href }}{% endif %}{{ v.href }}">{{ v.text }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}{% endmacro %}
 {% set ref_bw = dcf_cfg.reference_bandwidth %}
@@ -87,11 +87,23 @@
   <table class="summary-stoerbilder" data-herkunft="messung">
     <colgroup><col class="sp-marke"><col class="sp-kategorie"><col class="sp-frequenz"><col class="sp-zeit"><col class="sp-prio"></colgroup>
     <tr><th></th><th>Kategorie</th><th>Frequenz (MHz)</th><th>Zeitbereich (UTC)</th><th class="zahl">Priorität</th></tr>
-    {% for s in mit_prio[:5] %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ kategorie(s.hauptkategorie, s.farbe) }}{% if s.kategorien | length > 1 %} <span class="grau">+{{ s.kategorien | length - 1 }}</span>{% endif %}</td>
+    {% for s in mit_prio[:5] %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ hauptkategorie(s) }}</td>
       <td>{{ s.frequenz_kurz }}</td><td>{{ s.zeit_kurz }}</td><td class="zahl"><b>{{ s.prioritaet_dbh | zahl(0) }}</b> <span class="grau">({{ s.dauer_h | zahl(0, "h") }} × {{ s.erhoehung_db | zahl(1, "dB") }})</span></td></tr>{% endfor %}
   </table>
-  <p class="klein grau">Die {{ [mit_prio | length, 5] | min }} von {{ kz.stoerbilder }} Störbildern mit der höchsten Priorität (Dauer in h × Erhöhung in dB);
-    (n×) = n getrennte Frequenz- bzw. Zeitbereiche; alle Störbilder in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>.</p>
+  {% endif %}
+  {% if lange_aktive %}
+  <table class="summary-stoerbilder" data-herkunft="messung">
+    <colgroup><col class="sp-marke"><col><col class="sp-frequenz"><col class="sp-aktiv"><col class="sp-hoehe"></colgroup>
+    <tr><th></th><th>Dauernd oder lange aktiv, Priorität offen</th><th>Frequenz (MHz)</th><th class="zahl">Aktiv</th><th class="zahl">Höhe</th></tr>
+    {% for s in lange_aktive %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ hauptkategorie(s) }}{% if s.auch %} <span class="grau">auch {{ s.auch | join(", ") }}</span>{% endif %}</td>
+      <td>{{ s.frequenz_kurz }}</td><td class="zahl">{{ s.aktiv_prozent | zahl(0, "%") }}</td><td class="zahl"><b>{{ s.hoehe_db | zahl(1, "dB") }}</b></td></tr>{% endfor %}
+  </table>
+  {% endif %}
+  {% if mit_prio or lange_aktive %}
+  <p class="klein grau">{% if mit_prio %}Die {{ [mit_prio | length, 5] | min }} von {{ kz.stoerbilder }} Störbildern mit der höchsten Priorität (Dauer in h × Erhöhung in dB). {% endif %}
+    {% if lange_aktive %}Offen: Es fehlen Messungen ohne das Störbild zum Vergleich. Aktiv = Anteil der Messungen; Höhe = Linien über dem
+    Rauschboden, bei Kanten die Stufe darin; je Kategorie das höchste Störbild, weitere nach „auch“. {% endif %}
+    (n×) = n getrennte Bereiche; alle Störbilder in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>.</p>
   {% else %}
   <p data-herkunft="messung">{{ kz.stoerer }} Störer-Merkmale ergeben {{ kz.stoerbilder }} Störbilder; für keines ließ sich eine Priorität bestimmen
     (<a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>).</p>
@@ -209,7 +221,13 @@
     des Störbilds über dem Ruhepegel liegt (Messungen ohne das Störbild kurz vor dem Einschalten und nach dem Ausschalten, sonst zur selben
     Uhrzeit an anderen Tagen); ein Absinken zählt als 0.{% if bsp %} Beispiel Störbild {{ bsp.kennung }}: {{ bsp.dauer_h | zahl(1, "h") }}
     × {{ bsp.erhoehung_db | zahl(1, "dB") }} = {{ bsp.prioritaet_dbh | zahl(0) }}.{% endif %} „–“: nicht bestimmbar (ohne Frequenzbereich
-    oder ohne Messungen in Ruhe). Die Tabelle ist nach Störbild sortiert, die wichtigsten nach Priorität stehen in der Executive Summary.</p>
+    oder ohne Pegel). Die Tabelle ist nach Störbild sortiert, die wichtigsten stehen in der Executive Summary.</p>
+  {% if lange_aktive %}
+  <p data-herkunft="system"><b>„offen“</b>: Das Störbild ist dauernd oder viele Stunden am Stück aktiv; für mehr als die Hälfte dieser Zeit
+    fehlt ein solcher Ruhepegel. Es ist deshalb nicht unwichtig, nur seine Wirkung auf den Rauschboden lässt sich nicht messen. Statt der
+    Erhöhung steht dort die <b>Höhe</b>: wie weit die Linien im Mittel über den Rauschboden ragen, bei Kanten die Stufe im Rauschboden
+    („–“: weder Linien noch Kanten).</p>
+  {% endif %}
   <p class="klein grau" data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben:
     Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, und Merkmale derselben Kategorie im
     gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend){% endif %}; Verfahren in Abschnitt 7, Spalte Grundlage.
@@ -498,9 +516,9 @@
     <li><b>Wasserfälle und Kennzahlen je Band</b> in dB über Rural bei Bin-Bandbreite; Tag = zwischen Sonnenauf- und -untergang am Standort.</li>
     <li><b>DCF77-Pegel:</b> Leistungssumme um 77,5 kHz in drei Bandbreiten; Träger = stärkster Bin 77,3–77,7 kHz, Rauschen = Median 75,5–77,0 und 78,0–79,5 kHz.</li>
     <li><b>Einordnung:</b> Median aller Bänder in dB über Rural; höchste Kategorie, deren Abstand erreicht ist.</li>
-    <li><b>Störbilder:</b> (1) gleichzeitig: je Störer-Merkmal eine Aktivitätsreihe über alle Messzeitpunkte (aktiv / nicht aktiv),
-      paarweise Korrelation nach Pearson; Merkmale gehören zusammen, wenn jedes Paar darin mindestens {{ stoerbilder_cfg.correlation_min | zahl(2) }}
-      erreicht (vollständige Verknüpfung).{% if stoerbilder_cfg.recurrence %} (2) wiederkehrend: Merkmale derselben Kategorie, deren Frequenzbereiche
+    <li><b>Störbilder:</b> (1) gleichzeitig: je Störer-Merkmal eine Aktivitätsreihe über alle Messzeitpunkte (aktiv / nicht aktiv; Tage,
+      über die der Helfer mangels Messungen nichts aussagt, zählen nicht), paarweise Korrelation nach Pearson; Merkmale gehören zusammen,
+      wenn jedes Paar darin mindestens {{ stoerbilder_cfg.correlation_min | zahl(2) }} erreicht (vollständige Verknüpfung).{% if stoerbilder_cfg.recurrence %} (2) wiederkehrend: Merkmale derselben Kategorie, deren Frequenzbereiche
       sich zu mindestens {{ (stoerbilder_cfg.frequency_overlap_min * 100) | zahl(0) }} % decken (Schnitt durch Vereinigung), gelten als erneutes
       Auftreten derselben Quelle; ihre Gruppen aus (1) werden zusammengeführt. Merkmale ohne Frequenzbereich werden so nicht verbunden.{% endif %}
       Merkmale ohne solche Verbindung bilden ein Störbild für sich. Farbe = Kategorie mit den meisten Merkmalen im Störbild.</li>
@@ -508,8 +526,12 @@
       × {{ raster_min }} min. Erhöhung = Median über diese Messungen: Rauschboden (Median über die Bins) im Frequenzbereich der aktiven
       Merkmale minus Ruhepegel desselben Bereichs; bei mehreren Bereichen zählt der größte Wert, ein Absinken zählt als 0.
       Ruhepegel = Median der Messungen ohne das Störbild innerhalb ±2 h (vor dem Einschalten, nach dem Ausschalten), sonst zur selben
-      Uhrzeit an anderen Tagen, sonst über alle. Ungültige Messungen (7.2) zählen nicht. Schmale Linien und Kämme heben den
-      Rauschboden kaum und erhalten deshalb eine niedrige Priorität.</li>
+      Uhrzeit an anderen Tagen. Hat weniger als die Hälfte der aktiven Messungen einen Ruhepegel, bleibt die Priorität offen: Messungen
+      zu anderen Tageszeiten sind kein Vergleich, weil sich der Rauschboden im Tagesgang auch ohne Störer ändert. Ungültige Messungen
+      (7.2) zählen nicht. Schmale Linien und Kämme heben den Rauschboden kaum und erhalten deshalb eine niedrige Priorität.</li>
+    <li><b>Höhe der Störbilder</b> in dB: je aktiver Messung die mittlere Höhe der Linien über dem Rauschboden (bei mehreren Merkmalen die
+      größte), davon der Median; bei Kanten und Notches die Stufe im Rauschboden. Sie vergleicht mit den Nachbarfrequenzen und braucht
+      keine Messungen in Ruhe, sagt aber nichts über die Erhöhung des Rauschbodens.</li>
   </ul>
 
   <h2 id="merkmale">7.1 Merkmale der Plausibilitätsprüfung</h2>

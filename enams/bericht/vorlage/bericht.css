@@ -129,6 +129,7 @@ a.begriff { color: inherit; text-decoration: underline dotted #888; text-decorat
 .kat-farbe { font-size: 1.1em; }
 table.stoerbilder { table-layout: fixed; width: 100%; }
 table.stoerbilder td { overflow-wrap: break-word; hyphens: auto; }
+table.stoerbilder tr:first-child { break-after: avoid; }       /* Kopfzeile nicht allein am Seitenende */
 table.stoerbilder .einzeilig { white-space: nowrap; }          /* Zeitbereich bzw. Frequenzbereich ohne Umbruch */
 table.stoerbilder .einzeilig { font-variant-numeric: tabular-nums; }   /* Ziffern gleich breit: Uhrzeiten untereinander */
 table.stoerbilder .datum { display: inline-block; min-width: 2.9em; }  /* feste Breite für das Datum am Zeilenanfang */
@@ -157,6 +158,8 @@ table.summary-stoerbilder col.sp-kategorie { width: 28%; }
 table.summary-stoerbilder col.sp-frequenz { width: 17%; }
 table.summary-stoerbilder col.sp-zeit { width: 32%; }
 table.summary-stoerbilder col.sp-prio { width: 17%; }
+table.summary-stoerbilder col.sp-aktiv { width: 8%; }            /* dauernd oder lange aktive: eine Zeile je Kategorie */
+table.summary-stoerbilder col.sp-hoehe { width: 10%; }
 table.summary-median { table-layout: fixed; font-size: 8pt; margin-bottom: 1mm; }
 table.summary-median th, table.summary-median td { padding: 0.8mm 0.8mm; border-bottom: 0.75pt solid #fff; }
 table.summary-median tr:first-child th { text-align: center; }

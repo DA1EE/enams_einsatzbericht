@@ -429,10 +429,21 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
                                          + (f" ({len(bereiche)}×)" if len(bereiche) > 1 else "")) if bereiche else "–",
                        "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
-                       "prioritaet_dbh": x.prioritaet_dbh,
+                       "prioritaet_dbh": x.prioritaet_dbh, "aktiv_prozent": x.aktiv_prozent, "lange_aktiv": x.lange_aktiv,
+                       "hoehe_db": x.hoehe_db,
                        "schaltfenster": ([] if all(f.kategorie == "EINGRIFF_WIRKUNG" for f in x.merkmale)
                                          else _im_schaltfenster(spans, fenster, raster_min))})
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
+
+
+def _lange_aktive(stoerbild_zeilen: list[dict]) -> list[dict]:
+    """Patterns whose priority stays open because they are active all the time or for many hours, for the Executive Summary:
+    one row per main category with its highest pattern, highest first; of the others only the letters (auch). A row for each
+    pattern would mostly list single carriers and push the main comb far down."""
+    je_kategorie: dict[str, list[dict]] = {}
+    for z in sorted((z for z in stoerbild_zeilen if z["lange_aktiv"]), key=lambda z: -(z["hoehe_db"] or 0)):
+        je_kategorie.setdefault(z["hauptkategorie"], []).append(z)
+    return [{**hoechstes, "auch": [z["kennung"] for z in weitere]} for hoechstes, *weitere in je_kategorie.values()]
 
 
 def _stoerbild_uebersicht(stoerbilder, katalog, baender: dict[str, tuple[float, float]]) -> dict:
@@ -680,7 +691,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                            "laufend": any(e["laufend"] for e in kz.unvollstaendige_tage)},
         "raster_min": d.raster_min, "baender": baender,
         "kz": kz, "merkmale": merkmal_zeilen, "nur_im_anhang": _nur_im_anhang(merkmal_zeilen), "bilder": bilder, "glossar": glossar,
-        "stoerbilder": stoerbild_zeilen,
+        "stoerbilder": stoerbild_zeilen, "lange_aktive": _lange_aktive(stoerbild_zeilen),
         "stoerbild_uebersicht": _stoerbild_uebersicht(stoerbilder, katalog, d.baender),
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
         "spektren_bandbreite": bc.get("spectra_bandwidth", "2.75 kHz"),

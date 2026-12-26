@@ -5,11 +5,14 @@
 - uebersicht(): gesamter Messbereich (verdichtete Blöcke) in dB über Rural, Rundfunkbänder und Frequenzen unter
   ab_khz ausgeblendet.
 - robuste Kennwerte (MAD) und Zeitbereiche aus aufeinanderfolgenden Messungen.
+- ganze_tage(): welche Tage die Helfer beurteilen, die ganze Tage auswerten, und welche nicht.
 
 Nur Messdaten, keine KI. Änderungen hier wirken auf mehrere Helfer: deren Versionen gemeinsam prüfen.
 """
 from __future__ import annotations
 import datetime as dt, warnings
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 import numpy as np
 from .referenz import db_ueber_rural
@@ -97,6 +100,19 @@ def zeitbereiche(zeiten: list[dt.datetime], schritt: dt.timedelta, max_luecke: i
         else:
             out.append([t, t + schritt])
     return [(a, b) for a, b in out]
+
+
+def ganze_tage(zeiten: Iterable[dt.datetime], raster_min: int) -> tuple[list[dt.date], list[dt.date]]:
+    """UTC days with at least half of the measurements, which helpers judge as a whole, and the other days with measurements,
+    about which they say nothing (merkmale.nicht_ausgewertet)."""
+    anzahl = Counter(t.date() for t in zeiten)
+    ganze = sorted(d for d, n in anzahl.items() if n >= 0.5 * 24 * 60 / raster_min)
+    return ganze, sorted(anzahl.keys() - set(ganze))
+
+
+def tagesbereiche(tage: Iterable[dt.date]) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Time ranges of whole UTC days; consecutive days form one range."""
+    return zeitbereiche([dt.datetime.combine(d, dt.time(), UTC) for d in tage], dt.timedelta(days=1), 0)
 
 
 @dataclass

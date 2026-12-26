@@ -9,14 +9,17 @@ Tages). Rundfunkbänder sind ausgeblendet; eine Kante darf nicht an ihrem Rand l
 - Notch: Amateurfunkband (baender_khz, mindestens 3 Blöcke breit), dessen Rauschboden auf beiden Seiten getrennt
   gemessen mindestens notch_db niedriger ist als daneben, an mindestens min_anteil_tage der Tage. Kanten an den Rändern
   einer Notch gehören zu ihr und zählen nicht als eigene Kante.
+- Zeitbereich (ab 0.2.0): die ausgewerteten Tage, also die mit mindestens der Hälfte der Messungen. Über die übrigen sagt
+  der Helfer nichts aus, auch nicht, dass die Kanten dort fehlen; sie stehen in der Kennzahl nicht_ausgewertet. Bis 0.1.3
+  zählten sie am Rand des Zeitraums als Zeit ohne Kanten, dazwischen als Zeit mit Kanten.
 Natürliches Rauschen hat keine scharfen Kanten. Notches an mehreren Amateurfunkbändern (ab min_notches) sind das
 Erkennungsmerkmal von Powerline (PLC) und VDSL und werden so benannt; Kanten allein gelten als technische Quelle.
 """
 from __future__ import annotations
-import datetime as dt, math
+import math
 import numpy as np
 from .. import merkmale as mm
-from ..zeitreihen import nanmedian, uebersicht, z
+from ..zeitreihen import ganze_tage, nanmedian, tagesbereiche, uebersicht, z
 from . import helfer
 
 STANDARD = {"start_khz": 1500.0, "edge_db": 5.0, "window_blocks": 3, "min_steepness": 0.5, "min_fraction_days": 0.5,
@@ -57,7 +60,7 @@ def notch(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, lo: float, hi: flo
     return float(min(nanmedian(w[links]) - m, nanmedian(w[rechts]) - m))
 
 
-@helfer("kanten", "0.1.3", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
+@helfer("kanten", "0.2.0", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
         ("PLATEAU_KANTEN",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("kanten", {}).items() if x in STANDARD}, **parameter}
@@ -67,12 +70,8 @@ def pruefe(k, **parameter):
     f, gesperrt = u.alle_f_hz, u.rundfunk.copy()
     gesperrt[1:] |= u.rundfunk[:-1]                              # Rand eines Rundfunkbands
     gesperrt[:-1] |= u.rundfunk[1:]
-    tage = sorted({t.date() for t in u.zeiten})
-    spektren = {}
-    for d in tage:
-        m = np.array([t.date() == d for t in u.zeiten])
-        if m.sum() >= 0.5 * 24 * 60 / k.raster_min:
-            spektren[d] = nanmedian(u.alle_werte[:, m], 1)
+    tage, uebrige = ganze_tage(u.zeiten, k.raster_min)
+    spektren = {d: nanmedian(u.alle_werte[:, np.array([t.date() == d for t in u.zeiten])], 1) for d in tage}
     if not spektren:
         return []
     n_min = max(1, math.ceil(p["min_fraction_days"] * len(spektren)))
@@ -124,8 +123,7 @@ def pruefe(k, **parameter):
                  [{"von_mhz": round(f[e["i"]] / 1e6 - 0.1, 2), "bis_mhz": round(f[e["i"]] / 1e6 + 0.1, 2)} for e in kanten])
                 + [{"von_mhz": n["von_mhz"], "bis_mhz": n["bis_mhz"]} for n in notches])
     kz = {"kanten": [{"mhz": round(float(f[e["i"]]) / 1e6, 3), "db": round(e["db"], 1), "tage": e["tage"]} for e in kanten],
-          "plateaus": plateaus, "notches": notches, "tage": len(spektren), "bereiche": bereiche}
-    von = dt.datetime.combine(min(spektren), dt.time(), dt.timezone.utc)
-    bis = dt.datetime.combine(max(spektren), dt.time(), dt.timezone.utc) + dt.timedelta(days=1)
-    return [mm.Merkmal("Kanten im Rauschboden", "warnung", text, [(von, bis)], kategorie="PLATEAU_KANTEN", kennzahlen=kz,
+          "plateaus": plateaus, "notches": notches, "tage": len(spektren), "bereiche": bereiche,
+          **mm.nicht_ausgewertet(tagesbereiche(uebrige))}
+    return [mm.Merkmal("Kanten im Rauschboden", "warnung", text, tagesbereiche(tage), kategorie="PLATEAU_KANTEN", kennzahlen=kz,
                        gliederung=gliederung)]
