@@ -14,8 +14,7 @@ KATALOG = {"RASTER": types.SimpleNamespace(art="stoerer", titel="Raster", farbe=
 def _m(nr, kategorie, *bereiche, bis_mhz=None):
     from enams.merkmale import Merkmal
     spans = [(T0 + RASTER * a, T0 + RASTER * b) for a, b in bereiche]
-    kz = {"von_mhz": bis_mhz - 0.3, "bis_mhz": bis_mhz} if bis_mhz else {}
-    return Merkmal("x", "warnung", "", spans, nr=nr, kategorie=kategorie, kennzahlen=kz)
+    return Merkmal("x", "warnung", "", spans, nr=nr, kategorie=kategorie, von_mhz=bis_mhz and bis_mhz - 0.3, bis_mhz=bis_mhz)
 
 
 def test_kennung_wie_tabellenspalten():
@@ -97,7 +96,7 @@ def test_marken_der_frequenzachse_je_band():
     kz = [{"linien": [{"f_khz": 153.8, "ordnung": 25, "anhebung_db": 20.0}, {"f_khz": 160.0, "ordnung": 26, "anhebung_db": 17.0}],
            "bereiche": [{"von_mhz": 0.1538, "bis_mhz": 0.16}, {"von_mhz": 1.81, "bis_mhz": 2.0}, {"von_mhz": 7.0, "bis_mhz": 7.2}]},
           {"von_mhz": 3.5, "bis_mhz": 3.8, "linien_mhz": [3.51, 3.6]}]
-    m = [Merkmal("x", "warnung", "", [(T0 + RASTER * a, T0 + RASTER * (a + 10))], nr=nr, kategorie="RASTER", kennzahlen=x)
+    m = [Merkmal.aus_kennzahlen(x, typ="x", schwere="warnung", spans=[(T0 + RASTER * a, T0 + RASTER * (a + 10))], nr=nr, kategorie="RASTER")
          for nr, a, x in zip((1, 2), (10, 60), kz)]
     sb = bilde(m, KATALOG, ZEITEN)
     def marken(lo, hi):

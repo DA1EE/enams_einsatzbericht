@@ -3,7 +3,7 @@
 Verfahren (deterministisch, ohne KI):
 0. Doppelmeldungen (verknuepfe_doppelmeldungen, ab 0.7.0): Zwei Helfer können denselben Störer melden, jeder mit einer anderen
    Frage, etwa aenderung die Schaltzeiten je Band und breitband die Form über den ganzen Messbereich. Die zweite Meldung
-   verweist auf die erste (Kennzahl doppelmeldung_zu), gehört zu deren Störbild und zählt nicht als eigenes Störer-Merkmal.
+   verweist auf die erste (Feld doppelmeldung_zu), gehört zu deren Störbild und zählt nicht als eigenes Störer-Merkmal.
    Welche Kategorie auf welche verweist, steht in DOPPELMELDUNG. Bedingungen:
    a) Breitband-Ereignis, Breitbandimpuls oder tägliches Zeitfenster zu einem geschalteten Breitbandstörer: gemeinsamer
       Frequenzbereich, und mindestens die Hälfte der Zeitbereiche deckt sich mit einem des anderen Merkmals zu mindestens
@@ -15,11 +15,11 @@ Verfahren (deterministisch, ohne KI):
    b) Linien im Langwellenbereich zu einem Kamm: Die Grundfrequenz stimmt auf ABSTAND_HINWEIS_TOLERANZ mit dessen Abstand
       überein, und beide sind zeitweise gleichzeitig aktiv. Mehr ist nicht verlangt: Der Kamm ist oft nur in einem kleinen Teil
       der Zeit stark genug.
-1. Je Störer-Merkmal (Art „stoerer“ im Wissenskatalog, ab 0.2.0 ohne Merkmale mit Kennzahl relevant = False, z. B.
+1. Je Störer-Merkmal (Art „stoerer“ im Wissenskatalog, ab 0.2.0 ohne Merkmale mit relevant = False, z. B.
    Rasterstörer außerhalb der Amateurfunkbänder, ab 0.3.0 auch ohne Merkmale mit eigenstaendig = False, die nur einen
    schon gemeldeten Störer beschreiben, z. B. Dauerträger auf den Linien eines Kamms) eine Aktivitätsreihe auf den vorhandenen Messzeitpunkten:
    1 = Messzeitpunkt liegt in einem Zeitbereich des Merkmals, sonst 0. Zeitpunkte ohne Messung zählen nicht, ab 0.4.0
-   auch nicht die, über die der Helfer nichts aussagt (Kennzahl nicht_ausgewertet, z. B. Tage mit weniger als der Hälfte
+   auch nicht die, über die der Helfer nichts aussagt (Feld nicht_ausgewertet, z. B. Tage mit weniger als der Hälfte
    der Messungen beim Helfer kanten): Dort gilt das Merkmal weder als aktiv noch als ruhig.
 2. Paarweise Korrelation dieser Reihen (Pearson; bei 0/1-Reihen der Phi-Koeffizient) über die Messzeitpunkte, über die
    beide Helfer etwas aussagen.
@@ -71,10 +71,11 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 import numpy as np
-from .merkmale import Merkmal, kamm_abstand, ohne_urteil, punkt
+from .merkmale import Merkmal
+from .texte import beschreibung, doppelmeldung, kamm_abstand, merkmal_nummern
 from .zeitreihen import vereinigen, z
 
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
 FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
 KAMM, LINIEN, GESCHALTET = "RASTERSTOERER", "OBERWELLEN_TAKTFREQUENZ", "GESCHALTETER_BREITBANDSTOERER"
@@ -135,7 +136,7 @@ class Stoerbild:
         days without a matching switched finding; on the others the switching times measured there apply (step 0)."""
         if f.kategorie not in ZEITFENSTER or not ist_doppelmeldung(f):
             return f.spans
-        erste = [g for g in self.merkmale if g.nr in f.kennzahlen["doppelmeldung_zu"]]
+        erste = [g for g in self.merkmale if g.nr in f.doppelmeldung_zu]
         return [s for s in f.spans if not _deckungsgleich(s, erste)]
 
     @property
@@ -166,17 +167,16 @@ def kennung(n: int) -> str:
 
 
 def ist_stoerer(f: Merkmal, katalog: dict) -> bool:
-    """Merkmal einer Störer-Kategorie, das nicht als irrelevant gekennzeichnet ist (Kennzahl relevant = False, z. B.
-    ein Rasterstörer außerhalb der Amateurfunkbänder) und nicht nur einen schon gemeldeten Störer beschreibt (Kennzahl
-    eigenstaendig = False, z. B. Dauerträger, die Linien eines Kamms sind)."""
+    """Merkmal einer Störer-Kategorie, das nicht als irrelevant gekennzeichnet ist (relevant = False, z. B.
+    ein Rasterstörer außerhalb der Amateurfunkbänder) und nicht nur einen schon gemeldeten Störer beschreibt
+    (eigenstaendig = False, z. B. Dauerträger, die Linien eines Kamms sind)."""
     k = katalog.get(f.kategorie)
-    return (k is not None and k.art == "stoerer" and f.kennzahlen.get("relevant", True) is not False
-            and f.kennzahlen.get("eigenstaendig", True) is not False)
+    return k is not None and k.art == "stoerer" and f.relevant is not False and f.eigenstaendig
 
 
 def ist_doppelmeldung(f: Merkmal) -> bool:
     """Another helper has already reported the source of this finding (step 0); it does not count as a finding of its own."""
-    return bool(f.kennzahlen.get("doppelmeldung_zu"))
+    return bool(f.doppelmeldung_zu)
 
 
 def aktivitaet(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
@@ -186,7 +186,7 @@ def aktivitaet(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray
 
 def beurteilt(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
     """Matrix findings × measurement times (bool): the helper judged at this time whether the finding is present."""
-    return ~_in_bereichen([ohne_urteil(f) for f in merkmale], zeiten)
+    return ~_in_bereichen([f.nicht_ausgewertet for f in merkmale], zeiten)
 
 
 def _in_bereichen(bereiche: list[list[tuple[dt.datetime, dt.datetime]]], zeiten: list[dt.datetime]) -> np.ndarray:
@@ -236,14 +236,6 @@ def _gruppen(r: np.ndarray, schwelle: float) -> list[list[int]]:
     return list(gruppen.values())
 
 
-def frequenzen_mhz(f: Merkmal) -> list[tuple[float, float]] | None:
-    """Frequenzbereiche eines Merkmals in MHz (Kennzahl bereiche vor von_mhz/bis_mhz); None = ohne Frequenzbezug."""
-    if f.kennzahlen.get("bereiche"):
-        return [(b["von_mhz"], b["bis_mhz"]) for b in f.kennzahlen["bereiche"]]
-    a, b = f.kennzahlen.get("von_mhz"), f.kennzahlen.get("bis_mhz")
-    return None if a is None or b is None else [(a, b)]
-
-
 def _laenge(bereiche: list[tuple[float, float]]) -> float:
     return sum((b - a for a, b in vereinigen(bereiche)), 0.0)
 
@@ -280,7 +272,7 @@ def _erste_meldungen(f: Merkmal, andere: list[Merkmal]) -> list[Merkmal]:
     if f.kategorie == LINIEN:
         return [g for g in andere if _vielfaches(linienabstand(f), linienabstand(g))
                 and any(a < d and c < b for a, b in f.spans for c, d in g.spans)]
-    andere = [g for g in andere if ueberdeckung(frequenzen_mhz(f) or [], frequenzen_mhz(g) or []) > 0]
+    andere = [g for g in andere if ueberdeckung(f.frequenzbereiche() or [], g.frequenzbereiche() or []) > 0]
     je_zeitbereich = [_deckungsgleich(s, andere) for s in f.spans]
     if sum(map(bool, je_zeitbereich)) < DOPPELT_ANTEIL_MIN * len(je_zeitbereich):
         return []
@@ -288,12 +280,8 @@ def _erste_meldungen(f: Merkmal, andere: list[Merkmal]) -> list[Merkmal]:
     return [g for g in andere if g.nr in nummern]
 
 
-def _nummern_text(nummern: list[int]) -> str:
-    return f"{'Merkmal' if len(nummern) == 1 else 'Merkmale'} {', '.join(map(str, nummern))}"
-
-
 def verknuepfe_doppelmeldungen(merkmale: list[Merkmal], katalog: dict) -> None:
-    """Step 0: The second report refers to the first, in the key figure doppelmeldung_zu (numbers of the findings) and in its
+    """Step 0: The second report refers to the first, in the field doppelmeldung_zu (numbers of the findings) and in its
     text. The findings have to be numbered and their time ranges final. Calling it again changes nothing."""
     stoerer = [f for f in merkmale if ist_stoerer(f, katalog)]
     for f in stoerer:
@@ -302,12 +290,12 @@ def verknuepfe_doppelmeldungen(merkmale: list[Merkmal], katalog: dict) -> None:
         erste = _erste_meldungen(f, [g for g in stoerer if g.kategorie == DOPPELMELDUNG.get(f.kategorie)])
         if not erste:
             continue
-        f.kennzahlen["doppelmeldung_zu"] = nummern = [g.nr for g in erste]
+        f.doppelmeldung_zu = [g.nr for g in erste]
         was = f"Kamm mit {kamm_abstand(erste[0].kennzahlen)}" if f.kategorie == LINIEN else erste[0].typ
-        verweis = f"Doppelmeldung: vermutlich derselbe Störer wie {_nummern_text(nummern)} ({was})"
-        f.text += f"; {verweis}"
+        verweis = beschreibung(doppelmeldung(f.doppelmeldung_zu, was))
+        f.text += f"; {verweis['text']}"
         if f.gliederung:
-            f.gliederung = [*f.gliederung, punkt(verweis)]
+            f.gliederung = [*f.gliederung, *verweis["gliederung"]]
 
 
 def _gleicher_kamm(f: Merkmal, g: Merkmal, toleranz: float) -> bool:
@@ -324,7 +312,7 @@ def wiederholung(f: Merkmal, g: Merkmal, min_ueberdeckung: float = FREQUENZ_UEBE
     Quelle, erneut aufgetreten."""
     if f.kategorie != g.kategorie or f.kategorie == KAMM and not _gleicher_kamm(f, g, abstand_toleranz):
         return False
-    a, b = frequenzen_mhz(f), frequenzen_mhz(g)
+    a, b = f.frequenzbereiche(), g.frequenzbereiche()
     return a is not None and b is not None and ueberdeckung(a, b) >= min_ueberdeckung
 
 
@@ -373,7 +361,7 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
         eltern[max(a, b)] = min(a, b)
     index = {f.nr: i for i, f in enumerate(stoerer)}
     for i, f in enumerate(stoerer):
-        for nr in f.kennzahlen.get("doppelmeldung_zu", []):
+        for nr in f.doppelmeldung_zu:
             verbinde(i, index[nr])
     verbunden: set[int] = set()
     if mit_wiederkehr:
@@ -473,7 +461,7 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
         ruhe = [t for t, r in zip(z, ~aktiv & beurteilt(sb.merkmale, z).all(axis=0)) if r]
         erhoehung: dict[dt.datetime, float] = {}
         for f, akt in zip(sb.merkmale, x):
-            for lo, hi in frequenzen_mhz(f) or []:
+            for lo, hi in f.frequenzbereiche() or []:
                 reihe = pegel(lo, hi) or {}
                 basis = _ruhepegel(reihe, ruhe)
                 for t, a in zip(z, akt):
@@ -506,14 +494,14 @@ def begruendung(sb: Stoerbild, titel=lambda kategorie: kategorie) -> list[str]:
     """Lesbare Grundlage eines Störbilds für den Bericht."""
     out = []
     if len(sb.gleichzeitig) == 1:
-        out.append(f"gleichzeitig: {_nummern_text(sb.gleichzeitig[0])} (r ≥ {z(sb.korrelation_min, 2)})")
+        out.append(f"gleichzeitig: {merkmal_nummern(sb.gleichzeitig[0])} (r ≥ {z(sb.korrelation_min, 2)})")
     elif sb.gleichzeitig:
         out.append(f"gleichzeitig: {len(sb.gleichzeitig)} Gruppen (r ≥ {z(sb.korrelation_min, 2)})")
     for w in sb.wiederkehrend:
         out.append(f"wiederkehrend: {titel(w['kategorie'])}, {len(w['merkmale'])} Merkmale an {w['tage']} "
                    f"{'Tag' if w['tage'] == 1 else 'Tagen'}")
     if sb.doppelt_gemeldet:
-        out.append(f"doppelt gemeldet: {_nummern_text(sb.doppelt_gemeldet)}")
+        out.append(f"doppelt gemeldet: {merkmal_nummern(sb.doppelt_gemeldet)}")
     return (out or ["unabhängig"]) + abstand_hinweise(sb)
 
 

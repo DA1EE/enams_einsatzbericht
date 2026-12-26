@@ -14,8 +14,8 @@ from __future__ import annotations
 import datetime as dt, math
 from zoneinfo import ZoneInfo
 import numpy as np
-from .. import merkmale as mm
-from ..zeitreihen import bandpegel, nanmedian, z
+from .. import merkmale as mm, texte
+from ..zeitreihen import bandpegel, nanmedian
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"threshold_db": 3.0, "min_workdays": 3, "min_weekends": 2, "hours": [6, 18],
@@ -58,7 +58,7 @@ def vergleich(zeiten: list[dt.datetime], pegel: np.ndarray, tz: ZoneInfo, p: dic
             "werktage": len(tage_wt), "wochenendtage": len(tage_we), "stunden": f"{p['hours'][0]:02d}–{p['hours'][1]:02d}"}
 
 
-@helfer("wochengang", "0.1.3", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",))
+@helfer("wochengang", "0.1.4", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wochengang", {}).items() if x in STANDARD}, **parameter}
     tz = ZoneInfo(p["timezone"])
@@ -78,17 +78,8 @@ def pruefe(k, **parameter):
             if (d.weekday() < 5) == hoch_werktags:
                 spans.append((dt.datetime.combine(d, dt.time(a), tz).astimezone(dt.timezone.utc),
                               dt.datetime.combine(d, dt.time(b), tz).astimezone(dt.timezone.utc)))
-        text = (f"{r.name}: {'werktags' if hoch_werktags else 'am Wochenende'} {v['stunden']} Uhr Ortszeit um "
-                f"{z(abs(v['werktag_minus_wochenende_db']))} dB höher als {'am Wochenende' if hoch_werktags else 'werktags'} "
-                f"({v['werktage']} Werktage, {v['wochenendtage']} Tage am Wochenende, {len(v['je_woche_db'])} Wochen gleichsinnig) – "
-                + ("Hinweis auf Gewerbe oder Arbeitszeiten" if hoch_werktags else "Hinweis auf Haushalte"))
-        gliederung = [mm.punkt(f"{r.name}: {'werktags' if hoch_werktags else 'am Wochenende'} {v['stunden']} Uhr Ortszeit um "
-                               f"{z(abs(v['werktag_minus_wochenende_db']))} dB höher als {'am Wochenende' if hoch_werktags else 'werktags'}"),
-                      mm.punkt(f"{v['werktage']} Werktage, {v['wochenendtage']} Tage am Wochenende, "
-                               f"{len(v['je_woche_db'])} Wochen gleichsinnig"),
-                      mm.punkt("Hinweis auf Gewerbe oder Arbeitszeiten" if hoch_werktags else "Hinweis auf Haushalte")]
-        out.append(mm.Merkmal("Wochenmuster", "info", text, spans, kategorie="WOCHENMUSTER", kennzahlen={**r.kennzahlen, **v},
-                              gliederung=gliederung))
+        out.append(mm.Merkmal("Wochenmuster", "info", spans=spans, kategorie="WOCHENMUSTER", kennzahlen={"band": r.name, **v},
+                              **r.bereich, **texte.wochenmuster(r.name, v)))
     if len(gruende) == len(reihen):                                 # in no band
         raise gruende[0] if gruende else NichtPruefbar("keine Messwerte in den Bändern")
     return out

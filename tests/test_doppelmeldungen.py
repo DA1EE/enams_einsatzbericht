@@ -12,7 +12,7 @@ def _zweite(katalog, *merkmale) -> dict[int, list[int]]:  # noqa: F811
     """Number of every second report -> numbers of the first ones."""
     from enams.stoerbilder import verknuepfe_doppelmeldungen
     verknuepfe_doppelmeldungen(list(merkmale), katalog)
-    return {f.nr: f.kennzahlen["doppelmeldung_zu"] for f in merkmale if "doppelmeldung_zu" in f.kennzahlen}
+    return {f.nr: f.doppelmeldung_zu for f in merkmale if f.doppelmeldung_zu}
 
 
 def _kamm(nr, abstand, *bereiche, **kennzahlen):
@@ -67,7 +67,7 @@ def test_linien_und_kamm(katalog, grundfrequenz, bereich, verknuepft):  # noqa: 
     assert _zweite(katalog, *m) == ({1: [2]} if verknuepft else {})
 
 
-@pytest.mark.parametrize("ende, verweis", [(112, [2]), (132, None)])
+@pytest.mark.parametrize("ende, verweis", [(112, [2]), (132, [])])
 def test_verknuepfung_nach_dem_kuerzen_auf_den_einsatz(katalog, monkeypatch, ende, verweis):  # noqa: F811
     """The report cuts the time ranges at the end of the deployment (18:40 or 22:00). Of the window 18:00–22:00 only the part that
     was measured can match the switched source, which runs until 18:40."""
@@ -75,7 +75,7 @@ def test_verknuepfung_nach_dem_kuerzen_auf_den_einsatz(katalog, monkeypatch, end
     from enams.bericht import kennzahlen
     monkeypatch.setattr(kennzahlen, "erkenne", lambda *_: [_merkmal(1, FENSTER, (108, 132)), _merkmal(2, SCHALTER, (108, 112))])
     fenster, _ = kennzahlen.ermittle_merkmale(katalog, SimpleNamespace(von_utc=None, bis_utc=T0 + ende * SCHRITT))
-    assert fenster.spans == [(T0 + 108 * SCHRITT, T0 + ende * SCHRITT)] and fenster.kennzahlen.get("doppelmeldung_zu") == verweis
+    assert fenster.spans == [(T0 + 108 * SCHRITT, T0 + ende * SCHRITT)] and fenster.doppelmeldung_zu == verweis
 
 
 def test_regeln_nennen_stoerer_kategorien_des_katalogs(katalog):  # noqa: F811
@@ -87,10 +87,9 @@ def test_regeln_nennen_stoerer_kategorien_des_katalogs(katalog):  # noqa: F811
 # ---------- reference in the finding ----------
 
 def test_verweis_in_text_und_gliederung(katalog):  # noqa: F811
-    from enams.merkmale import punkt
     schalter = [_merkmal(nr, SCHALTER, (100, 120)) for nr in (1, 2)]
     ereignis, kamm, linien = _merkmal(3, EREIGNIS, (100, 120)), _kamm(4, 15.967, (200, 210)), _linien(5, 15.98, (190, 300))
-    ereignis.text, linien.text, linien.gliederung = "Rauschboden angehoben", "Linien schalten", [punkt("Linien", "79,9 kHz")]
+    ereignis.text, linien.text, linien.gliederung = "Rauschboden angehoben", "Linien schalten", [{"text": "Linien", "unter": ["79,9 kHz"]}]
     for f in schalter:
         f.typ = "Geschalteter Breitbandstörer"
     for _ in range(2):                                                             # a second call changes nothing
@@ -99,7 +98,7 @@ def test_verweis_in_text_und_gliederung(katalog):  # noqa: F811
                                  "(Geschalteter Breitbandstörer)")
         verweis = "Doppelmeldung: vermutlich derselbe Störer wie Merkmal 4 (Kamm mit 15,967 kHz Abstand)"
         assert linien.text == f"Linien schalten; {verweis}"
-        assert linien.gliederung == [punkt("Linien", "79,9 kHz"), punkt(verweis)] and ereignis.gliederung == []
+        assert linien.gliederung == [{"text": "Linien", "unter": ["79,9 kHz"]}, {"text": verweis, "unter": []}] and ereignis.gliederung == []
     assert [f.text for f in (*schalter, kamm)] == ["", "", ""]                     # the first report stays as it is
 
 

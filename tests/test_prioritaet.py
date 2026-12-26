@@ -28,8 +28,10 @@ def _merkmal(nr, kategorie, *bereiche, ohne_urteil=(), **kennzahlen):
     """Finding on 80 m; time ranges as numbers of measurements since T0."""
     from enams import merkmale as mm
     zeit = lambda paare: [(T0 + a * SCHRITT, T0 + b * SCHRITT) for a, b in paare]                # noqa: E731
-    kz = {"von_mhz": 3.5, "bis_mhz": 3.8, **kennzahlen, **mm.nicht_ausgewertet(zeit(ohne_urteil))}
-    return mm.Merkmal("x", "warnung", "", zeit(bereiche), nr=nr, kategorie=kategorie, kennzahlen=kz)
+    f = mm.Merkmal.aus_kennzahlen({"von_mhz": 3.5, "bis_mhz": 3.8, **kennzahlen}, typ="x", schwere="warnung", spans=zeit(bereiche),
+                                  nr=nr, kategorie=kategorie)
+    f.nicht_ausgewertet = zeit(ohne_urteil)
+    return f
 
 
 def _bilder(katalog, merkmale, pegel, messungen=None):
@@ -175,37 +177,34 @@ def _mit_luecken(tage, *ohne, raster_min=10):
 def test_kanten_zeitbereich_sind_die_ausgewerteten_tage(cfg):
     """Up to 0.1.3 the time range reached from the first to the last judged day, including the days without judgement between."""
     from enams.helfer import kanten
-    from enams.merkmale import ohne_urteil
     for ohne, bereiche, uebrige in (((24, 27), [(23, 24), (25, 27)], [(24, 25), (27, 28)]), ((), [(23, 28)], [])):
         zeiten = _mit_luecken(5, *ohne, raster_min=60)
         k = _kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, lambda f, t: np.where((f >= 8.0e6) & (f < 9.2e6), 8.0, 0.0)))
         k.raster_min = 60
         f, = kanten.pruefe(k)
-        assert f.spans == _tage(*bereiche) and ohne_urteil(f) == _tage(*uebrige)
-        assert ("nicht_ausgewertet" in f.kennzahlen) == bool(ohne)
+        assert f.spans == _tage(*bereiche) and f.nicht_ausgewertet == _tage(*uebrige)
+        assert ("nicht_ausgewertet" in f.alle_kennzahlen()) == bool(ohne)
 
 
 def test_neigung_nennt_nicht_ausgewertete_tage(cfg):
     from enams.helfer import breitband
-    from enams.merkmale import ohne_urteil
     zeiten = _mit_luecken(3, 24)
     k = _kontext(cfg, zeiten, uebersicht=_uebersicht(zeiten, lambda f, t: 18 - 10 * np.log10(f / 1.5e6)))
     neigung = [f for f in breitband.pruefe(k) if f.kategorie == "BREITBAND_NEIGUNG"]
     assert [f.spans for f in neigung] == [_tage((23, 24)), _tage((25, 26))]
-    assert all(ohne_urteil(f) == _tage((24, 25)) for f in neigung)
+    assert all(f.nicht_ausgewertet == _tage((24, 25)) for f in neigung)
 
 
 def test_tagesgang_nennt_nicht_ausgewertete_tage_und_naechte(cfg):
     """Day 24 has six hours of data. Photovoltaics: the helper says nothing about this day. Lighting: nothing about the night that
     begins on it, nor about the one before the first day, whose switching on nobody measured. Timer: nothing about the evening."""
     from enams.helfer import tagesgang
-    from enams.merkmale import ohne_urteil
     from enams.referenz import sonnenhoehe, sonnenzeiten_utc
     lat, lon = STANDORT["lat"], STANDORT["lon"]
     zeiten = _mit_luecken(5, 24)
     pv = [10 + 30 * max(np.sin(np.radians(sonnenhoehe(t, lat, lon))), 0) for t in zeiten]
     f, = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, pv)))
-    assert f.kategorie == "SOLAR_WECHSELRICHTER" and ohne_urteil(f) == _tage((24, 25))
+    assert f.kategorie == "SOLAR_WECHSELRICHTER" and f.nicht_ausgewertet == _tage((24, 25))
 
     def nacht(tag):
         d = dt.date(2026, 11, tag)
@@ -213,12 +212,12 @@ def test_tagesgang_nennt_nicht_ausgewertete_tage_und_naechte(cfg):
     licht = [16 if any(a <= t < b for a, b in map(nacht, range(22, 28))) else 10 for t in zeiten]
     f, = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, licht)))
     assert f.kategorie == "DAEMMERUNGSSTOERER"
-    assert f.spans == [nacht(tag) for tag in (23, 25, 26, 27)] and ohne_urteil(f) == [nacht(22), nacht(24)]
+    assert f.spans == [nacht(tag) for tag in (23, 25, 26, 27)] and f.nicht_ausgewertet == [nacht(22), nacht(24)]
 
     f, = tagesgang.pruefe(_kontext(cfg, zeiten, _band(zeiten, [16 if t.hour in (17, 18) else 10 for t in zeiten])))
     abend = {tag: (dt.datetime(2026, 11, tag, 17, tzinfo=UTC), dt.datetime(2026, 11, tag, 19, tzinfo=UTC)) for tag in range(23, 28)}
     assert f.kategorie == "WIEDERKEHRENDER_STOERER" and (f.kennzahlen["tage_aktiv"], f.kennzahlen["tage"]) == (4, 4)
-    assert f.spans == [abend[tag] for tag in (23, 25, 26, 27)] and ohne_urteil(f) == [abend[24]]
+    assert f.spans == [abend[tag] for tag in (23, 25, 26, 27)] and f.nicht_ausgewertet == [abend[24]]
 
 
 # ---------- report and language model ----------

@@ -46,8 +46,8 @@ import datetime as dt
 import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 from scipy.stats import binom
-from .. import merkmale as mm
-from ..zeitreihen import SENDER_LANGWELLE, bandmedian, bereiche_zusammenfuehren, kanten, laeufe, mittel_db, z
+from .. import merkmale as mm, texte
+from ..zeitreihen import SENDER_LANGWELLE, bandmedian, bereiche_zusammenfuehren, kanten, laeufe, mittel_db
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"floor_khz": 10.0, "threshold_db": 10.0, "min_measurements": 3, "max_fraction": 0.8, "min_sync": 0.6,
@@ -285,53 +285,15 @@ def band_nachweis(baender: list[dict], spans: list[tuple], kaemme: list[tuple], 
     return out
 
 
-def _deutung(f0s: list[float], zufall: float, sicher: bool, kamm: bool, p: dict) -> tuple[str, str]:
-    """What can be said about the base frequency (step 5): status gesichert, möglich or unklar and the wording for the text.
-    f0s: base frequency of each group, the first one is that of the source."""
-    prozent = "unter 0,1" if zufall < 0.001 else z(100 * zufall, 1 if zufall < 0.1 else 0)
-    chance = f"Zufallswahrscheinlichkeit {prozent} %"
-    belege = []
-    if sicher:
-        belege.append(f"die Lage der Linien ({chance})")
-    if kamm:
-        belege.append("den Kamm im Band")
-    if not f0s or not belege and zufall > p["max_chance_possible"]:
-        return "unklar", "keine gemeinsame Grundfrequenz erkennbar"
-    takt = z(f0s[0] / 1e3, 2) + " kHz"
-    if max(f0s) - min(f0s) >= 10:
-        takt += f" ({z(min(f0s) / 1e3, 2)}–{z(max(f0s) / 1e3, 2)})"
-    if belege:
-        return "gesichert", f"Grundfrequenz {takt}, gesichert durch {' und '.join(belege)}"
-    return "möglich", f"mögliche Grundfrequenz {takt} oder ein ganzzahliger Bruchteil davon ({chance})"
+def _status(f0s: list[float], zufall: float, belegt: bool, p: dict) -> str:
+    """How certain the base frequency is (step 5). f0s: base frequency of each group; belegt: by the position of the lines or by a
+    comb in a band."""
+    if not f0s or not belegt and zufall > p["max_chance_possible"]:
+        return "unklar"
+    return "gesichert" if belegt else "möglich"
 
 
-def _linientext(l: dict) -> str:
-    """Eine Linie im Text: Ordnung, falls bekannt, Frequenz (wandert die Quelle: Bereich) und Anhebung."""
-    lo, hi = min(l["f"]) / 1e3, max(l["f"]) / 1e3
-    text = f"{z(lo) if hi - lo < 0.05 else f'{z(lo)}–{z(hi)}'} kHz +{z(l['anhebung_db'], 0)} dB"
-    return text if l["ordnung"] is None else f"{l['ordnung']}. {text}"
-
-
-def _beschreibung(linien: list[dict], spans: list[tuple], deutung: str, nachweis: list[dict]) -> tuple[str, list[dict]]:
-    """Text of the finding and its outline for the table of patterns (without the time ranges, they have their own column)."""
-    def mhz(n):
-        return f"{z(n['von_mhz'], 2)}–{z(n['bis_mhz'], 2)} MHz"
-    zeit = (", ".join(f"{a:%d.%m. %H:%M}–{e:%H:%M}" for a, e in spans) + " UTC") if len(spans) <= 4 else \
-        f"{len(spans)} Zeitbereiche zwischen {spans[0][0]:%d.%m. %H:%M} und {spans[-1][1]:%d.%m. %H:%M} UTC"
-    je_linie = [_linientext(l) for l in linien]
-    in_baendern = {
-        "Kamm nachweisbar in": [f"{mhz(n)} ({', '.join(n['zeitbereiche'])})" for n in nachweis if n["zeitbereiche"]],
-        "Rauschboden schaltet mit in": [f"{mhz(n)} (+{z(n['gleichlauf_anhebung_db'])} dB; {', '.join(n['gleichlauf_zeitbereiche'])})"
-                                        for n in nachweis if n["gleichlauf_zeitbereiche"]]}
-    in_baendern = {k: v for k, v in in_baendern.items() if v}
-    kopf = "Linien im Langwellenbereich schalten gemeinsam"
-    text = "; ".join([f"{kopf} ({', '.join(je_linie)}; {zeit})", deutung] + [f"{k} {', '.join(v)}" for k, v in in_baendern.items()])
-    felder = "Ordnung, Frequenz, Anhebung" if any(l["ordnung"] for l in linien) else "Frequenz, Anhebung"
-    return text, [mm.punkt(kopf), mm.punkt(deutung[0].upper() + deutung[1:]), mm.punkt(f"Linien ({felder}):", *je_linie)] \
-        + [mm.punkt(f"{k}:", *v) for k, v in in_baendern.items()]
-
-
-@helfer("linien", "0.3.2", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
+@helfer("linien", "0.3.3", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
         "ihr Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden",
         ("OBERWELLEN_TAKTFREQUENZ",))
 def pruefe(k, **parameter):
@@ -362,7 +324,8 @@ def pruefe(k, **parameter):
         kaemme = sorted((a, e, x) for g, x in zip(quelle, f0s) for a, e in zeitbereiche([g])[1])
         nachweis = band_nachweis(baender, spans, kaemme, schritt, p)
         linien = linien_der_quelle(quelle, f0, bw)
-        status, deutung = _deutung(f0s, zufall, quelle[0]["sicher"], any(n["zeitbereiche"] for n in nachweis), p)
+        sicher = quelle[0]["sicher"]
+        status = _status(f0s, zufall, sicher or any(n["zeitbereiche"] for n in nachweis), p)
         if status == "unklar":
             f0s, linien = [], [{**l, "ordnung": None} for l in linien]
         f0_khz = [round(x / 1e3, 3) for x in f0s] or [None]
@@ -371,10 +334,10 @@ def pruefe(k, **parameter):
               "linien": [{"f_khz": round(float(np.median(l["f"])) / 1e3, 2), "ordnung": l["ordnung"],
                           "anhebung_db": round(l["anhebung_db"], 1)} for l in linien],
               "baender_nachgewiesen": nachweis, "messungen": int(an.sum()),
-              "tage": len({zeiten[j].date() for j in np.flatnonzero(an)}), "zeitbereiche": len(spans),
-              "bereiche": [{"von_mhz": round(min(linien[0]["f"]) / 1e6, 4), "bis_mhz": round(max(linien[-1]["f"]) / 1e6, 4)}]
-              + [{"von_mhz": n["von_mhz"], "bis_mhz": n["bis_mhz"]} for n in nachweis]}
-        text, gliederung = _beschreibung(linien, spans, deutung, nachweis)
-        out.append(mm.Merkmal("Gemeinsam schaltende Linien im Langwellenbereich", "warnung", text, spans,
-                              kategorie="OBERWELLEN_TAKTFREQUENZ", kennzahlen=kz, gliederung=gliederung))
+              "tage": len({zeiten[j].date() for j in np.flatnonzero(an)}), "zeitbereiche": len(spans)}
+        out.append(mm.Merkmal("Gemeinsam schaltende Linien im Langwellenbereich", "warnung", spans=spans,
+                              kategorie="OBERWELLEN_TAKTFREQUENZ", kennzahlen=kz,
+                              bereiche=[{"von_mhz": round(min(linien[0]["f"]) / 1e6, 4), "bis_mhz": round(max(linien[-1]["f"]) / 1e6, 4)}]
+                              + [{"von_mhz": n["von_mhz"], "bis_mhz": n["bis_mhz"]} for n in nachweis],
+                              **texte.schaltende_linien(linien, spans, nachweis, status, f0s, zufall, sicher)))
     return out

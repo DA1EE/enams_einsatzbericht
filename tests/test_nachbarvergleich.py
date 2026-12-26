@@ -39,12 +39,12 @@ def test_signale_im_band_sind_kein_breitbandstoerer():
     sp = _voll(*B80, RECHTECK, [0.0] * 22)
     assert _pruefe([(sp, B80)]) == []
     f, = _pruefe([(sp, B80)], mit_nachbarn=False)
-    assert "daneben_db" not in f.kennzahlen["bereiche"][0]
+    assert "daneben_db" not in f.bereiche[0]
 
 
 def test_breitbandstoerer_hebt_auch_das_rauschen_daneben():
     f, = _pruefe([(_voll(*B80, RECHTECK, [x / 2 for x in RECHTECK]), B80)])
-    b, = f.kennzahlen["bereiche"]
+    b, = f.bereiche
     assert b["anstieg_db"] == pytest.approx(8, abs=0.3) and b["daneben_db"] == pytest.approx(4, abs=0.3)
 
 
@@ -55,7 +55,7 @@ def test_schwelle_ist_einstellbar():
 
 def test_ein_bestaetigter_bereich_genuegt_bei_gleichen_schaltzeiten():
     f, = _pruefe([(_voll(*B80, RECHTECK, RECHTECK), B80), (_voll(*B40, RECHTECK, [0.0] * 22, seed=2), B40)])
-    assert [b["von_mhz"] for b in f.kennzahlen["bereiche"]] == [3.5, 7.0]
+    assert [b["von_mhz"] for b in f.bereiche] == [3.5, 7.0]
 
 
 def test_nachbarpegel_robust_gegen_sender_und_fehlende_seite():

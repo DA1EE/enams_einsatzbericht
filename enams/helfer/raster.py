@@ -53,7 +53,7 @@ Verfahren je Messzeitpunkt und Suchfenster:
    Treffer mehrerer Suchfenster zur selben Messung werden zusammengefasst (Linien und Plätze aus allen Fenstern).
 6. Relevanz (ab 0.4.0, wenn bands_khz konfiguriert ist): Amateurfunkbänder, in denen der Kamm in mindestens
    min_measurements Messungen eine Linie hat (Kennzahl baender, Frequenzbereiche = Schnitt mit diesen Bändern).
-   Ohne ein solches Band: Schweregrad info, Kennzahl relevant = False, Zusatz „außerhalb der Amateurfunkbänder,
+   Ohne ein solches Band: Schweregrad info, Feld relevant = False, Zusatz „außerhalb der Amateurfunkbänder,
    nicht relevant“; solche Merkmale gehen in kein Störbild ein.
 Zwischenspeicher (ab 0.5.0): Die Treffer je Tagesdatei (Schritte 1–4a über den ganzen Messbereich, der teuerste Teil)
 landen in daten/cache/raster (enams.zwischenspeicher, Konfiguration cache). Schlüssel: Inhalt der Tagesdatei und ab
@@ -88,8 +88,8 @@ from fractions import Fraction
 import numpy as np
 from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.stats import binom
-from .. import merkmale as mm
-from ..zeitreihen import folgen, z
+from .. import merkmale as mm, texte
+from ..zeitreihen import folgen
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db": 6.0, "min_teeth": 8,
@@ -433,14 +433,6 @@ def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.dateti
     return treffer
 
 
-def _zeit_text(spans: list[tuple[dt.datetime, dt.datetime]]) -> str:
-    if len(spans) <= 3:
-        teile = [f"{a:%d.%m. %H:%M}–{b:%H:%M}" if a.date() == (b - dt.timedelta(seconds=1)).date()
-                 else f"{a:%d.%m. %H:%M}–{b:%d.%m. %H:%M}" for a, b in spans]
-        return ", ".join(teile) + " UTC"
-    return f"{len(spans)} Zeitbereiche zwischen {spans[0][0]:%d.%m. %H:%M} und {spans[-1][1]:%d.%m. %H:%M} UTC"
-
-
 def _teiler(a: float, ref: float, max_teiler: int) -> tuple[int, float] | None:
     """Abstand a im Verhältnis zum Rasterabstand ref: (k, relative Abweichung) mit a ≈ ref / k (k ≥ 1) oder
     a ≈ |k| · ref (k ≤ -2, a ist ein Vielfaches); None, wenn kein ganzzahliges Verhältnis bis max_teiler passt."""
@@ -679,7 +671,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.5", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.6", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
@@ -725,11 +717,14 @@ def pruefe(k, **parameter):
               "abstand_min_khz": round(float(min(abstaende)), 3), "abstand_max_khz": round(float(max(abstaende)), 3),
               "versatz_khz": round(float(np.median([e["versatz_khz"] for e in haupt])), 2),
               "zaehne_median": int(np.median([e["zaehne"] for e in haupt])),
-              "von_mhz": min(e["von_mhz"] for _, e, _ in g), "bis_mhz": max(e["bis_mhz"] for _, e, _ in g),
               "anhebung_db": round(float(np.median([e["anhebung_db"] for _, e, _ in g])), 1),
               "messungen": len(zeiten), "tage": len({t.date() for t in zeiten}), "zeitbereiche": len(spans),
               "linienform": "breit" if sum(e.get("linienform") == "breit" for _, e, _ in g) > len(g) / 2 else "schmal"}
-        if schluessel == "unbekannt":
+        fest = {"von_mhz": min(e["von_mhz"] for _, e, _ in g), "bis_mhz": max(e["bis_mhz"] for _, e, _ in g)}      # fields of Merkmal
+        if schluessel.startswith("bekannt:"):
+            out.append(mm.Merkmal("Bekanntes Raster", "info", spans=spans, kategorie="RUNDFUNK_RASTER", kennzahlen=kz, **fest,
+                                  **texte.bekanntes_raster(schluessel[8:], {**fest, **kz}, spans)))
+        else:
             # Version 0.4.0: Güte der Erkennung je Treffer, damit Grenzfälle in der Prüfansicht auffallen
             kz["kohaerenz_median"] = round(float(np.median([e["kohaerenz"] for e in haupt])), 3)
             kz["besetzung_median"] = round(float(np.median([e["zaehne"] / e["linien"] for e in haupt])), 2)
@@ -739,51 +734,23 @@ def pruefe(k, **parameter):
             if baender:
                 # Version 0.4.0: Relevanz nach den Amateurfunkbändern, in denen der Kamm Linien hat
                 kz["baender"] = _amateurfunk(g, baender, p["min_measurements"])
-                kz["relevant"] = bool(kz["baender"])
-                if kz["baender"]:
-                    kz["bereiche"] = [{"band": b, "von_mhz": max(baender[b][0] / 1e3, kz["von_mhz"]),
-                                       "bis_mhz": min(baender[b][1] / 1e3, kz["bis_mhz"])}
-                                      for b in sorted(kz["baender"], key=lambda b: baender[b][0])]
-            if kz.get("relevant") is not False:
+                fest["relevant"] = bool(kz["baender"])
+                fest["bereiche"] = [{"band": b, "von_mhz": max(baender[b][0] / 1e3, fest["von_mhz"]),
+                                     "bis_mhz": min(baender[b][1] / 1e3, fest["bis_mhz"])}
+                                    for b in sorted(kz["baender"], key=lambda b: baender[b][0])]
+            if fest.get("relevant") is not False:
                 # Version 0.5.0: beobachtete Linien für die Marker in den Diagrammen (in den betroffenen Bändern)
                 kz["linien_mhz"] = beobachtete_linien(
-                    g, p["min_measurements"],
-                    [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in kz["bereiche"]] if kz.get("bereiche") else None)
+                    g, p["min_measurements"], [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in fest.get("bereiche", [])] or None)
             # Version 0.7.0: absolute Lage des Kamms und Abgleich mit bekannten Störquellen (Linien aller Bereiche)
             mindestens = max(p["min_measurements"], int(np.ceil(p["reference_min_fraction"] * len(g))))
             alle = np.array(beobachtete_linien(g, mindestens)) * 1e6
-            gefunden.append({**mm.kamm_verweis(kz, spans), "messungen": kz["messungen"], "linien_hz": alle})
             kz.update(bezugslinie(alle, kz["abstand_khz"] * 1e3, p) or {})
             quelle = bekannte_quelle(alle, cfg.get("sources", []), p)
             if quelle:
                 kz["quelle"] = quelle
-        bereich = f"{z(kz['von_mhz'], 3)}–{z(kz['bis_mhz'], 3)} MHz"
-        abstand = z(kz["abstand_khz"], 3) + " kHz"
-        if kz["abstand_max_khz"] - kz["abstand_min_khz"] >= 0.001:
-            abstand += f" ({z(kz['abstand_min_khz'], 3)}–{z(kz['abstand_max_khz'], 3)})"
-        umfang = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}; {_zeit_text(spans)}"
-        if schluessel.startswith("bekannt:"):
-            out.append(mm.Merkmal("Bekanntes Raster", "info",
-                                  f"{schluessel[8:]}: Raster {abstand}, {kz['zaehne_median']} Linien, {bereich} ({umfang})",
-                                  spans, kategorie="RUNDFUNK_RASTER", kennzahlen=kz))
-        else:
-            breit = " breite" if kz["linienform"] == "breit" else ""
-            anders = len(g) - zahl[m_haupt]
-            teils = f"; in {anders} Messungen nur ein Teiler oder Vielfaches des Abstands erkannt" if anders else ""
-            if kz.get("relevant") is False:
-                schwere, wo = "info", "; außerhalb der Amateurfunkbänder, nicht relevant"
-            else:
-                schwere = "warnung"
-                wo = f"; Amateurfunkbänder {', '.join(b['band'] for b in kz['bereiche'])}" if kz.get("bereiche") else ""
-            q = kz.get("quelle")
-            passt = f"passt zu {q['name']} ({q['linien_passend']} von {q['linien']} Linien)" if q else ""
-            messungen = f"{kz['messungen']} Messungen an {kz['tage']} {'Tag' if kz['tage'] == 1 else 'Tagen'}"
-            # Version 0.5.1: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereiche)
-            gliederung = [mm.punkt(f"Linien im Abstand {abstand}"), mm.punkt(f"{kz['zaehne_median']}{breit} Linien, {bereich}"),
-                          mm.punkt(f"{z(kz['anhebung_db'], 1)} dB über Rauschboden"), mm.punkt(messungen, teils[2:])] \
-                + ([mm.punkt(wo[2:])] if wo else []) + ([mm.punkt(passt)] if passt else [])
-            out.append(mm.Merkmal("Rasterstörer", schwere,
-                                  f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
-                                  f"{z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}{'; ' + passt if passt else ''}",
-                                  spans, kategorie="RASTERSTOERER", kennzahlen=kz, gliederung=gliederung))
+            f = mm.Merkmal("Rasterstörer", "info" if fest.get("relevant") is False else "warnung", spans=spans, kategorie="RASTERSTOERER",
+                           kennzahlen=kz, **fest, **texte.kamm({**fest, **kz}, spans, len(g) - zahl[m_haupt]))
+            gefunden.append({**mm.kamm_verweis(f), "messungen": kz["messungen"], "linien_hz": alle})
+            out.append(f)
     return out

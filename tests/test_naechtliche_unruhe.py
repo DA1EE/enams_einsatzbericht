@@ -90,8 +90,7 @@ def test_nummer_nur_in_den_wochenspektren(monkeypatch, cfg):
                                   rms={TAGE[2]: Spektren(999, "RMS", f, zeiten, np.full((f.size, 4), 10.0), BIN, "test")})
 
     def m(nr, kategorie, **kz):
-        return Merkmal("x", "info", "", [(_t(25, 17), _t(25, 23))], nr=nr, kategorie=kategorie,
-                       kennzahlen={"von_mhz": 3.5, "bis_mhz": 3.8, **kz})
+        return Merkmal("x", "info", "", [(_t(25, 17), _t(25, 23))], nr=nr, kategorie=kategorie, von_mhz=3.5, bis_mhz=3.8, **kz)
     merkmale = [m(1, "ERHOEHTE_STREUUNG", relevant=False), m(2, "ERHOEHTE_STREUUNG"), m(3, "RUNDFUNK_RASTER")]
     assert [f.nr for f in (*merkmale, m(4, "RASTERSTOERER", relevant=False)) if diagramme.naechtliche_unruhe(f)] == [1]
     stoerbild, = bilde(merkmale, lade_katalog(WURZEL / cfg["knowledge"]["catalog"]), set(zeiten))

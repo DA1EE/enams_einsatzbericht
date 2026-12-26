@@ -10,7 +10,7 @@ Tages). Rundfunkbänder sind ausgeblendet; eine Kante darf nicht an ihrem Rand l
   gemessen mindestens notch_db niedriger ist als daneben, an mindestens min_anteil_tage der Tage. Kanten an den Rändern
   einer Notch gehören zu ihr und zählen nicht als eigene Kante.
 - Zeitbereich (ab 0.2.0): die ausgewerteten Tage, also die mit mindestens der Hälfte der Messungen. Über die übrigen sagt
-  der Helfer nichts aus, auch nicht, dass die Kanten dort fehlen; sie stehen in der Kennzahl nicht_ausgewertet. Bis 0.1.3
+  der Helfer nichts aus, auch nicht, dass die Kanten dort fehlen; sie stehen im Feld nicht_ausgewertet. Bis 0.1.3
   zählten sie am Rand des Zeitraums als Zeit ohne Kanten, dazwischen als Zeit mit Kanten.
 Natürliches Rauschen hat keine scharfen Kanten. Notches an mehreren Amateurfunkbändern (ab min_notches) sind das
 Erkennungsmerkmal von Powerline (PLC) und VDSL und werden so benannt; Kanten allein gelten als technische Quelle.
@@ -18,7 +18,7 @@ Erkennungsmerkmal von Powerline (PLC) und VDSL und werden so benannt; Kanten all
 from __future__ import annotations
 import math
 import numpy as np
-from .. import merkmale as mm
+from .. import merkmale as mm, texte
 from ..zeitreihen import ganze_tage, nanmedian, tagesbereiche, uebersicht, z
 from . import NichtPruefbar, helfer, zu_wenige
 
@@ -60,7 +60,7 @@ def notch(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, lo: float, hi: flo
     return float(min(nanmedian(w[links]) - m, nanmedian(w[rechts]) - m))
 
 
-@helfer("kanten", "0.2.1", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
+@helfer("kanten", "0.2.2", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
         ("PLATEAU_KANTEN",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("kanten", {}).items() if x in STANDARD}, **parameter}
@@ -107,23 +107,12 @@ def pruefe(k, **parameter):
 
     if not kanten and not notches:
         return []
-    gruppen = []                                    # (Überschrift, Einträge); Version 0.1.2 auch als Gliederung
-    if plateaus:
-        gruppen.append(("Plateau", [f"{z(x['von_mhz'], 2)}–{z(x['bis_mhz'], 2)} MHz (+{z(x['hub_db'])} dB)" for x in plateaus]))
-    if kanten:
-        gruppen.append(("Kanten bei", [f"{z(f[e['i']] / 1e6, 2)} MHz ({'+' if e['db'] > 0 else '−'}{z(abs(e['db']))} dB)"
-                                       for e in kanten]))
-    if notches:
-        gruppen.append(("Notches in", [f"{n['band']} (−{z(n['tiefe_db'])} dB)" for n in notches]))
-    deutung = "Muster von Powerline (PLC) oder VDSL" if len(notches) >= p["min_notches"] else "technische Quelle?"
-    text = ("Rauschboden mit scharfen Strukturen: " + "; ".join(f"{k} {', '.join(e)}" for k, e in gruppen) + " – " + deutung)
-    gliederung = [mm.punkt("Rauschboden mit scharfen Strukturen")] + \
-        [mm.punkt(f"{k}:", *e) if len(e) > 1 else mm.punkt(f"{k} {e[0]}") for k, e in gruppen] + [mm.punkt(deutung)]
     bereiche = (([{"von_mhz": x["von_mhz"], "bis_mhz": x["bis_mhz"]} for x in plateaus] or
                  [{"von_mhz": round(f[e["i"]] / 1e6 - 0.1, 2), "bis_mhz": round(f[e["i"]] / 1e6 + 0.1, 2)} for e in kanten])
                 + [{"von_mhz": n["von_mhz"], "bis_mhz": n["bis_mhz"]} for n in notches])
     kz = {"kanten": [{"mhz": round(float(f[e["i"]]) / 1e6, 3), "db": round(e["db"], 1), "tage": e["tage"]} for e in kanten],
-          "plateaus": plateaus, "notches": notches, "tage": len(spektren), "bereiche": bereiche,
-          **mm.nicht_ausgewertet(tagesbereiche(uebrige))}
-    return [mm.Merkmal("Kanten im Rauschboden", "warnung", text, tagesbereiche(tage), kategorie="PLATEAU_KANTEN", kennzahlen=kz,
-                       gliederung=gliederung)]
+          "plateaus": plateaus, "notches": notches, "tage": len(spektren)}
+    text = texte.rauschboden_kanten([{"f_hz": f[e["i"]], "db": e["db"]} for e in kanten], plateaus, notches,
+                                    len(notches) >= p["min_notches"])
+    return [mm.Merkmal("Kanten im Rauschboden", "warnung", spans=tagesbereiche(tage), kategorie="PLATEAU_KANTEN", kennzahlen=kz,
+                       bereiche=bereiche, nicht_ausgewertet=tagesbereiche(uebrige), **text)]

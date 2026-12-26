@@ -29,8 +29,8 @@ Die Wetterdaten sind eine Abschätzung aus der nächsten Wetterstation bzw. eine
 from __future__ import annotations
 import datetime as dt
 import numpy as np
-from .. import merkmale as mm
-from ..zeitreihen import bandpegel, basislinie, rangtest, z
+from .. import merkmale as mm, texte
+from ..zeitreihen import bandpegel, basislinie, rangtest
 from . import NichtPruefbar, helfer
 
 STANDARD = {"min_r": 0.5, "min_hours": 48, "rain_threshold_db": 3.0, "min_rain_hours": 6, "highpass_h": 24, "max_q": 0.05}
@@ -117,17 +117,7 @@ def gemischte_quellen(wetter) -> list[dict]:
     return [{"name": s.get("name"), "anteil": s.get("anteil")} for s in stationen] if len(stationen) > 1 else []
 
 
-def _stationen_text(stationen: list[dict]) -> str:
-    def eine(s: dict) -> str:
-        return s["name"] if s.get("anteil") is None else f"{s['name']} ({round(s['anteil'] * 100)} %)"
-    return ", ".join(eine(s) for s in stationen)
-
-
-def _q_text(q: float) -> str:
-    return "q < 0,001" if q < 0.001 else f"q = {z(q, 3)}"
-
-
-@helfer("wetterbezug", "0.3.2", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
+@helfer("wetterbezug", "0.3.3", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
         "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wetterbezug", {}).items() if x in STANDARD}, **parameter}
@@ -154,19 +144,9 @@ def pruefe(k, **parameter):
                    for b in tests if b["ok"] and b["q"] <= p["max_q"]]
         if not befunde:
             continue
-        teile = [f"{b['groesse']} r = {z(b['r'], 2)} ({b['stunden']} h, {_q_text(b['q'])})" if "r" in b else
-                 f"bei Regen {z(b['differenz_db'])} dB {'höher' if b['differenz_db'] > 0 else 'niedriger'} "
-                 f"({b['stunden']} h Regen, {_q_text(b['q'])})" for b in befunde]
-        text = f"{r.name}: Pegel hängt mit dem Wetter zusammen – {'; '.join(teile)} (Wetter am Einsatzort geschätzt)"
-        if gemischt:
-            text += (f" – Vorsicht: Wetterdaten aus {_stationen_text(gemischt)} zusammengesetzt; der Wechsel der "
-                     "Wetterstation kann einen Zusammenhang vortäuschen")
-        out.append(mm.Merkmal("Wetterbezug", "info", text, [(zs[0], zs[-1] + dt.timedelta(minutes=k.raster_min))],
+        out.append(mm.Merkmal("Wetterbezug", "info", spans=[(zs[0], zs[-1] + dt.timedelta(minutes=k.raster_min))],
                               kategorie="WETTERBEZUG",
-                              kennzahlen={**r.kennzahlen, "befunde": befunde, "tests": len(alle),
+                              kennzahlen={"band": r.name, "befunde": befunde, "tests": len(alle),
                                           **({"wetter_gemischt": gemischt} if gemischt else {})},
-                              gliederung=[mm.punkt(f"{r.name}: Pegel hängt mit dem Wetter zusammen:", *teile),
-                                          mm.punkt("Wetter am Einsatzort geschätzt")]
-                              + ([mm.punkt(f"Vorsicht: Wetterdaten aus {_stationen_text(gemischt)} zusammengesetzt",
-                                           "der Wechsel der Wetterstation kann einen Zusammenhang vortäuschen")] if gemischt else [])))
+                              **r.bereich, **texte.wetterbezug(r.name, befunde, gemischt)))
     return out

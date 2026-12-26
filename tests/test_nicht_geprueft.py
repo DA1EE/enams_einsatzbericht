@@ -179,7 +179,7 @@ def test_aenderung_haelt_verworfene_ereignisse_fest():
     for _ in range(2):                                                              # a second call does not count them twice
         f, = aenderung.pruefe(k)
         (v,), = k.verworfen.values()
-    assert f.kennzahlen["von_mhz"] == 7.0 and "GESCHALTETER_BREITBANDSTOERER" in k.verworfen and not k.nicht_geprueft
+    assert f.von_mhz == 7.0 and "GESCHALTETER_BREITBANDSTOERER" in k.verworfen and not k.nicht_geprueft
     assert (v["von"], v["bis"]) == tuple((T0 + dt.timedelta(minutes=m)).isoformat() for m in (80, 140))
     b, = v["bereiche"]
     assert b["von_mhz"] == 3.5 and b["anstieg_db"] == pytest.approx(8, abs=0.3) and b["daneben_db"] == pytest.approx(0, abs=0.3)

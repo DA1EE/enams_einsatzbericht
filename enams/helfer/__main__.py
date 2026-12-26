@@ -119,7 +119,7 @@ def main(argv=None) -> int:
                                                   "broadcast_khz")},
             "nicht_geprueft": k.nicht_geprueft, "verworfen": k.verworfen,
             "eingaben": [{"datei": z.name, "sha256": sha256(str(z))} for z in zips.values()],
-            "merkmale": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
+            "merkmale": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.alle_kennzahlen(),
                           "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
                           "helfer": f.helfer, "helfer_version": f.helfer_version} for f in merkmale],
         }, ensure_ascii=False, indent=2))

@@ -46,10 +46,10 @@ import datetime as dt
 import numpy as np
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks
-from .. import merkmale as mm
+from .. import merkmale as mm, texte
 from ..tagesauszug import NACHBARN, nachbarreihe
 from ..zeitreihen import (KANTE_FENSTER, KANTE_STEILHEIT, bandmedian, bereiche_zusammenfuehren, folgt, kanten, laeufe, mittel_db,
-                          nanmedian, z)
+                          nanmedian)
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"threshold_db": 3.0, "window": KANTE_FENSTER, "min_steepness": KANTE_STEILHEIT, "return_db": 1.5, "return_fraction": 0.3,
@@ -211,7 +211,6 @@ def periode(f: np.ndarray, d: np.ndarray, bw: float, p: dict) -> tuple[float, fl
 
 
 RAND_ARTEN = ("ende_offen", "beginn_offen", "ende_allmaehlich", "beginn_allmaehlich")      # how an edge without a sharp jump ends
-GRUND_TEXT = {"datenende": "Ende der Daten", "datenbeginn": "Beginn der Daten", "funkbetrieb": "Funkbetrieb", "datenluecke": "Datenlücke"}
 
 
 def grenze(zeiten: list, i: int, nachbar: int, schritt: dt.timedelta, gesperrt: set) -> str:
@@ -227,7 +226,7 @@ def gemeinsamer_grund(gruende: list[str]) -> str:
     return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
 
 
-@helfer("aenderung", "0.4.3", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.4.4", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**parameter_aus(k.cfg), **parameter}
@@ -276,49 +275,15 @@ def pruefe(k, **parameter):
             k.verworfen.setdefault("GESCHALTETER_BREITBANDSTOERER", []).append(
                 {"von": von.isoformat(), "bis": bis.isoformat(), "bereiche": bereiche, "grund": mm.NUR_IM_BAND})
             continue                                                            # Signale im Band, kein Breitbandstörer
-        perioden = [b for b in bereiche if "periode_khz" in b]
-        kz = {"bereiche": bereiche, "anstieg_max_db": max(b["anstieg_db"] for b in bereiche),
-              "von_mhz": bereiche[0]["von_mhz"], "bis_mhz": max(b["bis_mhz"] for b in bereiche),
+        kz = {"anstieg_max_db": max(b["anstieg_db"] for b in bereiche),
               "dauer_min": int((bis - von).total_seconds() // 60), "wochentag": WOCHENTAGE[von.weekday()],
               "messungen": int((bis - von) / schritt)}
-        einzeln = [f"{z(b['von_mhz'], 2)}–{z(b['bis_mhz'], 2)} MHz +{z(b['anstieg_db'])} dB" for b in bereiche[:6]]
-        liste = ", ".join(einzeln)
-        if len(bereiche) > 6:
-            liste += f" und {len(bereiche) - 6} weitere Bereiche"
-            einzeln.append(f"und {len(bereiche) - 6} weitere Bereiche")
-        umfang = f"{len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}: {liste}"
-        bis_text = f"{bis:{'%H:%M' if bis.date() == von.date() else '%d.%m. %H:%M'}}"
-        if g[0]["ende_offen"]:
-            kz.update(ende_offen=True, ende_grund=gemeinsamer_grund([e["grund"] for e in g]))
-            danach = ("" if kz["ende_grund"] == "datenende" else "danach ") + GRUND_TEXT[kz["ende_grund"]]
-            text = (f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB, ein Abfall ist nicht beobachtet "
-                    f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC bis mindestens {bis_text} UTC, {danach}; {umfang})")
-            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB"),
-                       mm.punkt(f"ein Abfall ist nicht beobachtet ({danach})")]
-        elif g[0]["beginn_offen"]:
-            kz.update(beginn_offen=True, beginn_grund=gemeinsamer_grund([e["grund"] for e in g]))
-            davor = ("" if kz["beginn_grund"] == "datenbeginn" else "davor ") + GRUND_TEXT[kz["beginn_grund"]]
-            text = (f"Pegel fällt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB, ein Anstieg davor ist nicht beobachtet "
-                    f"({kz['wochentag']} {von:%d.%m. %H:%M} UTC, {davor}, bis {bis_text} UTC; {umfang})")
-            verlauf = [mm.punkt(f"Pegel fällt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB"),
-                       mm.punkt(f"ein Anstieg davor ist nicht beobachtet ({davor})")]
-        elif g[0].get("ende_allmaehlich") or g[0].get("beginn_allmaehlich"):
-            kz["ende_allmaehlich" if g[0].get("ende_allmaehlich") else "beginn_allmaehlich"] = True
-            satz = (f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB und geht danach allmählich zurück"
-                    if "ende_allmaehlich" in kz else
-                    f"Pegel steigt allmählich an und fällt danach schlagartig um bis zu {z(kz['anstieg_max_db'])} dB")
-            text = f"{satz} ({kz['wochentag']} {von:%d.%m. %H:%M}–{bis_text} UTC, {umfang})"
-            verlauf = [mm.punkt(satz)]
-        else:
-            text = (f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB und fällt wieder ab "
-                    f"({kz['wochentag']} {von:%d.%m. %H:%M}–{bis_text} UTC, {umfang})")
-            verlauf = [mm.punkt(f"Pegel steigt schlagartig um bis zu {z(kz['anstieg_max_db'])} dB und fällt wieder ab")]
-        if perioden:
-            b0 = max(perioden, key=lambda b: b["periode_r"])
-            text += f"; Differenzspektrum periodisch mit {z(b0['periode_khz'], 2)} kHz (Kammspektrum)"
-        # Version 0.3.2: Beschreibung gegliedert für die Störbild-Tabelle (ohne Zeitbereich)
-        gliederung = verlauf + [mm.punkt(f"{len(bereiche)} {'Bereich' if len(bereiche) == 1 else 'Bereiche'}:", *einzeln)] \
-            + ([mm.punkt(f"Differenzspektrum periodisch mit {z(b0['periode_khz'], 2)} kHz (Kammspektrum)")] if perioden else [])
-        out.append(mm.Merkmal("Geschalteter Breitbandstörer", "warnung", text, [(von, bis)],
-                              kategorie="GESCHALTETER_BREITBANDSTOERER", kennzahlen=kz, gliederung=gliederung))
+        if rand := next((x for x in RAND_ARTEN if g[0].get(x)), None):
+            kz[rand] = True
+            if rand.endswith("_offen"):
+                kz[rand.replace("offen", "grund")] = gemeinsamer_grund([e["grund"] for e in g])
+        out.append(mm.Merkmal("Geschalteter Breitbandstörer", "warnung", spans=[(von, bis)], kategorie="GESCHALTETER_BREITBANDSTOERER",
+                              kennzahlen=kz, bereiche=bereiche, von_mhz=bereiche[0]["von_mhz"],
+                              bis_mhz=max(b["bis_mhz"] for b in bereiche),
+                              **texte.geschalteter_stoerer({**kz, "bereiche": bereiche}, von, bis)))
     return out

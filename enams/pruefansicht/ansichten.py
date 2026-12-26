@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 from ..merkmale import Merkmal
 from ..zeitreihen import z
-from . import Frequenzfenster, frequenzbereiche_hz, frequenzfenster
+from . import Frequenzfenster, frequenzfenster
 
 LINIE_HZ = 1.5 * 305.17                          # halbe Breite einer LF-Linie
 MAX_MARKEN = 80                                  # dichter gezeichnet wären Marken nicht mehr zu unterscheiden
@@ -42,7 +42,7 @@ def _kamm(lo: float, hi: float, abstand: float, versatz: float = 0.0) -> list[fl
 def ansicht(f: Merkmal, p: dict) -> tuple[list[Frequenzfenster], int]:
     """Frequenzfenster eines Merkmals und Zahl der nicht gezeigten; leer, wenn das Merkmal keinen Frequenzbezug hat."""
     kz = f.kennzahlen
-    bereiche = frequenzbereiche_hz(f)
+    bereiche = f.frequenzbereiche_hz()
     if not bereiche:
         return [], 0
     fenster, ohne = frequenzfenster(bereiche, p)

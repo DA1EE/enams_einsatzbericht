@@ -104,26 +104,17 @@ def ausduennen(x: np.ndarray, y: np.ndarray, von: float, bis: float, spalten: in
 
 # ---------- Marker ----------
 
-def frequenzbereiche(f: Merkmal) -> list[tuple[float, float]] | None:
-    """Frequenzbereiche eines Merkmals in Hz. Kennzahl 'bereiche' (einzelne betroffene Bänder, z. B. geschalteter
-    Breitbandstörer) hat Vorrang vor von_mhz/bis_mhz. None = kein Frequenzbezug (Lücken, Gerätefehler)."""
-    if f.kennzahlen.get("bereiche"):
-        return [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in f.kennzahlen["bereiche"]]
-    a, b = f.kennzahlen.get("von_mhz"), f.kennzahlen.get("bis_mhz")
-    return None if a is None or b is None else [(a * 1e6, b * 1e6)]
-
-
 def betrifft(f: Merkmal, lo_hz: float, hi_hz: float) -> bool:
     """Merkmale mit Frequenzbereich (z. B. Raster, Breitbandstörer oder Eingriffe) gehören nur in Diagramme,
     die diesen Bereich zeigen; Merkmale ohne Frequenzbezug (Lücken, Gerätefehler) gehören in alle."""
-    bereiche = frequenzbereiche(f)
+    bereiche = f.frequenzbereiche_hz()
     return bereiche is None or any(a <= hi_hz and b >= lo_hz for a, b in bereiche)
 
 
 def naechtliche_unruhe(f: Merkmal) -> bool:
     """Level that is restless almost only in the dark (helper streuung, relevant = False). It may have natural causes, so only
     the appendix mentions it: neither the weekly comparison nor the language model."""
-    return f.kategorie == "ERHOEHTE_STREUUNG" and f.kennzahlen.get("relevant") is False
+    return f.kategorie == "ERHOEHTE_STREUUNG" and f.relevant is False
 
 
 def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list, list | None, str, str | None]]:
@@ -137,7 +128,7 @@ def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list
         teile = [f for f in (e.merkmale if ist_sb else [e]) if betrifft(f, lo_hz, hi_hz)]
         if not teile:
             continue
-        bereiche = [frequenzbereiche(f) for f in teile]
+        bereiche = [f.frequenzbereiche_hz() for f in teile]
         spans = [s for f in teile for s in (e.zeitbereiche(f) if ist_sb and ist_doppelmeldung(f) else anzeigebereiche(f))]
         out.append((e.kennung if ist_sb else str(e.nr), sorted(spans),
                     None if any(b is None for b in bereiche) else [x for b in bereiche for x in b],
@@ -264,7 +255,7 @@ def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetim
             continue
         linien, bereiche, fehler = [], [], False
         for f in e.merkmale:
-            fb = frequenzbereiche(f)
+            fb = f.frequenzbereiche_hz()
             if fb is None or not betrifft(f, lo_hz, hi_hz) or not any(a < bis and b > von for a, b in f.spans):
                 continue
             fehler |= f.schwere == "fehler"

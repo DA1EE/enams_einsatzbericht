@@ -85,11 +85,11 @@ def test_verdichten_und_auswahl():
 
 def test_frequenzbereiche_einzelner_baender():
     """Geschalteter Breitbandstörer in 160 m und 80 m betrifft nicht das 120-m-Band dazwischen."""
-    from enams.bericht.diagramme import betrifft, frequenzbereiche
+    from enams.bericht.diagramme import betrifft
     from enams.merkmale import Merkmal
-    f = Merkmal("Geschalteter Breitbandstörer", "warnung", "", kennzahlen={
-        "von_mhz": 1.81, "bis_mhz": 3.8, "bereiche": [{"von_mhz": 1.81, "bis_mhz": 2.0}, {"von_mhz": 3.5, "bis_mhz": 3.8}]})
-    assert frequenzbereiche(f) == [(1.81e6, 2.0e6), (3.5e6, 3.8e6)]
+    f = Merkmal("Geschalteter Breitbandstörer", "warnung", von_mhz=1.81, bis_mhz=3.8,
+                bereiche=[{"von_mhz": 1.81, "bis_mhz": 2.0}, {"von_mhz": 3.5, "bis_mhz": 3.8}])
+    assert f.frequenzbereiche_hz() == [(1.81e6, 2.0e6), (3.5e6, 3.8e6)]
     assert betrifft(f, 3.5e6, 3.8e6) and not betrifft(f, 2.3e6, 2.5e6)
 
 
@@ -143,7 +143,7 @@ def test_glossar_nicht_in_links_tabellenkoepfen_dateinamen_und_glossar():
 def test_marker_nur_bei_passendem_frequenzbereich():
     from enams.bericht.diagramme import betrifft
     from enams.merkmale import Merkmal
-    raster_mw = Merkmal("Rasterstörer", "warnung", "", kennzahlen={"von_mhz": 0.46, "bis_mhz": 1.7})
+    raster_mw = Merkmal("Rasterstörer", "warnung", von_mhz=0.46, bis_mhz=1.7)
     luecke = Merkmal("Datenlücke", "warnung", "")
     assert not betrifft(raster_mw, 3.5e6, 3.8e6)
     assert betrifft(raster_mw, 1.0e6, 2.0e6)
@@ -159,11 +159,9 @@ def test_eingriff_zeilen_ortszeit_und_wirkung(cfg):
     d = Eingriff(332, t0 + dt.timedelta(days=1), "ausgeschaltet", "Powerstation", buchstabe="d")
     e = Eingriff(332, t0 + dt.timedelta(minutes=5), "ausgeschaltet", "Lampe", buchstabe="e")
     wirkung = [Merkmal("Wirkung", "info", "", nr=54, kategorie="EINGRIFF_WIRKUNG",
-                       kennzahlen={"eingriff": "c", "schaltvorgang": "Schalten", "differenz_db": 16.4,
-                                   "von_mhz": 1.81, "bis_mhz": 2.0}),
+                       kennzahlen={"eingriff": "c", "schaltvorgang": "Schalten", "differenz_db": 16.4}, von_mhz=1.81, bis_mhz=2.0),
                Merkmal("Wirkung", "info", "", nr=55, kategorie="EINGRIFF_WIRKUNG",
-                       kennzahlen={"eingriff": "c", "schaltvorgang": "Rückschalten", "differenz_db": -7.6,
-                                   "von_mhz": 3.5, "bis_mhz": 3.8})]
+                       kennzahlen={"eingriff": "c", "schaltvorgang": "Rückschalten", "differenz_db": -7.6}, von_mhz=3.5, bis_mhz=3.8)]
     z = {r["buchstabe"]: r for r in _eingriff_zeilen([c, d, e], wirkung, {"c", "e"}, cfg)}
     assert z["c"]["beginn_ort"] == "15:07 MEZ" and z["c"]["notiz"] == "Ecoflow angesteckt"
     assert [(w["band"], w["differenz_db"], w["nr"], w["rueckschalten"]) for w in z["c"]["wirkung"]] == \

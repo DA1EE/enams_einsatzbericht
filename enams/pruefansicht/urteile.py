@@ -11,8 +11,8 @@ auswerten lassen.
 """
 from __future__ import annotations
 import datetime as dt, json, sqlite3
-from ..merkmale import Merkmal
-from ..wissen import _iso, bewerte, frequenz_schluessel, frequenzen, speichere
+from ..merkmale import Merkmal, frequenzbereiche
+from ..wissen import _iso, bewerte, frequenz_schluessel, speichere
 
 BEWERTUNG = {"confirmed": "bestaetigt", "rejected": "verworfen", "open": "offen"}
 TEXT = {"bestaetigt": "bestätigt", "verworfen": "verworfen (Fehlalarm)", "offen": "offen"}
@@ -32,7 +32,7 @@ def abweichungen_text(werte) -> str:
 
 def _zeilen(conn: sqlite3.Connection, station: int, f: Merkmal) -> list[dict]:
     """Vorkommen zu den Zeitbereichen und dem Frequenzbereich eines Merkmals (als dict)."""
-    out, fs = [], frequenz_schluessel(f.kennzahlen)
+    out, fs = [], frequenz_schluessel(f.frequenzbereiche())
     for a, b in f.spans:
         r = conn.execute("SELECT * FROM vorkommen WHERE kategorie = ? AND station = ? AND start_utc = ? AND ende_utc = ? "
                          "AND frequenz = ?", (f.kategorie, station, _iso(a), _iso(b), fs)).fetchone()
@@ -97,7 +97,7 @@ def bisherige(conn: sqlite3.Connection | None, station: int, f: Merkmal, max_aeh
     zeilen = conn.execute("SELECT * FROM vorkommen WHERE kategorie = ? AND station = ? AND bewertung != 'offen' "
                           "AND start_utc < ? AND ende_utc > ? ORDER BY start_utc",
                           (f.kategorie, station, _iso(bis), _iso(von))).fetchall()
-    eigene = frequenzen(f.kennzahlen)
+    eigene = f.frequenzbereiche()
     aehnlich = []
     for r in zeilen:
         if r["id"] in ids:
@@ -109,7 +109,7 @@ def bisherige(conn: sqlite3.Connection | None, station: int, f: Merkmal, max_aeh
             kz = json.loads(dict(r).get("kennzahlen") or "{}")
         except json.JSONDecodeError:
             kz = {}
-        if not _ueberlappt(eigene, frequenzen(kz)):
+        if not _ueberlappt(eigene, frequenzbereiche(kz)):
             continue
         aehnlich.append({**dict(r), "text_bewertung": TEXT.get(r["bewertung"], r["bewertung"]),
                          "text_abweichungen": abweichungen_text(dict(r).get("abweichungen"))})

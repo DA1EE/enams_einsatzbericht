@@ -70,7 +70,7 @@ def test_tagesgang_folgt_der_sonne(cfg):
     k.wetter = _wetter(stunden)
     f = tagesgang.pruefe(k)
     assert f[0].schwere == "warnung" and f[0].kennzahlen["r_sonnenschein"] >= 0.4 and "Photovoltaik" in f[0].text
-    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.2"
+    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.3"
 
 
 def test_tagesgang_daemmerung_und_raumwelle(cfg):
@@ -148,7 +148,7 @@ def test_tagesgang_wechselnde_zeiten_und_untaetige_tage(cfg):
     pegel = [10 + 5 * ((o.day, o.hour) >= (26, 12)) + 6 * (o.day in an and an[o.day][0] <= o.hour + o.minute / 60 < an[o.day][1]) for o in ort]
     f, = _taeglich(cfg, zeiten, pegel)
     assert (f.kennzahlen["tage_aktiv"], f.kennzahlen["tage"]) == (5, 7) and "an 5 von 7 Tagen" in f.text
-    assert [a.astimezone(BERLIN).day for a, _ in f.spans] == sorted(an) and "nicht_ausgewertet" not in f.kennzahlen
+    assert [a.astimezone(BERLIN).day for a, _ in f.spans] == sorted(an) and not f.nicht_ausgewertet
 
 
 @pytest.mark.parametrize("paare", [((6, 12), (18, 0)), ((6, 14), (16, 1)), ((6, 8), (10, 12), (14, 16))])
@@ -352,7 +352,7 @@ def test_streuung_vergleicht_dieselben_uhrzeiten(cfg):
     f = streuung.pruefe(k)
     assert streuung.pruefe(k, min_days=7) == []                                       # only six evenings to compare
     assert [x.spans for x in f] == [[(start, dt.datetime(2026, 12, 13, tzinfo=UTC))]]
-    band = f[0].kennzahlen["bereiche"][0]
+    band = f[0].bereiche[0]
     assert band["streuung_db"] > 3 and 0.9 < band["typisch_db"] < 1.6                 # typical evening, whole days are at 0.3 dB
     assert "(Messungen 14:50–24:00 UTC)" in f[0].text and "denselben Uhrzeiten anderer Tage" in f[0].text
     assert "zu denselben Uhrzeiten" in f[0].gliederung[0]["text"]
@@ -455,7 +455,7 @@ def test_streuung_unruhe_weniger_stunden(cfg):
     k = _kontext(cfg, zeiten, _band(zeiten, pegel))
     f = streuung.pruefe(k)
     assert [(x.kategorie, x.spans) for x in f] == [("ERHOEHTE_STREUUNG", [(_utc(25, 12), _utc(25, 18))])]
-    band = f[0].kennzahlen["bereiche"][0]
+    band = f[0].bereiche[0]
     assert band["streuung_db"] == pytest.approx(1.4826 * 8 / np.sqrt(2), abs=0.2) and band["typisch_db"] < 0.2    # jumps of 8 dB
     assert "am 25.11. etwa von 12:00 bis 18:00 UTC" in f[0].text and "denselben Uhrzeiten anderer Tage" in f[0].text
     assert "Gewitter" not in f[0].text                                                # 80 m, but most of it in daylight
@@ -480,7 +480,7 @@ def test_streuung_unruhe_ueber_mitternacht(cfg):
         assert "etwa vom 25.11. 21:00 bis 26.11. 03:00 UTC" in f[0].text
         assert ("auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet"
                 in f[0].text) == nachts and len(f[0].gliederung) == 2 + nachts
-        assert f[0].kennzahlen.get("relevant") is (False if nachts else None) and ist_stoerer(f[0], katalog) != nachts
+        assert f[0].relevant is (False if nachts else None) and ist_stoerer(f[0], katalog) != nachts
 
 
 def test_streuung_nur_nachts(cfg):
@@ -492,7 +492,7 @@ def test_streuung_nur_nachts(cfg):
     def funde(*stufen, baender=(3.5e6,), zeiten=zeiten):
         pegel = _springend(zeiten, *stufen, sonst=0.2)
         f = streuung.pruefe(_kontext(cfg, zeiten, [s for lo in baender for s in _band(zeiten, pegel, lo_hz=lo)]))
-        return [(x.kennzahlen.get("relevant", True), x.spans[0], x.text) for x in f]
+        return [(x.relevant is not False, x.spans[0], x.text) for x in f]
 
     for von, bis, stoerer in ((14, 22, False), (12, 20, True), (25, 32, False), (26, 34, True)):          # until 08:00 and 10:00
         (relevant, bereich, _), = funde(tuple(_utc(25) + dt.timedelta(hours=h) for h in (von, bis)) + (4,))
@@ -524,7 +524,7 @@ def test_streuung_tag_und_abschnitt(cfg):
     pegel[tag] = 10 + np.random.default_rng(3).normal(0, 3, tag.sum())
     zweimal = _springend(zeiten, (_utc(25, 16), _utc(25, 22), 4), (_utc(27, 2), _utc(27, 8), 4))
     k = _kontext(cfg, zeiten, _band(zeiten, pegel) + _band(zeiten, zweimal, lo_hz=18.1e6))
-    assert sorted((x.kennzahlen["von_mhz"], x.spans[0]) for x in streuung.pruefe(k)) == [
+    assert sorted((x.von_mhz, x.spans[0]) for x in streuung.pruefe(k)) == [
         (3.5, (_utc(25), _utc(26))), (3.5, (_utc(27, 16), _utc(27, 22))),
         (18.1, (_utc(25, 16), _utc(25, 22))), (18.1, (_utc(27, 2), _utc(27, 8)))]
     assert [x.spans for x in streuung.pruefe(k, section_factor=999)] == [[(_utc(25), _utc(26))]]      # whole days have their own factor
@@ -906,7 +906,7 @@ def test_wetterbezug_kein_befund_bei_zufall(cfg, seed):
 def test_wetterbezug_echter_zusammenhang_ueber_zwei_wochen(cfg):
     from enams.helfer import wetterbezug
     f = wetterbezug.pruefe(_wetterfall(cfg, 7, 14, kopplung=2.0))
-    assert [x.kennzahlen["von_mhz"] for x in f] == [pytest.approx(3.5, abs=0.01)]
+    assert [x.von_mhz for x in f] == [pytest.approx(3.5, abs=0.01)]
     b, = f[0].kennzahlen["befunde"]
     assert b["groesse"] == "Luftfeuchte" and b["r"] >= 0.5 and b["q"] <= 0.05 and b["n_eff"] < b["stunden"]
     assert f[0].kennzahlen["tests"] == 30 and "Vorsicht" not in f[0].text
@@ -1098,13 +1098,13 @@ def test_dauertraeger_nutzsignal_im_amateurfunkband_ohne_stoerbild(cfg, tmp_path
     m = dauertraeger.pruefe(k, max_per_band=1)
     katalog = {"SCHMALBANDIGER_DAUERTRAEGER": types.SimpleNamespace(art="stoerer")}
     nutz = [x for x in m if int(x.kennzahlen.get("frequenz_khz", 0)) == 7048]
-    assert len(nutz) == 1 and nutz[0].kennzahlen["relevant"] is False and not ist_stoerer(nutz[0], katalog)
+    assert len(nutz) == 1 and nutz[0].relevant is False and not ist_stoerer(nutz[0], katalog)
     assert nutz[0].text.endswith("laut Frequenzliste Datenstationen (Amateurfunk), zulässig; Nutzsignal, nicht relevant")
-    einzeln = [x for x in m if "band" in x.kennzahlen and x.kennzahlen.get("relevant") is not False]
+    einzeln = [x for x in m if "band" in x.kennzahlen and x.relevant is not False]
     assert [round(x.kennzahlen["frequenz_khz"]) for x in einzeln] == [7123]          # der eine Platz: stärkster Kandidat
     rest = [x for x in m if "linien" in x.kennzahlen]
     assert len(rest) == 1 and [round(x["frequenz_khz"]) for x in rest[0].kennzahlen["linien"]] == [7180]
-    assert rest[0].kennzahlen["relevant"] is True and ist_stoerer(rest[0], katalog)  # auffällig: Störer-Kandidat
+    assert rest[0].relevant is True and ist_stoerer(rest[0], katalog)  # auffällig: Störer-Kandidat
 
 
 def test_dauertraeger_breites_signal_ist_kein_traeger(cfg):

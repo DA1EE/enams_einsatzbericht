@@ -19,7 +19,7 @@ einen Messschritt; an einem vollständigen Tag 00:00–24:00 UTC. Bis 0.1.1 imme
 Tages ohne Messungen war. Für Abschnitte der Teil, in dem die großen Differenzen am deutlichsten überwiegen; groß heißt:
 über dem geometrischen Mittel aus typischer und gemessener Streuung. Beginn und Ende sind damit Schätzwerte.
 Nächtliche Unruhe (ab 0.3.0): Auf Bändern bis 10 MHz kommt bei Dunkelheit auch Rauschen aus großer Entfernung an, etwa von
-fernen Gewittern. Unruhe, die dort fast nur bei Dunkelheit auftritt, zählt deshalb nicht als Störer (Kennzahl relevant =
+fernen Gewittern. Unruhe, die dort fast nur bei Dunkelheit auftritt, zählt deshalb nicht als Störer (Feld relevant =
 False): eigenes Merkmal, kein Störbild, im Bericht nur im Anhang. Bedingung: Höchstens ein Viertel der Differenzen stammt
 aus der Zeit mit der Sonne über dem Horizont, oder dort überwiegen die kleinen. Das zweite trifft einen ganzen Wintertag,
 der allein wegen seiner Nachtstunden auffällt. Eine Quelle vor Ort, die nur nachts läuft, ist davon nicht zu unterscheiden.
@@ -30,9 +30,9 @@ from dataclasses import dataclass
 from typing import NamedTuple
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
-from .. import merkmale as mm
+from .. import merkmale as mm, texte
 from ..referenz import sonnenhoehe
-from ..zeitreihen import UTC, Bandreihe, bandpegel, folgt, mad, slot, z
+from ..zeitreihen import UTC, Bandreihe, bandpegel, folgt, mad, slot
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"factor": 2.5, "min_db": 1.0, "min_days": 3, "min_pairs": 36, "section_hours": 8, "section_factor": 3.0}
@@ -174,7 +174,7 @@ def unruhige_zeiten(zeiten: list[dt.datetime], pegel: np.ndarray, raster_min: in
 
 
 def _band(r: Bandreihe, w: Zeitwert) -> dict:
-    return {**r.kennzahlen, "streuung_db": round(w.streuung, 2), "typisch_db": round(w.typisch, 2)}
+    return {"band": r.name, **r.bereich, "streuung_db": round(w.streuung, 2), "typisch_db": round(w.typisch, 2)}
 
 
 def nur_nachts(r: Bandreihe, w: Zeitwert, raster_min: int, standort: dict | None) -> bool:
@@ -189,26 +189,14 @@ def nur_nachts(r: Bandreihe, w: Zeitwert, raster_min: int, standort: dict | None
     return 4 * len(hell) <= len(im_bereich) or bool(np.median(hell) <= _gross_ab(w.streuung, w.typisch))
 
 
-def _merkmal(wann: str, zeitbereich: tuple[dt.datetime, dt.datetime], baender: list[dict], gleiche_uhrzeiten: bool,
-             nachts: bool) -> mm.Merkmal:
-    """gleiche_uhrzeiten: mention that only the same times of the other days were compared. nachts: restless almost only in the
-    dark (nur_nachts), therefore not rated as a source."""
-    liste = [f"{b['band']} {z(b['streuung_db'])} dB statt {z(b['typisch_db'])} dB" for b in baender]
-    bezug, zu = ("; Vergleich mit denselben Uhrzeiten anderer Tage", " zu denselben Uhrzeiten") if gleiche_uhrzeiten else ("", "")
-    ursachen = ["Impuls- oder Lastquelle?"]
-    if nachts:
-        ursachen.append(f"Nachts sind auf {'diesem Band' if len(baender) == 1 else 'diesen Bändern'} auch natürliche Ursachen "
-                        "möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet")
-    return mm.Merkmal("Erhöhte Streuung", "info",
-                      f"Pegel schwankt {wann} stark von Messung zu Messung ({', '.join(liste)}{bezug}) – {' '.join(ursachen)}",
-                      [zeitbereich], kategorie="ERHOEHTE_STREUUNG",
-                      kennzahlen={"bereiche": baender, "von_mhz": baender[0]["von_mhz"],
-                                  "bis_mhz": max(b["bis_mhz"] for b in baender), **({"relevant": False} if nachts else {})},
-                      gliederung=[mm.punkt(f"Pegel schwankt stark von Messung zu Messung (Streuung statt typisch{zu}):", *liste),
-                                  *(mm.punkt(u) for u in ursachen)])
+def _merkmal(beginn: dt.datetime, ende: dt.datetime, baender: list[dict], nachts: bool, tag: dt.date | None = None) -> mm.Merkmal:
+    """nachts: restless almost only in the dark (nur_nachts), therefore not rated as a source. tag: day judged as a whole."""
+    return mm.Merkmal("Erhöhte Streuung", "info", spans=[(beginn, ende)], kategorie="ERHOEHTE_STREUUNG", bereiche=baender,
+                      von_mhz=baender[0]["von_mhz"], bis_mhz=max(b["bis_mhz"] for b in baender), relevant=False if nachts else None,
+                      **texte.streuung(beginn, ende, baender, nachts, tag))
 
 
-@helfer("streuung", "0.3.2", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
+@helfer("streuung", "0.3.3", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
         "Uhrzeiten im Zeitraum", ("ERHOEHTE_STREUUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("streuung", {}).items() if x in STANDARD}, **parameter}
@@ -219,9 +207,7 @@ def pruefe(k, **parameter):
         for w in ganze:
             je_tag.setdefault((w.tag, nur_nachts(r, w, k.raster_min, k.standort)), []).append((_band(r, w), w))
         for w in unruhige_zeiten(r.zeiten, r.pegel, k.raster_min, p, {w.tag for w in ganze}):
-            wann = (f"am {w.beginn:%d.%m.} etwa von {w.beginn:%H:%M} bis {w.ende:%H:%M} UTC" if w.beginn.date() == w.ende.date()
-                    else f"etwa vom {w.beginn:%d.%m. %H:%M} bis {w.ende:%d.%m. %H:%M} UTC")
-            teile.append(_merkmal(wann, (w.beginn, w.ende), [_band(r, w)], True, nur_nachts(r, w, k.raster_min, k.standort)))
+            teile.append(_merkmal(w.beginn, w.ende, [_band(r, w)], nur_nachts(r, w, k.raster_min, k.standort)))
     if not je_tag and not teile:
         tage = max((vergleichstage(r.zeiten, r.pegel, k.raster_min, p) for r in reihen), default=0)
         if tage < p["min_days"]:
@@ -229,10 +215,5 @@ def pruefe(k, **parameter):
     out = []
     for (d, nachts), eintraege in sorted(je_tag.items()):
         baender = sorted((b for b, _ in eintraege), key=lambda b: b["von_mhz"])
-        tag0 = dt.datetime.combine(d, dt.time(), UTC)
-        tag1 = tag0 + dt.timedelta(days=1)
-        start, ende = min(w.beginn for _, w in eintraege), max(w.ende for _, w in eintraege)
-        teil = "" if (start, ende) == (tag0, tag1) else \
-            f" (Messungen {start:%H:%M}–{'24:00' if ende == tag1 else f'{ende:%H:%M}'} UTC)"
-        out.append(_merkmal(f"am {d:%d.%m.}{teil}{' nachts' if nachts else ''}", (start, ende), baender, bool(teil), nachts))
+        out.append(_merkmal(min(w.beginn for _, w in eintraege), max(w.ende for _, w in eintraege), baender, nachts, d))
     return out + teile

@@ -47,7 +47,7 @@ def test_traeger_auf_kammlinien_sind_kein_eigener_stoerer(cfg):
     from enams.wissen import lade_katalog
     k = _traeger_kontext(cfg, [24899.8, 24960.9, 24935.0], [_kamm([24869.3, 24899.8, 24930.3, 24960.9], 24)])
     m = pruefe(k)
-    verweis, = [x for x in m if x.kennzahlen.get("eigenstaendig") is False]
+    verweis, = [x for x in m if x.eigenstaendig is False]
     einzeln = [x for x in m if "band" in x.kennzahlen]
     assert [round(x["frequenz_khz"]) for x in verweis.kennzahlen["linien"]] == [24900, 24961]
     assert [round(x.kennzahlen["frequenz_khz"]) for x in einzeln] == [24935]          # 4,7 kHz beside the comb: a disturber of its own
@@ -59,7 +59,7 @@ def test_traeger_auf_kammlinien_sind_kein_eigener_stoerer(cfg):
 
 def test_kurz_aktiver_kamm_erklaert_keinen_dauertraeger(cfg):
     m = pruefe(_traeger_kontext(cfg, [24899.8], [_kamm([24869.3, 24899.8, 24930.3], 3)]))
-    assert len(m) == 1 and "band" in m[0].kennzahlen and "eigenstaendig" not in m[0].kennzahlen
+    assert len(m) == 1 and "band" in m[0].kennzahlen and m[0].eigenstaendig
 
 
 def test_toleranz_sinkt_bei_engem_kamm():
@@ -83,8 +83,8 @@ def _traeger_direkt(cfg, linien_khz, kaemme=()):
 def _aufteilung(merkmale):
     """Carriers of their own, and per comb spacing the carriers it explains (amateur bands), in kHz."""
     eigen = sorted(x.kennzahlen["frequenz_khz"] for x in merkmale if "band" in x.kennzahlen)
-    return eigen, {x.kennzahlen["kaemme"][0]["abstand_khz"]: [y["frequenz_khz"] for y in x.kennzahlen["linien"]]
-                   for x in merkmale if x.kennzahlen.get("eigenstaendig") is False}
+    return eigen, {x.kaemme[0]["abstand_khz"]: [y["frequenz_khz"] for y in x.kennzahlen["linien"]]
+                   for x in merkmale if x.eigenstaendig is False}
 
 
 ZEHN_M = [round(30.534 * n, 2) for n in range(930, 936)]                              # comb lines between 28396,6 and 28549,3 kHz
@@ -102,8 +102,8 @@ def test_jeder_dauertraeger_steht_in_genau_einem_merkmal(cfg):
     m = pruefe(_traeger_direkt(cfg, drin + ausgenommen, [_kamm(ZEHN_M, 24), _kamm(aussen, 24, abstand=20.0)]))
     gemeldet = [y["frequenz_khz"] for x in m for y in x.kennzahlen.get("linien", [x.kennzahlen])]
     assert sorted(gemeldet) == sorted(drin)
-    neben, = [x for x in m if x.kennzahlen.get("relevant") is False]                  # outside the bands: only their number
-    assert [(x["abstand_khz"], x["linien"]) for x in neben.kennzahlen["kaemme"]] == [(20.0, 6)]
+    neben, = [x for x in m if x.relevant is False]                  # outside the bands: only their number
+    assert [(x["abstand_khz"], x["linien"]) for x in neben.kaemme] == [(20.0, 6)]
     assert neben.text.endswith("; 6 davon auf dem Kamm mit 20,000 kHz Abstand; nicht relevant")
 
 
@@ -169,7 +169,7 @@ def test_kommandozeile_findet_die_kaemme_der_dauertraeger(cfg, tmp_path):
 
 def _raster_merkmal(spans, abstand=30.534):
     return mm.Merkmal("Rasterstörer", "warnung", "Kamm", spans, kategorie="RASTERSTOERER",
-                      kennzahlen={"abstand_khz": abstand, "von_mhz": 9.3, "bis_mhz": 31.1})
+                      kennzahlen={"abstand_khz": abstand}, von_mhz=9.3, bis_mhz=31.1)
 
 
 def test_verweis_nennt_die_merkmalsnummer():
@@ -177,9 +177,9 @@ def test_verweis_nennt_die_merkmalsnummer():
     ziel, fremd = _raster_merkmal(spans), _raster_merkmal([(TAG - dt.timedelta(days=1), TAG)])
     satz = "2 Linien des Kamms mit 30,534 kHz Abstand"
     f = mm.Merkmal("Dauerträger", "info", satz + ": …", [(TAG + dt.timedelta(hours=1), TAG + dt.timedelta(hours=2))],
-                   kennzahlen={"kaemme": [mm.kamm_verweis(ziel.kennzahlen, spans)]}, gliederung=[mm.punkt(satz)])
+                   kaemme=[mm.kamm_verweis(ziel)], gliederung=[{"text": satz, "unter": []}])
     liste = mm.nummerieren([f, ziel, fremd])
-    assert (fremd.nr, ziel.nr) == (1, 2) and f.kennzahlen["kaemme"][0]["merkmal"] == 2
+    assert (fremd.nr, ziel.nr) == (1, 2) and f.kaemme[0]["merkmal"] == 2
     assert f.text == satz + " (Merkmal 2): …" and f.gliederung[0]["text"] == satz + " (Merkmal 2)"
     mm.verweise_einsetzen(liste)
     assert f.text.count("Merkmal 2") == 1                                             # a second run changes nothing

@@ -79,8 +79,8 @@ class Bandreihe:
     pegel: np.ndarray             # dBµV/m je Messung (Median über die Bins), NaN = keine Daten
 
     @property
-    def kennzahlen(self) -> dict:
-        return {"band": self.name, "von_mhz": round(self.lo_hz / 1e6, 3), "bis_mhz": round(self.hi_hz / 1e6, 3)}
+    def bereich(self) -> dict:
+        return {"von_mhz": round(self.lo_hz / 1e6, 3), "bis_mhz": round(self.hi_hz / 1e6, 3)}
 
 
 def bandname(lo_hz: float, hi_hz: float, cfg: dict) -> str:

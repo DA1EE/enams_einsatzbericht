@@ -40,8 +40,8 @@ def test_raster_findet_unbekanntes_raster():
     f = raster.pruefe(k)
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
-    assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.5"
+    assert f[0].von_mhz == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.6"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -180,9 +180,9 @@ def test_aenderung_rechteck_in_zwei_baendern_ist_ein_merkmal():
     f = aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10, spektren=[b80, b40]))
     assert len(f) == 1 and f[0].kategorie == "GESCHALTETER_BREITBANDSTOERER" and f[0].helfer == "aenderung"
     kz = f[0].kennzahlen
-    assert [b["von_mhz"] for b in kz["bereiche"]] == [3.5, 7.0] and kz["dauer_min"] == 60
+    assert [b["von_mhz"] for b in f[0].bereiche] == [3.5, 7.0] and kz["dauer_min"] == 60
     assert f[0].spans == [(dt.datetime(2026, 11, 29, 13, 20, tzinfo=UTC), dt.datetime(2026, 11, 29, 14, 20, tzinfo=UTC))]
-    assert kz["bereiche"][0]["periode_khz"] == pytest.approx(10.0, abs=0.3) and "Kammspektrum" in f[0].text
+    assert f[0].bereiche[0]["periode_khz"] == pytest.approx(10.0, abs=0.3) and "Kammspektrum" in f[0].text
 
 
 def test_aenderung_ignoriert_verlauf_spitzen_und_einbruch():
@@ -207,7 +207,7 @@ def test_aenderung_29_11_breitbandstoerer(tageszip):
     sp = tageszip("2026-11-29", "RMS", bereiche)
     f = aenderung.pruefe(Kontext(cfg={"aenderung": {}}, tage=[dt.date(2026, 11, 29)], raster_min=10,
                                  spektren=[sp.band(lo, hi) for lo, hi in bereiche]))
-    gross = [x for x in f if len(x.kennzahlen["bereiche"]) >= 3]
+    gross = [x for x in f if len(x.bereiche) >= 3]
     assert len(gross) == 1 and gross[0].kennzahlen["anstieg_max_db"] > 15
     (a, e), = gross[0].spans
     assert dt.datetime(2026, 11, 29, 14, 30, tzinfo=UTC) <= a <= dt.datetime(2026, 11, 29, 15, 0, tzinfo=UTC)
@@ -266,7 +266,7 @@ def test_aenderung_06_12_offenes_ende(tageszip):
     f = [x for x in _aenderung([s.band(lo, hi) for s in sp for lo, hi in bereiche]) if x.kennzahlen.get("ende_offen")]
     assert len(f) == 1 and f[0].kennzahlen["ende_grund"] == "datenluecke"
     assert f[0].spans == [(dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC), dt.datetime(2026, 12, 7, 11, 10, tzinfo=UTC))]
-    b160, = [b for b in f[0].kennzahlen["bereiche"] if b["von_mhz"] == 1.81]
+    b160, = [b for b in f[0].bereiche if b["von_mhz"] == 1.81]
     assert b160["anstieg_db"] > 15
 
 
@@ -323,7 +323,7 @@ def test_linien_gemeinsam_schaltende_oberwellen():
     assert kz["grundfrequenz"] == "gesichert" and kz["grundfrequenz_khz"] == pytest.approx(16.0, abs=0.01) and kz["messungen"] == 8
     assert [(l["ordnung"], round(l["f_khz"])) for l in kz["linien"]] == [(n, 16 * n) for n in (5, 6, 7, 8, 9, 10, 11, 12)]
     assert [n["von_mhz"] for n in kz["baender_nachgewiesen"]] == [1.81]
-    assert [(b["von_mhz"], b["bis_mhz"]) for b in kz["bereiche"]] == [(pytest.approx(0.08, abs=1e-4), pytest.approx(0.192, abs=1e-4)), (1.81, 2.0)]
+    assert [(b["von_mhz"], b["bis_mhz"]) for b in f.bereiche] == [(pytest.approx(0.08, abs=1e-4), pytest.approx(0.192, abs=1e-4)), (1.81, 2.0)]
     assert "gesichert durch die Lage der Linien" in f.text and "und den Kamm im Band; Kamm nachweisbar in 1,81–2,00 MHz" in f.text
     assert f.spans == [(dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC), dt.datetime(2026, 11, 29, 12, 20, tzinfo=UTC))]
 
@@ -501,7 +501,7 @@ def test_linien_gleichlauf_in_der_haelfte_der_zeitbereiche():
         pegel = [12.0 * any(j in z for z in zeiten[:mit]) for j in range(62)]
         f, = _linien(lf, _band_reihe(1.81e6, 622, pegel, 3, t0=lf.zeiten_utc[0]))
         assert f.kennzahlen["zeitbereiche"] == 4 and [n["von_mhz"] for n in f.kennzahlen["baender_nachgewiesen"]] == erwartet
-        assert len(f.kennzahlen["bereiche"]) == 1 + len(erwartet)
+        assert len(f.bereiche) == 1 + len(erwartet)
 
 
 @pytest.mark.testdaten
@@ -633,7 +633,7 @@ def test_raster_bezugslinie_und_ethernet(cfg):
         platz = (kz["bezugslinie_khz"] * 1e3 - versatz - b) / (2 * b)
         assert abs(platz - round(platz)) * 2 * b < 300 and kz["bezugslinie_streuung_khz"] < 0.3
         assert ("quelle" in kz) is passt and ("passt zu 100-Mbit-Ethernet" in f[0].text) is passt
-        kz["bereiche"] = [{"band": "10 m", "von_mhz": 28.0, "bis_mhz": 28.6}]        # wider windows get no markers (MAX_MARKEN)
+        f[0].bereiche = [{"band": "10 m", "von_mhz": 28.0, "bis_mhz": 28.6}]        # wider windows get no markers (MAX_MARKEN)
         fenster, _ = ansicht(f[0], cfg["review"])
         marken = np.concatenate([w.marken_hz for w in fenster])                      # markers of the review view on the real lines
         platz = (marken - versatz - b) / (2 * b)
@@ -671,10 +671,10 @@ def test_raster_kamm_ueber_schmales_band():
     baender = {"20 m": [14000.0, 14350.0], "15 m": [21000.0, 21450.0]}
     spalten = [_kamm_breitbandig(12.5e6, 15.5e6, 61.035e3, 12.6e6, 15.4e6, s) for s in range(3)]
     f = raster.pruefe(_kontext_breitbandig(spalten, {"raster": {}, "bands_khz": baender}))
-    assert len(f) == 1 and f[0].schwere == "warnung" and f[0].kennzahlen["relevant"] is True
+    assert len(f) == 1 and f[0].schwere == "warnung" and f[0].relevant is True
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(61.035, abs=0.05)
     assert f[0].kennzahlen["baender"] == {"20 m": 3}
-    assert f[0].kennzahlen["bereiche"] == [{"band": "20 m", "von_mhz": 14.0, "bis_mhz": 14.35}]
+    assert f[0].bereiche == [{"band": "20 m", "von_mhz": 14.0, "bis_mhz": 14.35}]
     assert "Amateurfunkbänder 20 m" in f[0].text
     nur_band = [(x[(x >= 14.0e6) & (x <= 14.35e6)], v[(x >= 14.0e6) & (x <= 14.35e6)]) for x, v in spalten]
     assert raster.pruefe(_kontext_breitbandig(nur_band, {"raster": {}, "bands_khz": baender})) == []
@@ -687,10 +687,10 @@ def test_raster_ausserhalb_amateurfunk_nicht_relevant():
     from enams.stoerbilder import ist_stoerer
     spalten = [_kamm_breitbandig(15.5e6, 17.5e6, 20e3, 15.6e6, 17.4e6, s) for s in range(3)]
     f = raster.pruefe(_kontext_breitbandig(spalten, {"raster": {}, "bands_khz": {"20 m": [14000.0, 14350.0]}}))
-    assert len(f) == 1 and f[0].schwere == "info" and f[0].kennzahlen["relevant"] is False
-    assert f[0].kennzahlen["baender"] == {} and "bereiche" not in f[0].kennzahlen
+    assert len(f) == 1 and f[0].schwere == "info" and f[0].relevant is False
+    assert f[0].kennzahlen["baender"] == {} and f[0].bereiche == []
     assert "außerhalb der Amateurfunkbänder, nicht relevant" in f[0].text
     katalog = {"RASTERSTOERER": SimpleNamespace(art="stoerer")}
     assert not ist_stoerer(f[0], katalog)
-    f[0].kennzahlen["relevant"] = True
+    f[0].relevant = True
     assert ist_stoerer(f[0], katalog)

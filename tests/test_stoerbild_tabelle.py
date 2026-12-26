@@ -48,7 +48,7 @@ def test_amateurfunk_bezug_fuer_die_bewertung(cfg):
     b = cfg["bands_khz"]
 
     def m(**kz):
-        return Merkmal("Test", "warnung", "", kennzahlen=kz)
+        return Merkmal("Test", "warnung", **kz)
     assert amateurfunk(m(von_mhz=3.6, bis_mhz=3.7), b) is True
     assert amateurfunk(m(von_mhz=3.79, bis_mhz=3.9), b) is True                # berührt 80 m
     assert amateurfunk(m(von_mhz=0.09, bis_mhz=0.12), b) is False              # Oberwellen unter 2200 m
@@ -60,10 +60,10 @@ def test_amateurfunk_bezug_fuer_die_bewertung(cfg):
 
 # ---------- Gliederung der Beschreibung ----------
 
-def test_punkt_ohne_leere_unterpunkte():
-    from enams.merkmale import punkt
-    assert punkt("Oberwellen:", "3. 90,0 kHz", "", "4. 119,9 kHz") == {"text": "Oberwellen:", "unter": ["3. 90,0 kHz", "4. 119,9 kHz"]}
-    assert punkt("nur Text") == {"text": "nur Text", "unter": []}
+def test_gliederung_ohne_leere_unterpunkte():
+    from enams.texte import Punkt, beschreibung
+    assert beschreibung(Punkt("Oberwellen:", ("3. 90,0 kHz", "", "4. 119,9 kHz")), Punkt("nur Text"))["gliederung"] == [
+        {"text": "Oberwellen:", "unter": ["3. 90,0 kHz", "4. 119,9 kHz"]}, {"text": "nur Text", "unter": []}]
 
 
 def test_raster_gliederung_ohne_zeitbereiche():
@@ -112,8 +112,8 @@ def test_dauertraeger_ausserhalb_der_baender_nicht_relevant(cfg):
     m = _dauertraeger(cfg, max_per_band=1)
     einzeln = [x for x in m if "band" in x.kennzahlen]
     assert [(x.kennzahlen["band"], round(x.kennzahlen["frequenz_khz"])) for x in einzeln] == [("40 m", 7012)]   # stärkste
-    weitere = [x for x in m if x.kennzahlen.get("relevant") is True]
-    aussen = [x for x in m if x.kennzahlen.get("relevant") is False]
+    weitere = [x for x in m if x.relevant is True]
+    aussen = [x for x in m if x.relevant is False]
     assert len(weitere) == 1 and len(aussen) == 1 and len(m) == 3
     assert [round(x["frequenz_khz"]) for x in weitere[0].kennzahlen["linien"]] == [7123, 7172]
     assert weitere[0].kennzahlen["baender"] == ["40 m"]
@@ -132,7 +132,7 @@ def test_dauertraeger_gliederung(cfg):
     assert einzeln.gliederung[0]["text"].startswith("40 m: 7012,") and einzeln.gliederung[0]["text"].endswith(" kHz")
     assert "dB über dem Rauschboden, in" in einzeln.gliederung[1]["text"]
     assert len(einzeln.gliederung) == 3
-    aussen = next(x for x in m if x.kennzahlen.get("relevant") is False)
+    aussen = next(x for x in m if x.relevant is False)
     assert aussen.gliederung[0]["text"] == "2 Dauerträger außerhalb der Amateurfunk- und Rundfunkbänder, nicht relevant"
     staerkste = aussen.gliederung[1]
     assert staerkste["text"] == "die stärksten:" and len(staerkste["unter"]) == 2 and staerkste["unter"][0].startswith("8011,")
@@ -142,4 +142,4 @@ def test_dauertraeger_gliederung(cfg):
 def test_dauertraeger_alle_linien_im_band_ohne_sammelmerkmal(cfg):
     m = _dauertraeger(cfg)                                                     # max_per_band 5: alle drei einzeln
     assert sum("band" in x.kennzahlen for x in m) == 3
-    assert [x.kennzahlen.get("relevant") for x in m if "linien" in x.kennzahlen] == [False]   # nur die Linien außerhalb
+    assert [x.relevant for x in m if "linien" in x.kennzahlen] == [False]   # nur die Linien außerhalb

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 import yaml
+from .merkmale import frequenzbereiche, nummerieren
 
 # eingriff: effect of an own switching operation, neither an interferer nor a finding of the plausibility check
 ARTEN = {"datenqualitaet", "geraet", "referenz", "konfiguration", "stoerer", "nutzsignal", "eingriff"}
@@ -114,7 +115,6 @@ def erkenne(katalog: dict[str, Kategorie], kontext) -> list:
     """Alle umgesetzten Erkennungsfunktionen ausführen; Merkmale tragen ihre Kategorie. Welche Kategorien nicht prüfbar
     waren, steht danach mit Grund in kontext.nicht_geprueft."""
     from . import erkenner as _  # noqa: F401
-    from .merkmale import nummerieren
     alle = []
     for schluessel, k in katalog.items():
         if k.status == "umgesetzt" and schluessel in ERKENNER:
@@ -154,21 +154,10 @@ _SPALTEN_ALT = ("id", "kategorie", "station", "bericht_id", "start_utc", "ende_u
                 "helfer_version", "kennzahlen", "bewertung", "notiz", "erfasst_utc", "bewertet_utc", "abweichungen")
 
 
-def frequenzen(kennzahlen: dict | None) -> list[tuple[float, float]] | None:
-    """Frequency ranges (MHz) of a finding from its key figures: 'bereiche', else von_mhz/bis_mhz; None = none."""
-    kz = kennzahlen or {}
-    if kz.get("bereiche"):
-        return [(b["von_mhz"], b["bis_mhz"]) for b in kz["bereiche"] if "von_mhz" in b and "bis_mhz" in b] or None
-    if kz.get("von_mhz") is not None and kz.get("bis_mhz") is not None:
-        return [(kz["von_mhz"], kz["bis_mhz"])]
-    return None
-
-
-def frequenz_schluessel(kennzahlen: dict | None) -> str:
-    """Part of the occurrence key: frequency ranges rounded to 100 Hz, e.g. '1.8574-1.8614'; '' without frequency.
+def frequenz_schluessel(bereiche: list[tuple[float, float]] | None) -> str:
+    """Part of the occurrence key: frequency ranges (MHz) rounded to 100 Hz, e.g. '1.8574-1.8614'; '' without frequency.
     Findings of the same category at the same time but on different frequencies (e.g. several carriers) stay apart."""
-    f = frequenzen(kennzahlen)
-    return ";".join(f"{a:.4f}-{b:.4f}" for a, b in sorted(f)) if f else ""
+    return ";".join(f"{a:.4f}-{b:.4f}" for a, b in sorted(bereiche or []))
 
 
 def _frequenz_nachruesten(conn: sqlite3.Connection) -> None:
@@ -190,7 +179,7 @@ def _frequenz_nachruesten(conn: sqlite3.Connection) -> None:
             except json.JSONDecodeError:
                 kz = {}
             conn.execute(f"INSERT INTO vorkommen ({spalten}) VALUES ({', '.join('?' * (len(_SPALTEN_ALT) + 1))})",
-                         tuple(r.get(s) for s in _SPALTEN_ALT) + (frequenz_schluessel(kz),))
+                         tuple(r.get(s) for s in _SPALTEN_ALT) + (frequenz_schluessel(frequenzbereiche(kz)),))
         conn.execute("DROP TABLE vorkommen_alt")
         conn.commit()
     except Exception:
@@ -227,8 +216,8 @@ def speichere(conn: sqlite3.Connection, station: int, bericht_id: str | None, me
             cur = conn.execute("INSERT OR IGNORE INTO vorkommen (kategorie, station, bericht_id, start_utc, ende_utc, schwere, text, "
                                "helfer, helfer_version, kennzahlen, erfasst_utc, frequenz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                (f.kategorie, station, bericht_id, _iso(a), _iso(b), f.schwere, f.text,
-                                f.helfer, f.helfer_version, json.dumps(f.kennzahlen, ensure_ascii=False), jetzt,
-                                frequenz_schluessel(f.kennzahlen)))
+                                f.helfer, f.helfer_version, json.dumps(f.alle_kennzahlen(), ensure_ascii=False), jetzt,
+                                frequenz_schluessel(f.frequenzbereiche())))
             neu += cur.rowcount
     conn.commit()
     return neu
@@ -276,7 +265,7 @@ def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Co
         eintraege.append({
             "kategorie": schluessel, "titel": k.titel, "art": k.art, "beschreibung": k.beschreibung,
             "merkmale": k.merkmale, "ursachen": k.ursachen, "abgrenzung": k.abgrenzung, "massnahmen": k.massnahmen,
-            "aktuell": [{"merkmal": f.nr, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
+            "aktuell": [{"merkmal": f.nr, "schwere": f.schwere, "text": f.text, "kennzahlen": f.alle_kennzahlen(),
                          "erkannt_durch": f"{f.helfer} {f.helfer_version}",
                          "zeitbereiche": [[_iso(a), _iso(b)] for a, b in f.spans]} for f in merkmale if f.kategorie == schluessel],
             "historie_station": historie(conn, schluessel, station) if conn else None,

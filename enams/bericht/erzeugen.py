@@ -223,10 +223,10 @@ def _kategorie(katalog, schluessel: str) -> dict:
 
 def amateurfunk(f, baender_khz: dict) -> bool | None:
     """Betrifft das Merkmal ein Amateurfunkband (baender_khz, Konfiguration bands_khz)? None = ohne Frequenzbezug
-    (Lücken, Gerätefehler); False auch bei Kennzahl relevant = False (Helfer raster, dauertraeger)."""
-    if f.kennzahlen.get("relevant") is False:
+    (Lücken, Gerätefehler); False auch bei relevant = False (Helfer raster, dauertraeger)."""
+    if f.relevant is False:
         return False
-    bereiche = diagramme.frequenzbereiche(f)
+    bereiche = f.frequenzbereiche_hz()
     if bereiche is None:
         return None
     return any(a <= hi * 1e3 and b >= lo * 1e3 for a, b in bereiche for lo, hi in baender_khz.values())
@@ -332,7 +332,7 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: di
     zone = cfg.get("intervention_log", {}).get("entry_timezone", "Europe/Berlin")
     zeilen = []
     for e in eingriffe:
-        wirkung = [{"band": bandname(f.kennzahlen["von_mhz"] * 1e6, f.kennzahlen["bis_mhz"] * 1e6, cfg),
+        wirkung = [{"band": bandname(f.von_mhz * 1e6, f.bis_mhz * 1e6, cfg),
                     "differenz_db": f.kennzahlen["differenz_db"], "nr": f.nr,
                     "rueckschalten": f.kennzahlen.get("schaltvorgang") == "Rückschalten"}
                    for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG" and f.kennzahlen.get("eingriff") == e.buchstabe]
@@ -397,9 +397,8 @@ def _zeiten_tabelle(spans) -> list[dict]:
 
 def _kamm_zeile(x) -> dict:
     """Pattern of the collective row of the table: one line with spacing, bands, days and hints."""
-    kz = [f.kennzahlen for f in x.merkmale]
-    baender = {b["band"]: b["von_mhz"] for k in kz for b in k.get("bereiche", [])}
-    quellen = sorted({f"passt zu {k['quelle']['name']}" for k in kz if k.get("quelle")})
+    baender = {b["band"]: b["von_mhz"] for f in x.merkmale for b in f.bereiche}
+    quellen = sorted({f"passt zu {f.kennzahlen['quelle']['name']}" for f in x.merkmale if f.kennzahlen.get("quelle")})
     return {"abstand": " / ".join(z(a, 2) for a in sorted({round(a, 2) for a in sb_mod.abstaende(x)})),
             "baender": sorted(baender, key=baender.get), "tage": len({a.date() for a, _ in x.spans}),
             "hinweise": quellen + sb_mod.abstand_hinweise(x)}
@@ -413,7 +412,7 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
-        bereiche = vereinigen(fb for f in x.merkmale for fb in (sb_mod.frequenzen_mhz(f) or []))
+        bereiche = vereinigen(fb for f in x.merkmale for fb in (f.frequenzbereiche() or []))
         kategorien: dict[str, dict] = {}                           # je Kategorie: Beschreibung des ersten Merkmals
         for f in sorted(x.merkmale, key=sb_mod.ist_doppelmeldung):
             if f.kategorie not in kategorien:
@@ -808,7 +807,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "funkbetrieb": [{**dataclasses.asdict(x), "von": x.von.isoformat(), "bis": x.bis.isoformat()} for x in d.funkbetrieb],
         "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
                       "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
-                      "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen,
+                      "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.alle_kennzahlen(),
                       "stoerbild": zu_sb.get(f.nr)} for f in merkmale],
         "stoerbilder": {"verfahren": f"stoerbilder {sb_mod.VERSION}", **_stoerbilder_cfg(cfg),
                         "liste": [{"kennung": x.kennung, **x.kennzahlen,

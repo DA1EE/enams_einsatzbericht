@@ -7,7 +7,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from .. import __version__
 from ..merkmale import Merkmal, anzeigebereiche
 from ..stoerbilder import schriftfarbe
-from . import Messdaten, Protokoll, frequenzbereiche_hz, pruefe_eingaben, runden_khz, tage_der_fenster, zeitfenster
+from . import Messdaten, Protokoll, pruefe_eingaben, runden_khz, tage_der_fenster, zeitfenster
 from .ansichten import ansicht, zeitparameter
 from .diagramm import pruefbild, zeitleiste
 from .urteile import bisherige
@@ -37,7 +37,7 @@ def zeitbereiche_text(spans: list, hoechstens: int = 6) -> str:
 
 
 def frequenz_text(f: Merkmal) -> str:
-    bereiche = frequenzbereiche_hz(f)
+    bereiche = f.frequenzbereiche_hz()
     if not bereiche:
         return "ohne Frequenzbezug"
     teile = [f"{runden_khz(lo)} – {runden_khz(hi)}" for lo, hi in bereiche[:4]]
@@ -72,7 +72,7 @@ def erzeuge(prot: Protokoll, auswahl: list[Merkmal], katalog: dict, daten: Messd
     for e in abweichend:
         _melde(f"Warnung: {e['datei']}: {e['status']} (gegenüber dem Protokoll)", still)
 
-    andere_alle = [(f, frequenzbereiche_hz(f)) for f in prot.merkmale]
+    andere_alle = [(f, f.frequenzbereiche_hz()) for f in prot.merkmale]
     eintraege, lauf = [], []
     # Merkmale nach erstem Ausschnitt abarbeiten: benachbarte Tage bleiben im Speicher
     for i, (f, fenster_f, ohne_f, fenster_t) in enumerate(sorted(plan, key=lambda x: x[3][0][0] if x[3] else grenzen[1]), 1):
@@ -112,7 +112,7 @@ def erzeuge(prot: Protokoll, auswahl: list[Merkmal], katalog: dict, daten: Messd
             "helfer": f"{f.helfer} {f.helfer_version}".strip() or "–", "stoerbild": sb or "", "farbe": farbe,
             "schriftfarbe": schriftfarbe(farbe), "zeitbereiche": zeitbereiche_text(f.spans) or "–",
             "anzahl_zeitbereiche": len(f.spans), "frequenz": frequenz_text(f),
-            "kennzahlen": json.dumps(f.kennzahlen, ensure_ascii=False, indent=1),
+            "kennzahlen": json.dumps(f.alle_kennzahlen(), ensure_ascii=False, indent=1),
             "urteil": bisher["urteil"], "aehnlich": bisher["aehnlich"], "befehl": _befehl(prot, f.nr), "hinweise": hinweise,
             "zeitleiste": _uri(zeitleiste(prot.von_utc, prot.bis_utc, f.spans, fenster_t, farbe)) if f.spans else "",
             "bilder": bilder})

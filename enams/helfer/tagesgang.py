@@ -29,7 +29,7 @@ Drei Formen, die auf eine Quelle hinweisen (nur eine Station, keine Peilung):
    schalten (Beginn jeden Abend gleich, Ende nach Belieben). Beginnt das Fenster eines Dämmerungsstörers (2) mit dem
    Sonnenuntergang, ist es dieselbe Quelle und kein eigenes Merkmal.
 Alle Formen brauchen mindestens min_days Tage mit Daten (je Tag mindestens die Hälfte der Messungen).
-Tage (1, 3) und Nächte (2), für die zu wenige Messungen vorliegen, nennt ab 0.2.0 die Kennzahl nicht_ausgewertet (3: ab 0.3.0),
+Tage (1, 3) und Nächte (2), für die zu wenige Messungen vorliegen, nennt ab 0.2.0 das Feld nicht_ausgewertet (3: ab 0.3.0),
 auch die Nacht vor dem ersten Tag. Vorher galten sie als Zeit ohne den Störer.
 """
 from __future__ import annotations
@@ -37,9 +37,9 @@ import datetime as dt, math
 from collections.abc import Iterator
 from zoneinfo import ZoneInfo
 import numpy as np
-from .. import merkmale as mm
+from .. import merkmale as mm, texte
 from ..referenz import sonnenhoehe, sonnenzeiten_utc
-from ..zeitreihen import UTC, Bandreihe, bandpegel, folgt, ganze_tage, kanten, nanmedian, rangtest, slot, tagesbereiche, tagesform, z
+from ..zeitreihen import UTC, Bandreihe, bandpegel, folgt, ganze_tage, kanten, nanmedian, rangtest, slot, tagesbereiche, tagesform
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"threshold_db": 3.0, "min_days": 3, "min_r_sun": 0.7, "min_r_irradiance": 0.4, "max_p_irradiance": 0.05,
@@ -96,7 +96,7 @@ def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
             "r_sonnenschein": round(test["r"], 2) if test else None, "p_sonnenschein": round(test["p"], 4) if test else None,
             "tage_sonnenschein": len(gemeinsam), "tage": len(je_tag),
             "tage_mit_anstieg": [d.isoformat() for d, v in je_tag.items() if v >= p["threshold_db"] / 2],
-            **mm.nicht_ausgewertet(tagesbereiche({t.date() for t in r.zeiten} - je_tag.keys()))}
+            "nicht_ausgewertet": tagesbereiche({t.date() for t in r.zeiten} - je_tag.keys())}
 
 
 def daemmerung(r, h: np.ndarray, schritt: dt.timedelta, standort: dict, p: dict) -> dict | None:
@@ -233,7 +233,7 @@ def beginnt_mit_daemmerung(spans: list, nacht: dict, p: dict) -> bool:
     return bool(abstand) and float(np.median(abstand)) <= p["twilight_tolerance_min"]
 
 
-@helfer("tagesgang", "0.3.2", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
+@helfer("tagesgang", "0.3.3", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
         ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("tagesgang", {}).items() if x in STANDARD}, **parameter}
@@ -254,61 +254,33 @@ def pruefe(k, **parameter):
         mit_sonnenstand |= vergleichbar
         s = sonne(r, h, p, getattr(k, "wetter", None)) if vergleichbar else None
         if s:
-            belegt, zusammenhang = False, ""
-            if s["r_sonnenschein"] is not None:
-                belegt = s["r_sonnenschein"] >= p["min_r_irradiance"] and s["p_sonnenschein"] <= p["max_p_irradiance"]
-                zusammenhang = (f"r = {z(s['r_sonnenschein'], 2)} mit der Sonnenscheindauer an {s['tage_sonnenschein']} Tagen, "
-                                f"p {'< 0,001' if s['p_sonnenschein'] < 0.001 else '= ' + z(s['p_sonnenschein'], 3)}")
-            text = (f"{r.name}: Pegel tagsüber {z(s['tag_minus_nacht_db'])} dB über nachts und folgt dem Sonnenstand "
-                    f"(r = {z(s['r_sonne'], 2)})")
-            text += (f"; an sonnigen Tagen stärker ({zusammenhang}) – Hinweis auf Photovoltaik" if belegt else
-                     (f"; an sonnigen Tagen nicht nachweisbar stärker ({zusammenhang})" if zusammenhang else "")
-                     + "; Ausbreitung über die Ionosphäre als Erklärung nicht ausgeschlossen")
+            belegt = (s["r_sonnenschein"] is not None and s["r_sonnenschein"] >= p["min_r_irradiance"]
+                      and s["p_sonnenschein"] <= p["max_p_irradiance"])
             spans = []
             for d in s["tage_mit_anstieg"]:
                 auf, unter = sonnenzeiten_utc(dt.date.fromisoformat(d), lat, lon)
                 if auf is not None:
                     spans.append((auf, unter))
-            gliederung = [mm.punkt(f"{r.name}: Pegel tagsüber {z(s['tag_minus_nacht_db'])} dB über nachts"),
-                          mm.punkt(f"folgt dem Sonnenstand (r = {z(s['r_sonne'], 2)})"),
-                          mm.punkt(f"an sonnigen Tagen stärker ({zusammenhang})", "Hinweis auf Photovoltaik") if belegt else
-                          mm.punkt("Ausbreitung über die Ionosphäre als Erklärung nicht ausgeschlossen",
-                                   f"an sonnigen Tagen nicht nachweisbar stärker ({zusammenhang})" if zusammenhang else "")]
-            out.append(mm.Merkmal("Tagesgang Sonne", "warnung" if belegt else "info", text, spans or [(r.zeiten[0], r.zeiten[-1])],
-                                  kategorie="SOLAR_WECHSELRICHTER", kennzahlen={**r.kennzahlen, **s}, gliederung=gliederung))
+            offen = s.pop("nicht_ausgewertet")
+            out.append(mm.Merkmal("Tagesgang Sonne", "warnung" if belegt else "info", spans=spans or [(r.zeiten[0], r.zeiten[-1])],
+                                  kategorie="SOLAR_WECHSELRICHTER", kennzahlen={"band": r.name, **s}, **r.bereich,
+                                  nicht_ausgewertet=offen,
+                                  **texte.tagesgang_sonne(r.name, s, belegt)))
         dm = daemmerung(r, h, schritt, k.standort, p) if vergleichbar else None
         if dm:
-            text = (f"{r.name}: Pegel nachts {z(dm['nacht_minus_tag_db'])} dB über tagsüber; Anstieg als scharfe Kante etwa "
-                    f"{dm['beginn_nach_sonnenuntergang_min']:+d} min nach Sonnenuntergang an {dm['tage_mit_kante']} von {dm['tage']} Tagen "
-                    "(Beleuchtung mit Dämmerungsschalter?)")
             nacht = naechte(r, k.standort)
-            spans = [x for d, x in nacht.items() if d in tage]
-            gliederung = [mm.punkt(f"{r.name}: Pegel nachts {z(dm['nacht_minus_tag_db'])} dB über tagsüber"),
-                          mm.punkt(f"Anstieg als scharfe Kante etwa {dm['beginn_nach_sonnenuntergang_min']:+d} min nach Sonnenuntergang",
-                                   f"an {dm['tage_mit_kante']} von {dm['tage']} Tagen"),
-                          mm.punkt("Beleuchtung mit Dämmerungsschalter?")]
-            out.append(mm.Merkmal("Tagesgang Dämmerung", "warnung", text, spans, kategorie="DAEMMERUNGSSTOERER",
-                                  kennzahlen={**r.kennzahlen, **dm, **mm.nicht_ausgewertet([x for d, x in nacht.items() if d not in tage])},
-                                  gliederung=gliederung))
+            out.append(mm.Merkmal("Tagesgang Dämmerung", "warnung", spans=[x for d, x in nacht.items() if d in tage],
+                                  kategorie="DAEMMERUNGSSTOERER", kennzahlen={"band": r.name, **dm}, **r.bereich,
+                                  nicht_ausgewertet=[x for d, x in nacht.items() if d not in tage],
+                                  **texte.tagesgang_daemmerung(r.name, dm)))
         for f in feste_zeiten(r, k.raster_min, tz, p):
             if dm and beginnt_mit_daemmerung(f["spans"], nacht, p):
                 continue
-            von, bis = f"{f['von']:%H:%M}", f"{f['bis']:%H:%M}"
-            hoeher = f"{z(f['anstieg_db'])} dB höher als in der übrigen Zeit"
-            if f["dauer"] > TAG / 2:
-                hoeher += f" (Absenkung {bis}–{von} Uhr)"
-            an_tagen = f"an {f['tage_aktiv']} von {f['tage']} Tagen"
-            scharf = "mit scharfen Kanten (" + ", ".join(
-                f"{name} {ja} von {n}" if n else f"{name} wegen einer Messlücke nicht prüfbar"
-                for name, (ja, n) in (("Beginn", f["beginn_scharf"]), ("Ende", f["ende_scharf"]))) + ")"
-            out.append(mm.Merkmal(
-                "Wiederkehrend zu festen Uhrzeiten", "warnung",
-                f"{r.name}: täglich {von}–{bis} Uhr Ortszeit um {hoeher}, {an_tagen}, {scharf}", f["spans"],
-                kategorie="WIEDERKEHRENDER_STOERER",
-                kennzahlen={**r.kennzahlen, "von": von, "bis": bis, "zeitzone": p["timezone"],
-                            **{x: f[x] for x in ("anstieg_db", "tage_aktiv", "tage", "beginn_scharf", "ende_scharf")},
-                            **mm.nicht_ausgewertet(f["offen"])},
-                gliederung=[mm.punkt(f"{r.name}: täglich {von}–{bis} Uhr Ortszeit"), mm.punkt(f"{hoeher}, {scharf}"), mm.punkt(an_tagen)]))
+            kz = {"band": r.name, "von": f"{f['von']:%H:%M}", "bis": f"{f['bis']:%H:%M}", "zeitzone": p["timezone"],
+                  **{x: f[x] for x in ("anstieg_db", "tage_aktiv", "tage", "beginn_scharf", "ende_scharf")}}
+            out.append(mm.Merkmal("Wiederkehrend zu festen Uhrzeiten", "warnung", spans=f["spans"], kategorie="WIEDERKEHRENDER_STOERER",
+                                  kennzahlen=kz, nicht_ausgewertet=f["offen"], **r.bereich,
+                                  **texte.feste_uhrzeiten(r.name, kz, absenkung=f["dauer"] > TAG / 2)))
     if not mit_sonnenstand:
         k.nicht_geprueft.update(dict.fromkeys(("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER"),
                                               "zu wenige Messwerte am Tag oder in der Nacht für einen Vergleich"))

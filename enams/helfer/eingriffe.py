@@ -33,8 +33,8 @@ import datetime as dt
 from collections.abc import Callable
 from dataclasses import dataclass
 import numpy as np
-from .. import merkmale as mm
-from ..zeitreihen import Bandreihe, bandpegel, nanmedian, z
+from .. import merkmale as mm, texte
+from ..zeitreihen import Bandreihe, bandpegel, nanmedian
 from . import NichtPruefbar, helfer
 
 STANDARD = {"window_min": 30, "threshold_db": 1.0, "min_measurements": 2,
@@ -157,7 +157,7 @@ def pegelvergleich(k, **parameter) -> Pegelvergleich:
     return Pegelvergleich(vergleiche, grenzen, len(zufaellig) / max(len(geprueft), 1), p)
 
 
-@helfer("eingriffe", "0.5.1", "Pegel vor und nach jedem protokollierten Eingriff je Band, verglichen mit den Änderungen ohne "
+@helfer("eingriffe", "0.5.2", "Pegel vor und nach jedem protokollierten Eingriff je Band, verglichen mit den Änderungen ohne "
         "Eingriff, dazu Störer-Merkmale, die zeitgleich beginnen oder enden", ("EINGRIFF_WIRKUNG",))
 def pruefe(k, **parameter):
     if all(e.funkbetrieb for e in k.eingriffe):
@@ -171,16 +171,14 @@ def pruefe(k, **parameter):
             continue
         e, t, d = v.vorgang.eingriff, v.vorgang.zeit, v.nachher_db - v.vorher_db
         out.append(mm.Merkmal(
-            "Wirkung Eingriff", "info",
-            f"Eingriff {e.buchstabe} ({e.geraet} {e.art}, {v.vorgang.art}): Rauschpegel {v.reihe.name} "
-            f"{'sinkt' if d < 0 else 'steigt'} um {z(abs(d))} dB; ohne Eingriff ändert er sich an {v.so_stark} von "
-            f"{v.zeitpunkte} Zeitpunkten so stark",
-            [tuple(t + dt.timedelta(seconds=v.vorgang.lage[i]) for i in (0, 3))], kategorie="EINGRIFF_WIRKUNG",
+            "Wirkung Eingriff", "info", spans=[tuple(t + dt.timedelta(seconds=v.vorgang.lage[i]) for i in (0, 3))],
+            kategorie="EINGRIFF_WIRKUNG",
             kennzahlen={"eingriff": e.buchstabe, "schaltvorgang": v.vorgang.art, "differenz_db": round(d, 1),
                         "vorher_db": round(v.vorher_db, 1), "nachher_db": round(v.nachher_db, 1),
                         "messungen_vorher": v.messungen[0], "messungen_nachher": v.messungen[1],
                         "zufall": float(f"{v.so_stark / v.zeitpunkte:.2g}"), "vergleichszeitpunkte": v.zeitpunkte,
-                        **v.reihe.kennzahlen}))
+                        "band": v.reihe.name},
+            **v.reihe.bereich, **texte.eingriff_wirkung(e, v.vorgang.art, v.reihe.name, d, v.so_stark, v.zeitpunkte)))
     return out
 
 

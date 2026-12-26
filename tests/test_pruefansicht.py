@@ -16,8 +16,8 @@ BIN, PEAK_BIN = 305.17268910445273, 9801.500157978386
 
 def _m(nr, kategorie, spans, helfer="raster", **kz):
     from enams.merkmale import Merkmal
-    return Merkmal("x", "warnung", f"Merkmal {nr}", spans, nr=nr, kategorie=kategorie, helfer=helfer,
-                   helfer_version="0.3.2", kennzahlen=kz)
+    return Merkmal.aus_kennzahlen(kz, typ="x", schwere="warnung", text=f"Merkmal {nr}", spans=spans, nr=nr, kategorie=kategorie,
+                                  helfer=helfer, helfer_version="0.3.2")
 
 
 # ---------- Zeit- und Frequenzfenster ----------
@@ -117,7 +117,7 @@ def _protokoll_json(pfad, merkmale, eingaben=()):
          "station": 332, "zeitraum": ["2026-11-23", "2026-11-23"], "eingaben": list(eingaben),
          "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
                        "zeitbereiche": [[a.isoformat(), b.isoformat()] for a, b in f.spans], "helfer": f.helfer,
-                       "helfer_version": f.helfer_version, "kennzahlen": f.kennzahlen,
+                       "helfer_version": f.helfer_version, "kennzahlen": f.alle_kennzahlen(),
                        **({"stoerbild": "A"} if f.kategorie != "KEINE_MESSDATEN" else {})} for f in merkmale],
          "stoerbilder": {"liste": [{"kennung": "A", "farbe": "#0667b8"}]}}
     pfad.write_text(json.dumps(d), encoding="utf-8")
@@ -245,9 +245,7 @@ def test_gleiche_zeit_verschiedene_frequenz_getrennt(tmp_path):
     assert bisherige(conn, 332, offen)["urteil"] is None
     assert bewertete_nummern(conn, 332, [fern, oertlich, offen]) == {10, 13}
     assert historie(conn, "SCHMALBANDIGER_DAUERTRAEGER", 332)["bestaetigt"] == 4
-    assert frequenz_schluessel({}) == "" and frequenz_schluessel(None) == ""
-    assert frequenz_schluessel({"bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2}, {"von_mhz": 3.5, "bis_mhz": 3.8}]}) == \
-        "3.5000-3.8000;7.0000-7.2000"
+    assert frequenz_schluessel(None) == "" and frequenz_schluessel([(7.0, 7.2), (3.5, 3.8)]) == "3.5000-3.8000;7.0000-7.2000"
 
 
 def test_echt_aber_schlecht_abgegrenzt(tmp_path):

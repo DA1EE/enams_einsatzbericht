@@ -35,9 +35,9 @@ hier geht es um neue Geräte, Defekte oder Abschaltungen, die mindestens min_stu
 from __future__ import annotations
 import datetime as dt
 import numpy as np
-from .. import merkmale as mm
+from .. import merkmale as mm, texte
 from ..tagesauszug import nachbarreihe
-from ..zeitreihen import bandpegel, basislinie, nanmedian, slot, tagesform, z
+from ..zeitreihen import bandpegel, basislinie, nanmedian, slot, tagesform
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"threshold_db": 3.0, "min_hours": 24, "min_fraction_days": 0.8, "max_jumps": 3, "max_depth": 3,
@@ -169,7 +169,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.
     return out, verworfen
 
 
-@helfer("sprung", "0.4.2", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
+@helfer("sprung", "0.4.3", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
         ("PEGELSPRUNG_DAUERHAFT",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("sprung", {}).items() if x in STANDARD}, **parameter}
@@ -182,27 +182,14 @@ def pruefe(k, **parameter):
         bestaetigt, verworfen = stufen(r.zeiten, r.pegel, k.raster_min, p, nachbarreihe(k.nachbarn, r.lo_hz, r.hi_hz, r.zeiten))
         for s in verworfen:
             k.verworfen.setdefault("PEGELSPRUNG_DAUERHAFT", []).append({
-                "zeitpunkt": s["zeitpunkt"].isoformat(), **r.kennzahlen, "stufe_db": s["stufe_db"], "daneben_db": s["daneben_db"],
+                "zeitpunkt": s["zeitpunkt"].isoformat(), "band": r.name, **r.bereich, "stufe_db": s["stufe_db"], "daneben_db": s["daneben_db"],
                 "grund": mm.NUR_IM_BAND})
         for s in bestaetigt:
-            t = s["zeitpunkt"]
-            richtung = "steigt" if s["stufe_db"] > 0 else "sinkt"
-            bis = "bis zum Ende des Zeitraums" if s["bis_ende"] else f"bis {s['bis']:%d.%m. %H:%M} UTC" + (
-                ", danach wieder auf dem Pegel davor" if s["zurueck"] else "")
-            tage = f"an {round(s['anteil_tage'] * 100)} % der {s['tage_danach']} Tage"
-            frage, davor = "neues Gerät, Defekt oder Änderung am Messaufbau?", ""
-            if s["stufe_db"] < 0:
-                seit = "Beginn des Zeitraums" if s["seit_beginn"] else f"{s['aktiv'][0][0]:%d.%m. %H:%M} UTC"
-                davor = f"Störer vermutlich davor (seit {seit}){' und ab der Rückkehr' if len(s['aktiv']) > 1 else ''} aktiv"
-                frage = "Abschaltung, Reparatur oder Änderung am Messaufbau?"
-            text = (f"{r.name}: Pegel {richtung} ab {t:%d.%m. %H:%M} UTC um {z(abs(s['stufe_db']))} dB und bleibt so {bis} "
-                    f"({tage}){'; ' + davor if davor else ''} – {frage}")
-            kz = {**r.kennzahlen, "stufe_db": s["stufe_db"], **({} if s["daneben_db"] is None else {"daneben_db": s["daneben_db"]}),
-                  "anteil_tage": s["anteil_tage"], "tage_danach": s["tage_danach"],
-                  "zeitpunkt": t.isoformat(), "bis": s["bis"].isoformat(), "rueckkehr": s["zurueck"]}
-            gliederung = [mm.punkt(f"{r.name}: Pegel {richtung} um {z(abs(s['stufe_db']))} dB"),
-                          mm.punkt(f"ab {t:%d.%m. %H:%M} UTC, bleibt so {bis}"),
-                          mm.punkt(tage), *([mm.punkt(davor)] if davor else []), mm.punkt(frage)]
-            out.append(mm.Merkmal("Dauerhafter Pegelsprung", "warnung", text, [(v, w + schritt) for v, w in s["aktiv"]],
-                                  kategorie="PEGELSPRUNG_DAUERHAFT", kennzahlen=kz, gliederung=gliederung))
+            out.append(mm.Merkmal(
+                "Dauerhafter Pegelsprung", "warnung", spans=[(v, w + schritt) for v, w in s["aktiv"]], kategorie="PEGELSPRUNG_DAUERHAFT",
+                kennzahlen={"band": r.name, "stufe_db": s["stufe_db"],
+                            **({} if s["daneben_db"] is None else {"daneben_db": s["daneben_db"]}),
+                            "anteil_tage": s["anteil_tage"], "tage_danach": s["tage_danach"], "zeitpunkt": s["zeitpunkt"].isoformat(),
+                            "bis": s["bis"].isoformat(), "rueckkehr": s["zurueck"]},
+                **r.bereich, **texte.pegelsprung(r.name, s)))
     return out

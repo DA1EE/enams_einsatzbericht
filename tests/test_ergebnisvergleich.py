@@ -23,7 +23,6 @@ from enams.bericht.erzeugen import analysiere
 from enams.protokoll import Eingriff
 from enams.quellen.wetter import parse_brightsky
 from enams.referenz import sonnenhoehe
-from enams.stoerbilder import frequenzen_mhz
 from enams.wissen import lade_katalog
 
 REFERENZ = WURZEL / "tests" / "referenz"
@@ -94,7 +93,7 @@ def _namen(merkmale) -> dict[int, str]:
     """Number -> category, beginning and frequency range. The number itself would shift with every additional finding."""
     out = {}
     for f in merkmale:
-        name, mhz = f"{f.kategorie} {min(a for a, _ in f.spans):%Y-%m-%d %H:%M}", frequenzen_mhz(f)
+        name, mhz = f"{f.kategorie} {min(a for a, _ in f.spans):%Y-%m-%d %H:%M}", f.frequenzbereiche()
         if mhz:
             name += f" {min(a for a, _ in mhz):.3f}–{max(b for _, b in mhz):.3f} MHz".replace(".", ",")
         gleiche = sum(re.sub(r" \(\d+\)$", "", x) == name for x in out.values())
@@ -123,8 +122,9 @@ def ergebnis(an) -> dict:
     """Everything analysiere determines, findings and patterns by name instead of number and letter. All fields of a finding
     except the version of the helper; those that change most come first, next to the name."""
     namen = _namen(an.merkmale)
-    merkmale = {namen[f.nr]: {"text": f.text, "spans": f.spans, "kennzahlen": f.kennzahlen,
-                              **{k: v for k, v in vars(f).items() if k not in ("nr", "kategorie", "helfer_version")}} for f in an.merkmale}
+    merkmale = {namen[f.nr]: {"text": f.text, "spans": f.spans, "kennzahlen": f.alle_kennzahlen(),
+                              **{k: v for k, v in vars(f).items() if k not in ("nr", "kategorie", "helfer_version", "kennzahlen", *mm.FESTE_FELDER)}}
+                for f in an.merkmale}
     bild = {s.kennung: namen[s.merkmale[0].nr] for s in an.stoerbilder}
     stoerbilder = {bild[s.kennung]: {**{k: v for k, v in s.kennzahlen.items() if k != "farbe"},
                                      "verwandt": {k: [bild[x] for x in v] for k, v in s.kennzahlen["verwandt"].items()}}
@@ -152,6 +152,13 @@ def unterschiede(alt, neu, pfad=()) -> list[tuple]:
     if isinstance(alt, dict) and isinstance(neu, dict):
         return [u for k in {**alt, **neu} for u in unterschiede(alt.get(k, FEHLT), neu.get(k, FEHLT), (*pfad, k))]
     return [] if alt == neu else [(pfad, alt, neu)]
+
+
+def wie_vorher(alt, neu):
+    """neu, but parts with the same values keep the order of alt, so that a new reference differs only where values changed."""
+    if alt == neu:
+        return alt
+    return {k: wie_vorher(alt.get(k), v) for k, v in neu.items()} if isinstance(alt, dict) and isinstance(neu, dict) else neu
 
 
 def _alt_neu(alt, neu, breite=110) -> str:
@@ -190,13 +197,12 @@ def lesbar(liste: list[tuple], hoechstens=80) -> str:
 @pytest.mark.parametrize("name", [pytest.param("kw48", marks=pytest.mark.testdaten), "muster"])
 def test_ergebnisse_wie_referenz(name, cfg, request, capsys):
     datei = REFERENZ / f"{name}.json"
-    text = als_text(ergebnis({"kw48": kw48, "muster": muster}[name](deepcopy(cfg)))) + "\n"
-    neu = json.loads(text)
+    neu = json.loads(als_text(ergebnis({"kw48": kw48, "muster": muster}[name](deepcopy(cfg)))))
     alt = json.loads(datei.read_text(encoding="utf-8")) if datei.exists() else dict.fromkeys(neu, {})
     liste, ort = unterschiede(alt, neu), datei.relative_to(WURZEL)
     if request.config.getoption("--update-reference"):
         REFERENZ.mkdir(exist_ok=True)
-        datei.write_text(text, encoding="utf-8")
+        datei.write_text(als_text(wie_vorher(alt, neu)) + "\n", encoding="utf-8")
         with capsys.disabled():
             print(f"\n{ort} geschrieben, " + (f"geändert:\n{lesbar(liste)}" if liste else "Ergebnisse unverändert"))
     elif liste:
@@ -219,7 +225,7 @@ def test_vergleich_nennt_nur_echte_aenderungen():
         f = mm.nummerieren([mm.Merkmal("Test", "info", f"{db} dB", [(t[h], t[h + 1])], kategorie="TEST", kennzahlen={"hub_db": db})
                             for h, db in enumerate(hub) if db is not None])
         f[-1].text += f"; Doppelmeldung: vermutlich derselbe Störer wie Merkmal {f[-2].nr} (Test)"
-        f[-1].kennzahlen["doppelmeldung_zu"] = [f[-2].nr]
+        f[-1].doppelmeldung_zu = [f[-2].nr]
         sb = SimpleNamespace(kennung=chr(64 + len(f)), merkmale=f[-1:])
         sb.kennzahlen = {"merkmale": [f[-1].nr], "doppelt_gemeldet": [f[-1].nr], "verwandt": {"gleich": [sb.kennung]}}
         return ergebnis(SimpleNamespace(merkmale=f, kz=SimpleNamespace(stoerer=len(f), baender=[]), nicht_geprueft={}, verworfen={}, zeitbezug={},

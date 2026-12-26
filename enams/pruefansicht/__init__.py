@@ -80,10 +80,10 @@ def lade_protokoll(pfad: str | Path) -> Protokoll:
         raise ValueError(f"{pfad.name} ist kein Berichtsprotokoll (es fehlt: {', '.join(fehlend)})")
     merkmale, zuordnung = [], {}
     for m in d["merkmale"]:
-        merkmale.append(Merkmal(typ=m.get("typ", ""), schwere=m.get("schwere", "info"), text=m.get("text", ""),
-                                spans=[(_zeit(a), _zeit(b)) for a, b in m.get("zeitbereiche", [])], nr=int(m["nr"]),
-                                kategorie=m.get("kategorie", ""), helfer=m.get("helfer", ""),
-                                helfer_version=m.get("helfer_version", ""), kennzahlen=m.get("kennzahlen") or {}))
+        merkmale.append(Merkmal.aus_kennzahlen(
+            m.get("kennzahlen") or {}, typ=m.get("typ", ""), schwere=m.get("schwere", "info"), text=m.get("text", ""),
+            spans=[(_zeit(a), _zeit(b)) for a, b in m.get("zeitbereiche", [])], nr=int(m["nr"]), kategorie=m.get("kategorie", ""),
+            helfer=m.get("helfer", ""), helfer_version=m.get("helfer_version", "")))
         if m.get("stoerbild"):
             zuordnung[int(m["nr"])] = m["stoerbild"]
     sb = d.get("stoerbilder") or {}
@@ -97,12 +97,6 @@ def lade_protokoll(pfad: str | Path) -> Protokoll:
 
 
 # ---------- Auswahl ----------
-
-def frequenzbereiche_hz(f: Merkmal) -> list[tuple[float, float]] | None:
-    """Frequenzbereiche eines Merkmals in Hz (wie im Bericht: Kennzahl bereiche vor von_mhz/bis_mhz); None = ohne."""
-    from ..bericht.diagramme import frequenzbereiche
-    return frequenzbereiche(f)
-
 
 def nummern(werte: list[str] | None) -> list[int]:
     """'3,17' '20' -> [3, 17, 20]."""

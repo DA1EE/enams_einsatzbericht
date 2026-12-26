@@ -5,12 +5,13 @@ DCF77-Bandbreitenabweichung, Versatz M_Start, Kalibrier-Gegenprobe CSV/DB, Stand
 """
 from __future__ import annotations
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import numpy as np
 import pandas as pd
+from . import texte
 from .dcf77 import FENSTER_BREIT_MHZ
 from .modell import RASTER_MIN, sollzeiten
-from .zeitreihen import z, zeitbereiche
+from .zeitreihen import zeitbereiche
 
 # Grund, aus dem aenderung und sprung eine Pegeländerung verwerfen (Kontext.verworfen)
 NUR_IM_BAND = "Rauschen neben dem Band ändert sich nicht mit: vermutlich Funkbetrieb im Band"
@@ -18,34 +19,70 @@ NUR_IM_BAND = "Rauschen neben dem Band ändert sich nicht mit: vermutlich Funkbe
 
 @dataclass
 class Merkmal:
+    """A finding. What several modules decide by has a field of its own; kennzahlen holds the values measured by the helper, which
+    only code for this very category evaluates. Protocol, knowledge database and language model get both together under the same
+    names (alle_kennzahlen)."""
     typ: str
     schwere: str                       # info | warnung | fehler
-    text: str
+    text: str = ""                     # running text; it and gliederung come from texte
     spans: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
     nr: int = 0
     kategorie: str = ""              # Schlüssel aus dem Wissenskatalog (wissen/kategorien)
     helfer: str = ""                 # Analyse-Helfer, der das Merkmal erzeugt hat
     helfer_version: str = ""         # dessen Version (Semantic Versioning)
     kennzahlen: dict = field(default_factory=dict)
-    # Beschreibung gegliedert für Tabellen (Störbild-Tabelle des Berichts): Punkte mit optionalen Unterpunkten (punkt);
+    # Beschreibung gegliedert für Tabellen (Störbild-Tabelle des Berichts): Punkte mit optionalen Unterpunkten (texte.Punkt);
     # leer = nur der Fließtext. Inhaltlich derselbe Befund wie text, ohne die Zeitbereiche (die stehen eigens).
     gliederung: list[dict] = field(default_factory=list)
+    # From here on: fixed fields (FESTE_FELDER)
+    von_mhz: float | None = None                                   # frequency range as a whole
+    bis_mhz: float | None = None
+    bereiche: list[dict] = field(default_factory=list)             # single ranges in it, each with von_mhz, bis_mhz and further values
+    relevant: bool | None = None                                   # False: not an interferer for amateur radio (stoerbilder.ist_stoerer)
+    eigenstaendig: bool = True                                     # False: only describes the source of another finding
+    kaemme: list[dict] = field(default_factory=list)               # combs the text refers to (kamm_verweis, verweise_einsetzen)
+    doppelmeldung_zu: list[int] = field(default_factory=list)      # findings that report the same source (stoerbilder)
+    # Time ranges the helper says nothing about, e.g. days with less than half of the measurements: neither active nor quiet
+    nicht_ausgewertet: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
+
+    def __post_init__(self):
+        if falsch := self.kennzahlen.keys() & FESTE_FELDER:        # without effect there
+            raise ValueError(f"Merkmal {self.kategorie or self.typ}: {', '.join(sorted(falsch))} gehört in ein eigenes Feld")
+
+    @classmethod
+    def aus_kennzahlen(cls, kennzahlen: dict, **felder) -> Merkmal:
+        """Finding from its key figures as stored in a protocol (inverse of alle_kennzahlen)."""
+        fest = {x: w for x, w in kennzahlen.items() if x in FESTE_FELDER and w is not None}
+        if "nicht_ausgewertet" in fest:
+            fest["nicht_ausgewertet"] = [tuple(map(dt.datetime.fromisoformat, x)) for x in fest["nicht_ausgewertet"]]
+        return cls(**felder, **fest, kennzahlen={x: w for x, w in kennzahlen.items() if x not in FESTE_FELDER})
+
+    def alle_kennzahlen(self) -> dict:
+        """Key figures and fixed fields that are set, for protocol, knowledge database and language model."""
+        fest = {x: w for x in FESTE_FELDER if (w := getattr(self, x)) not in (None, []) and (x, w) != ("eigenstaendig", True)}
+        if self.nicht_ausgewertet:
+            fest["nicht_ausgewertet"] = [[a.isoformat(), b.isoformat()] for a, b in self.nicht_ausgewertet]
+        return {**fest, **self.kennzahlen}
+
+    def frequenzbereiche(self) -> list[tuple[float, float]] | None:
+        """Frequency ranges in MHz, None = without reference to a frequency (gaps, device faults)."""
+        return frequenzbereiche(vars(self))
+
+    def frequenzbereiche_hz(self) -> list[tuple[float, float]] | None:
+        bereiche = self.frequenzbereiche()
+        return None if bereiche is None else [(a * 1e6, b * 1e6) for a, b in bereiche]
 
 
-def punkt(text: str, *unter: str) -> dict:
-    """Ein Punkt der Gliederung eines Merkmals; leere Unterpunkte entfallen."""
-    return {"text": text, "unter": [u for u in unter if u]}
+FESTE_FELDER = [f.name for f in fields(Merkmal)]
+FESTE_FELDER = FESTE_FELDER[FESTE_FELDER.index("von_mhz"):]            # this and all following ones
 
 
-def nicht_ausgewertet(bereiche: list[tuple[dt.datetime, dt.datetime]]) -> dict:
-    """Key figure of helpers that judge whole days or nights: time ranges they say nothing about, e.g. days with less than half
-    of the measurements. The finding is neither present nor absent there (ohne_urteil). Empty if there are none."""
-    return {"nicht_ausgewertet": [[a.isoformat(), b.isoformat()] for a, b in bereiche]} if bereiche else {}
-
-
-def ohne_urteil(f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
-    """Time ranges in which the helper did not judge whether the finding is present (key figure nicht_ausgewertet)."""
-    return [(dt.datetime.fromisoformat(a), dt.datetime.fromisoformat(b)) for a, b in f.kennzahlen.get("nicht_ausgewertet", [])]
+def frequenzbereiche(kennzahlen: dict) -> list[tuple[float, float]] | None:
+    """Frequency ranges (MHz) from stored key figures (alle_kennzahlen): the single ranges, else the whole one; None = none."""
+    if bereiche := kennzahlen.get("bereiche"):
+        return [(b["von_mhz"], b["bis_mhz"]) for b in bereiche if "von_mhz" in b and "bis_mhz" in b] or None
+    a, b = kennzahlen.get("von_mhz"), kennzahlen.get("bis_mhz")
+    return None if a is None or b is None else [(a, b)]
 
 
 def anzeigebereiche(f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
@@ -59,29 +96,24 @@ def anzeigebereiche(f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
     return [(t, t + dt.timedelta(minutes=RASTER_MIN)) for t in map(dt.datetime.fromisoformat, zeiten)]
 
 
-def kamm_verweis(kz: dict, spans: list) -> dict:
-    """Reference to a comb finding (RASTERSTOERER): its spacing, frequency range and beginn identify it."""
-    return {"abstand_khz": kz["abstand_khz"], "von_mhz": kz["von_mhz"], "bis_mhz": kz["bis_mhz"],
-            "beginn_utc": spans[0][0].isoformat()}
-
-
-def kamm_abstand(verweis: dict) -> str:
-    """Wording for the comb in a text; verweise_einsetzen appends the number of its finding."""
-    return z(verweis["abstand_khz"], 3) + " kHz Abstand"
+def kamm_verweis(f: Merkmal) -> dict:
+    """Reference to a comb finding (RASTERSTOERER): its spacing, frequency range and beginning identify it."""
+    return {"abstand_khz": f.kennzahlen["abstand_khz"], "von_mhz": f.von_mhz, "bis_mhz": f.bis_mhz,
+            "beginn_utc": f.spans[0][0].isoformat()}
 
 
 def verweise_einsetzen(merkmale: list[Merkmal]) -> None:
-    """Findings that refer to a comb (key figure kaemme) get its finding number, in the key figure (merkmal) and in the
-    text. Only possible once all findings are numbered."""
-    ziele = {tuple(kamm_verweis(f.kennzahlen, f.spans).values()): f.nr for f in merkmale
-             if f.kategorie == "RASTERSTOERER" and f.spans and {"abstand_khz", "von_mhz", "bis_mhz"} <= f.kennzahlen.keys()}
+    """Findings that refer to a comb (field kaemme) get its finding number, in the field (merkmal) and in the text. Only possible once all findings are numbered."""
+    ziele = {tuple(kamm_verweis(f).values()): f.nr for f in merkmale
+             if f.kategorie == "RASTERSTOERER" and f.spans and "abstand_khz" in f.kennzahlen}
     for f in merkmale:
-        for v in f.kennzahlen.get("kaemme", []):
+        for v in f.kaemme:
             nr = ziele.get(tuple(v[x] for x in ("abstand_khz", "von_mhz", "bis_mhz", "beginn_utc")))
             if nr is None or "merkmal" in v:
                 continue
             v["merkmal"] = nr
-            alt, neu = kamm_abstand(v), f"{kamm_abstand(v)} (Merkmal {nr})"
+            alt = texte.kamm_abstand(v)
+            neu = f"{alt} (Merkmal {nr})"
 
             def einsetzen(text: str) -> str:                     # first mention without a number yet
                 i = text.find(alt)
@@ -90,9 +122,6 @@ def verweise_einsetzen(merkmale: list[Merkmal]) -> None:
                 return text if i < 0 else text[:i] + neu + text[i + len(alt):]
             f.text = einsetzen(f.text)
             f.gliederung = [{"text": einsetzen(p["text"]), "unter": [einsetzen(u) for u in p["unter"]]} for p in f.gliederung]
-
-
-def _hm(t): return t.strftime("%H:%M")
 
 
 def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict, von: dt.datetime | None = None,
@@ -110,14 +139,10 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
     out = []
     for (t0, dauer), spans in fenster.items():
         if (t0, dauer) in systematisch:
-            a, b = spans[0]
-            out.append(Merkmal("Datenlücke", "warnung",
-                               f"Systematische Lücke {_hm(a)}–{_hm(b)} UTC an {len(spans)} von {len(tage)} Tagen", spans,
-                               kategorie="SYSTEMATISCHE_LUECKE"))
+            out.append(Merkmal("Datenlücke", "warnung", spans=spans, kategorie="SYSTEMATISCHE_LUECKE",
+                               **texte.systematische_luecke(spans, len(tage))))
         else:
-            for a, b in spans:
-                out.append(Merkmal("Datenlücke", "warnung", f"Keine Messungen {_hm(a)}–{_hm(b)} UTC (Ausfall)", [(a, b)],
-                                   kategorie="KEINE_MESSDATEN"))
+            out += [Merkmal("Datenlücke", "warnung", spans=[x], kategorie="KEINE_MESSDATEN", **texte.luecke(x)) for x in spans]
     return out
 
 
@@ -131,16 +156,13 @@ def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]
     sender_aus = dcf[(dcf.traeger < med_t - f["transmitter_off_tolerance_db"]) & ((dcf.rauschen - med_r).abs() < f["transmitter_off_tolerance_db"])]
     bandbreite = dcf[((dcf.l915 - dcf.l152) > d["bandwidth_threshold_db"]) & ~dcf.index.isin(fehler.index)]
     regeln = [
-        (fehler, "Gerätefehler", "fehler", "DCF77-Träger und Rauschen gemeinsam eingebrochen → Antenne/Empfänger gestört, ungültig",
-         "GERAETEFEHLER_PEGELEINBRUCH"),
-        (sender_aus, "Referenzsender aus", "info", "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet",
-         "REFERENZSENDER_AUS"),
+        (fehler, "Gerätefehler", "fehler", texte.geraetefehler, "GERAETEFEHLER_PEGELEINBRUCH"),
+        (sender_aus, "Referenzsender aus", "info", texte.referenzsender_aus, "REFERENZSENDER_AUS"),
         (bandbreite, "DCF77 Bandbreitenabweichung", "warnung",
-         f"DCF77 bei 9,15 kHz > {d['bandwidth_threshold_db']:.0f} dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster",
-         "DCF77_BANDBREITENABWEICHUNG"),
+         lambda spans: texte.bandbreitenabweichung(spans, d["bandwidth_threshold_db"]), "DCF77_BANDBREITENABWEICHUNG"),
     ]
     out = []
-    for sub, typ, schwere, text, kat in regeln:
+    for sub, typ, schwere, beschreiben, kat in regeln:
         for tag, gruppe in sub.groupby(sub.zeit.dt.date):
             spans = zeitbereiche(gruppe.zeit, r, 0)
             # Treffer desselben Tages mit kleinem Abstand zu einem Merkmal zusammenfassen
@@ -150,11 +172,9 @@ def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]
                 else: gruppen.append([(a, b)])
             # Bandbreitenabweichung betrifft nur das breite Messfenster um 77,5 kHz (nicht die Amateurfunkbänder);
             # Gerätefehler und Sender aus bleiben ohne Frequenzbereich (betreffen die Messung als Ganzes)
-            kz = ({"von_mhz": FENSTER_BREIT_MHZ[0], "bis_mhz": FENSTER_BREIT_MHZ[1]}
-                  if kat == "DCF77_BANDBREITENABWEICHUNG" else {})
-            for g in gruppen:
-                zeiten = ", ".join(f"{_hm(a)}–{_hm(b)}" for a, b in g)
-                out.append(Merkmal(typ, schwere, f"{text} ({zeiten} UTC)", g, kategorie=kat, kennzahlen=dict(kz)))
+            fest = ({"von_mhz": FENSTER_BREIT_MHZ[0], "bis_mhz": FENSTER_BREIT_MHZ[1]}
+                    if kat == "DCF77_BANDBREITENABWEICHUNG" else {})
+            out += [Merkmal(typ, schwere, spans=g, kategorie=kat, **fest, **beschreiben(g)) for g in gruppen]
     return out
 
 
@@ -166,7 +186,7 @@ def versatz_mstart(meta: list[dict]) -> list[Merkmal]:
     if werte.nunique() <= 1:
         return []
     spruenge = werte[werte.diff().fillna(0) != 0]
-    return [Merkmal("Zeitversatz", "warnung", f"Versatz M_Start springt auf {int(v)} min", [(t, t)], kategorie="ZEITVERSATZ_MSTART")
+    return [Merkmal("Zeitversatz", "warnung", spans=[(t, t)], kategorie="ZEITVERSATZ_MSTART", **texte.zeitversatz(v))
             for t, v in spruenge.items()]
 
 
@@ -176,16 +196,15 @@ def kalibrier_gegenprobe(csv_werte: np.ndarray, db_werte: np.ndarray, tag: dt.da
     if d <= cfg["findings"]["calibration_tolerance_db"]:
         return []
     start = dt.datetime.combine(tag, dt.time(), dt.timezone.utc)
-    return [Merkmal("Kalibrierung", "fehler", f"CSV und Datenbank weichen um bis zu {d:.2f} dB ab",
-                    [(start, start + dt.timedelta(days=1))], kategorie="KALIBRIERABWEICHUNG")]
+    return [Merkmal("Kalibrierung", "fehler", spans=[(start, start + dt.timedelta(days=1))], kategorie="KALIBRIERABWEICHUNG",
+                    **texte.kalibrierung(d))]
 
 
 def standort_default(ist_default: bool, standort: dict, von: dt.datetime, bis: dt.datetime) -> list[Merkmal]:
     if not ist_default:
         return []
-    return [Merkmal("Standort unbekannt", "warnung",
-                    f"Keine Standortdaten – Sonnenstand und Wetter für Ersatzstandort {standort['name']}", [(von, bis)],
-                    kategorie="STANDORT_UNBEKANNT")]
+    return [Merkmal("Standort unbekannt", "warnung", spans=[(von, bis)], kategorie="STANDORT_UNBEKANNT",
+                    **texte.standort_unbekannt(standort["name"]))]
 
 
 def nummerieren(merkmale: list[Merkmal]) -> list[Merkmal]:
