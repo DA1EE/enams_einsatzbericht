@@ -47,7 +47,7 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 from scipy.stats import binom
 from .. import merkmale as mm
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 from .aenderung import bereiche_zusammenfuehren
 
 STANDARD = {"floor_khz": 10.0, "threshold_db": 10.0, "min_measurements": 3, "max_fraction": 0.8, "min_sync": 0.6,
@@ -352,7 +352,7 @@ def _beschreibung(linien: list[dict], spans: list[tuple], deutung: str, nachweis
         + [mm.punkt(f"{k}:", *v) for k, v in in_baendern.items()]
 
 
-@helfer("linien", "0.3.0", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
+@helfer("linien", "0.3.1", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
         "ihr Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden",
         ("OBERWELLEN_TAKTFREQUENZ",))
 def pruefe(k, **parameter):
@@ -360,8 +360,11 @@ def pruefe(k, **parameter):
     schritt = dt.timedelta(minutes=k.raster_min)
     lf = bereiche_zusammenfuehren(getattr(k, "lf", []))
     if not lf:
-        return []
+        raise NichtPruefbar("keine Spektren im Langwellenbereich (66–200 kHz)")
     f, werte, bw, zeiten = (lf[0][x] for x in ("f", "werte", "bw", "zeiten"))
+    gemessen = int(np.isfinite(werte).any(axis=0).sum())
+    if gemessen < p["min_measurements"]:
+        raise NichtPruefbar(zu_wenige("Messungen im Langwellenbereich", gemessen, p["min_measurements"]))
     baender = bereiche_zusammenfuehren(k.spektren) if k.spektren else []
     gruppen = []
     for g in gruppiere(geschaltete_linien(f, werte, zeiten, schritt, p), p):

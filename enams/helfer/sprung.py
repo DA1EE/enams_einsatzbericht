@@ -37,7 +37,7 @@ import datetime as dt
 import numpy as np
 from .. import merkmale as mm
 from ..zeitreihen import bandpegel, basislinie, nanmedian, slot, z
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 from .aenderung import nachbarreihe
 
 STANDARD = {"threshold_db": 3.0, "min_hours": 24, "min_fraction_days": 0.8, "max_jumps": 3, "max_depth": 3,
@@ -93,10 +93,9 @@ def pruefe_stufe(zeiten: list, pegel: np.ndarray, i: int, raster_min: int, p: di
     if anteil < p["min_fraction_days"]:
         return None
     daneben = stufe_daneben(zeiten, neben, i, raster_min)
-    if daneben is not None and daneben * np.sign(stufe) < p["beside_min_fraction"] * abs(stufe):
-        return None                                                 # Funkbetrieb im Band
     return {"stufe_db": round(stufe, 1), "anteil_tage": round(anteil, 2), "tage_danach": len(je_tag),
-            "daneben_db": None if daneben is None else round(daneben, 1)}
+            "daneben_db": None if daneben is None else round(daneben, 1),
+            "nur_im_band": daneben is not None and bool(daneben * np.sign(stufe) < p["beside_min_fraction"] * abs(stufe))}
 
 
 def anhaltend(auf_seite: np.ndarray, n_min: int) -> int:
@@ -136,13 +135,14 @@ def zeitbereich(res: np.ndarray, zeiten: list, s: dict, grenze: int, n_rueck: in
             "aktiv": [(zeiten[v], zeiten[w - 1]) for v, w in aktiv if w > v]}
 
 
-def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.ndarray | None = None) -> list[dict]:
-    """Lasting steps of the level of one band; neben: noise below and above the band at the same times, (2, n)."""
+def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.ndarray | None = None) -> tuple[list[dict], list[dict]]:
+    """Lasting steps of the level of one band and those rejected only because the noise beside the band stays the same (radio
+    operation in the band, Schritt 4a); neben: noise below and above the band at the same times, (2, n)."""
     n_min = int(p["min_hours"] * 60 / raster_min)
     ok = ~np.isnan(pegel)
     zs, ps, nb = [t for t, o in zip(zeiten, ok) if o], pegel[ok], None if neben is None else neben[:, ok]
     if ps.size < 2 * n_min:
-        return []
+        return [], []
     res = ps - tagesform(zs, ps, raster_min)
     punkte: list[int] = []
     offen = [(0, ps.size, 0)]
@@ -155,7 +155,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.
         offen += [(a, a + k[0], tiefe + 1), (a + k[0], b, tiefe + 1)]
     punkte.sort()
     grenzen = [0, *punkte, ps.size]
-    out, zuletzt = [], 0                                            # zuletzt: letzte bestätigte Stufe oder Rückkehr
+    out, verworfen, zuletzt = [], [], 0                                      # zuletzt: letzte bestätigte Stufe oder Rückkehr
     n_rueck = int(p["min_return_hours"] * 60 / raster_min)
     for n, i in enumerate(punkte, start=1):
         a, b = grenzen[n - 1], grenzen[n + 1]
@@ -169,22 +169,33 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.
         danach = anhaltend((res[i:e] > mitte) == steigt, n_min)
         if min(davor, danach) < n_min:                              # ein Pegel hält zu kurz an: Ereignis
             continue
+        if s["nur_im_band"]:
+            verworfen.append({**s, "zeitpunkt": zs[i]})
+            continue
         out.append({**s, "zeitpunkt": zs[i], "index": i, "mitte": mitte, "davor": davor})
         zuletzt = e or i
     out = sorted(sorted(out, key=lambda x: -abs(x["stufe_db"]))[:p["max_jumps"]], key=lambda x: x["zeitpunkt"])
     for x, folgende in zip(out, [*out[1:], None]):            # gilt bis zur Rückkehr bzw. nächsten bestätigten Stufe
         x.update(zeitbereich(res, zs, x, folgende["index"] if folgende else ps.size, n_rueck, n_min))
-    return out
+    return out, verworfen
 
 
-@helfer("sprung", "0.4.0", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
+@helfer("sprung", "0.4.1", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
         ("PEGELSPRUNG_DAUERHAFT",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("sprung", {}).items() if x in STANDARD}, **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)
-    out = []
-    for r in bandpegel(k.spektren, k.cfg):
-        for s in stufen(r.zeiten, r.pegel, k.raster_min, p, nachbarreihe(k.nachbarn, r.lo_hz, r.hi_hz, r.zeiten)):
+    out, reihen = [], bandpegel(k.spektren, k.cfg)
+    stunden = max((int((~np.isnan(r.pegel)).sum()) for r in reihen), default=0) * k.raster_min / 60
+    if stunden < 2 * p["min_hours"]:
+        raise NichtPruefbar(zu_wenige("Messwerte für", f"{int(stunden)} h", f"{2 * p['min_hours']} h"))
+    for r in reihen:
+        bestaetigt, verworfen = stufen(r.zeiten, r.pegel, k.raster_min, p, nachbarreihe(k.nachbarn, r.lo_hz, r.hi_hz, r.zeiten))
+        for s in verworfen:
+            k.verworfen.setdefault("PEGELSPRUNG_DAUERHAFT", []).append({
+                "zeitpunkt": s["zeitpunkt"].isoformat(), **r.kennzahlen, "stufe_db": s["stufe_db"], "daneben_db": s["daneben_db"],
+                "grund": mm.NUR_IM_BAND})
+        for s in bestaetigt:
             t = s["zeitpunkt"]
             richtung = "steigt" if s["stufe_db"] > 0 else "sinkt"
             bis = "bis zum Ende des Zeitraums" if s["bis_ende"] else f"bis {s['bis']:%d.%m. %H:%M} UTC" + (

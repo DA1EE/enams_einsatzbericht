@@ -172,6 +172,11 @@ class Uebersicht:
     alle_werte: np.ndarray
     rundfunk: np.ndarray          # Maske über alle_f_hz: Block liegt in einem Rundfunkband
 
+    @property
+    def gemessen(self) -> list[dt.datetime]:
+        """Times with values; measurements during own radio operation are masked and have none."""
+        return [t for t, da in zip(self.zeiten, np.isfinite(self.werte).any(axis=0)) if da]
+
 
 def uebersicht(spektren: list, ab_khz: float = 1500.0, rundfunk_khz=None) -> Uebersicht | None:
     """Verdichtete Spektren je Tag zu einer Matrix verbinden. Ausgeblendet werden Blöcke unter ab_khz und in

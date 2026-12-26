@@ -40,12 +40,13 @@
     "unvollstaendige_tage": []
   },
   "nicht_geprueft": {
-    "WOCHENMUSTER": "zu kurzer Zeitraum: Wochen mit Werktagen und Wochenende 1, nötig 2",
-    "ZEITVERSATZ_MSTART": "keine Zeitangaben aus der Gerätedatenbank",
+    "EINGRIFF_WIRKUNG": "keine Eingriffe außer eigenem Funkbetrieb protokolliert",
     "KALIBRIERABWEICHUNG": "keine Vergleichswerte aus der Gerätedatenbank zu Tagesdateien des Geräts",
     "WETTERBEZUG": "keine Wetterdaten",
-    "EINGRIFF_WIRKUNG": "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
+    "WOCHENMUSTER": "zu kurzer Zeitraum: Wochen mit Werktagen und Wochenende 1, nötig 2",
+    "ZEITVERSATZ_MSTART": "keine Zeitangaben aus der Gerätedatenbank"
   },
+  "verworfen": {},
   "zeitbezug": {},
   "pegelvergleich": {
     "messbar": [],

@@ -41,7 +41,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].kennzahlen["von_mhz"] == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.3"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.4"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -553,9 +553,9 @@ def test_kommandozeile_json():
     r = subprocess.run([sys.executable, "-m", "enams.helfer", "luecken", "--day-zips", str(TESTDATEN),
                         "--from", "2026-11-23", "--to", "2026-11-29", "--json"], cwd=WURZEL, capture_output=True, text=True, check=True)
     d = json.loads(r.stdout)
-    assert d["helfer"] == "luecken" and d["version"] == "0.1.2" and len(d["eingaben"]) == 7
+    assert d["helfer"] == "luecken" and d["version"] == "0.1.3" and len(d["eingaben"]) == 7
     assert [f["kategorie"] for f in d["merkmale"]] == ["SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN", "KEINE_MESSDATEN"]
-    assert all(f["helfer_version"] == "0.1.2" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])
+    assert all(f["helfer_version"] == "0.1.3" and len(x["sha256"]) == 64 for f in d["merkmale"] for x in d["eingaben"])
 
 
 def _kamm_breitbandig(von_hz, bis_hz, abstand_hz, linien_von_hz, linien_bis_hz, seed):

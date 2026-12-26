@@ -111,7 +111,8 @@ def pruefe_katalog(katalog: dict[str, Kategorie]) -> list[str]:
 
 
 def erkenne(katalog: dict[str, Kategorie], kontext) -> list:
-    """Alle umgesetzten Erkennungsfunktionen ausführen; Merkmale tragen ihre Kategorie."""
+    """Alle umgesetzten Erkennungsfunktionen ausführen; Merkmale tragen ihre Kategorie. Welche Kategorien nicht prüfbar
+    waren, steht danach mit Grund in kontext.nicht_geprueft."""
     from . import erkenner as _  # noqa: F401
     from .merkmale import nummerieren
     alle = []
@@ -286,7 +287,7 @@ def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Co
 
 def ki_ohne_befund(katalog: dict[str, Kategorie], merkmale: list, ohne: set[str] = frozenset()) -> list[dict]:
     """Negative Ergebnisse: umgesetzte Kategorien, deren Erkennung gelaufen ist und kein Merkmal geliefert hat.
-    ohne: Kategorien, die nicht prüfbar waren (erkenner.nicht_pruefbar); sie stehen in ki_nicht_geprueft."""
+    ohne: Kategorien, die nicht prüfbar waren (Kontext.nicht_geprueft); sie stehen in ki_nicht_geprueft."""
     from . import erkenner as _  # noqa: F401
     from .helfer import alle
     helfer = alle()

@@ -298,7 +298,6 @@
   "wochengang": {
     "threshold_db": 3.0,
     "min_workdays": 3,
-    "min_weekend_days": 1,
     "min_weekends": 2,
     "hours": [6, 18],
     "min_fraction": 0.7,

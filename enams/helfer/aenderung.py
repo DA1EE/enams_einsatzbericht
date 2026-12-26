@@ -35,7 +35,7 @@ Verfahren je Frequenzbereich (z. B. Band):
    (Amateurfunkverkehr, ein breites Signal) nicht. Je Messung und Seite zählt der Median über Blöcke von
    beside_block_khz, je Block das untere Quartil der Bins (nachbarpegel). Die Änderung während des Ereignisses, gemittelt
    über beide Seiten, muss in mindestens einem Bereich beside_min_fraction des Anstiegs erreichen. Ohne Daten neben dem
-   Band entfällt die Prüfung.
+   Band entfällt die Prüfung. Was hier wegfällt, steht in kontext.verworfen und damit im Protokoll des Berichts (ab 0.4.2).
 5. Differenzspektrum je Bereich (Ereignis minus Zustand davor und danach): enthält es eine deutliche Periode
    (Maximum der Autokorrelation ≥ min_periode_r über mindestens 8 Perioden, das sich ab 0.4.0 um mindestens
    min_period_prominence von seiner Umgebung abhebt; der abfallende Rand bei kleinen Abständen zählt nicht), steckt im Breitbandstörer ein Kammspektrum;
@@ -47,7 +47,7 @@ import numpy as np
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks
 from .. import merkmale as mm
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"threshold_db": 3.0, "window": 3, "min_steepness": 0.4, "return_db": 1.5, "return_fraction": 0.3,
             "min_measurements": 3, "max_duration_h": 24.0, "min_plateau": 0.8, "tolerance_steps": 2, "open_floor_quantile": 0.1, "min_period_r": 0.4, "min_period_prominence": 0.2,
@@ -180,6 +180,15 @@ def abschnitt(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, i: int) ->
     while e < len(pegel) and not np.isnan(pegel[e]) and zeiten[e] - zeiten[e - 1] <= 1.5 * schritt:
         e += 1
     return a, e
+
+
+def laengster_abschnitt(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta) -> int:
+    """Largest number of consecutive measurements with a level; an edge needs window of them on both sides."""
+    laengster = n = 0
+    for i in range(len(pegel)):
+        n = 0 if np.isnan(pegel[i]) else n + 1 if n and zeiten[i] - zeiten[i - 1] <= 1.5 * schritt else 1
+        laengster = max(laengster, n)
+    return laengster
 
 
 def _plateau_ok(innen: np.ndarray, basis: float, p: dict) -> tuple[bool, float]:
@@ -329,15 +338,16 @@ def gemeinsamer_grund(gruende: list[str]) -> str:
     return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
 
 
-@helfer("aenderung", "0.4.1", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.4.2", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",))
 def pruefe(k, **parameter):
     p = {**parameter_aus(k.cfg), **parameter}
     schritt = dt.timedelta(minutes=k.raster_min)
-    roh = []                                                                    # Ereignisse je Bereich
+    roh, laengster = [], 0                                                      # Ereignisse je Bereich
     for b in bereiche_zusammenfuehren(k.spektren):
         with np.errstate(all="ignore"):
             pegel = np.array([np.nanmedian(c) if np.isfinite(c).any() else np.nan for c in b["werte"].T])
+        laengster = max(laengster, laengster_abschnitt(pegel, b["zeiten"], schritt))
         daneben = nachbarreihe(k.nachbarn, b["f"][0], b["f"][-1], b["zeiten"])
         for e in ereignisse(pegel, b["zeiten"], schritt, p):
             w, n = p["window"], len(b["zeiten"])
@@ -356,6 +366,8 @@ def pruefe(k, **parameter):
             roh.append({**e, "grund": grund, "von": b["zeiten"][e["beginn"]], "bis": bis, "ende_offen": ende_offen, "beginn_offen": beginn_offen,
                         "f_lo": float(b["f"][0]), "f_hi": float(b["f"][-1]), "periode": per,
                         "daneben_db": anstieg_daneben(daneben, drin, davor + danach)})
+    if laengster < 2 * p["window"]:
+        raise NichtPruefbar(zu_wenige("Messungen ohne Lücke hintereinander", laengster, 2 * p["window"]))
     tol = p["tolerance_steps"] * schritt
     gruppen: list[list[dict]] = []                                              # gleiche Schaltzeiten -> ein Merkmal
     for e in sorted(roh, key=lambda x: x["von"]):
@@ -367,13 +379,15 @@ def pruefe(k, **parameter):
             gruppen.append([e])
     out = []
     for g in gruppen:
-        if all(e["daneben_db"] is not None and e["daneben_db"] < p["beside_min_fraction"] * e["anstieg_db"] for e in g):
-            continue                                                            # Signale im Band, kein Breitbandstörer
         von, bis = min(e["von"] for e in g), max(e["bis"] for e in g)
         g.sort(key=lambda e: e["f_lo"])
         bereiche = [{"von_mhz": round(e["f_lo"] / 1e6, 3), "bis_mhz": round(e["f_hi"] / 1e6, 3), "anstieg_db": round(e["anstieg_db"], 1),
                      **({"daneben_db": round(e["daneben_db"], 1)} if e["daneben_db"] is not None else {}),
                      **({"periode_khz": round(e["periode"][0], 2), "periode_r": round(e["periode"][1], 2)} if e["periode"] else {})} for e in g]
+        if all(e["daneben_db"] is not None and e["daneben_db"] < p["beside_min_fraction"] * e["anstieg_db"] for e in g):
+            k.verworfen.setdefault("GESCHALTETER_BREITBANDSTOERER", []).append(
+                {"von": von.isoformat(), "bis": bis.isoformat(), "bereiche": bereiche, "grund": mm.NUR_IM_BAND})
+            continue                                                            # Signale im Band, kein Breitbandstörer
         perioden = [b for b in bereiche if "periode_khz" in b]
         kz = {"bereiche": bereiche, "anstieg_max_db": max(b["anstieg_db"] for b in bereiche),
               "von_mhz": bereiche[0]["von_mhz"], "bis_mhz": max(b["bis_mhz"] for b in bereiche),

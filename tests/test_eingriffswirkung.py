@@ -4,7 +4,7 @@ import copy, datetime as dt, html, json, re, statistics, zipfile
 import numpy as np
 import pandas as pd
 import pytest
-from enams.erkenner import Kontext, nicht_pruefbar
+from enams.erkenner import Kontext
 from enams.helfer import eingriffe
 from enams.modell import Spektren
 from enams.protokoll import Eingriff, erfasse, kennzeichnen, oeffne
@@ -75,10 +75,17 @@ def test_nicht_messbar_ist_nicht_geprueft(cfg):
     """No finding is only a result if at least one intervention could be measured in at least one band."""
     pegel = {"80 m": _stufe(_t(24), 10, 10)}
     ausserhalb = _e(ZEITEN[-1] + 60 * MIN)
-    assert nicht_pruefbar(_kontext(cfg, pegel, ausserhalb))["EINGRIFF_WIRKUNG"] == "zu wenige Messungen vor und nach den Eingriffen"
-    assert "EINGRIFF_WIRKUNG" not in nicht_pruefbar(_kontext(cfg, pegel, _e(_t(24, 12)), ausserhalb))
+
+    def grund(k):
+        assert eingriffe.pruefe(k) == []
+        return k.nicht_geprueft.get("EINGRIFF_WIRKUNG")
+    zu_wenige = "zu wenige Messungen vor und nach den Eingriffen"
+    assert grund(_kontext(cfg, pegel, ausserhalb)) == zu_wenige
+    assert grund(_kontext(cfg, pegel, _e(_t(24, 12)), ausserhalb)) is None
     kurz = slice(6)                                                                 # one hour: nothing left to compare with
-    assert "EINGRIFF_WIRKUNG" in nicht_pruefbar(_kontext(cfg, {"80 m": np.zeros(6)}, _e(ZEITEN[3]), zeiten=ZEITEN[kurz]))
+    assert grund(_kontext(cfg, {"80 m": np.zeros(6)}, _e(ZEITEN[3]), zeiten=ZEITEN[kurz])) == zu_wenige
+    ohne = "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
+    assert grund(_kontext(cfg, pegel)) == grund(_kontext(cfg, pegel, _e(_t(24, 12), funkbetrieb=True))) == ohne
 
 
 # ---------- chance ----------

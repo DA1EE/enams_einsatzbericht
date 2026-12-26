@@ -89,7 +89,7 @@ import numpy as np
 from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.stats import binom
 from .. import merkmale as mm
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 
 def _z(x: float, n: int) -> str:
     return f"{x:.{n}f}".replace(".", ",")
@@ -693,16 +693,25 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.3", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.4", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"))
 def pruefe(k, **parameter):
     cfg = k.cfg.get("raster", {})
     p = {**STANDARD, **{x: y for x, y in cfg.items() if x in STANDARD}, **parameter}
     bekannte = cfg.get("known", [])
     schritt = dt.timedelta(minutes=k.raster_min)
+    k.raster_kaemme = gefunden = []
+    zeiten = set(k.vorhanden) if k.tageszips else {t for sp in k.spektren for t in sp.zeiten_utc}
+    messungen = len(zeiten - k.gesperrt)
+    if not messungen:
+        raise NichtPruefbar("keine Messungen")
+    if messungen < p["min_measurements"]:
+        k.nicht_geprueft["RASTERSTOERER"] = zu_wenige("Messungen", messungen, p["min_measurements"])
+    if not bekannte:
+        k.nicht_geprueft["RUNDFUNK_RASTER"] = "keine bekannten Raster in der Konfiguration (raster.known)"
     treffer = _alle_treffer(k, p, bekannte)
     baender = k.cfg.get("bands_khz")
-    out, gefunden = [], []
+    out = []
     for schluessel, g in gruppiere(treffer, p["tolerance_spacing"], int(p.get("max_divisor") or 1),
                                    (p.get("max_gap_khz") or 0.0) / 1e3):
         g = _je_messung(g)
@@ -791,5 +800,4 @@ def pruefe(k, **parameter):
                                   f"Linien im Abstand {abstand}, {kz['zaehne_median']}{breit} Linien, {bereich}, "
                                   f"{_z(kz['anhebung_db'], 1)} dB über Rauschboden ({umfang}{teils}){wo}{'; ' + passt if passt else ''}",
                                   spans, kategorie="RASTERSTOERER", kennzahlen=kz, gliederung=gliederung))
-    k.raster_kaemme = gefunden
     return out

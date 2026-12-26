@@ -20,7 +20,7 @@ import math
 import numpy as np
 from .. import merkmale as mm
 from ..zeitreihen import ganze_tage, nanmedian, tagesbereiche, uebersicht, z
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"start_khz": 1500.0, "edge_db": 5.0, "window_blocks": 3, "min_steepness": 0.5, "min_fraction_days": 0.5,
             "notch_db": 3.0, "plateau_min_mhz": 1.0, "notch_neighborhood_khz": 300.0, "min_notches": 2}
@@ -60,20 +60,20 @@ def notch(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, lo: float, hi: flo
     return float(min(nanmedian(w[links]) - m, nanmedian(w[rechts]) - m))
 
 
-@helfer("kanten", "0.2.0", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
+@helfer("kanten", "0.2.1", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
         ("PLATEAU_KANTEN",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("kanten", {}).items() if x in STANDARD}, **parameter}
     u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], k.cfg.get("broadcast_khz"))
     if u is None or u.alle_f_hz.size < 4 * p["window_blocks"]:
-        return []
+        raise NichtPruefbar(f"zu wenige Frequenzen über {z(p['start_khz'] / 1e3)} MHz")
     f, gesperrt = u.alle_f_hz, u.rundfunk.copy()
     gesperrt[1:] |= u.rundfunk[:-1]                              # Rand eines Rundfunkbands
     gesperrt[:-1] |= u.rundfunk[1:]
-    tage, uebrige = ganze_tage(u.zeiten, k.raster_min)
+    tage, uebrige = ganze_tage(u.gemessen, k.raster_min)
+    if not tage:
+        raise NichtPruefbar(zu_wenige("Tage mit genug Messwerten", 0, 1))
     spektren = {d: nanmedian(u.alle_werte[:, np.array([t.date() == d for t in u.zeiten])], 1) for d in tage}
-    if not spektren:
-        return []
     n_min = max(1, math.ceil(p["min_fraction_days"] * len(spektren)))
 
     notches = []

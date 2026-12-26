@@ -171,19 +171,17 @@ def test_ungueltige_messungen_mit_funkbetrieb():
 
 def test_helfer_eingriffe_bewertet_funkbetrieb_nicht():
     """Ein Funkbetrieb ist keine Störquelle: keine Merkmale Wirkung Eingriff, auch bei deutlicher Pegeländerung."""
+    from enams.erkenner import Kontext
     from enams.helfer import eingriffe
     from enams.modell import Spektren
     zeiten = [t(14, 9) + dt.timedelta(minutes=10 * i) for i in range(12)]
     werte = np.array([[10.0] * 6 + [30.0] * 6])
     sp = Spektren(332, "RMS", np.array([7.1e6]), zeiten, werte, 305.0, "csv")
 
-    class K:
-        cfg = {}
-        spektren = [sp]
-    K.eingriffe = [_e(t(14, 10), "eingeschaltet", buchstabe="a")]
-    assert eingriffe.pruefe(K) == []
-    K.eingriffe = [_e(t(14, 10), "eingeschaltet", geraet="Wallbox", funk=False, buchstabe="a")]
-    assert len(eingriffe.pruefe(K)) == 1
+    k = Kontext(cfg={}, tage=[t(14, 9).date()], raster_min=10, spektren=[sp], eingriffe=[_e(t(14, 10), "eingeschaltet", buchstabe="a")])
+    assert eingriffe.pruefe(k) == []
+    k.eingriffe = [_e(t(14, 10), "eingeschaltet", geraet="Wallbox", funk=False, buchstabe="a")]
+    assert len(eingriffe.pruefe(k)) == 1
 
 
 def test_schaltfenster_ohne_funkbetrieb():

@@ -316,6 +316,8 @@
     {% for f in merkmale if f.schwere in ("fehler", "warnung") and not f.nur_anhang %}<li{% if f.amateurfunk == false %} class="grau"{% endif %}>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
     {% if geraet.status != "ok" %}<li data-herkunft="system">Umgebungsdaten, Kalibrierstatus und Gerätesoftware: {{ geraet.grund }}.</li>{% endif %}
     {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
+    {% if nicht_geprueft %}<li data-herkunft="system">Nicht geprüft, weil die Daten dafür nicht reichen: {{ nicht_geprueft | sum(attribute="titel", start=[]) | sort | join(", ") }}
+      (<a href="#nicht-geprueft">Gründe in Abschnitt 7.1</a>).</li>{% endif %}
   </ul>
   <h2>Interpretation</h2>
   {% if ki.verfuegbar %}
@@ -626,6 +628,16 @@
   <p data-herkunft="messung">{% for k in nur_im_anhang %}{{ k.anzahl }} {{ "Merkmal" if k.anzahl == 1 else "Merkmale" }} der Kategorie
     „{{ k.titel }}“{% if not loop.last %}, {% endif %}{% endfor %} {{ "ist" if nur_im_anhang | length == 1 and nur_im_anhang[0].anzahl == 1 else "sind" }}
     hier nicht einzeln aufgeführt; sie stehen in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>.</p>
+  {% endif %}
+
+  {% if nicht_geprueft %}
+  <h3 id="nicht-geprueft">Nicht geprüfte Kategorien</h3>
+  <p data-herkunft="system">Für diese Kategorien reichen die Daten des Zeitraums in keinem Band. Dass Merkmale dazu fehlen, ist
+    deshalb kein Ergebnis.</p>
+  <table data-herkunft="system">
+    <tr><th>Kategorien</th><th>Grund</th></tr>
+    {% for x in nicht_geprueft %}<tr><td>{{ x.titel | join(", ") }}</td><td>{{ x.grund }}</td></tr>{% endfor %}
+  </table>
   {% endif %}
 
   <h2 id="verworfen">7.2 Ungültige Messungen</h2>

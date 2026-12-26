@@ -59,7 +59,6 @@ def _pruefe(cfg, ordner, probe):
 
 
 def test_gegenprobe_uebereinstimmung(tmp_path, cfg, monkeypatch):
-    from enams.erkenner import nicht_pruefbar
     m = _messungen(n=144)
     _geraetedatei(tmp_path, m, 138)
     conn = Verbindung(m)
@@ -70,7 +69,7 @@ def test_gegenprobe_uebereinstimmung(tmp_path, cfg, monkeypatch):
     assert len(conn.einzeln) == 1 and conn.geschlossen
     versatz, kalibrierung, k = _pruefe(cfg, tmp_path, probe)
     assert versatz == [] and kalibrierung == []
-    assert not {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG"} & set(nicht_pruefbar(k))      # geprüft, kein Befund
+    assert not k.nicht_geprueft                                               # geprüft, kein Befund
 
 
 def test_gegenprobe_findet_abweichung_und_sprung(tmp_path, cfg, monkeypatch):
@@ -84,7 +83,6 @@ def test_gegenprobe_findet_abweichung_und_sprung(tmp_path, cfg, monkeypatch):
 
 def test_gegenprobe_nicht_gegen_selbst_erzeugte_tagesdatei(tmp_path, cfg, monkeypatch):
     """Eine aus der Datenbank erzeugte Tagesdatei stimmt immer mit ihr überein; der Vergleich sagt nichts aus."""
-    from enams.erkenner import nicht_pruefbar
     from enams.quellen.tagesdateien import schreibe_tageszip
     m = _messungen(n=144)
     schreibe_tageszip(tmp_path / f"332_{TAG}.zip", 332, TAG, m, dt.datetime(2026, 12, 5, tzinfo=UTC), "ENAMS-Auswertung x")
@@ -92,7 +90,7 @@ def test_gegenprobe_nicht_gegen_selbst_erzeugte_tagesdatei(tmp_path, cfg, monkey
     probe = _gegenprobe(monkeypatch, cfg, tmp_path, conn)
     assert probe["stichproben"] == {} and conn.einzeln == [] and len(probe["zeitversatz"]) == 144
     _, _, k = _pruefe(cfg, tmp_path, probe)
-    assert "KALIBRIERABWEICHUNG" in nicht_pruefbar(k) and "ZEITVERSATZ_MSTART" not in nicht_pruefbar(k)
+    assert k.nicht_geprueft.keys() == {"KALIBRIERABWEICHUNG"}
 
 
 def test_gegenprobe_nur_im_einsatz(tmp_path, cfg, monkeypatch):
@@ -126,16 +124,17 @@ def test_stichproben_verteilt():
 
 def test_nicht_pruefbar_ist_kein_negatives_ergebnis(cfg):
     from conftest import WURZEL
-    from enams.erkenner import Kontext, nicht_pruefbar
+    from enams.erkenner import Kontext
     from enams.protokoll import Eingriff
-    from enams.wissen import ki_nicht_geprueft, ki_ohne_befund, lade_katalog
+    from enams.wissen import erkenne, ki_nicht_geprueft, ki_ohne_befund, lade_katalog
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
     funk = Eingriff(332, dt.datetime(2026, 12, 1, tzinfo=UTC), "eingeschaltet", "Funk", funkbetrieb=True)
     k = Kontext(cfg=cfg, tage=[TAG], raster_min=10, eingriffe=[funk])
-    gruende = nicht_pruefbar(k)
+    merkmale, gruende = erkenne(katalog, k), k.nicht_geprueft
+    assert {f.kategorie for f in merkmale} == {"KEINE_MESSDATEN"} and {"BREITBAND_EREIGNIS", "PLATEAU_KANTEN", "RASTERSTOERER"} <= set(gruende)
     assert {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG", "WETTERBEZUG", "EINGRIFF_WIRKUNG"} <= set(gruende)
-    ohne = {o["kategorie"] for o in ki_ohne_befund(katalog, [], set(gruende))}
-    assert ohne and not ohne & set(gruende)
+    ohne = {o["kategorie"] for o in ki_ohne_befund(katalog, merkmale, set(gruende))}
+    assert ohne == {"STANDORT_UNBEKANNT"}                                     # needs no measurements
     liste = ki_nicht_geprueft(katalog, gruende)
     assert {x["kategorie"] for x in liste} == set(gruende) and all(x["titel"] and x["grund"] for x in liste)
 
@@ -168,8 +167,10 @@ def test_bericht_mit_gegenprobe(tmp_path, cfg, ohne_diagramme):
 def test_zu_kurzer_zeitraum_ist_nicht_pruefbar(cfg, tage, erwartet):
     """Je Prüfung die Mindestdauer: darunter nicht prüfbar, ab ihr geprüft (Montag, 2026-11-23, als erster Tag)."""
     from types import SimpleNamespace
-    from enams.erkenner import Kontext, nicht_pruefbar
+    from conftest import WURZEL
+    from enams.erkenner import Kontext
     from enams.modell import Spektren
+    from enams.wissen import erkenne, lade_katalog
     start = dt.datetime(2026, 11, 23, tzinfo=UTC)
     zeiten = [start + dt.timedelta(minutes=10 * i) for i in range(144 * tage)]
     rng = np.random.default_rng(1)
@@ -178,7 +179,6 @@ def test_zu_kurzer_zeitraum_ist_nicht_pruefbar(cfg, tage, erwartet):
                 "niederschlag": 0.0} for h in range(24 * tage)]
     k = Kontext(cfg=cfg, tage=[start.date() + dt.timedelta(days=i) for i in range(tage)], raster_min=10, spektren=[sp],
                 standort={"lat": 51.0, "lon": 10.0}, wetter=SimpleNamespace(stunden=stunden, stationen=[]))
-    gruende = nicht_pruefbar(k)
-    ohne_datenbank = {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG", "EINGRIFF_WIRKUNG"}
-    assert set(gruende) - ohne_datenbank == erwartet
-    assert all(gruende[s].startswith("zu kurzer Zeitraum") for s in erwartet)
+    erkenne(lade_katalog(WURZEL / cfg["knowledge"]["catalog"]), k)
+    assert {s for s, grund in k.nicht_geprueft.items() if grund.startswith("zu kurzer Zeitraum")} == erwartet
+    assert not {"GESCHALTETER_BREITBANDSTOERER", "RASTERSTOERER"} & set(k.nicht_geprueft)

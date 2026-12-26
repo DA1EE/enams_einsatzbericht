@@ -94,7 +94,7 @@ UMBENANNT = {
     "min_paare": "min_pairs", "min_periode_r": "min_period_r", "min_r_einstrahlung": "min_r_irradiance",
     "min_r_sonne": "min_r_sun", "min_regenstunden": "min_rain_hours", "min_rueckkehr_stunden": "min_return_hours",
     "min_steilheit": "min_steepness", "min_stunden": "min_hours", "min_tage": "min_days",
-    "min_werktage": "min_workdays", "min_wochenenden": "min_weekends", "min_wochenendtage": "min_weekend_days",
+    "min_werktage": "min_workdays", "min_wochenenden": "min_weekends",
     "min_zaehne": "min_teeth", "modell": "model", "modelle": "models", "nachbarn": "neighbors",
     "nachlauf_min": "trailing_min", "neigung_min_niveau_db": "slope_min_level_db",
     "neigung_schwelle_db": "slope_threshold_db", "notch_umgebung_khz": "notch_neighborhood_khz",

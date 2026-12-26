@@ -35,7 +35,7 @@ from dataclasses import dataclass
 import numpy as np
 from .. import merkmale as mm
 from ..zeitreihen import Bandreihe, bandpegel, nanmedian, z
-from . import helfer
+from . import NichtPruefbar, helfer
 
 STANDARD = {"window_min": 30, "threshold_db": 1.0, "min_measurements": 2,
             "max_chance_single": 0.025, "max_chance_pair": 0.001}
@@ -157,11 +157,16 @@ def pegelvergleich(k, **parameter) -> Pegelvergleich:
     return Pegelvergleich(vergleiche, grenzen, len(zufaellig) / max(len(geprueft), 1), p)
 
 
-@helfer("eingriffe", "0.5.0", "Pegel vor und nach jedem protokollierten Eingriff je Band, verglichen mit den Änderungen ohne "
+@helfer("eingriffe", "0.5.1", "Pegel vor und nach jedem protokollierten Eingriff je Band, verglichen mit den Änderungen ohne "
         "Eingriff, dazu Störer-Merkmale, die zeitgleich beginnen oder enden", ("EINGRIFF_WIRKUNG",))
 def pruefe(k, **parameter):
+    if all(e.funkbetrieb for e in k.eingriffe):
+        raise NichtPruefbar("keine Eingriffe außer eigenem Funkbetrieb protokolliert")
+    vergleiche = pegelvergleich(k, **parameter).vergleiche
+    if not vergleiche:
+        raise NichtPruefbar("zu wenige Messungen vor und nach den Eingriffen")
     out = []
-    for v in pegelvergleich(k, **parameter).vergleiche:
+    for v in vergleiche:
         if not v.auffaellig:
             continue
         e, t, d = v.vorgang.eingriff, v.vorgang.zeit, v.nachher_db - v.vorher_db

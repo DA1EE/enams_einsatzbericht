@@ -33,7 +33,7 @@ from numpy.lib.stride_tricks import sliding_window_view
 from .. import merkmale as mm
 from ..referenz import sonnenhoehe
 from ..zeitreihen import UTC, Bandreihe, bandpegel, mad, slot, z
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"factor": 2.5, "min_db": 1.0, "min_days": 3, "min_pairs": 36, "section_hours": 8, "section_factor": 3.0}
 RAUMWELLE_BIS_HZ = 10e6           # up to here the ionosphere carries noise from far away at night (no absorption as by day)
@@ -208,13 +208,13 @@ def _merkmal(wann: str, zeitbereich: tuple[dt.datetime, dt.datetime], baender: l
                                   *(mm.punkt(u) for u in ursachen)])
 
 
-@helfer("streuung", "0.3.0", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
+@helfer("streuung", "0.3.1", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
         "Uhrzeiten im Zeitraum", ("ERHOEHTE_STREUUNG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("streuung", {}).items() if x in STANDARD}, **parameter}
     je_tag: dict[tuple[dt.date, bool], list[tuple[dict, Zeitwert]]] = {}         # je Tag: auffällige Bänder (nur nachts: eigens)
-    teile = []
-    for r in bandpegel(k.spektren, k.cfg):
+    teile, reihen = [], bandpegel(k.spektren, k.cfg)
+    for r in reihen:
         ganze = [w for w in tageswerte(r.zeiten, r.pegel, k.raster_min, p["min_pairs"]) if _faellt_auf(w, p["factor"], p)]
         for w in ganze:
             je_tag.setdefault((w.tag, nur_nachts(r, w, k.raster_min, k.standort)), []).append((_band(r, w), w))
@@ -222,6 +222,10 @@ def pruefe(k, **parameter):
             wann = (f"am {w.beginn:%d.%m.} etwa von {w.beginn:%H:%M} bis {w.ende:%H:%M} UTC" if w.beginn.date() == w.ende.date()
                     else f"etwa vom {w.beginn:%d.%m. %H:%M} bis {w.ende:%d.%m. %H:%M} UTC")
             teile.append(_merkmal(wann, (w.beginn, w.ende), [_band(r, w)], True, nur_nachts(r, w, k.raster_min, k.standort)))
+    if not je_tag and not teile:
+        tage = max((vergleichstage(r.zeiten, r.pegel, k.raster_min, p) for r in reihen), default=0)
+        if tage < p["min_days"]:
+            raise NichtPruefbar(zu_wenige("Tage mit genug Messwerten zu denselben Uhrzeiten", tage, p["min_days"]))
     out = []
     for (d, nachts), eintraege in sorted(je_tag.items()):
         baender = sorted((b for b, _ in eintraege), key=lambda b: b["von_mhz"])

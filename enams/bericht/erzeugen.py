@@ -27,7 +27,6 @@ import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from .. import __version__, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
-from ..erkenner import nicht_pruefbar
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
@@ -295,6 +294,14 @@ def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None 
     return zeilen
 
 
+def _nicht_geprueft_zeilen(katalog: dict, gruende: dict[str, str]) -> list[dict]:
+    """Rows of the table of checks that were not possible (7.1): one per reason, with the titles of its categories."""
+    je_grund: dict[str, list[str]] = {}
+    for x in ki_nicht_geprueft(katalog, gruende):
+        je_grund.setdefault(x["grund"], []).append(x["titel"])
+    return [{"grund": grund, "titel": sorted(titel)} for grund, titel in sorted(je_grund.items(), key=lambda x: sorted(x[1]))]
+
+
 def _nur_im_anhang(merkmal_zeilen: list[dict]) -> list[dict]:
     """Je Kategorie aus NUR_IM_ANHANG mit Merkmalen: Titel und Zahl der Merkmale (Reihenfolge des ersten Merkmals)."""
     out: dict[str, dict] = {}
@@ -535,7 +542,8 @@ class Analyse:
     kz: object                                   # kennzahlen.Kennzahlen
     stoerbilder: list
     kennzeichen: list                            # Merkmale und Störbilder für die Diagramme (stoerbilder.fuer_diagramme)
-    nicht_geprueft: dict = field(default_factory=dict)   # Kategorie → Grund (erkenner.nicht_pruefbar)
+    nicht_geprueft: dict = field(default_factory=dict)   # Kategorie → Grund, von den Helfern gemeldet (helfer.NichtPruefbar)
+    verworfen: dict = field(default_factory=dict)        # Kategorie → von den Helfern verworfene Änderungen mit Grund
     zeitbezug: dict = field(default_factory=dict)        # Eingriff → zeitgleiche Störer-Merkmale (eingriffe.zeitbezug)
     pegelvergleich: Pegelvergleich | None = None         # Rauschpegel vor und nach jedem Eingriff, auch ohne Befund
 
@@ -558,8 +566,8 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None, gew
     kz.stoerbilder = len(stoerbilder)
     zeitgleich = zeitbezug(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, d.raster_min, cfg,
                            lambda f: sb_mod.ist_stoerer(f, katalog))
-    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder), nicht_pruefbar(k), zeitgleich,
-                   pegelvergleich(k))
+    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder),
+                   *(dict(sorted(x.items())) for x in (k.nicht_geprueft, k.verworfen)), zeitgleich, pegelvergleich(k))
 
 
 def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, katalog: dict, standort: dict, kp, cfg: dict,
@@ -700,7 +708,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                            "erwartet": sum(e["erwartet"] for e in kz.unvollstaendige_tage),
                            "laufend": any(e["laufend"] for e in kz.unvollstaendige_tage)},
         "raster_min": d.raster_min, "baender": baender,
-        "kz": kz, "merkmale": merkmal_zeilen, "nur_im_anhang": _nur_im_anhang(merkmal_zeilen), "bilder": bilder, "glossar": glossar,
+        "kz": kz, "merkmale": merkmal_zeilen, "nur_im_anhang": _nur_im_anhang(merkmal_zeilen),
+        "nicht_geprueft": _nicht_geprueft_zeilen(katalog, an.nicht_geprueft), "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen, "lange_aktive": _lange_aktive(stoerbild_zeilen),
         "stoerbild_uebersicht": _stoerbild_uebersicht(stoerbilder, katalog, d.baender),
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
@@ -795,7 +804,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "gewitter": {**gewitter_mod.protokoll(gewitter, gewitter_fehler),
                      **({"berichtsdatei": dateien["gewitter"].name} if "gewitter" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
-        "nicht_geprueft": an.nicht_geprueft, "eingriffe_zeitgleich": an.zeitbezug,
+        "nicht_geprueft": an.nicht_geprueft,
+        "verworfen": {kat: {"anzahl": len(liste), "aenderungen": liste} for kat, liste in an.verworfen.items()},
+        "eingriffe_zeitgleich": an.zeitbezug,
         "eingriffe_pegelvergleich": {"nachweisgrenze_db": an.pegelvergleich.nachweisgrenze_db, "zufall": an.pegelvergleich.zufall},
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),

@@ -131,7 +131,7 @@ def ergebnis(an) -> dict:
                    for s in an.stoerbilder}
     pv = an.pegelvergleich
     return _einfach({"kennzahlen": {**vars(an.kz), "baender": {b.band: vars(b) for b in an.kz.baender}},
-                     "nicht_geprueft": an.nicht_geprueft, "zeitbezug": an.zeitbezug,
+                     "nicht_geprueft": an.nicht_geprueft, "verworfen": an.verworfen, "zeitbezug": an.zeitbezug,
                      "pegelvergleich": {"messbar": sorted(pv.messbar), "nachweisgrenze_db": pv.nachweisgrenze_db, "zufall": pv.zufall},
                      "merkmale": dict(sorted(merkmale.items())), "stoerbilder": dict(sorted(stoerbilder.items()))}, namen)
 
@@ -222,7 +222,7 @@ def test_vergleich_nennt_nur_echte_aenderungen():
         f[-1].kennzahlen["doppelmeldung_zu"] = [f[-2].nr]
         sb = SimpleNamespace(kennung=chr(64 + len(f)), merkmale=f[-1:])
         sb.kennzahlen = {"merkmale": [f[-1].nr], "doppelt_gemeldet": [f[-1].nr], "verwandt": {"gleich": [sb.kennung]}}
-        return ergebnis(SimpleNamespace(merkmale=f, kz=SimpleNamespace(stoerer=len(f), baender=[]), nicht_geprueft={}, zeitbezug={},
+        return ergebnis(SimpleNamespace(merkmale=f, kz=SimpleNamespace(stoerer=len(f), baender=[]), nicht_geprueft={}, verworfen={}, zeitbezug={},
                                         pegelvergleich=SimpleNamespace(messbar=set(), nachweisgrenze_db={}, zufall=0.0),
                                         stoerbilder=[sb]))
     alt = lauf(None, 5.0, 6.0, None, 8.0)

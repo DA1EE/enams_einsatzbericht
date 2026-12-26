@@ -70,7 +70,7 @@ def test_tagesgang_folgt_der_sonne(cfg):
     k.wetter = _wetter(stunden)
     f = tagesgang.pruefe(k)
     assert f[0].schwere == "warnung" and f[0].kennzahlen["r_sonnenschein"] >= 0.4 and "Photovoltaik" in f[0].text
-    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.0"
+    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.1"
 
 
 def test_tagesgang_daemmerung_und_raumwelle(cfg):
@@ -419,7 +419,6 @@ def test_streuung_mit_anderem_messraster():
 
 def test_streuung_ohne_vergleichbare_tage(cfg):
     """Three days without common times of day: neither a finding nor "no finding", the period counts as too short."""
-    from enams import mindestdauer
     from enams.helfer import streuung
     zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 3) if (t.hour >= 14) == (t.day == 23)]                # evening, morning, morning
     pegel = np.full(len(zeiten), 10.0)
@@ -427,10 +426,10 @@ def test_streuung_ohne_vergleichbare_tage(cfg):
     pegel[abend] += np.random.default_rng(3).normal(0, 5, abend.sum())
     k = _kontext(cfg, zeiten, _band(zeiten, pegel))
     assert streuung.pruefe(k) == []
-    grund = mindestdauer.zu_kurz(k)["ERHOEHTE_STREUUNG"]
-    assert grund == "zu kurzer Zeitraum: Tage mit genug Messwerten zu denselben Uhrzeiten 2, nötig 3"
+    assert k.nicht_geprueft["ERHOEHTE_STREUUNG"] == "zu kurzer Zeitraum: Tage mit genug Messwerten zu denselben Uhrzeiten 2, nötig 3"
     ganz = _zeiten(dt.date(2026, 11, 23), 3)
-    assert "ERHOEHTE_STREUUNG" not in mindestdauer.zu_kurz(_kontext(cfg, ganz, _band(ganz, np.full(len(ganz), 10.0))))
+    k = _kontext(cfg, ganz, _band(ganz, np.full(len(ganz), 10.0)))
+    assert streuung.pruefe(k) == [] and not k.nicht_geprueft
 
 
 def _springend(zeiten, *stufen, sonst=0.0):
@@ -548,7 +547,6 @@ def test_streuung_beginn_und_ende(cfg):
 
 def test_streuung_nur_nachts_gemessen(cfg):
     """Three nights measured from 20:00 to 04:00: no day has enough values, but the nights can be compared with each other."""
-    from enams import mindestdauer
     from enams.helfer import streuung
     naechte = [t for t in _zeiten(dt.date(2026, 11, 23), 6) if any(_utc(d, 20) <= t < _utc(d + 1, 4) for d in (23, 25, 27))]
     pegel = np.full(len(naechte), 10.0)
@@ -558,13 +556,15 @@ def test_streuung_nur_nachts_gemessen(cfg):
     k = _kontext(cfg, naechte, _band(naechte, pegel))
     f = streuung.pruefe(k)
     assert len(f) == 1 and f[0].spans[0][0] >= _utc(27, 20) and f[0].spans[0][1] <= _utc(28, 4)
-    assert "ERHOEHTE_STREUUNG" not in mindestdauer.zu_kurz(k)
+    assert not k.nicht_geprueft
     nur_tage, ganz = {**cfg, "streuung": {**cfg["streuung"], "section_hours": 0}}, _zeiten(dt.date(2026, 11, 23), 3)
-    assert "Uhrzeiten 0, nötig 3" in mindestdauer.zu_kurz(_kontext(nur_tage, naechte, _band(naechte, pegel)))["ERHOEHTE_STREUUNG"]
-    assert "ERHOEHTE_STREUUNG" not in mindestdauer.zu_kurz(_kontext(nur_tage, ganz, _band(ganz, np.full(len(ganz), 10.0))))
+    k = _kontext(nur_tage, naechte, _band(naechte, pegel))
+    assert streuung.pruefe(k) == [] and "Uhrzeiten 0, nötig 3" in k.nicht_geprueft["ERHOEHTE_STREUUNG"]
+    k = _kontext(nur_tage, ganz, _band(ganz, np.full(len(ganz), 10.0)))
+    assert streuung.pruefe(k) == [] and not k.nicht_geprueft
     zwei = [t for t in naechte if t < _utc(27)]
     k = _kontext(cfg, zwei, _band(zwei, pegel[:len(zwei)]))
-    assert streuung.pruefe(k) == [] and "Uhrzeiten 2, nötig 3" in mindestdauer.zu_kurz(k)["ERHOEHTE_STREUUNG"]
+    assert streuung.pruefe(k) == [] and "Uhrzeiten 2, nötig 3" in k.nicht_geprueft["ERHOEHTE_STREUUNG"]
 
 
 def test_streuung_abschnitte_nachgerechnet():

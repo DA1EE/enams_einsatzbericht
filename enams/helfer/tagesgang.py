@@ -40,7 +40,7 @@ import numpy as np
 from .. import merkmale as mm
 from ..referenz import sonnenhoehe, sonnenzeiten_utc
 from ..zeitreihen import UTC, Bandreihe, bandpegel, ganze_tage, nanmedian, rangtest, slot, tagesbereiche, z
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 from .aenderung import kanten
 from .sprung import tagesform
 
@@ -66,11 +66,16 @@ def naechte(r: Bandreihe, standort: dict) -> dict[dt.date, tuple[dt.datetime, dt
     return out
 
 
-def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
+def tag_nacht(r: Bandreihe, h: np.ndarray) -> tuple[np.ndarray, np.ndarray, bool]:
+    """Measurements by day and by night (height of the sun h), and whether there are enough of both to compare them."""
     gueltig = ~np.isnan(r.pegel)
     tag, nacht = gueltig & (h > 5), gueltig & (h < -6)
-    if tag.sum() < 6 or nacht.sum() < 6:
-        return None
+    return tag, nacht, bool(min(tag.sum(), nacht.sum()) >= 6)
+
+
+def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
+    gueltig = ~np.isnan(r.pegel)
+    tag, nacht, _ = tag_nacht(r, h)
     abstand = float(nanmedian(r.pegel[tag]) - nanmedian(r.pegel[nacht]))
     x = np.clip(np.sin(np.radians(h)), 0, None)
     rs = float(np.corrcoef(r.pegel[gueltig], x[gueltig])[0, 1]) if np.std(r.pegel[gueltig]) > 0 else 0.0
@@ -98,9 +103,7 @@ def sonne(r, h: np.ndarray, p: dict, wetter) -> dict | None:
 
 def daemmerung(r, h: np.ndarray, schritt: dt.timedelta, standort: dict, p: dict) -> dict | None:
     gueltig = ~np.isnan(r.pegel)
-    tag, nacht = gueltig & (h > 5), gueltig & (h < -6)
-    if tag.sum() < 6 or nacht.sum() < 6:
-        return None
+    tag, nacht, _ = tag_nacht(r, h)
     hub = float(nanmedian(r.pegel[nacht]) - nanmedian(r.pegel[tag]))
     if hub < p["threshold_db"]:
         return None
@@ -232,21 +235,26 @@ def beginnt_mit_daemmerung(spans: list, nacht: dict, p: dict) -> bool:
     return bool(abstand) and float(np.median(abstand)) <= p["twilight_tolerance_min"]
 
 
-@helfer("tagesgang", "0.3.0", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
+@helfer("tagesgang", "0.3.1", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
         ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("tagesgang", {}).items() if x in STANDARD}, **parameter}
     if not k.standort:
-        return []
+        raise NichtPruefbar("kein Standort für den Sonnenstand")
     tz, schritt = ZoneInfo(p["timezone"]), dt.timedelta(minutes=k.raster_min)
     lat, lon = k.standort["lat"], k.standort["lon"]
-    out = []
-    for r in bandpegel(k.spektren, k.cfg):
-        tage = tage_mit_daten(r, k.raster_min)
+    out, mit_sonnenstand = [], False
+    reihen = [(r, tage_mit_daten(r, k.raster_min)) for r in bandpegel(k.spektren, k.cfg)]
+    anzahl = max((len(tage) for _, tage in reihen), default=0)
+    if anzahl < p["min_days"]:
+        raise NichtPruefbar(zu_wenige("Tage mit genug Messwerten", anzahl, p["min_days"]))
+    for r, tage in reihen:
         if len(tage) < p["min_days"]:
             continue
         h = np.array([sonnenhoehe(t, lat, lon) for t in r.zeiten])
-        s = sonne(r, h, p, getattr(k, "wetter", None))
+        vergleichbar = tag_nacht(r, h)[2]
+        mit_sonnenstand |= vergleichbar
+        s = sonne(r, h, p, getattr(k, "wetter", None)) if vergleichbar else None
         if s:
             belegt, zusammenhang = False, ""
             if s["r_sonnenschein"] is not None:
@@ -270,7 +278,7 @@ def pruefe(k, **parameter):
                                    f"an sonnigen Tagen nicht nachweisbar stärker ({zusammenhang})" if zusammenhang else "")]
             out.append(mm.Merkmal("Tagesgang Sonne", "warnung" if belegt else "info", text, spans or [(r.zeiten[0], r.zeiten[-1])],
                                   kategorie="SOLAR_WECHSELRICHTER", kennzahlen={**r.kennzahlen, **s}, gliederung=gliederung))
-        dm = daemmerung(r, h, schritt, k.standort, p)
+        dm = daemmerung(r, h, schritt, k.standort, p) if vergleichbar else None
         if dm:
             text = (f"{r.name}: Pegel nachts {z(dm['nacht_minus_tag_db'])} dB über tagsüber; Anstieg als scharfe Kante etwa "
                     f"{dm['beginn_nach_sonnenuntergang_min']:+d} min nach Sonnenuntergang an {dm['tage_mit_kante']} von {dm['tage']} Tagen "
@@ -303,4 +311,7 @@ def pruefe(k, **parameter):
                             **{x: f[x] for x in ("anstieg_db", "tage_aktiv", "tage", "beginn_scharf", "ende_scharf")},
                             **mm.nicht_ausgewertet(f["offen"])},
                 gliederung=[mm.punkt(f"{r.name}: täglich {von}–{bis} Uhr Ortszeit"), mm.punkt(f"{hoeher}, {scharf}"), mm.punkt(an_tagen)]))
+    if not mit_sonnenstand:
+        k.nicht_geprueft.update(dict.fromkeys(("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER"),
+                                              "zu wenige Messwerte am Tag oder in der Nacht für einen Vergleich"))
     return out

@@ -11,6 +11,9 @@ import pandas as pd
 from .dcf77 import FENSTER_BREIT_MHZ
 from .modell import RASTER_MIN, sollzeiten
 
+# Grund, aus dem aenderung und sprung eine Pegeländerung verwerfen (Kontext.verworfen)
+NUR_IM_BAND = "Rauschen neben dem Band ändert sich nicht mit: vermutlich Funkbetrieb im Band"
+
 
 @dataclass
 class Merkmal:

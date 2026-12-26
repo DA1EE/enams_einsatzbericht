@@ -31,7 +31,7 @@ import datetime as dt
 import numpy as np
 from .. import merkmale as mm
 from ..zeitreihen import bandpegel, basislinie, rangtest, z
-from . import helfer
+from . import NichtPruefbar, helfer
 
 STANDARD = {"min_r": 0.5, "min_hours": 48, "rain_threshold_db": 3.0, "min_rain_hours": 6, "highpass_h": 24, "max_q": 0.05}
 GROESSEN = {"bewoelkung": "Bewölkung", "feuchte": "Luftfeuchte", "wind": "Wind"}
@@ -127,13 +127,13 @@ def _q_text(q: float) -> str:
     return "q < 0,001" if q < 0.001 else f"q = {z(q, 3)}"
 
 
-@helfer("wetterbezug", "0.3.1", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
+@helfer("wetterbezug", "0.3.2", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
         "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("wetterbezug", {}).items() if x in STANDARD}, **parameter}
     wetter = getattr(k, "wetter", None)
     if wetter is None or not wetter.stunden:
-        return []
+        raise NichtPruefbar("keine Wetterdaten")
     je_band = []                                     # (Bandreihe, Zeiten, alle Tests des Bandes)
     for r in bandpegel(k.spektren, k.cfg):
         ok = ~np.isnan(r.pegel)
@@ -143,6 +143,8 @@ def pruefe(k, **parameter):
         res = r.pegel[ok] - basislinie(zs, r.pegel[ok], k.raster_min)
         je_band.append((r, zs, bezug(stundenwerte(zs, res), wetter.stunden, p)))
     alle = [b for _, _, tests in je_band for b in tests]
+    if not alle:
+        raise NichtPruefbar(f"zu kurzer Zeitraum: weniger als {p['min_hours']} h mit Messwerten und Wetterdaten")
     for b, q in zip(alle, benjamini_hochberg([b["p"] for b in alle])):
         b["q"] = q
     gemischt = gemischte_quellen(wetter)

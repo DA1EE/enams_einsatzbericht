@@ -30,7 +30,7 @@ import datetime as dt
 import numpy as np
 from .. import merkmale as mm
 from ..zeitreihen import Uebersicht, ganze_tage, mad, nanmedian, tagesbereiche, uebersicht, z
-from . import helfer
+from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"start_khz": 1500.0, "factor_mad": 3.0, "min_swing_db": 1.5, "min_fraction": 0.5, "min_width_mhz": 3.0,
             "neighbors": 6, "impulse_max_measurements": 2, "event_min_measurements": 3, "min_steepness": 0.5, "slope_threshold_db": -6.0,
@@ -106,13 +106,16 @@ def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
                 and np.nanmax(d_aus, initial=0) >= p["min_steepness"] * aus)
 
 
-@helfer("breitband", "0.4.0", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.4.1", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
     u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], k.cfg.get("broadcast_khz"))
-    if u is None or u.werte.shape[0] < 20 or u.werte.shape[1] < 2 * p["neighbors"]:
-        return []
+    if u is None or u.werte.shape[0] < 20:
+        raise NichtPruefbar(f"zu wenige Frequenzen über {z(p['start_khz'] / 1e3)} MHz außerhalb der Rundfunkbänder")
+    gemessen = u.gemessen
+    if len(gemessen) < 2 * p["neighbors"]:
+        raise NichtPruefbar(zu_wenige("Messungen", len(gemessen), 2 * p["neighbors"]))
     schritt = dt.timedelta(minutes=k.raster_min)
     steig = neigung(u)
     niveau = nanmedian(u.werte, 0)
@@ -186,7 +189,9 @@ def pruefe(k, **parameter):
                               gliederung=gliederung))
 
     # Neigung je Tag
-    tage, uebrige = ganze_tage(u.zeiten, k.raster_min)
+    tage, uebrige = ganze_tage(gemessen, k.raster_min)
+    if not tage:
+        k.nicht_geprueft["BREITBAND_NEIGUNG"] = zu_wenige("Tage mit genug Messwerten", 0, 1)
     auffaellig = []
     for d in tage:
         m = np.array([t.date() == d for t in u.zeiten])

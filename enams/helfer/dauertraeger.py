@@ -42,7 +42,7 @@ import datetime as dt
 import numpy as np
 from .. import frequenzliste as fl, merkmale as mm
 from ..zeitreihen import RUNDFUNK_KHZ, z
-from . import helfer, raster
+from . import NichtPruefbar, helfer, raster
 from .linien import STANDARD as LINIEN_STANDARD
 
 STANDARD = {"threshold_db": 6.0, "block_bins": 64, "min_fraction": 0.8, "max_width_bins": 3, "max_per_band": 5,
@@ -112,13 +112,13 @@ def _haupt(treffer: list[fl.Eintrag]) -> fl.Eintrag | None:
     return next((e for e in treffer if e.auffaellig), treffer[0] if treffer else None)
 
 
-@helfer("dauertraeger", "0.6.0", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
+@helfer("dauertraeger", "0.6.1", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
         "geprüft gegen die Frequenzliste und die Kämme des Helfers raster", ("SCHMALBANDIGER_DAUERTRAEGER",))
 def pruefe(k, **parameter):
     p = {**STANDARD, **{x: y for x, y in k.cfg.get("dauertraeger", {}).items() if x in STANDARD}, **parameter}
     tage = [t for t in getattr(k, "traeger", []) if t]
     if not tage:
-        return []
+        raise NichtPruefbar("keine Spektren über den ganzen Messbereich")
     bw = tage[0]["bin_breite_hz"]
     summe: dict[float, float] = {}
     hub: dict[float, list[float]] = {}

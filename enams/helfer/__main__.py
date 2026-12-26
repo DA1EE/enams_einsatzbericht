@@ -117,6 +117,7 @@ def main(argv=None) -> int:
             "parameter": {s: cfg.get(s) for s in ("merkmale", "dcf77", "raster", "aenderung", "linien", "tagesgang", "wochengang",
                                                   "streuung", "sprung", "wetterbezug", "breitband", "kanten", "dauertraeger",
                                                   "broadcast_khz")},
+            "nicht_geprueft": k.nicht_geprueft, "verworfen": k.verworfen,
             "eingaben": [{"datei": z.name, "sha256": sha256(str(z))} for z in zips.values()],
             "merkmale": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.kennzahlen,
                           "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
@@ -126,6 +127,10 @@ def main(argv=None) -> int:
         print(f"{h.name} {h.version}: {len(merkmale)} Merkmal(e), {len(zips)} Tag(e)")
         for i, f in enumerate(merkmale, 1):
             print(f"{i:>3}  {f.kategorie:<28} {f.schwere:<8} {f.text}")
+        for kategorie, grund in sorted((s, g) for s, g in k.nicht_geprueft.items() if s in h.kategorien):
+            print(f"  –  {kategorie:<28} nicht geprüft: {grund}")
+        for kategorie, liste in sorted(k.verworfen.items()):
+            print(f"  –  {kategorie:<28} verworfen: {len(liste)} (Einzelheiten mit --json)")
     return 0
 
 
