@@ -631,6 +631,7 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert schalter_zeile["prioritaet_dbh"] > 0 and schalter_zeile["farbe"] == "#0667b8"
         marken = lambda teil: re.findall(r'class="sb-marke"[^>]*>([A-Z]+)<', teil)   # noqa: E731
         teil6 = html.split('class="klein stoerbilder"')[1].split("</table>")[0]   # Störbild-Tabelle, nicht die Übersicht
-        assert marken(teil6) == [x["kennung"] for x in sb]                     # 6.x nach Störbild: A, B, C …
+        eigene, kaemme = ([x["kennung"] for x in sb if x["sammelzeile"] is gesammelt] for gesammelt in (False, True))
+        assert len(kaemme) > 10 and marken(teil6) == eigene + kaemme           # A, D, E …, zuletzt die Kämme der Sammelzeile
         beste = max((x for x in sb if x["prioritaet_dbh"] is not None), key=lambda x: x["prioritaet_dbh"])
         assert marken(zusammenfassung)[0] == beste["kennung"]                   # Zusammenfassung nach Priorität

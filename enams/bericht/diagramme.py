@@ -13,6 +13,7 @@ zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchs
 Wochenvergleichen je Band stehen rechts als zweite Frequenzachse die Störbilder mit
 Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren Linien (Kamm, Dauerträger, Kanten),
 Klammern über Frequenzbereichen ohne einzelne Linien, je Störbild eine Spalte mit seinem Großbuchstaben.
+Die Kämme der Sammelzeile (stoerbilder, Schritt 9) teilen sich das Kennzeichen Σ und stehen im Wochenvergleich nur rechts.
 Nächtliche Unruhe (naechtliche_unruhe) steht nur im Anhang: Ihre Nummer erscheint in den Wochen-Spektren (Anhang D), nicht
 im Wochenvergleich.
 Die Diagrammfunktionen erhalten dazu die Kennzeichen aus stoerbilder.fuer_diagramme().
@@ -30,7 +31,7 @@ from matplotlib.patches import Patch            # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
 from ..merkmale import Merkmal, anzeigebereiche        # noqa: E402
 from ..protokoll import schaltpaare                    # noqa: E402
-from ..stoerbilder import Stoerbild, schriftfarbe      # noqa: E402
+from ..stoerbilder import SAMMELKENNUNG, Stoerbild, schriftfarbe      # noqa: E402
 from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc  # noqa: E402
 from ..spektrum import BANDBREITEN_BINS, db_ueber_rural_bandbreite  # noqa: E402
@@ -280,9 +281,9 @@ def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetim
 
 
 def rechts_spalten(je_achse: list[list[dict]]) -> dict[str, int]:
-    """Feste Spalte je Störbild für alle Teildiagramme einer Abbildung, in der Reihenfolge der Kennung (A, B, … AA)."""
+    """Feste Spalte je Störbild für alle Teildiagramme einer Abbildung, in der Reihenfolge der Kennung (A, B, … AA, Σ)."""
     kennungen = {m["kennung"] for marken in je_achse for m in marken}
-    return {k: i for i, k in enumerate(sorted(kennungen, key=lambda k: (len(k), k)))}
+    return {k: i for i, k in enumerate(sorted(kennungen, key=lambda k: (k == SAMMELKENNUNG, len(k), k)))}
 
 
 def _marker_rechts(ax, marken: list[dict], spalte: dict[str, int]):
@@ -406,6 +407,7 @@ def _stunden(tag: dt.date):
 
 def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list, standort: dict) -> bytes:
     merkmale = [e for e in merkmale if isinstance(e, Stoerbild) or not naechtliche_unruhe(e)]     # sie steht nur im Anhang
+    mit_klammer = [e for e in merkmale if not getattr(e, "sammelzeile", False)]                   # Σ ist fast immer aktiv: nur rechts
     lo, hi = daten.baender[band]
     fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
     bild, rechts = None, []
@@ -434,7 +436,7 @@ def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
                             fontsize=6, color="white", ha="center", va="bottom",
                             bbox=dict(boxstyle="round,pad=0.15", fc="black", alpha=0.4, ec="none"))
         start = dt.datetime.combine(tag, dt.time(), UTC)
-        _marker_merkmale(ax, merkmale, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
+        _marker_merkmale(ax, mit_klammer, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
         _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag), getattr(daten, "funkbetrieb", []))
         rechts.append(frequenz_marken(merkmale, lo, hi, start, start + dt.timedelta(days=1)))
         ax.set_xlim(0, 24)

@@ -51,7 +51,8 @@ WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden
 KP_NICHT_VERFUEGBAR = "Der Kp-Index konnte nicht automatisch bestimmt werden."
 GEWITTER_NICHT_VERFUEGBAR = "Ob es in der Umgebung Gewitter gab, konnte nicht automatisch geprüft werden."
 SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
-                   "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich); Großbuchstaben A, B …, Hypothese gleicher Ursache")
+                   "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich, bei Kämmen auch gleicher Abstand der Linien); "
+                   "Großbuchstaben A, B …, Hypothese gleicher Ursache")
 FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "aenderungsnotiz")
 # Kategorien, deren Merkmale nur in Anhang B einzeln stehen; Abschnitt 7.1 und die KI-Eingabe nennen nur ihre Zahl
 NUR_IM_ANHANG = frozenset({"RUNDFUNK_RASTER"})
@@ -349,7 +350,8 @@ def _stoerbilder_cfg(cfg: dict) -> dict:
     c = cfg.get("interference_patterns") or {}
     return {"correlation_min": float(c.get("correlation_min", sb_mod.KORRELATION_MIN)),
             "recurrence": bool(c.get("recurrence", True)),
-            "frequency_overlap_min": float(c.get("frequency_overlap_min", sb_mod.FREQUENZ_UEBERDECKUNG_MIN))}
+            "frequency_overlap_min": float(c.get("frequency_overlap_min", sb_mod.FREQUENZ_UEBERDECKUNG_MIN)),
+            "comb_spacing_tolerance": float(c.get("comb_spacing_tolerance", sb_mod.ABSTAND_TOLERANZ))}
 
 
 def _mhz(x: float, stellen: int = 3) -> str:
@@ -386,10 +388,21 @@ def _zeiten_tabelle(spans) -> list[dict]:
     return out
 
 
+def _kamm_zeile(x) -> dict:
+    """Pattern of the collective row of the table: one line with spacing, bands, days and hints."""
+    kz = [f.kennzahlen for f in x.merkmale]
+    baender = {b["band"]: b["von_mhz"] for k in kz for b in k.get("bereiche", [])}
+    quellen = sorted({f"passt zu {k['quelle']['name']}" for k in kz if k.get("quelle")})
+    return {"abstand": " / ".join(f"{a:.2f}".replace(".", ",") for a in sorted({round(a, 2) for a in sb_mod.abstaende(x)})),
+            "baender": sorted(baender, key=baender.get), "tage": len({a.date() for a, _ in x.spans}),
+            "hinweise": quellen + sb_mod.abstand_hinweise(x)}
+
+
 def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min: int = 10) -> list[dict]:
     """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Kennung sortiert: Kategorien mit Farbe und Beschreibung (Fließtext
     und, wo der Helfer sie liefert, Gliederung), Merkmale mit Grundlage, Zeit- und Frequenzbereiche je einzeln, Dauer,
-    Erhöhung. Für die KI-Eingabe die Schaltfenster der Eingriffe (protokoll.schaltfenster), in die das Störbild fällt."""
+    Erhöhung, für die Sammelzeile die Angaben zum Kamm. Für die KI-Eingabe die Schaltfenster der Eingriffe
+    (protokoll.schaltfenster), in die das Störbild fällt."""
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
@@ -420,7 +433,7 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
                        "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
                        "prioritaet_dbh": x.prioritaet_dbh, "aktiv_prozent": x.aktiv_prozent, "lange_aktiv": x.lange_aktiv,
-                       "hoehe_db": x.hoehe_db,
+                       "hoehe_db": x.hoehe_db, "sammelzeile": x.sammelzeile, "kamm": _kamm_zeile(x) if x.sammelzeile else None,
                        "schaltfenster": _im_schaltfenster(spans, fenster, raster_min)})
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
@@ -547,8 +560,8 @@ def analysiere(d, cfg: dict, standort: dict, ist_default: bool, wetter=None, gew
                    pegelvergleich(k))
 
 
-def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, stoerbilder: list, katalog: dict, standort: dict,
-                    kp, cfg: dict, a: Auftrag) -> tuple[dict, list[str]]:
+def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, katalog: dict, standort: dict, kp, cfg: dict,
+                    a: Auftrag) -> tuple[dict, list[str]]:
     """Alle Diagramme als data-URI, auf report.diagram_workers Prozesse verteilt. Rückgabe: (Bilder für die Vorlage,
     Wochen-Spektren für das PDF als SVG; webp: im HTML Rasterbild, dort kleiner, ohne HTML gar nicht gezeichnet)."""
     aufgaben = {("dcf77",): lambda: diagramme.dcf77(d, kennzeichen, cfg)}
@@ -565,7 +578,7 @@ def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, stoerb
         aufgaben["tag_baender", t] = lambda t=t: diagramme.tages_baender(d, t, standort)
     if kp is not None:
         aufgaben["kp_index",] = lambda: diagramme.kp_index(kp, tage)
-    if stoerbilder:
+    if stoerbilder := [e for e in kennzeichen if isinstance(e, sb_mod.Stoerbild)]:
         aufgaben["stoerbild_verlauf",] = lambda: diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort)
 
     prozesse = int(cfg.get("report", {}).get("diagram_workers", DIAGRAMM_PROZESSE))
@@ -619,7 +632,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     if not (a.pdf or a.html):
         raise ValueError("Kein Ausgabeformat gewählt (PDF, HTML oder beide)")
     fortschritt("Zeichne Diagramme …")
-    bilder, spektren_pdf = _zeichne_bilder(d, baender, tage, kennzeichen, stoerbilder, katalog, standort, kp, cfg, a)
+    bilder, spektren_pdf = _zeichne_bilder(d, baender, tage, kennzeichen, katalog, standort, kp, cfg, a)
 
     zeitraum_datei, zeitraum_lesbar = zeitraum_text(tage)
     genau, grenze = genauer_zeitraum(d)
@@ -692,7 +705,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "spektren_bandbreite": bc.get("spectra_bandwidth", "2.75 kHz"),
         "uebersicht_block_khz": bc.get("overview_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
-        "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
+        "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG,
+                                "messbar_db": sb_mod.ERHOEHUNG_MESSBAR_DB, "hinweis_toleranz": sb_mod.ABSTAND_HINWEIS_TOLERANZ,
+                                "sammelkennung": sb_mod.SAMMELKENNUNG},
         "eingriffe": eingriff_zeilen, "pegelvergleich": an.pegelvergleich, "protokollstand": d.protokollstand,
         "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),

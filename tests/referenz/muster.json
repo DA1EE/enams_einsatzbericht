@@ -313,6 +313,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 432,
       "dauer_h": 72.0,
       "aktiv_prozent": 33,
@@ -321,7 +322,8 @@
       "erhoehung_db": null,
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "DAEMMERUNGSSTOERER 2026-11-20 15:25 5,351–5,360 MHz": {
       "merkmale": ["DAEMMERUNGSSTOERER 2026-11-20 15:25 5,351–5,360 MHz"],
@@ -329,6 +331,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 878,
       "dauer_h": 130.83,
       "aktiv_prozent": 61,
@@ -337,7 +340,8 @@
       "erhoehung_db": null,
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "ERHOEHTE_STREUUNG 2026-11-24 00:00 10,100–10,109 MHz": {
       "merkmale": ["ERHOEHTE_STREUUNG 2026-11-24 00:00 10,100–10,109 MHz"],
@@ -345,6 +349,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 144,
       "dauer_h": 24.0,
       "aktiv_prozent": 11,
@@ -353,7 +358,8 @@
       "erhoehung_db": 0.0,
       "erhoehung_roh_db": -0.1,
       "prioritaet_dbh": 0,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-20 00:00 18,068–18,077 MHz": {
       "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-20 00:00 18,068–18,077 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz"],
@@ -361,6 +367,7 @@
       "korrelation_min": 1.0,
       "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-20 00:00 18,068–18,077 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz"]],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 900,
       "dauer_h": 150.0,
       "aktiv_prozent": 69,
@@ -369,7 +376,8 @@
       "erhoehung_db": 5.0,
       "erhoehung_roh_db": 5.0,
       "prioritaet_dbh": 750,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz": {
       "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz"],
@@ -377,6 +385,7 @@
       "korrelation_min": 1.0,
       "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz"]],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 1080,
       "dauer_h": 156.0,
       "aktiv_prozent": 72,
@@ -385,7 +394,8 @@
       "erhoehung_db": 5.0,
       "erhoehung_roh_db": 5.0,
       "prioritaet_dbh": 780,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz": {
       "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz"],
@@ -393,6 +403,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [{"kategorie": "GESCHALTETER_BREITBANDSTOERER", "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-25 10:10 28,000–28,009 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 00:00 28,000–28,009 MHz"], "tage": 2}],
+      "verwandt": {},
       "aktive_messungen": 47,
       "dauer_h": 7.83,
       "aktiv_prozent": 4,
@@ -401,7 +412,8 @@
       "erhoehung_db": 6.0,
       "erhoehung_roh_db": 6.0,
       "prioritaet_dbh": 47,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "KURZER_BREITBANDIMPULS 2026-11-21 09:20 1,500–30,970 MHz": {
       "merkmale": ["KURZER_BREITBANDIMPULS 2026-11-21 09:20 1,500–30,970 MHz"],
@@ -409,6 +421,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 1,
       "dauer_h": 0.17,
       "aktiv_prozent": 0,
@@ -417,7 +430,8 @@
       "erhoehung_db": 8.0,
       "erhoehung_roh_db": 8.0,
       "prioritaet_dbh": 1,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz": {
       "merkmale": ["SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz"],
@@ -425,6 +439,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 522,
       "dauer_h": 78.5,
       "aktiv_prozent": 36,
@@ -433,7 +448,8 @@
       "erhoehung_db": null,
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {
       "merkmale": ["WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz"],
@@ -441,6 +457,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 1440,
       "dauer_h": 216.0,
       "aktiv_prozent": 100,
@@ -449,7 +466,8 @@
       "erhoehung_db": null,
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz": {
       "merkmale": ["WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz"],
@@ -457,6 +475,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 1440,
       "dauer_h": 216.0,
       "aktiv_prozent": 100,
@@ -465,7 +484,8 @@
       "erhoehung_db": null,
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz": {
       "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 22:00 7,000–7,009 MHz"],
@@ -473,6 +493,7 @@
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [{"kategorie": "WIEDERKEHRENDER_STOERER", "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 22:00 7,000–7,009 MHz"], "tage": 10}],
+      "verwandt": {},
       "aktive_messungen": 294,
       "dauer_h": 44.0,
       "aktiv_prozent": 20,
@@ -481,7 +502,8 @@
       "erhoehung_db": 6.0,
       "erhoehung_roh_db": 6.0,
       "prioritaet_dbh": 264,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     },
     "WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz": {
       "merkmale": ["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz"],
@@ -489,6 +511,7 @@
       "korrelation_min": 0.882,
       "gleichzeitig": [["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz"]],
       "wiederkehrend": [],
+      "verwandt": {},
       "aktive_messungen": 432,
       "dauer_h": 72.0,
       "aktiv_prozent": 33,
@@ -497,7 +520,8 @@
       "erhoehung_db": 5.0,
       "erhoehung_roh_db": 5.0,
       "prioritaet_dbh": 360,
-      "hoehe_db": null
+      "hoehe_db": null,
+      "sammelzeile": false
     }
   }
 }

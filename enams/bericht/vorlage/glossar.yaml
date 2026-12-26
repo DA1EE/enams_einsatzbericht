@@ -91,6 +91,13 @@
     Empfehlung der Internationalen Fernmeldeunion zum Funkrauschen. Sie beschreibt das zu erwartende Rauschen
     abhängig von Frequenz und Umgebung und definiert die Rauschkategorien.
 
+- begriff: Kamm
+  formen: [Kämme, Kämmen, Kamms, Kammspektrum]
+  erklaerung: >-
+    Störer aus vielen Linien im gleichen Frequenzabstand, wie die Zähne eines Kamms. Der Abstand entspricht meist der
+    Taktfrequenz der Quelle, z. B. eines Schaltnetzteils, und ist ihr Erkennungsmerkmal: Kämme mit verschiedenem Abstand
+    stammen in der Regel aus verschiedenen Quellen.
+
 - begriff: Kategorie
   formen: [Kategorien]
   erklaerung: >-
@@ -178,8 +185,9 @@
   formen: [Störbilder, Störbildern, Störbilds, Störbildes]
   erklaerung: >-
     Gruppe von Störer-Merkmalen, die vermutlich dieselbe Ursache haben: Merkmale, die gleichzeitig auftreten (stark
-    korrelierte Aktivität), und Merkmale derselben Kategorie im gleichen Frequenzbereich, die wiederkehren. Ein
-    Störbild ist eine Hypothese, keine bestätigte Störquelle. Störbilder sind mit Großbuchstaben gekennzeichnet (A, B …
+    korrelierte Aktivität), und Merkmale derselben Kategorie im gleichen Frequenzbereich, die wiederkehren (Kämme
+    nur bei gleichem Abstand der Linien). Ein Störbild ist eine Hypothese, keine bestätigte Störquelle.
+    Störbilder sind mit Großbuchstaben gekennzeichnet (A, B …
     Z, dann AA, AB …), chronologisch nach erstem Auftreten, und tragen in Tabellen und Diagrammen die Farbe ihrer
     Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich (Abschnitt 3).
 

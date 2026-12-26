@@ -138,6 +138,10 @@ table.stoerbilder .sb-kategorie + .sb-kategorie { margin-top: 1.5mm; }
 table.stoerbilder ul.gliederung { margin: 0.5mm 0 0; padding-left: 3.5mm; list-style: disc; }
 table.stoerbilder ul.gliederung ul { margin: 0; padding-left: 3.5mm; list-style: circle; }
 table.stoerbilder ul.gliederung li { margin: 0; }
+table.stoerbilder tr.sammelzeile { break-inside: auto; }       /* bis zu 30 Kämme: über Seiten umbrechen, je Kamm eine Zeile */
+table.kaemme { margin-bottom: 0; font-size: inherit; }
+table.kaemme th, table.kaemme td { padding: 0.6mm 1.2mm; }
+table.kaemme tr:last-child td { border-bottom: none; }
 table.stoerbild-uebersicht { table-layout: fixed; width: 100%; margin-bottom: 1mm; }
 table.stoerbild-uebersicht col.sp-kategorie { width: 30%; }
 table.stoerbild-uebersicht th, table.stoerbild-uebersicht td { padding: 0.8mm 1mm; }

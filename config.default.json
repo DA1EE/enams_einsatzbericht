@@ -377,7 +377,8 @@
   "interference_patterns": {
     "correlation_min": 0.8,
     "recurrence": true,
-    "frequency_overlap_min": 0.5
+    "frequency_overlap_min": 0.5,
+    "comb_spacing_tolerance": 0.03
   },
   "review": {
     "time_margin_h": 2.0,

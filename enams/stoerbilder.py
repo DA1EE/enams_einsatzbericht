@@ -17,9 +17,13 @@ Verfahren (deterministisch, ohne KI):
 4. Wiederkehr (abschaltbar mit interference_patterns.recurrence): Viele Helfer melden jedes Auftreten als eigenes Merkmal, etwa
    den abendlichen Breitbandstörer in 80 m an jedem Tag. Zwei Merkmale gelten als Wiederholung, wenn sie dieselbe
    Kategorie haben und ihre Frequenzbereiche sich überwiegend decken (Schnitt / Vereinigung mindestens
-   interference_patterns.frequency_overlap_min). Die Gruppen aus Schritt 3, die eine Wiederholung verbindet, werden
-   zusammengeführt (transitiv). Merkmale ohne Frequenzbereich werden so nicht verbunden.
-   Merkmale ohne Partner bilden ein Störbild mit nur einem Merkmal.
+   interference_patterns.frequency_overlap_min). Kämme müssen ab 0.5.0 außerdem denselben Linienabstand haben
+   (_gleicher_kamm): Sie sind breit, über den Frequenzbereich allein passte fast jeder zu jedem. Die Gruppen aus Schritt 3,
+   die eine Wiederholung verbindet, werden zusammengeführt (transitiv). Merkmale ohne Frequenzbereich werden so nicht
+   verbunden. Merkmale ohne Partner bilden ein Störbild mit nur einem Merkmal.
+   Haben Kämme verschiedener Störbilder den gleichen, doppelten oder halben Abstand, kann es dieselbe Quelle sein, etwa
+   wenn in einem Band nur jede zweite Linie sichtbar ist. Das ist nur ein Hinweis (Stoerbild.verwandt); als Regel für die
+   Verbindung ergäbe es Ketten aus fremden Kämmen.
 5. Kennzeichnung mit Großbuchstaben A … Z, AA, AB …, chronologisch nach erstem Auftreten (Merkmalsnummern sind
    ebenfalls chronologisch, daher hat Störbild A das Merkmal mit der kleinsten Nummer).
 
@@ -38,6 +42,9 @@ Verfahren (deterministisch, ohne KI):
    keine Ruhemessungen, denn sie vergleicht mit dem Rauschen auf den Nachbarfrequenzen: mittlere Höhe der Linien über
    dem Rauschboden, bei Kanten die Stufe im Rauschboden. Je aktivem Messzeitpunkt zählt das höchste Merkmal, für das
    Störbild der Median. Sie ist keine Erhöhung des Bandpegels und geht nicht in die Priorität ein.
+9. Sammelzeile (ab 0.5.0): Störbilder nur aus Kämmen, deren Erhöhung unter ERHOEHUNG_MESSBAR_DB liegt. So viel misst das
+   Verfahren auch für Zeiten, die nichts mit dem Kamm zu tun haben. Der Bericht fasst sie zusammen und reiht sie nicht
+   nach Priorität ein; die Diagramme zeigen sie unter einem gemeinsamen Kennzeichen (fuer_diagramme).
 
 Ein Störbild ist eine Hypothese (gleiche Ursache), keine bestätigte Störquelle.
 Versionsregel wie bei den Analyse-Helfern (tools/versions_pruefung.py prüft VERSION).
@@ -48,13 +55,20 @@ from dataclasses import dataclass, field
 import numpy as np
 from .merkmale import Merkmal, ohne_urteil
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
 FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
+KAMM = "RASTERSTOERER"
+ABSTAND_TOLERANZ = 0.03                    # Default für interference_patterns.comb_spacing_tolerance (lässt eine Drift zu)
+ABSTAND_HINWEIS_TOLERANZ = 0.002           # gleicher, doppelter, halber Abstand: darüber treffen sich Kämme meist zufällig
+ABSTAND_HINWEIS = {"gleich": (1, "gleicher Abstand wie"), "doppelt": (2, "doppelter Abstand von"),        # Vielfaches, Text
+                   "halb": (0.5, "halber Abstand von")}
 RUHE_MIN_JE_UHRZEIT = 2                    # Ruhemessungen zur selben Uhrzeit für den Ruhepegel je Uhrzeit
 RUHE_UMGEBUNG = np.timedelta64(2, "h")     # Ruhemessungen vor dem Einschalten und nach dem Ausschalten …
 RUHE_MIN_UMGEBUNG = 3                      # … mindestens so viele, sonst Ruhepegel je Uhrzeit
 VERGLEICHBAR_MIN = 0.5                     # Anteil der aktiven Messungen mit Ruhepegel; darunter bleibt die Priorität offen
+ERHOEHUNG_MESSBAR_DB = 1.0                 # 95 % der Werte für zufällig verschobene Zeiten liegen darunter
+SAMMELKENNUNG = "Σ"                        # Kämme der Sammelzeile in den Diagrammen
 LINIENHOEHE = {"RASTERSTOERER": "anhebung_db", "OBERWELLEN_TAKTFREQUENZ": "anhebung_db",       # Kennzahl mit der Höhe der Linien
                "SCHMALBANDIGER_DAUERTRAEGER": "hub_db"}                                        # (des Merkmals oder je Linie)
 FARBE_OHNE_KATALOG = "#283593"
@@ -67,6 +81,7 @@ class Stoerbild:
     korrelation_min: float | None = None   # kleinste Korrelation in den gleichzeitigen Gruppen (None: keine)
     gleichzeitig: list[list[int]] = field(default_factory=list)    # Gruppen aus Schritt 3 mit mehr als einem Merkmal
     wiederkehrend: list[dict] = field(default_factory=list)        # je Kategorie: Merkmale, Tage (Schritt 4)
+    verwandt: dict[str, list[str]] = field(default_factory=dict)   # Hinweis: Schlüssel aus ABSTAND_HINWEIS -> Störbilder
     aktive_messungen: int = 0              # Messzeitpunkte, an denen mindestens ein Merkmal aktiv ist
     hauptkategorie: str = ""
     farbe: str = FARBE_OHNE_KATALOG
@@ -78,6 +93,7 @@ class Stoerbild:
     lange_aktiv: bool = False              # … bei weniger als der Hälfte: Störbild dauernd oder viele Stunden aktiv
     prioritaet_dbh: float | None = None    # None: offen, weil lange_aktiv, oder ohne Pegel (z. B. ohne Frequenzbereich)
     hoehe_db: float | None = None          # None: weder Linien noch Kanten
+    sammelzeile: bool = False              # nur Kämme, Erhöhung nicht messbar (Schritt 9)
     kennzahlen: dict = field(default_factory=dict)
 
     @property
@@ -212,12 +228,37 @@ def ueberdeckung(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> 
     return max(0.0, schnitt) / vereinigung
 
 
-def wiederholung(f: Merkmal, g: Merkmal, min_ueberdeckung: float = FREQUENZ_UEBERDECKUNG_MIN) -> bool:
-    """Gleiche Kategorie und überwiegend gleicher Frequenzbereich: vermutlich dieselbe Quelle, erneut aufgetreten."""
-    if f.kategorie != g.kategorie:
+def _gleicher_kamm(f: Merkmal, g: Merkmal, toleranz: float) -> bool:
+    """Same line spacing within the tolerance, which allows for drift. A known source (key figure quelle, found by the position of
+    the lines) has a crystal clock and does not drift: if only one of the two combs fits it, the other is a different comb."""
+    a, b = (x.kennzahlen.get("abstand_khz") for x in (f, g))
+    quelle, andere = ((x.kennzahlen.get("quelle") or {}).get("name") for x in (f, g))
+    return bool(a and b) and max(a, b) / min(a, b) - 1 <= toleranz and quelle == andere
+
+
+def wiederholung(f: Merkmal, g: Merkmal, min_ueberdeckung: float = FREQUENZ_UEBERDECKUNG_MIN,
+                 abstand_toleranz: float = ABSTAND_TOLERANZ) -> bool:
+    """Gleiche Kategorie und überwiegend gleicher Frequenzbereich, bei Kämmen auch gleicher Abstand: vermutlich dieselbe
+    Quelle, erneut aufgetreten."""
+    if f.kategorie != g.kategorie or f.kategorie == KAMM and not _gleicher_kamm(f, g, abstand_toleranz):
         return False
     a, b = frequenzen_mhz(f), frequenzen_mhz(g)
     return a is not None and b is not None and ueberdeckung(a, b) >= min_ueberdeckung
+
+
+def abstaende(sb: Stoerbild) -> list[float]:
+    """Linienabstände der Kämme eines Störbilds in kHz."""
+    return [f.kennzahlen["abstand_khz"] for f in sb.merkmale if f.kategorie == KAMM and f.kennzahlen.get("abstand_khz")]
+
+
+def _verwandte_kaemme(stoerbilder: list[Stoerbild]) -> None:
+    """Fills Stoerbild.verwandt: other patterns with a comb of the same, double or half spacing."""
+    for sb in stoerbilder:
+        for name, (vielfaches, _) in ABSTAND_HINWEIS.items():
+            andere = [x.kennung for x in stoerbilder if x is not sb and any(
+                abs(a / (vielfaches * b) - 1) <= ABSTAND_HINWEIS_TOLERANZ for a in abstaende(sb) for b in abstaende(x))]
+            if andere:
+                sb.verwandt[name] = andere
 
 
 def _z(x: float, stellen: int = 2) -> str:
@@ -230,7 +271,8 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
     c = (cfg or {}).get("interference_patterns") or {}
     schwelle = float(c.get("correlation_min", KORRELATION_MIN))
     mit_wiederkehr = bool(c.get("recurrence", True))
-    min_ueberdeckung = float(c.get("frequency_overlap_min", FREQUENZ_UEBERDECKUNG_MIN))
+    grenzen = (float(c.get("frequency_overlap_min", FREQUENZ_UEBERDECKUNG_MIN)),
+               float(c.get("comb_spacing_tolerance", ABSTAND_TOLERANZ)))
     stoerer = sorted((f for f in merkmale if ist_stoerer(f, katalog)), key=lambda f: f.nr)
     if not stoerer:
         return []
@@ -251,7 +293,7 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
     if mit_wiederkehr:
         for i in range(len(stoerer)):
             for j in range(i + 1, len(stoerer)):
-                if wiederholung(stoerer[i], stoerer[j], min_ueberdeckung):
+                if wiederholung(stoerer[i], stoerer[j], *grenzen):
                     verbunden |= {i, j}
                     a, b = wurzel(gruppe_von[i]), wurzel(gruppe_von[j])
                     if a != b:
@@ -268,7 +310,7 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
         r_min = [min(r[i, j] for k, i in enumerate(g) for j in g[k + 1:]) for g in mehrere]
         wieder = {}
         for i in alle:
-            if i in verbunden and any(wiederholung(stoerer[i], stoerer[j], min_ueberdeckung) for j in alle if j != i):
+            if i in verbunden and any(wiederholung(stoerer[i], stoerer[j], *grenzen) for j in alle if j != i):
                 wieder.setdefault(stoerer[i].kategorie, []).append(i)
         zahl: dict[str, int] = {}
         for i in alle:
@@ -284,8 +326,9 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
                        aktive_messungen=int(x[alle].any(axis=0).sum()))
         sb.kennzahlen = {"merkmale": sb.nummern, "hauptkategorie": haupt, "farbe": farbe,
                          "korrelation_min": sb.korrelation_min, "gleichzeitig": sb.gleichzeitig,
-                         "wiederkehrend": sb.wiederkehrend, "aktive_messungen": sb.aktive_messungen}
+                         "wiederkehrend": sb.wiederkehrend, "verwandt": sb.verwandt, "aktive_messungen": sb.aktive_messungen}
         out.append(sb)
+    _verwandte_kaemme(out)
     return out
 
 
@@ -331,9 +374,9 @@ def _hoehe(merkmale: list[Merkmal], x: np.ndarray) -> float | None:
 
 
 def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> None:
-    """Dauer, Erhöhung und Priorität (dB·h) sowie Höhe je Störbild. pegel(lo_mhz, hi_mhz) liefert {Messzeitpunkt: Pegel in
-    dB(µV/m)} (Rauschboden des Frequenzbereichs) oder None, wenn der Bereich nicht in den Daten liegt. zeiten: gültige
-    Messzeitpunkte (ohne die ungültigen aus Merkmalen mit Schweregrad fehler). Eine negative Erhöhung (kein
+    """Dauer, Erhöhung und Priorität (dB·h), Höhe und Sammelzeile je Störbild. pegel(lo_mhz, hi_mhz) liefert {Messzeitpunkt:
+    Pegel in dB(µV/m)} (Rauschboden des Frequenzbereichs) oder None, wenn der Bereich nicht in den Daten liegt. zeiten:
+    gültige Messzeitpunkte (ohne die ungültigen aus Merkmalen mit Schweregrad fehler). Eine negative Erhöhung (kein
     messbarer Anstieg) zählt als 0."""
     z = sorted(zeiten)
     for sb in stoerbilder:
@@ -360,9 +403,16 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
         sb.erhoehung_db = None if sb.erhoehung_roh_db is None else max(0.0, sb.erhoehung_roh_db)
         sb.prioritaet_dbh = None if sb.erhoehung_db is None else round(sb.dauer_h * sb.erhoehung_db)
         sb.hoehe_db = _hoehe(sb.merkmale, x)
+        sb.sammelzeile = (sb.erhoehung_db is not None and sb.erhoehung_db < ERHOEHUNG_MESSBAR_DB
+                          and all(f.kategorie == KAMM for f in sb.merkmale))
         sb.kennzahlen.update({name: getattr(sb, name) for name in (
             "dauer_h", "aktiv_prozent", "vergleichbar_prozent", "lange_aktiv", "erhoehung_db", "erhoehung_roh_db",
-            "prioritaet_dbh", "hoehe_db")})
+            "prioritaet_dbh", "hoehe_db", "sammelzeile")})
+
+
+def abstand_hinweise(sb: Stoerbild) -> list[str]:
+    """Kämme anderer Störbilder mit gleichem, doppeltem oder halbem Abstand, z. B. „doppelter Abstand von K, M“."""
+    return [f"{ABSTAND_HINWEIS[name][1]} {', '.join(andere)}" for name, andere in sb.verwandt.items()]
 
 
 def begruendung(sb: Stoerbild, titel=lambda kategorie: kategorie) -> list[str]:
@@ -375,7 +425,7 @@ def begruendung(sb: Stoerbild, titel=lambda kategorie: kategorie) -> list[str]:
     for w in sb.wiederkehrend:
         out.append(f"wiederkehrend: {titel(w['kategorie'])}, {len(w['merkmale'])} Merkmale an {w['tage']} "
                    f"{'Tag' if w['tage'] == 1 else 'Tagen'}")
-    return out or ["unabhängig"]
+    return (out or ["unabhängig"]) + abstand_hinweise(sb)
 
 
 def zuordnung(stoerbilder: list[Stoerbild]) -> dict[int, str]:
@@ -384,6 +434,10 @@ def zuordnung(stoerbilder: list[Stoerbild]) -> dict[int, str]:
 
 
 def fuer_diagramme(merkmale: list[Merkmal], stoerbilder: list[Stoerbild]) -> list[Merkmal | Stoerbild]:
-    """Was die Diagramme kennzeichnen: Störbilder statt ihrer Störer-Merkmale, alle übrigen Merkmale mit Nummer."""
+    """Was die Diagramme kennzeichnen: Störbilder statt ihrer Störer-Merkmale, alle übrigen Merkmale mit Nummer. Die Kämme der
+    Sammelzeile teilen sich ein Kennzeichen; einzeln wären es in einem Band bis zu zwölf, die das Diagramm verdecken."""
     in_stoerbild = {id(f) for sb in stoerbilder for f in sb.merkmale}
-    return [f for f in merkmale if id(f) not in in_stoerbild] + list(stoerbilder)
+    out = [f for f in merkmale if id(f) not in in_stoerbild] + [sb for sb in stoerbilder if not sb.sammelzeile]
+    if kaemme := [sb for sb in stoerbilder if sb.sammelzeile]:
+        out.append(Stoerbild(SAMMELKENNUNG, [f for sb in kaemme for f in sb.merkmale], farbe=kaemme[0].farbe, sammelzeile=True))
+    return out

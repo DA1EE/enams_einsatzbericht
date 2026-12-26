@@ -84,6 +84,10 @@ anzahl_merkmale statt vorkommen hat ihre Merkmale nur in Anhang B; nenne sie hö
 Anhang B.
 - Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Unter denen mit Priorität ist das mit der höchsten das \
 wichtigste. Ein Störbild mit Erhöhung 0 hebt den Bandpegel nicht an; viele Merkmale machen es nicht bedeutend.
+- ohne_messbare_erhoehung = true: Kamm (Linien in regelmäßigem Abstand), der den Rauschboden nicht messbar anhebt; er hat deshalb \
+keine Priorität. Der Bericht fasst diese Kämme zusammen; ihre Anzahl steht in kennzahlen.kaemme_ohne_messbare_erhoehung. \
+Behandle sie ebenso zusammen, höchstens den mit der größten hoehe_db einzeln: Hohe Linien können einzelne Frequenzen stören. \
+Bei gleichem, doppeltem oder halbem Abstand wie ein anderes Störbild (hinweise, grundlage) kann es dieselbe Quelle sein; belegt ist das nicht.
 - lange_aktiv = true: Das Störbild ist dauernd oder viele Stunden am Stück aktiv (aktiv_prozent = Anteil der Messungen). Für \
 den größten Teil dieser Zeit fehlen vergleichbare Messungen ohne das Störbild, deshalb bleiben erhoehung_db und prioritaet_dbh \
 leer. Es steht damit außerhalb der Rangfolge und ist nicht unwichtig: Nenne die auffälligsten davon in den Kernaussagen neben \
@@ -240,6 +244,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
     nicht_geprueft: Prüfungen, denen Daten fehlten oder der Zeitraum zu kurz war, mit Grund (wissen.ki_nicht_geprueft); kein negatives Ergebnis.
     Merkmale mit nur_anhang (z. B. Funkdienst im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
     Anhang B, Verweise auf ihre Nummern sind daher nicht möglich.
+    stoerbilder: Zeilen der Störbild-Tabelle (erzeugen._stoerbild_zeilen); die der Sammelzeile nur mit Dauer, Höhe und Hinweisen.
     kp_index: alle 3-Stunden-Werte des Kp und Ap je Tag (quellen.kp_index.ki_eingabe); None = nicht abgerufen, fehlt dann."""
     ref = dcf_cfg.get("reference_bandwidth")
     dcf = None
@@ -268,12 +273,16 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
             "baender_db_ueber_rural": [{"band": b.band, "median_tag": b.median_tag, "median_nacht": b.median_nacht,
                                          "median_gesamt": b.median_gesamt} for b in kz.baender],
             "stoerer_merkmale": kz.stoerer, "stoerbilder": kz.stoerbilder,
+            "kaemme_ohne_messbare_erhoehung": sum(s["sammelzeile"] for s in stoerbilder),
             "ungueltige_messungen": kz.ungueltig},
         "merkmale": [{"nr": f["nr"], "kategorie": f["kategorie"], "titel": f["kategorie_titel"], "schwere": f["schwere"],
                       "tage": f["tage"], "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {}),
                       **({"im_schaltfenster": f["schaltfenster"]} if f.get("schaltfenster") else {})}
                      for f in merkmale if not f.get("nur_anhang")],
-        "stoerbilder": [{"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
+        "stoerbilder": [{"kennung": s["kennung"], "merkmale": s["merkmale"], "ohne_messbare_erhoehung": True, "dauer_h": s["dauer_h"],
+                         "hoehe_db": s["hoehe_db"], **({"hinweise": s["kamm"]["hinweise"]} if s["kamm"]["hinweise"] else {})}
+                        if s["sammelzeile"] else
+                        {"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
                          "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
                          "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"],
                          **({"lange_aktiv": True, "aktiv_prozent": s["aktiv_prozent"], "hoehe_db": s["hoehe_db"]}

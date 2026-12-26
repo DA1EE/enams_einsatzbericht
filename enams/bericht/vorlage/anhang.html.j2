@@ -68,7 +68,8 @@
 <section class="kapitel" id="merkmalsverzeichnis">
   <h1>Anhang B: Verzeichnis aller Merkmale</h1>
   <p class="klein grau" data-herkunft="system">Alle Merkmale, chronologisch nach erstem Auftreten nummeriert. Dieselben Nummern stehen in allen Diagrammen;
-    Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Spalte Störbild). Schwankt der Pegel
+    Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Spalte Störbild), Kämme ohne messbare Erhöhung
+    gemeinsam unter {{ stoerbild_verfahren.sammelkennung }} (Abschnitt 3.{{ bilder.baender | length + 2 }}). Schwankt der Pegel
     auf 160 bis 40 m fast nur bei Dunkelheit stark, gilt dieses Merkmal nicht als Störer; seine Nummer steht nur in den Wochen-Spektren
     (Anhang D).</p>
   {% if merkmale %}
@@ -123,7 +124,8 @@
   {% if bilder.baender %}
   <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
     {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
-    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
+    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}) und
+    {{ stoerbild_verfahren.sammelkennung }} = Kämme ohne messbare Erhöhung, die zu einem der gezeigten
     Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
     Der Wochenvergleich desselben Bands steht in Abschnitt 3 des Berichts.</p>
   {% for b in bilder.baender %}

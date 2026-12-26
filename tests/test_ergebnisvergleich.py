@@ -125,7 +125,10 @@ def ergebnis(an) -> dict:
     namen = _namen(an.merkmale)
     merkmale = {namen[f.nr]: {"text": f.text, "spans": f.spans, "kennzahlen": f.kennzahlen,
                               **{k: v for k, v in vars(f).items() if k not in ("nr", "kategorie", "helfer_version")}} for f in an.merkmale}
-    stoerbilder = {namen[s.merkmale[0].nr]: {k: v for k, v in s.kennzahlen.items() if k != "farbe"} for s in an.stoerbilder}
+    bild = {s.kennung: namen[s.merkmale[0].nr] for s in an.stoerbilder}
+    stoerbilder = {bild[s.kennung]: {**{k: v for k, v in s.kennzahlen.items() if k != "farbe"},
+                                     "verwandt": {k: [bild[x] for x in v] for k, v in s.kennzahlen["verwandt"].items()}}
+                   for s in an.stoerbilder}
     pv = an.pegelvergleich
     return _einfach({"kennzahlen": {**vars(an.kz), "baender": {b.band: vars(b) for b in an.kz.baender}},
                      "nicht_geprueft": an.nicht_geprueft, "zeitbezug": an.zeitbezug,
@@ -209,14 +212,16 @@ def test_referenz_enthaelt_alle_umgesetzten_kategorien(cfg):
 
 
 def test_vergleich_nennt_nur_echte_aenderungen():
-    """A new finding shifts the numbers of all later ones; that alone is no difference."""
+    """A new finding shifts the numbers of all later ones and the letters of the patterns; that alone is no difference."""
     def lauf(*hub):                                                 # one finding per hour, None = none; the last forms a pattern
         t = [dt.datetime(2026, 11, 23, h, tzinfo=UTC) for h in range(len(hub) + 1)]
         f = mm.nummerieren([mm.Merkmal("Test", "info", f"{db} dB", [(t[h], t[h + 1])], kategorie="TEST", kennzahlen={"hub_db": db})
                             for h, db in enumerate(hub) if db is not None])
+        sb = SimpleNamespace(kennung=chr(64 + len(f)), merkmale=f[-1:])
+        sb.kennzahlen = {"merkmale": [f[-1].nr], "verwandt": {"gleich": [sb.kennung]}}
         return ergebnis(SimpleNamespace(merkmale=f, kz=SimpleNamespace(stoerer=len(f), baender=[]), nicht_geprueft={}, zeitbezug={},
                                         pegelvergleich=SimpleNamespace(messbar=set(), nachweisgrenze_db={}, zufall=0.0),
-                                        stoerbilder=[SimpleNamespace(merkmale=f[-1:], kennzahlen={"merkmale": [f[-1].nr]})]))
+                                        stoerbilder=[sb]))
     alt = lauf(None, 5.0, 6.0, None, 8.0)
     assert unterschiede(alt, lauf(None, 5.0, 6.0, None, 8.0)) == []
     assert lesbar(unterschiede(alt, lauf(4.0, 5.0, 6.5, None, 8.0))).splitlines() == [
