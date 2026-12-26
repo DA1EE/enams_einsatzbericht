@@ -84,6 +84,9 @@ anzahl_merkmale statt vorkommen hat ihre Merkmale nur in Anhang B; nenne sie hö
 Anhang B.
 - Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Unter denen mit Priorität ist das mit der höchsten das \
 wichtigste. Viele Merkmale machen ein Störbild nicht bedeutend.
+- Doppelmeldung (im Text eines Merkmals): Ein zweites Verfahren hat vermutlich denselben Störer gefunden wie das genannte Merkmal. \
+Beschreibe ihn nur einmal, nicht als zwei Störer. kennzahlen.stoerer_merkmale zählt Doppelmeldungen nicht mit; ihre Anzahl steht \
+in kennzahlen.doppelmeldungen.
 - ohne_messbare_erhoehung = true: Das Störbild hebt den Rauschboden nicht messbar an und hat deshalb keine Priorität. Zähle es \
 nicht zu den wichtigsten. Nenne es höchstens wegen einer großen hoehe_db: Hohe Linien können einzelne Frequenzen stören.
 - Kämme (Linien in regelmäßigem Abstand) ohne messbare Erhöhung fasst der Bericht zusammen; ihre Anzahl steht in \
@@ -286,7 +289,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
             "rauschkategorien_db_ueber_rural": kategorien_rural,
             "baender_db_ueber_rural": [{"band": b.band, "median_tag": b.median_tag, "median_nacht": b.median_nacht,
                                          "median_gesamt": b.median_gesamt} for b in kz.baender],
-            "stoerer_merkmale": kz.stoerer, "stoerbilder": kz.stoerbilder,
+            "stoerer_merkmale": kz.stoerer, "doppelmeldungen": kz.doppelmeldungen, "stoerbilder": kz.stoerbilder,
             "kaemme_ohne_messbare_erhoehung": sum(s["sammelzeile"] for s in stoerbilder),
             "ungueltige_messungen": kz.ungueltig},
         "merkmale": [{"nr": f["nr"], "kategorie": f["kategorie"], "titel": f["kategorie_titel"], "schwere": f["schwere"],

@@ -27,7 +27,7 @@ from enams.stoerbilder import frequenzen_mhz
 from enams.wissen import lade_katalog
 
 REFERENZ = WURZEL / "tests" / "referenz"
-NUMMERN = {"nr", "merkmal", "merkmale", "gleichzeitig"}            # fields with numbers of findings
+NUMMERN = {"nr", "merkmal", "merkmale", "gleichzeitig", "doppelmeldung_zu", "doppelt_gemeldet"}   # fields with numbers of findings
 FEHLT = object()                                                    # stands for a value that exists on one side only
 
 
@@ -113,8 +113,8 @@ def _einfach(x, namen, feld=""):
         return [_einfach(y, namen, feld) for y in x]
     if feld in NUMMERN:
         return namen[x]
-    if isinstance(x, str):
-        return re.sub(r" \(Merkmal \d+\)", "", x)
+    if isinstance(x, str):                                          # key figures name the findings to which the text refers
+        return re.sub(r" \(Merkmal \d+\)|(?<=derselbe Störer wie )Merkmale? \d+(, \d+)* ", "", x)
     x = x.item() if hasattr(x, "item") else x
     return x if not isinstance(x, float) else None if math.isnan(x) else float(f"{x:.7g}")
 
@@ -212,18 +212,24 @@ def test_referenz_enthaelt_alle_umgesetzten_kategorien(cfg):
 
 
 def test_vergleich_nennt_nur_echte_aenderungen():
-    """A new finding shifts the numbers of all later ones and the letters of the patterns; that alone is no difference."""
+    """A new finding shifts the numbers of all later ones and the letters of the patterns; that alone is no difference. The last
+    finding refers to the one before, as a second report does."""
     def lauf(*hub):                                                 # one finding per hour, None = none; the last forms a pattern
         t = [dt.datetime(2026, 11, 23, h, tzinfo=UTC) for h in range(len(hub) + 1)]
         f = mm.nummerieren([mm.Merkmal("Test", "info", f"{db} dB", [(t[h], t[h + 1])], kategorie="TEST", kennzahlen={"hub_db": db})
                             for h, db in enumerate(hub) if db is not None])
+        f[-1].text += f"; Doppelmeldung: vermutlich derselbe Störer wie Merkmal {f[-2].nr} (Test)"
+        f[-1].kennzahlen["doppelmeldung_zu"] = [f[-2].nr]
         sb = SimpleNamespace(kennung=chr(64 + len(f)), merkmale=f[-1:])
-        sb.kennzahlen = {"merkmale": [f[-1].nr], "verwandt": {"gleich": [sb.kennung]}}
+        sb.kennzahlen = {"merkmale": [f[-1].nr], "doppelt_gemeldet": [f[-1].nr], "verwandt": {"gleich": [sb.kennung]}}
         return ergebnis(SimpleNamespace(merkmale=f, kz=SimpleNamespace(stoerer=len(f), baender=[]), nicht_geprueft={}, zeitbezug={},
                                         pegelvergleich=SimpleNamespace(messbar=set(), nachweisgrenze_db={}, zufall=0.0),
                                         stoerbilder=[sb]))
     alt = lauf(None, 5.0, 6.0, None, 8.0)
     assert unterschiede(alt, lauf(None, 5.0, 6.0, None, 8.0)) == []
+    assert alt["merkmale"]["TEST 2026-11-23 04:00"].items() >= {
+        "text": "8.0 dB; Doppelmeldung: vermutlich derselbe Störer wie (Test)",
+        "kennzahlen": {"hub_db": 8.0, "doppelmeldung_zu": ["TEST 2026-11-23 02:00"]}}.items()
     assert lesbar(unterschiede(alt, lauf(4.0, 5.0, 6.5, None, 8.0))).splitlines() == [
         "kennzahlen", "    stoerer: 3 → 4",
         "merkmale: TEST 2026-11-23 02:00", "    text: 6.0 dB → 6.5 dB", "    kennzahlen.hub_db: 6.0 → 6.5",

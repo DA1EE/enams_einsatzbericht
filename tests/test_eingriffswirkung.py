@@ -215,7 +215,8 @@ def test_bericht_nennt_wirkung_als_hinweis_und_nicht_als_stoerer(tmp_path, monke
 
     # own switching is no interferer: not counted, in no pattern, not among the findings of the plausibility check
     assert wirkung["stoerbild"] is None and all(nr not in s["merkmale"] for s in protokoll["stoerbilder"]["liste"])
-    assert protokoll["kennzahlen"]["stoerer"] == sum(len(s["merkmale"]) for s in protokoll["stoerbilder"]["liste"])
+    kz = protokoll["kennzahlen"]
+    assert kz["stoerer"] + kz["doppelmeldungen"] == sum(len(s["merkmale"]) for s in protokoll["stoerbilder"]["liste"])
     pruefung = _text(bericht.split('id="merkmale"')[1].split('id="verworfen"')[0])
     assert "Rauschpegel 80 m sinkt" not in pruefung and "die Wirkung von Eingriffen in Abschnitt 6.2" in pruefung
     anhang = e.dateien["anhang_html"].read_text(encoding="utf-8")

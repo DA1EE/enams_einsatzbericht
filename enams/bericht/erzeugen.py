@@ -50,8 +50,9 @@ KI_NICHT_VERFUEGBAR = ki_mod.KI_NICHT_VERFUEGBAR
 WETTER_NICHT_VERFUEGBAR = "Wetterdaten konnten nicht automatisch bestimmt werden."
 KP_NICHT_VERFUEGBAR = "Der Kp-Index konnte nicht automatisch bestimmt werden."
 GEWITTER_NICHT_VERFUEGBAR = "Ob es in der Umgebung Gewitter gab, konnte nicht automatisch geprüft werden."
-SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität) und "
-                   "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich, bei Kämmen auch gleicher Abstand der Linien); "
+SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität), "
+                   "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich, bei Kämmen auch gleicher Abstand der Linien) und "
+                   "doppelt gemeldet (von zwei Verfahren gefunden); "
                    "Großbuchstaben A, B …, Hypothese gleicher Ursache")
 FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "aenderungsnotiz")
 # Kategorien, deren Merkmale nur in Anhang B einzeln stehen; Abschnitt 7.1 und die KI-Eingabe nennen nur ihre Zahl
@@ -400,9 +401,9 @@ def _kamm_zeile(x) -> dict:
 
 def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min: int = 10) -> list[dict]:
     """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Kennung sortiert: Kategorien mit Farbe und Beschreibung (Fließtext
-    und, wo der Helfer sie liefert, Gliederung), Merkmale mit Grundlage, Zeit- und Frequenzbereiche je einzeln, Dauer,
-    Erhöhung, für die Sammelzeile die Angaben zum Kamm. Für die KI-Eingabe die Schaltfenster der Eingriffe
-    (protokoll.schaltfenster), in die das Störbild fällt."""
+    und, wo der Helfer sie liefert, Gliederung; Doppelmeldungen zuletzt), Merkmale mit Grundlage, Zeit- und Frequenzbereiche
+    je einzeln, Dauer, Erhöhung, für die Sammelzeile die Angaben zum Kamm. Für die KI-Eingabe die Schaltfenster der
+    Eingriffe (protokoll.schaltfenster), in die das Störbild fällt."""
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
@@ -413,7 +414,7 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
             else:
                 bereiche.append([a, b])
         kategorien: dict[str, dict] = {}                           # je Kategorie: Beschreibung des ersten Merkmals
-        for f in x.merkmale:
+        for f in sorted(x.merkmale, key=sb_mod.ist_doppelmeldung):
             if f.kategorie not in kategorien:
                 kategorien[f.kategorie] = {**_kategorie(katalog, f.kategorie), "text": f.text, "gliederung": f.gliederung,
                                            "weitere": 0}
@@ -708,6 +709,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG,
                                 "messbar_db": sb_mod.ERHOEHUNG_MESSBAR_DB, "hinweis_toleranz": sb_mod.ABSTAND_HINWEIS_TOLERANZ,
+                                "doppelt_ueberdeckung_min": sb_mod.DOPPELT_UEBERDECKUNG_MIN,
                                 "sammelkennung": sb_mod.SAMMELKENNUNG},
         "eingriffe": eingriff_zeilen, "pegelvergleich": an.pegelvergleich, "protokollstand": d.protokollstand,
         "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),

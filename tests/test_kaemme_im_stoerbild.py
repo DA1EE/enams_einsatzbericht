@@ -143,14 +143,15 @@ def test_sammelzeile_nennt_abstand_baender_tage_und_hinweise(katalog):  # noqa: 
 
 def test_bericht_mit_sammelzeile(tmp_path, monkeypatch, cfg, ohne_diagramme):
     """Two combs that do not raise the noise floor and a broadband source: only the latter is ranked, for the language model as well.
-    DCF77 and 27–31 MHz: comb 02:00–05:00, comb of 100-Mbit Ethernet 06:40–10:00, broadband source 12:00–14:00."""
+    DCF77 and 27–31 MHz: comb 02:00–05:00, comb of 100-Mbit Ethernet 06:40–10:00, broadband source 12:00–14:00. Two helpers find
+    the broadband source; the event is the second report and does not count."""
     def stoerer(f, werte):
         for erste, abstand, zeit in ((27.0e6, 50e3, slice(12, 30)), (27005986.0, 125e6 / 2047, slice(40, 60))):
             _linien(f, werte, np.arange(erste, 30.9e6, abstand) / 1e6, 24, zeit)
         werte[f > 1e6, 72:84] += 6
     _tagesdatei(tmp_path, ((70066.0, 49), (27.0e6, 13100)), 1.0, stoerer)
     summary, abschnitt, system, eingabe = _bericht(tmp_path, monkeypatch, cfg, "10 m")
-    assert "4 Merkmale in 3 Störbildern , davon 2 Kämme ohne messbare Erhöhung mit Linien bis 14,0 dB über dem Rauschboden" in _text(summary)
+    assert "3 Merkmale (ohne 1 Doppelmeldung ) in 3 Störbildern , davon 2 Kämme ohne messbare Erhöhung mit Linien bis 14,0 dB über dem Rauschboden" in _text(summary)
     assert [z[0] for z in _tabelle(summary, "Priorität")] == ["C"]
     assert "Keine Priorität haben Störbilder ohne messbare Erhöhung (unter 1,0 dB): 2 Kämme." in _text(summary)
     assert "Σ ■ 2 Kämme ohne messbare Erhöhung" in _text(abschnitt) and "Beispiel Störbild C: 2,0 h" in _text(abschnitt)
@@ -159,8 +160,15 @@ def test_bericht_mit_sammelzeile(tmp_path, monkeypatch, cfg, ohne_diagramme):
     assert _tabelle(tabelle[tabelle.index('<table class="kaemme"'):], "Abstand (kHz)") == [
         ["A", "50,00", "10 m", "3,0 h", "1", "14,0 dB", "2", ""],
         ["B", "61,06", "10 m", "3,3 h", "1", "14,0 dB", "3", "passt zu 100-Mbit-Ethernet"]]
+    verweis = "Doppelmeldung: vermutlich derselbe Störer wie Merkmal 5 (Geschalteter Breitbandstörer)"
+    beschreibung, grundlage = _tabelle(abschnitt, "Merkmal-Nr. und Grundlage")[0][:2]
+    assert beschreibung.startswith("C ■ Geschalteter Breitbandstörer") and beschreibung.endswith(verweis)          # second report last
+    assert grundlage.endswith("doppelt gemeldet: Merkmal 4") and "einschließlich Doppelmeldungen" in _text(abschnitt)
     assert "- Kämme (Linien in regelmäßigem Abstand) ohne messbare Erhöhung fasst der Bericht zusammen" in system
-    assert eingabe["kennzahlen"]["kaemme_ohne_messbare_erhoehung"] == 2
+    assert "- Doppelmeldung (im Text eines Merkmals): Ein zweites Verfahren hat vermutlich denselben Störer gefunden" in system
+    assert eingabe["merkmale"][3]["text"].endswith(verweis)
+    assert eingabe["kennzahlen"].items() >= {"stoerer_merkmale": 3, "doppelmeldungen": 1, "stoerbilder": 3,
+                                             "kaemme_ohne_messbare_erhoehung": 2}.items()
     a, b, breitband = eingabe["stoerbilder"]
     assert a == {"kennung": "A", "merkmale": "2", "ohne_messbare_erhoehung": True, "dauer_h": 3.0, "hoehe_db": 14.0}
     assert (b["kennung"], b["hinweise"]) == ("B", ["passt zu 100-Mbit-Ethernet"])

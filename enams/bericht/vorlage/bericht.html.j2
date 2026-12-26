@@ -79,7 +79,7 @@
     <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen{% if kz.unvollstaendige_tage %} · <span class="vermerk">{{ kz.unvollstaendige_tage | length }} {{ "Tag" if kz.unvollstaendige_tage | length == 1 else "Tage" }} unvollständig</span>{% endif %}</td></tr>
     <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | rural }})</td></tr>
     <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>)</td></tr>
-    <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale in {{ kz.stoerbilder }} Störbildern{% if kaemme %}, davon {{ kaemme_zahl }} ohne messbare Erhöhung mit Linien bis {{ kaemme | map(attribute="hoehe_db") | max | zahl(1, "dB") }} über dem Rauschboden{% endif %} (<a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>)</td></tr>
+    <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale{% if kz.doppelmeldungen %} (ohne {{ kz.doppelmeldungen }} {{ "Doppelmeldung" if kz.doppelmeldungen == 1 else "Doppelmeldungen" }}){% endif %} in {{ kz.stoerbilder }} Störbildern{% if kaemme %}, davon {{ kaemme_zahl }} ohne messbare Erhöhung mit Linien bis {{ kaemme | map(attribute="hoehe_db") | max | zahl(1, "dB") }} über dem Rauschboden{% endif %} (<a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>)</td></tr>
   </table>
   {% if kz.unvollstaendige_tage %}
   <div class="hinweis" data-herkunft="system"><div class="kopf">Unvollständige Tage: {{ kz.unvollstaendige_tage | length }} von {{ zeitraum.tage }}</div>
@@ -216,9 +216,10 @@
     {% endfor %}
   </table>
   <p class="klein grau" data-herkunft="system">Übersicht: je Störer-Kategorie und Band oben fett die Zahl der Störbilder, darunter
-    grau die Zahl der Störer-Merkmale (M.) dieser Kategorie, deren Frequenzbereich das Band berührt (Merkmale ohne Frequenzbezug in
-    allen Bändern, wie in der Abbildung unten). Ein Störbild, das in mehreren Bändern auftritt, zählt in jedem davon; ein Störbild mit
-    Merkmalen verschiedener Kategorien in jeder davon. Kategorien, die keines der Bänder berühren, fehlen; „–“ = nicht im Band.</p>
+    grau die Zahl der Störer-Merkmale (M.) dieser Kategorie{% if kz.doppelmeldungen %} einschließlich Doppelmeldungen{% endif %}, deren
+    Frequenzbereich das Band berührt (Merkmale ohne Frequenzbezug in allen Bändern, wie in der Abbildung unten). Ein Störbild,
+    das in mehreren Bändern auftritt, zählt in jedem davon; ein Störbild mit Merkmalen verschiedener Kategorien in jeder davon.
+    Kategorien, die keines der Bänder berühren, fehlen; „–“ = nicht im Band.</p>
   {% endif %}
   {% set bsp = nach_prioritaet | first | default(none) %}
   <p data-herkunft="system"><b>Priorität</b> = Dauer in Stunden × Erhöhung in dB (Einheit dB h, in den Tabellen ohne Einheit;
@@ -242,10 +243,12 @@
     {{ sb_marke(stoerbild_verfahren.sammelkennung, kaemme[0].farbe, kaemme[0].schrift) }}.{% endif %}</p>
   {% endif %}
   <p class="klein grau" data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben:
-    Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, und Merkmale derselben Kategorie im
-    gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend; Kämme nur bei gleichem Abstand der Linien){% endif %}; Verfahren in
-    Abschnitt 7, Spalte Grundlage. Steht bei einem Kamm „gleicher“, „doppelter“ oder „halber Abstand“, kann er zur selben Quelle
-    gehören wie das genannte Störbild, etwa wenn in einem Band nur jede zweite Linie sichtbar ist; belegt ist das nicht.
+    Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, Merkmale derselben Kategorie im
+    gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend; Kämme nur bei gleichem Abstand der Linien){% endif %} und Merkmale,
+    mit denen ein zweites Verfahren denselben Störer noch einmal meldet (doppelt gemeldet). Eine solche Doppelmeldung nennt das Merkmal,
+    auf das sie sich bezieht, und zählt nicht als eigenes Störer-Merkmal. Die Spalte Grundlage nennt die Verbindung, Abschnitt 7 das
+    Verfahren. Steht bei einem Kamm oder bei Linien im Langwellenbereich „gleicher“, „doppelter“ oder „halber Abstand“, können sie zur
+    selben Quelle gehören wie das genannte Störbild, etwa wenn in einem Band nur jede zweite Linie sichtbar ist; belegt ist das nicht.
     Ein Störbild ist eine Hypothese, keine bestätigte Störquelle. Die Farbe steht für die Kategorie und kennzeichnet das Störbild
     auch in den Diagrammen. Die einzelnen Störer-Merkmale stehen in <a href="{{ anhang_href }}#stoerer-merkmale">Anhang B.1</a>.
     Rasterstörer und schmalbandige Dauerträger außerhalb der Amateurfunkbänder sowie Dauerträger, die laut Frequenzliste einer
@@ -578,9 +581,18 @@
       Auftreten derselben Quelle; ihre Gruppen aus (1) werden zusammengeführt. Merkmale ohne Frequenzbereich werden so nicht verbunden.
       Bei Kämmen darf sich außerdem der Abstand der Linien um höchstens {{ (stoerbilder_cfg.comb_spacing_tolerance * 100) | zahl }} %
       unterscheiden (Drift); passt nur einer der beiden zu einer bekannten, quarzgenauen Quelle, bleiben sie getrennt.{% endif %}
+      ({{ 3 if stoerbilder_cfg.recurrence else 2 }}) doppelt gemeldet: Ein breitbandiges Ereignis, ein Breitbandimpuls oder ein tägliches
+      Zeitfenster meldet einen geschalteten Breitbandstörer im selben Frequenzbereich noch einmal, wenn sich mindestens die Hälfte seiner
+      Zeitbereiche zu mindestens {{ (stoerbild_verfahren.doppelt_ueberdeckung_min * 100) | zahl(0) }} % mit dessen Zeitbereichen deckt (Schnitt
+      durch Vereinigung). Ein Zeitfenster nennt jeden Tag dieselben Stunden, auch wenn der Störer früher aus war; an Tagen, an denen es
+      sich so deckt, gelten im Störbild deshalb die gemessenen Schaltzeiten. Gemeinsam schaltende Linien im Langwellenbereich melden einen
+      Kamm noch einmal, wenn ihre Grundfrequenz auf {{ (stoerbild_verfahren.hinweis_toleranz * 100) | zahl }} % mit seinem Abstand übereinstimmt und
+      beide zeitweise gleichzeitig aktiv sind. Doppelmeldungen gehören zum Störbild des ersten Merkmals und zählen nicht als eigene
+      Störer-Merkmale.
       Gleicher, doppelter oder halber Abstand (auf {{ (stoerbild_verfahren.hinweis_toleranz * 100) | zahl }} % genau) in verschiedenen
       Störbildern ist nur ein Hinweis.
-      Merkmale ohne solche Verbindung bilden ein Störbild für sich. Farbe = Kategorie mit den meisten Merkmalen im Störbild.</li>
+      Merkmale ohne solche Verbindung bilden ein Störbild für sich. Farbe = Kategorie mit den meisten Merkmalen im Störbild; eine
+      Doppelmeldung zählt für die Kategorie des ersten Merkmals.</li>
     <li><b>Priorität der Störbilder</b> in dB h = Dauer × Erhöhung. Dauer = Messungen, in denen ein Merkmal des Störbilds aktiv ist,
       × {{ raster_min }} min. Erhöhung = Median über diese Messungen: Rauschboden (Median über die Bins) im Frequenzbereich der aktiven
       Merkmale minus Ruhepegel desselben Bereichs; bei mehreren Bereichen zählt der größte Wert, ein Absinken zählt als 0.

@@ -10,7 +10,7 @@ from ..modell import sollzeiten
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc
 from ..quellen.geraetebuch import umfeld_wert
 from ..wissen import Kategorie, erkenne
-from ..stoerbilder import ist_stoerer
+from ..stoerbilder import ist_doppelmeldung, ist_stoerer, verknuepfe_doppelmeldungen
 from .daten import Berichtsdaten
 
 UTC = dt.timezone.utc
@@ -41,6 +41,7 @@ class Kennzahlen:
     stoerer: int
     ungueltig: list[dict] = field(default_factory=list)   # Grund, Merkmalsnummern, Anzahl Messungen
     stoerbilder: int = 0                              # Störbilder aus den Störer-Merkmalen (stoerbilder.py)
+    doppelmeldungen: int = 0                          # Störer-Merkmale, die einen Störer noch einmal melden; nicht in stoerer
     unvollstaendige_tage: list[dict] = field(default_factory=list)   # siehe unvollstaendige_tage(); im Bericht erzeugt
 
 
@@ -73,7 +74,8 @@ def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal
     """Alle umgesetzten Kategorien des Katalogs prüfen. Der Helfer eingriffe untersucht nur die ausgewählten Bänder
     des Berichts, der Helfer raster ab 0.4.0 den ganzen Messbereich der Tagesdateien. Maskierte Messungen (eigener
     Funkbetrieb) ergeben Spalten nur aus NaN; die Warnungen von numpy dazu sind erwartet und werden nicht ausgegeben.
-    Zeitbereiche enden an den Grenzen des Einsatzes, auch wenn ein Helfer ganze Tage oder feste Uhrzeiten meldet."""
+    Zeitbereiche enden an den Grenzen des Einsatzes, auch wenn ein Helfer ganze Tage oder feste Uhrzeiten meldet.
+    Melden zwei Helfer denselben Störer, verweist die zweite Meldung auf die erste (stoerbilder, Schritt 0)."""
     with warnings.catch_warnings():
         for text in ("All-NaN slice encountered", "Mean of empty slice", "Degrees of freedom <= 0"):
             warnings.filterwarnings("ignore", message=text, category=RuntimeWarning)
@@ -81,6 +83,7 @@ def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext) -> list[Merkmal
     von, bis = k.von_utc or dt.datetime.min.replace(tzinfo=UTC), k.bis_utc or dt.datetime.max.replace(tzinfo=UTC)
     for f in merkmale:
         f.spans = [(max(a, von), min(b, bis)) for a, b in f.spans if a < bis and b > von]
+    verknuepfe_doppelmeldungen(merkmale, katalog)
     return merkmale
 
 
@@ -228,10 +231,12 @@ def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, K
     gesamt = [b.median_gesamt for b in baender if b.median_gesamt is not None]
     kat_median = float(np.median(gesamt)) if gesamt else None
     schweren = {s: sum(f.schwere == s for f in merkmale) for s in ("fehler", "warnung", "info")}
-    stoerer = sum(1 for f in merkmale if ist_stoerer(f, katalog))
+    stoerer = [f for f in merkmale if ist_stoerer(f, katalog)]
+    doppelt = sum(map(ist_doppelmeldung, stoerer))
     return Kennzahlen(
         abdeckung=len(daten.vorhanden) / erwartet if erwartet else 0.0, messungen=len(daten.vorhanden), erwartet=erwartet,
         merkmale_je_schwere=schweren, dcf=dcf_res,
         dcf_plausibel=(dcf_res[ref]["anteil_gueltig"] >= min_anteil) if dcf_res else None,
         baender=baender, kategorie_gemessen=kategorie_aus_median(kat_median), kategorie_median=kat_median,
-        einordnung_geraetebuch=umfeld_wert(daten.umfeld, "classification"), stoerer=stoerer, ungueltig=ungueltig)
+        einordnung_geraetebuch=umfeld_wert(daten.umfeld, "classification"), stoerer=len(stoerer) - doppelt, doppelmeldungen=doppelt,
+        ungueltig=ungueltig)

@@ -31,7 +31,7 @@ from matplotlib.patches import Patch            # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
 from ..merkmale import Merkmal, anzeigebereiche        # noqa: E402
 from ..protokoll import schaltpaare                    # noqa: E402
-from ..stoerbilder import SAMMELKENNUNG, Stoerbild, schriftfarbe      # noqa: E402
+from ..stoerbilder import SAMMELKENNUNG, Stoerbild, ist_doppelmeldung, schriftfarbe      # noqa: E402
 from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc  # noqa: E402
 from ..spektrum import BANDBREITEN_BINS, db_ueber_rural_bandbreite  # noqa: E402
@@ -132,7 +132,8 @@ def naechtliche_unruhe(f: Merkmal) -> bool:
 def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list, list | None, str, str | None]]:
     """Kennzeichen für einen Frequenzausschnitt: (Text, Zeitbereiche, Frequenzbereiche in Hz oder None, Schwere,
     Farbe des Störbilds bzw. None bei einem Merkmal). Ein Störbild trägt nur die Zeit- und Frequenzbereiche seiner
-    Merkmale, die den Ausschnitt betreffen, ein dauerhafter Pegelsprung nur Stufe und Rückkehr (anzeigebereiche)."""
+    Merkmale, die den Ausschnitt betreffen, ein dauerhafter Pegelsprung nur Stufe und Rückkehr (anzeigebereiche), eine
+    Doppelmeldung dieselben Zeiten wie in der Störbild-Tabelle (Stoerbild.zeitbereiche)."""
     out = []
     for e in eintraege:
         ist_sb = isinstance(e, Stoerbild)
@@ -140,7 +141,8 @@ def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list
         if not teile:
             continue
         bereiche = [frequenzbereiche(f) for f in teile]
-        out.append((e.kennung if ist_sb else str(e.nr), sorted(s for f in teile for s in anzeigebereiche(f)),
+        spans = [s for f in teile for s in (e.zeitbereiche(f) if ist_sb and ist_doppelmeldung(f) else anzeigebereiche(f))]
+        out.append((e.kennung if ist_sb else str(e.nr), sorted(spans),
                     None if any(b is None for b in bereiche) else [x for b in bereiche for x in b],
                     "fehler" if any(f.schwere == "fehler" for f in teile) else teile[0].schwere,
                     e.farbe if ist_sb else None))

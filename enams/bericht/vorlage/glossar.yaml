@@ -49,6 +49,14 @@
     Zeitzeichensender in Mainflingen auf 77,5 kHz. Sein bekannter Empfangspegel dient als Referenz, um den
     Antennenaufbau zu prüfen (Abschnitt 6.1).
 
+- begriff: Doppelmeldung
+  formen: [Doppelmeldungen]
+  erklaerung: >-
+    Merkmal, mit dem ein zweites Prüfverfahren einen schon gemeldeten Störer noch einmal findet, z. B. ein breitbandiges
+    Ereignis zur selben Zeit wie ein geschalteter Breitbandstörer. Beide beantworten verschiedene Fragen, etwa die
+    Schaltzeiten je Band und die Form über den ganzen Messbereich. Die Doppelmeldung nennt das erste Merkmal, gehört zu
+    dessen Störbild und zählt nicht als eigenes Störer-Merkmal. Dass es derselbe Störer ist, ist eine Vermutung.
+
 - begriff: Eingriff
   formen: [Eingriffe, Eingriffen, Eingriffs]
   erklaerung: >-
@@ -185,8 +193,8 @@
   formen: [Störbilder, Störbildern, Störbilds, Störbildes]
   erklaerung: >-
     Gruppe von Störer-Merkmalen, die vermutlich dieselbe Ursache haben: Merkmale, die gleichzeitig auftreten (stark
-    korrelierte Aktivität), und Merkmale derselben Kategorie im gleichen Frequenzbereich, die wiederkehren (Kämme
-    nur bei gleichem Abstand der Linien). Ein Störbild ist eine Hypothese, keine bestätigte Störquelle.
+    korrelierte Aktivität), Merkmale derselben Kategorie im gleichen Frequenzbereich, die wiederkehren (Kämme
+    nur bei gleichem Abstand der Linien), und Doppelmeldungen. Ein Störbild ist eine Hypothese, keine bestätigte Störquelle.
     Störbilder sind mit Großbuchstaben gekennzeichnet (A, B …
     Z, dann AA, AB …), chronologisch nach erstem Auftreten, und tragen in Tabellen und Diagrammen die Farbe ihrer
     Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich (Abschnitt 3).
