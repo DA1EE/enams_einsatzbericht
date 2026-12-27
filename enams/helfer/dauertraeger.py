@@ -11,8 +11,8 @@ unter min_fraction) und höchstens width_drop_db weniger Hub; mehr als max_signa
 Datenübertragung in einem SSB-Kanal), kein Träger. Bis 0.3.0 galt ein solches Signal als Träger, wenn nur seine Spitze
 min_fraction erreichte. Die Grenze liegt über max_width_bins, weil eng benachbarte Träger und Übersprechen in
 Nachbar-Bins bis zu 5 Bins belegen.
-Ausgenommen: Rundfunkbänder, FT8-Bereiche und bekannte Sender (linien.known_khz ± linien.known_tolerance_khz). In einem
-Amateurfunkband entsteht je Linie ein Merkmal, höchstens max_per_band; die übrigen Linien in Amateurfunkbändern fasst ein
+Ausgenommen: Rundfunkbänder und bekannte Sender aus der Frequenzliste (Sender ± linien.known_tolerance_khz) und die
+FT8-Bereiche (ft8_khz). In einem Amateurfunkband entsteht je Linie ein Merkmal, höchstens max_per_band; die übrigen Linien in Amateurfunkbändern fasst ein
 Merkmal zusammen.
 Linien außerhalb der Amateurfunkbänder (bands_khz) fasst ab 0.3.0 ein eigenes Merkmal mit Feld relevant = False
 zusammen: Für den Amateurfunk sind sie keine Störer und bilden deshalb kein Störbild (wie beim Helfer raster);
@@ -41,16 +41,17 @@ from __future__ import annotations
 import datetime as dt
 import numpy as np
 from .. import frequenzliste as fl, merkmale as mm, texte
+from ..konfig import abschnitt
 from ..tagesauszug import TRAEGER
-from ..zeitreihen import RUNDFUNK_KHZ, SENDER_LANGWELLE, folgen
-from . import NichtPruefbar, helfer, raster
+from ..zeitreihen import folgen
+from . import NichtPruefbar, helfer, parameter, raster
 
 STANDARD = {**TRAEGER, "min_fraction": 0.8, "max_width_bins": 3, "max_per_band": 5,
             "max_signal_width_bins": 5, "width_fraction": 0.5, "width_drop_db": 6.0, "comb_min_lines": 4, "comb_min_presence": 0.5,
             "list_tolerance_khz": 0.5}
 
 
-def kaemme_zuordnen(linien: list[dict], kaemme: list[dict], messungen: float, p: dict) -> list[dict]:
+def kaemme_zuordnen(linien: list[dict], kaemme: list[dict], messungen: float, p: dict, p_raster: dict) -> list[dict]:
     """Assign the persistent carriers to the combs of the helper raster: x["kamm"] is the comb of a line or None. Returns the
     combs that explain carriers: found in at least comb_min_presence of the measurements, or with carriers on at least
     comb_min_lines different lines (the search finds a weak comb only now and then, although its lines are always there).
@@ -63,7 +64,7 @@ def kaemme_zuordnen(linien: list[dict], kaemme: list[dict], messungen: float, p:
         """Number of different comb lines with carriers (gap over half a spacing); the double line of two clocks counts once."""
         return int(auf.any()) + int((np.diff(np.sort(f[auf])) > 0.5e3 * c["abstand_khz"]).sum())
 
-    for auf, c in sorted(((raster.auf_kamm(f, c), c) for c in kaemme), key=lambda y: (-anzahl(*y), -y[1]["messungen"])):
+    for auf, c in sorted(((raster.auf_kamm(f, c, p_raster), c) for c in kaemme), key=lambda y: (-anzahl(*y), -y[1]["messungen"])):
         auf = auf & frei
         if auf.any() and (c["messungen"] >= p["comb_min_presence"] * messungen or anzahl(auf, c) >= p["comb_min_lines"]):
             for i in np.flatnonzero(auf):
@@ -94,10 +95,9 @@ def _haupt(treffer: list[fl.Eintrag]) -> fl.Eintrag | None:
     return next((e for e in treffer if e.auffaellig), treffer[0] if treffer else None)
 
 
-@helfer("dauertraeger", "0.6.3", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
-        "geprüft gegen die Frequenzliste und die Kämme des Helfers raster", ("SCHMALBANDIGER_DAUERTRAEGER",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("dauertraeger", {}).items() if x in STANDARD}, **parameter}
+@helfer("dauertraeger", "0.6.4", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
+        "geprüft gegen die Frequenzliste und die Kämme des Helfers raster", ("SCHMALBANDIGER_DAUERTRAEGER",), STANDARD)
+def pruefe(k, p):
     tage = [t for t in getattr(k, "traeger", []) if t]
     if not tage:
         raise NichtPruefbar("keine Spektren über den ganzen Messbereich")
@@ -119,18 +119,17 @@ def pruefe(k, **parameter):
         f = max(g, key=lambda x: np.median(hub[x]))
         linien.append({"f_hz": f, "anteil": round(summe[f] / len(tage), 2), "hub_db": round(float(np.median(hub[f])), 1),
                        "breite_bins": len(g), "tage": an_tagen[f]})
-    rundfunk = k.cfg.get("broadcast_khz") or RUNDFUNK_KHZ
-    ft8 = list(k.cfg.get("ft8_khz", {}).values())
-    sender = {**SENDER_LANGWELLE, **k.cfg.get("linien", {})}              # known senders: same list and tolerance as the helper linien
-    linien = [x for x in linien if not _in(x["f_hz"] / 1e3, rundfunk) and not _in(x["f_hz"] / 1e3, ft8)
-              and not any(abs(x["f_hz"] / 1e3 - b) <= sender["known_tolerance_khz"] for b in sender["known_khz"])
+    frequenzen, ft8 = fl.aus_konfig(k.cfg), list(k.cfg.get("ft8_khz", {}).values())
+    toleranz = abschnitt(k.cfg, "linien", fl.SENDER_TOLERANZ)["known_tolerance_khz"]           # the same as in the helper linien
+    linien = [x for x in linien if not _in(x["f_hz"] / 1e3, frequenzen.rundfunk_khz) and not _in(x["f_hz"] / 1e3, ft8)
+              and not any(abs(x["f_hz"] / 1e3 - b) <= toleranz for b in frequenzen.sender_khz)
               and gesamtbreite(round(x["f_hz"], 1), summe, hub, bw, p) <= p["max_signal_width_bins"]]
-    liste = fl.aus_konfig(k.cfg)
+    liste = frequenzen.eintraege
     for x in linien:
         x["liste"] = fl.zuordnen(x["f_hz"] / 1e3, liste, p["list_tolerance_khz"])
         x["eintrag"] = _haupt(x["liste"])
     messungen = sum((t["bis"] - t["von"]) / dt.timedelta(minutes=k.raster_min) + 1 for t in tage)
-    kaemme = kaemme_zuordnen(linien, raster.kaemme(k) if linien else [], messungen, p)
+    kaemme = kaemme_zuordnen(linien, raster.kaemme(k) if linien else [], messungen, p, parameter(k.cfg, "raster"))
 
     def spans(x):
         return [(t["von"], t["bis"] + dt.timedelta(minutes=k.raster_min)) for t in sorted(x["tage"], key=lambda t: t["von"])]

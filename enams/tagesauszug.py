@@ -9,6 +9,7 @@ Die Datenschicht des Berichts und die Kommandozeile der Helfer rufen diese Funkt
 from __future__ import annotations
 import warnings
 import numpy as np
+from .konfig import abschnitt
 from .zeitreihen import nanmedian
 
 # Defaults of the parameters used here; the helpers include them in their own STANDARD
@@ -16,14 +17,10 @@ NACHBARN = {"beside_gap_khz": 10.0, "beside_width_khz": 150.0, "beside_block_khz
 TRAEGER = {"threshold_db": 6.0, "block_bins": 64}                                            # configuration section dauertraeger
 
 
-def _parameter(cfg: dict, abschnitt: str, standard: dict) -> dict:
-    return {**standard, **{x: y for x, y in cfg.get(abschnitt, {}).items() if x in standard}}
-
-
 def nachbarpegel(sp, bereiche: list[tuple[float, float]], cfg: dict) -> dict:
     """Noise floor beside each range for one day (full spectrum): {"zeiten": [...], "bereiche": {(first bin, last bin):
     array (2, n_times) with the level below and above the range}}. A side without a complete block is NaN."""
-    p = _parameter(cfg, "aenderung", NACHBARN)
+    p = abschnitt(cfg, "aenderung", NACHBARN)
     f, n = sp.frequenzen_hz, max(1, int(round(p["beside_block_khz"] * 1e3 / sp.bin_breite_hz)))
     out = {}
     for lo, hi in bereiche:
@@ -59,7 +56,7 @@ def nachbarreihe(nachbarn: list[dict], lo_hz: float, hi_hz: float, zeiten: list)
 
 def tageslinien(sp, cfg: dict) -> dict | None:
     """Kandidaten eines Tages aus dem vollen Spektrum (alle Bins): Frequenz, Anteil aktiver Messungen, Median-Hub."""
-    p = _parameter(cfg, "dauertraeger", TRAEGER)
+    p = abschnitt(cfg, "dauertraeger", TRAEGER)
     v, n = sp.werte_dbuvm, int(p["block_bins"])
     m = (v.shape[0] // n) * n
     if m == 0 or not sp.zeiten_utc:

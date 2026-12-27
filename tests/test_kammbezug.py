@@ -132,13 +132,15 @@ def test_toleranz_waechst_mit_der_frequenz():
                                _kamm([f - 61.0, f, f + 61.0], 24, abstand=61.0)).tolist() == [True, True, False, False]
 
 
-def test_bekannte_sender_wie_beim_helfer_linien(cfg):
-    """One list and one tolerance for both helpers (linien.known_khz, linien.known_tolerance_khz)."""
-    def gemeldet(**p):
-        c = dict(cfg, linien={**cfg["linien"], **p})
+def test_bekannte_sender_wie_beim_helfer_linien(cfg, tmp_path):
+    """One list and one tolerance for both helpers (frequency list, linien.known_tolerance_khz)."""
+    (ohne := tmp_path / "liste.yaml").write_text("broadcast_bands: []\ntransmitters: []\nentries: []\n", encoding="utf-8")
+
+    def gemeldet(liste=cfg["knowledge"]["frequency_list"], **p):
+        c = dict(cfg, linien={**cfg["linien"], **p}, knowledge={**cfg["knowledge"], "frequency_list": str(liste)})
         return [y["frequenz_khz"] for x in pruefe(_traeger_direkt(c, [128.4, 130.0])) for y in x.kennzahlen["linien"]]
     assert gemeldet() == [130.0]                                                      # 0,7 and 0,9 kHz beside 129,1 kHz
-    assert gemeldet(known_tolerance_khz=1.0) == [] and gemeldet(known_khz=[]) == [128.4, 130.0]
+    assert gemeldet(known_tolerance_khz=1.0) == [] and gemeldet(ohne) == [128.4, 130.0]
 
 
 def test_text_nennt_die_kammlinien_je_band(cfg):

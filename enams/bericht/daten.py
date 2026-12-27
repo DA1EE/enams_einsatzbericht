@@ -31,7 +31,6 @@ from ..dcf77 import kennzahlen as dcf_kennzahlen
 from ..tagesauszug import nachbarpegel, tageslinien
 
 DCF_FENSTER_HZ = (70e3, 85e3)
-UEBERSICHT_BLOCK_KHZ = 30.0                         # Default für report.overview_block_khz
 LF_BEREICH_HZ = (66e3, 200e3)                       # LF-Oberwellen (Helfer linien), enthält das DCF77-Fenster
 ZIP_MUSTER = re.compile(r"^(?P<station>\d+)_(?P<datum>\d{4}-\d{2}-\d{2})\.zip$")
 
@@ -201,7 +200,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict
 
     bd = band_bereiche(cfg, baender)
     bereiche = [LF_BEREICH_HZ, *bd.values()]
-    block_hz = cfg.get("report", {}).get("overview_block_khz", UEBERSICHT_BLOCK_KHZ) * 1e3
+    block_hz = cfg["report"]["overview_block_khz"] * 1e3
     from ..protokoll import gesperrte_messungen
     eingriffe, sperren, protokollstand = [], [], None
     if protokoll_pfad and Path(protokoll_pfad).exists():          # vor den Messdaten: Sperrzeiten für die Dauerträger

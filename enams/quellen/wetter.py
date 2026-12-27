@@ -20,6 +20,7 @@ import datetime as dt, hashlib, json, urllib.parse
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from ..konfig import abschnitt
 from . import webdienst
 
 UTC = dt.timezone.utc
@@ -56,7 +57,7 @@ class Wetter:
 
 
 def parameter(cfg: dict) -> dict:
-    return {**STANDARD, **cfg.get("weather", {})}
+    return abschnitt(cfg, "weather", STANDARD)
 
 
 # ---------- Abruf ----------

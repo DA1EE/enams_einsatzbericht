@@ -12,7 +12,7 @@ Verfahren:
 1. Je Messung Erhöhung über dem gleitenden Median (boden_khz); Linie = Bin mit Erhöhung > schwelle_db.
 2. Je Frequenz (Nachbarbins zusammengefasst) die Zeiten, in denen die Linie da ist. Geschaltet heißt: in
    mindestens min_messungen aufeinanderfolgenden Messungen da und in höchstens max_anteil aller Messungen.
-   Dauerhafte Sender und bekannte Frequenzen (bekannte_khz, z. B. DCF77, Langwelle) zählen nicht. Ab 0.3.0 hat eine Linie
+   Dauerhafte Sender und bekannte Frequenzen (Frequenzliste, z. B. DCF77, Langwelle) zählen nicht. Ab 0.3.0 hat eine Linie
    in mindestens der Hälfte ihrer Messungen ein eigenes Maximum; sonst ist sie die Flanke eines Nachbarsignals.
 3. Linien, die gemeinsam schalten (Übereinstimmung der Zeiten ≥ min_gleichlauf), bilden eine Gruppe.
 4. Genaue Lage (ab 0.3.0): Scheitel der Parabel durch das Maximum und seine Nachbarbins, gemittelt über die Messungen, in
@@ -43,18 +43,19 @@ Frequenzbereiche des Merkmals (ab 0.3.0): das Stück von der tiefsten bis zur h�
 """
 from __future__ import annotations
 import datetime as dt
+from typing import Iterable
 import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 from scipy.stats import binom
-from .. import merkmale as mm, texte
-from ..zeitreihen import SENDER_LANGWELLE, bandmedian, bereiche_zusammenfuehren, kanten, laeufe, mittel_db
+from .. import frequenzliste as fl, merkmale as mm, texte
+from ..zeitreihen import bandmedian, bereiche_zusammenfuehren, kanten, laeufe, mittel_db
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"floor_khz": 10.0, "threshold_db": 10.0, "min_measurements": 3, "max_fraction": 0.8, "min_sync": 0.6,
             "min_khz": 2.0, "max_khz": 100.0, "max_order": 40,
             "max_chance_probability": 0.01, "max_chance_possible": 0.2,          # base frequency secured / possible
             "min_band_r": 0.5, "ref_tolerance_db": 1.5, "sync_db": 3.0, "sync_steps": 1, "sync_min_fraction": 0.5,
-            **SENDER_LANGWELLE}
+            **fl.SENDER_TOLERANZ}
 GIPFEL_BIN = 2                              # a line has a maximum of its own at most this many bins away
 TOLERANZEN_BIN = (0.1, 0.2, 0.5)            # distance of a line from the multiple of the base frequency, one search for each
 SICHER_LINIEN = 3                           # lines on multiples of a secured base frequency (without a comb in a band)
@@ -69,14 +70,16 @@ def _gipfel(werte: np.ndarray) -> np.ndarray:
     return out
 
 
-def geschaltete_linien(f: np.ndarray, werte: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
+def geschaltete_linien(f: np.ndarray, werte: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict,
+                       sender_khz: Iterable[float]) -> list[dict]:
+    """Lines that are there for a part of the time only (steps 1 and 2), without the known transmitters sender_khz."""
     bw = float(np.median(np.diff(f)))
     n = int(round(p["floor_khz"] * 1e3 / bw)) | 1
     erh = werte - median_filter(werte, size=(n, 1), mode="nearest")
     ueber = erh > p["threshold_db"]
     ueber = ueber | np.roll(ueber, 1, axis=0) | np.roll(ueber, -1, axis=0)             # Linie darf um ±1 Bin wandern
     bekannt = np.zeros(f.size, bool)
-    for fb in p["known_khz"]:
+    for fb in sender_khz:
         bekannt |= np.abs(f - fb * 1e3) <= p["known_tolerance_khz"] * 1e3
     linien = []
     for i in range(1, f.size - 1):
@@ -293,11 +296,10 @@ def _status(f0s: list[float], zufall: float, belegt: bool, p: dict) -> str:
     return "gesichert" if belegt else "möglich"
 
 
-@helfer("linien", "0.3.3", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
+@helfer("linien", "0.3.4", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
         "ihr Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden",
-        ("OBERWELLEN_TAKTFREQUENZ",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("linien", {}).items() if x in STANDARD}, **parameter}
+        ("OBERWELLEN_TAKTFREQUENZ",), STANDARD)
+def pruefe(k, p):
     schritt = dt.timedelta(minutes=k.raster_min)
     lf = bereiche_zusammenfuehren(getattr(k, "lf", []))
     if not lf:
@@ -308,7 +310,7 @@ def pruefe(k, **parameter):
         raise NichtPruefbar(zu_wenige("Messungen im Langwellenbereich", gemessen, p["min_measurements"]))
     baender = bereiche_zusammenfuehren(k.spektren) if k.spektren else []
     gruppen = []
-    for g in gruppiere(geschaltete_linien(f, werte, zeiten, schritt, p), p):
+    for g in gruppiere(geschaltete_linien(f, werte, zeiten, schritt, p, fl.aus_konfig(k.cfg).sender_khz), p):
         g = genaue_lagen(f, werte, g)
         if len(g) >= 2:
             gruppen.append({"linien": g, **grundfrequenz([l["f"] for l in g], bw, p)})

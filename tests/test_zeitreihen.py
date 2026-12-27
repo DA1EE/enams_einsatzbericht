@@ -29,7 +29,7 @@ def test_doppelter_messzeitpunkt_zaehlt_einmal():
     teile = [_spektren(_t(2, 0, 1), [3, 1, 2]), _spektren(_t(2, 3), [99, 4])]
     r, = zr.bandpegel(teile, {"bands_khz": {}})
     assert r.zeiten == _t(0, 1, 2, 3) and r.pegel.tolist() == [1, 2, 3, 4]            # the first one counts
-    u = zr.uebersicht(teile, rundfunk_khz=[(1, 2)])
+    u = zr.uebersicht(teile, 1500.0, [(1, 2)])
     assert u.zeiten == _t(0, 1, 2, 3) and np.allclose(np.diff(u.werte, axis=1), 1.0)
 
 

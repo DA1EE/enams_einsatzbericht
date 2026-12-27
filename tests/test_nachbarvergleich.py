@@ -1,8 +1,6 @@
 """Helper aenderung 0.4.0: noise beside the band as evidence for a broadband source, periods only at a real maximum of the
 autocorrelation, pairing of edges limited to one gapless section and max_duration_h, gradual return at an open edge."""
 import datetime as dt
-import json
-from pathlib import Path
 import numpy as np
 import pytest
 from enams.erkenner import Kontext
@@ -111,13 +109,6 @@ def test_einbruch_regel_wirkt_nur_innerhalb_der_hoechstdauer(stunden, offen):
     pegel = list(np.linspace(0, 8, 60)) + [8.0] * 6 + [0.0] * (6 * stunden) + [8.0] * 12
     f = [x for x in _pruefe([(_reihe(pegel), B80)]) if x.kennzahlen.get("ende_offen")]
     assert len(f) == offen
-
-
-def test_parameter_stehen_in_der_konfiguration():
-    """config.default.json names every parameter of the comparison, so that the report's log contains them."""
-    cfg = json.loads((Path(__file__).resolve().parent.parent / "config.default.json").read_text(encoding="utf-8"))
-    for name in ("beside_min_fraction", "beside_gap_khz", "beside_width_khz", "beside_block_khz", "min_period_prominence"):
-        assert cfg["aenderung"][name] == aenderung.STANDARD[name]
 
 
 ABENDS = [0.0] * 10 + [6.0] * 40 + [5.0, 4.0, 3.5, 2.5, 1.5, 0.5, 0.0, 0.0]     # like 2026-11-13, 80 m: back before the data end

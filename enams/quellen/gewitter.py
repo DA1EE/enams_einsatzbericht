@@ -17,6 +17,7 @@ from __future__ import annotations
 import csv, datetime as dt, hashlib, json, math, urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
+from ..konfig import abschnitt
 from . import webdienst
 
 UTC = dt.timezone.utc
@@ -59,7 +60,7 @@ class Gewitter:
 
 
 def parameter(cfg: dict) -> dict:
-    return {**STANDARD, **cfg.get("thunderstorm", {})}
+    return abschnitt(cfg, "thunderstorm", STANDARD)
 
 
 def abstand_km(a: tuple[float, float], b: tuple[float, float]) -> float:

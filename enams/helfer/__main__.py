@@ -18,15 +18,10 @@ inklusive der verwendeten Parameter und Eingabedateien (SHA-256), damit das Erge
 from __future__ import annotations
 import argparse, datetime as dt, json, sys
 from pathlib import Path
-from .. import __version__
+from .. import __version__, frequenzliste
 from ..konfig import lade, LOKAL_PFAD, DEFAULT_PFAD, WURZEL
 from ..bericht_id import sha256
 from . import alle
-
-# Sections of the configuration that the helpers read
-PARAMETER = ("findings", "dcf77", "raster", "eingriffe", "aenderung", "linien", "tagesgang", "wochengang", "streuung", "sprung",
-             "wetterbezug", "breitband", "kanten", "dauertraeger", "broadcast_khz")
-
 
 def _bereich(text: str) -> tuple[str, tuple[float, float]]:
     """„0.45-1.75“ (MHz) -> (name, (lo_hz, hi_hz))"""
@@ -137,7 +132,8 @@ def main(argv=None) -> int:
             "bereiche_mhz": [[lo / 1e6, hi / 1e6] for lo, hi in k.daten.baender.values()],
             "standort": k.standort, "standort_ist_default": k.standort_ist_default, "ausfall": k.ausfall,
             "messungen_funkbetrieb": len(k.daten.gesperrt), "protokollstand": k.daten.protokollstand,
-            "parameter": {s: cfg[s] for s in PARAMETER},
+            "parameter": {s: cfg[s] for s in ("findings", "dcf77", *(n for n, x in helfer.items() if x.standard))},
+            "frequenzliste": frequenzliste.herkunft(cfg),
             "nicht_geprueft": nicht_geprueft, "verworfen": verworfen,
             "eingaben": [{"datei": p.name, "sha256": sha256(str(p))} for p in k.daten.eingabedateien],
             "merkmale": [{"kategorie": f.kategorie, "schwere": f.schwere, "text": f.text, "kennzahlen": f.alle_kennzahlen(),

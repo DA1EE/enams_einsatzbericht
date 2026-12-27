@@ -53,7 +53,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict
     """Tagesdateien und alle weiteren Angaben laden. baender: Namen aus bands_khz (Default: report.bands) oder eigene Bereiche
     {Name: (lo_hz, hi_hz)}. webdienste: Wetter und Gewitter abrufen, soweit keine gespeicherte Datei angegeben und der Dienst
     in der Konfiguration eingeschaltet ist. Fehlen sie, steht der Grund in Kontext.ausfall."""
-    baender = baender or cfg.get("report", {}).get("bands") or list(cfg["bands_khz"])
+    baender = baender or cfg["report"]["bands"] or list(cfg["bands_khz"])
     fortschritt(f"Lese Tagesdateien {tage[0]} bis {tage[-1]} …")
     d = daten_mod.lade(ordner, tage, cfg, baender, station, geraetebuch, protokoll, einsatz, gegenprobe)
     if d.ausserhalb:

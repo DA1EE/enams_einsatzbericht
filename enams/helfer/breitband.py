@@ -28,7 +28,7 @@ sich im Residuum auf, zeitweise belegte sind zu wenige für min_anteil.
 from __future__ import annotations
 import datetime as dt
 import numpy as np
-from .. import merkmale as mm, texte
+from .. import frequenzliste as fl, merkmale as mm, texte
 from ..zeitreihen import Uebersicht, folgen, ganze_tage, laeufe, mad, nanmedian, slot, tagesbereiche, uebersicht, z
 from . import NichtPruefbar, helfer, zu_wenige
 
@@ -95,11 +95,10 @@ def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
                 and np.nanmax(d_aus, initial=0) >= p["min_steepness"] * aus)
 
 
-@helfer("breitband", "0.4.3", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
-        ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("breitband", {}).items() if x in STANDARD}, **parameter}
-    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], k.cfg.get("broadcast_khz"))
+@helfer("breitband", "0.4.4", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+        ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"), STANDARD)
+def pruefe(k, p):
+    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], fl.aus_konfig(k.cfg).rundfunk_khz)
     if u is None or u.werte.shape[0] < 20:
         raise NichtPruefbar(f"zu wenige Frequenzen über {z(p['start_khz'] / 1e3)} MHz außerhalb der Rundfunkbänder")
     gemessen = u.gemessen

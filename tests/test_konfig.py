@@ -63,6 +63,70 @@ def test_umgebungsvariable_aus_datei(tmp_path, monkeypatch):
         lade(WURZEL / "config.default.json", lokal)
 
 
+def _abschnitte() -> dict[str, dict]:
+    """Section of the configuration -> defaults in the code."""
+    from enams import protokoll, pruefansicht, stoerbilder, zwischenspeicher
+    from enams.helfer import alle
+    from enams.quellen import gewitter, kp_index, wetter
+    return {**{n: h.standard for n, h in alle().items() if h.standard},
+            "interference_patterns": stoerbilder.STANDARD, "cache": zwischenspeicher.STANDARD, "review": pruefansicht.STANDARD,
+            "radio_operation": protokoll.FUNKBETRIEB_STANDARD, "weather": wetter.STANDARD, "thunderstorm": gewitter.STANDARD,
+            "kp_index": kp_index.STANDARD}
+
+
+def _default() -> dict:
+    return json.loads((WURZEL / "config.default.json").read_text(encoding="utf-8"))
+
+
+def test_default_datei_zeigt_jede_voreinstellung():
+    """The defaults are in the code; the file shows all of them, so that the log of a report contains every threshold. A section
+    without defaults in the code has its values only in the file."""
+    cfg, standard = _default(), _abschnitte()
+    datei = {a: {k: v for k, v in cfg[a].items() if k != "_note"} for a in standard}
+    assert datei["raster"].pop("sources")                                    # a list of sources, not a threshold: only in the file
+    assert datei == standard
+    assert set(cfg) - set(standard) == {"default_location", "database", "language_model", "report", "knowledge", "intervention_log",
+                                        "dcf77", "findings", "bands_khz", "ft8_khz"}
+
+
+def test_default_modell_wie_im_programm():
+    from enams.bericht import ki
+    lm = _default()["language_model"]
+    assert {**ki.STANDARD, "default": ki.STANDARD_AUSWAHL} == {k: lm[k] for k in ("enabled", "attempts", "default")}
+    assert lm["models"][ki.STANDARD_AUSWAHL] == {"provider": "anthropic", **ki.ANBIETER_STANDARD["anthropic"]}
+    for anbieter in ("openai", "ollama"):
+        assert lm["access"][anbieter]["url"] == ki.ANBIETER_STANDARD[anbieter]["url"]
+
+
+def test_katalog_nennt_nur_vorhandene_parameter():
+    from enams.wissen import lade_katalog
+    cfg = _default()
+    for kategorie in lade_katalog(WURZEL / "wissen/kategorien").values():
+        for name in kategorie.erkennung.get("parameter") or []:
+            d = cfg
+            for teil in name.split("."):
+                assert teil in d, f"{kategorie.schluessel}: {name}"
+                d = d[teil]
+
+
+def test_abschnitt_mischt_standard_konfiguration_und_aufruf():
+    from enams.konfig import abschnitt
+    standard = {"a": 1, "b": 2, "c": 3}
+    assert abschnitt({"x": {"b": 20, "c": 30, "unbekannt": 1}}, "x", standard, c=300) == {"a": 1, "b": 20, "c": 300}
+    assert abschnitt(None, "x", standard) == abschnitt({"x": None}, "x", standard) == standard == {"a": 1, "b": 2, "c": 3}
+
+
+def test_frequenzen_in_der_lokalen_datei_ohne_wirkung(tmp_path, capsys):
+    """They moved to the frequency list; a local value must not vanish without a word, neither under its old German name."""
+    from enams.konfig import lade
+    (lokal := tmp_path / "l.json").write_text(json.dumps({"rundfunk_khz": [[1, 2]], "raster": {"known": [], "min_teeth": 9},
+                                                          "linien": {"known_khz": [77.5]}}), encoding="utf-8")
+    cfg = lade(WURZEL / "config.default.json", lokal, umgebung=False)
+    assert "broadcast_khz" not in cfg and "known" not in cfg["raster"] and "known_khz" not in cfg["linien"]
+    assert cfg["raster"]["min_teeth"] == 9
+    assert "raster.known, linien.known_khz, broadcast_khz in der lokalen Konfiguration ohne Wirkung" in capsys.readouterr().out
+
+
 def test_modell_mit_eigener_url(tmp_path):
     """Modelle im Netz: url je Modell hat Vorrang vor language_model.access.ollama.url."""
     from enams.bericht import ki
@@ -87,7 +151,7 @@ def test_alte_deutsche_schluessel_werden_uebernommen(tmp_path, capsys):
         "sprachmodell": {"auswahl": "lokal", "zugang": {"ollama": {"url": "http://x:1"}},
                          "modelle": {"lokal": {"anbieter": "ollama", "modell": "qwen", "denken": False},
                                      "_ausgeschlossen": {"phi:latest": "zu klein"}}},
-        "raster": {"bekannte": [{"name": "MW", "abstand_khz": 9.0, "von_khz": 522, "bis_khz": 1611}]},
+        "raster": {"sources": [{"name": "Netzteil", "abstand_khz": 9.0, "versatz_khz": 0.5}]},
         "baender_khz": {"80 m": [3500.0, 3800.0]},
     }), encoding="utf-8")
     cfg = lade(WURZEL / "config.default.json", lokal, umgebung=False)
@@ -98,6 +162,6 @@ def test_alte_deutsche_schluessel_werden_uebernommen(tmp_path, capsys):
     assert lm["default"] == "lokal" and lm["access"]["ollama"]["url"] == "http://x:1"
     assert lm["models"]["lokal"] == {"provider": "ollama", "model": "qwen", "think": False}
     assert lm["models"]["_excluded"] == {"phi:latest": "zu klein"}
-    assert cfg["raster"]["known"] == [{"name": "MW", "spacing_khz": 9.0, "from_khz": 522, "to_khz": 1611}]
+    assert cfg["raster"]["sources"] == [{"name": "Netzteil", "spacing_khz": 9.0, "offset_khz": 0.5}]
     assert cfg["bands_khz"]["80 m"] == [3500.0, 3800.0] and "baender_khz" not in cfg
     assert "alte Schlüsselnamen" in capsys.readouterr().out

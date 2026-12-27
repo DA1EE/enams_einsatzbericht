@@ -41,7 +41,7 @@
   },
   "nicht_geprueft": {
     "OBERWELLEN_TAKTFREQUENZ": "keine Spektren im Langwellenbereich (66–200 kHz)",
-    "RUNDFUNK_RASTER": "keine bekannten Raster in der Konfiguration (raster.known)",
+    "RUNDFUNK_RASTER": "keine Kanalraster in der Frequenzliste",
     "SCHMALBANDIGER_DAUERTRAEGER": "keine Spektren über den ganzen Messbereich"
   },
   "verworfen": {

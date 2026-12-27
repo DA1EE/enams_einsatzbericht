@@ -74,7 +74,7 @@ def test_verknuepfung_nach_dem_kuerzen_auf_den_einsatz(katalog, monkeypatch, end
     from types import SimpleNamespace
     from enams.bericht import kennzahlen
     monkeypatch.setattr(kennzahlen, "erkenne", lambda *_: [_merkmal(1, FENSTER, (108, 132)), _merkmal(2, SCHALTER, (108, 112))])
-    fenster, _ = kennzahlen.ermittle_merkmale(katalog, SimpleNamespace(von_utc=None, bis_utc=T0 + ende * SCHRITT))
+    fenster, _ = kennzahlen.ermittle_merkmale(katalog, SimpleNamespace(cfg={}, von_utc=None, bis_utc=T0 + ende * SCHRITT))
     assert fenster.spans == [(T0 + 108 * SCHRITT, T0 + ende * SCHRITT)] and fenster.doppelmeldung_zu == verweis
 
 

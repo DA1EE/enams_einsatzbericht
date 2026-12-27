@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt, hashlib, json, urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
+from ..konfig import abschnitt
 from . import webdienst
 
 UTC = dt.timezone.utc
@@ -64,7 +65,7 @@ class KpIndex:
 
 
 def parameter(cfg: dict) -> dict:
-    return {**STANDARD, **cfg.get("kp_index", {})}
+    return abschnitt(cfg, "kp_index", STANDARD)
 
 
 def kp_text(kp: float | None) -> str:

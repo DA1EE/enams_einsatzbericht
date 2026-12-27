@@ -5,6 +5,7 @@ import pytest
 from conftest import WURZEL, TESTDATEN
 
 UTC = dt.timezone.utc
+MIT_LISTE = {"linien": {}, "knowledge": {"frequency_list": "wissen/frequenzliste.yaml"}}
 
 
 def test_registry_und_versionen():
@@ -93,7 +94,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].von_mhz == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.6"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.7"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -360,7 +361,7 @@ def _linien(lf, *baender):
     """Merkmale des Helfers linien für eine LF-Reihe und Bänder ab demselben Zeitpunkt."""
     from enams.helfer import linien
     from enams.erkenner import Kontext
-    return linien.pruefe(Kontext(cfg={"linien": {}}, tage=[lf.zeiten_utc[0].date()], raster_min=10, spektren=list(baender), lf=[lf]))
+    return linien.pruefe(Kontext(cfg=MIT_LISTE, tage=[lf.zeiten_utc[0].date()], raster_min=10, spektren=list(baender), lf=[lf]))
 
 
 def test_linien_gemeinsam_schaltende_oberwellen():
@@ -389,7 +390,7 @@ def test_linien_flanke_eines_senders_ist_keine_linie():
     maximum of its own; a line at the same place has one."""
     from enams.helfer.linien import STANDARD, geschaltete_linien
     def gefunden(lf):
-        return [round(l["f"] / 1e3) for l in geschaltete_linien(lf.frequenzen_hz, lf.werte_dbuvm, lf.zeiten_utc, dt.timedelta(minutes=10), STANDARD)]
+        return [round(l["f"] / 1e3) for l in geschaltete_linien(lf.frequenzen_hz, lf.werte_dbuvm, lf.zeiten_utc, dt.timedelta(minutes=10), STANDARD, [129.1])]
     lf = _lf([([195.8e3], range(6, 14))])
     abstand = np.abs(lf.frequenzen_hz - 129.1e3) / 305.173
     lf.werte_dbuvm[:] += np.maximum(35 - 5 * abstand, 0)[:, None]
@@ -567,7 +568,7 @@ def test_linien_06_12_gleichlauf_160m(tageszip):
     for tag in ("2026-12-06", "2026-12-07"):
         sp = tageszip(tag, "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
         lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
-    f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 12, 6), dt.date(2026, 12, 7)],
+    f = [x for x in linien.pruefe(Kontext(cfg=MIT_LISTE, tage=[dt.date(2026, 12, 6), dt.date(2026, 12, 7)],
                                           raster_min=10, spektren=band, lf=lf))
          if [round(l["f_khz"]) for l in x.kennzahlen["linien"]] == [154, 160]]
     assert len(f) == 1 and f[0].spans[0][0] == dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC)
@@ -575,7 +576,7 @@ def test_linien_06_12_gleichlauf_160m(tageszip):
     n, = f[0].kennzahlen["baender_nachgewiesen"]
     assert n["von_mhz"] == 1.81 and n["gleichlauf_zeitbereiche"][0].startswith("06.12. 15:10")
     assert n["gleichlauf_anhebung_db"] > 15
-    f = linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 12, 6)], raster_min=10, spektren=band[:1], lf=lf[:1]))
+    f = linien.pruefe(Kontext(cfg=MIT_LISTE, tage=[dt.date(2026, 12, 6)], raster_min=10, spektren=band[:1], lf=lf[:1]))
     f, = [x for x in f if x.spans[0][0] == dt.datetime(2026, 12, 6, 15, 10, tzinfo=UTC)]
     assert f.kennzahlen["grundfrequenz"] == "gesichert" and f.kennzahlen["grundfrequenz_khz"] == pytest.approx(6.153, abs=0.01)
     n, = f.kennzahlen["baender_nachgewiesen"]
@@ -591,7 +592,7 @@ def test_linien_16khz_quelle(tageszip):
     for tag in ("2026-11-26", "2026-11-29"):
         sp = tageszip(tag, "RMS", [(66e3, 200e3), (1.81e6, 2.0e6)])
         lf.append(sp.band(66e3, 200e3)); band.append(sp.band(1.81e6, 2.0e6))
-    f = [x for x in linien.pruefe(Kontext(cfg={"linien": {}}, tage=[dt.date(2026, 11, 26), dt.date(2026, 11, 29)],
+    f = [x for x in linien.pruefe(Kontext(cfg=MIT_LISTE, tage=[dt.date(2026, 11, 26), dt.date(2026, 11, 29)],
                                           raster_min=10, spektren=band, lf=lf))
          if [round(l["f_khz"]) for l in x.kennzahlen["linien"]] == [80, 96]]
     assert len(f) == 1 and f[0].kennzahlen["tage"] == 2
@@ -712,7 +713,7 @@ def test_raster_cb_funk_ist_nutzsignal(cfg):
         for kanal in range(26965, 27406, 20):
             v[np.argmin(np.abs(f - kanal * 1e3))] += 20
         spalten.append((f, v))
-    f = raster.pruefe(_kontext_breitbandig(spalten, {"raster": cfg["raster"], "bands_khz": cfg["bands_khz"]}))
+    f = raster.pruefe(_kontext_breitbandig(spalten, {x: cfg[x] for x in ("raster", "bands_khz", "knowledge")}))
     assert [x.kategorie for x in f] == ["RUNDFUNK_RASTER"] and f[0].text.startswith("CB-Funk: Raster 10,000 kHz")
 
 

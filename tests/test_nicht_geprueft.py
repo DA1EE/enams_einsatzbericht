@@ -3,7 +3,7 @@ only counts as a result if the check was possible. Changes a helper finds but re
 import datetime as dt, json
 import numpy as np
 import pytest
-from conftest import WURZEL
+from conftest import WURZEL, ohne_kanalraster
 from enams.erkenner import Kontext, erkenne
 from enams.helfer import (NichtPruefbar, aenderung, alle, breitband, dauertraeger, dcf77_pruefung, kanten, linien, luecken, raster,
                           sprung, tagesgang, wochengang)
@@ -50,7 +50,7 @@ def test_rahmen_uebernimmt_den_grund_und_vergisst_den_vorigen_aufruf(cfg):
     k.spektren = _band(lang, np.full(288, 10.0))
     assert sprung.pruefe(k) == [] and set(k.nicht_geprueft) == {"WETTERBEZUG"}
     with pytest.raises(NichtPruefbar):
-        sprung.pruefe.__wrapped__(_kontext(cfg, TAG))
+        sprung.pruefe.__wrapped__(_kontext(cfg, TAG), sprung.STANDARD)
 
 
 def test_ein_band_genuegt(cfg):
@@ -120,13 +120,12 @@ def test_linien(cfg, messungen, geprueft):
     assert grund == (None if geprueft else "zu kurzer Zeitraum: Messungen im Langwellenbereich 2, nötig 3")
 
 
-def test_raster(cfg):
-    """A comb needs two measurements; without known grids in the configuration nobody looks for them."""
-    def gruende(n, bekannte=cfg["raster"]["known"], **weiteres):
-        c = {**cfg, "raster": {**cfg["raster"], "known": bekannte}}
+def test_raster(cfg, tmp_path):
+    """A comb needs two measurements; without channel grids in the frequency list nobody looks for them."""
+    def gruende(n, c=cfg, **weiteres):
         return _gruende(raster, _kontext(c, TAG, _band(TAG[:n], np.full(n, 10.0)), **weiteres))
     assert set(gruende(1)) == {"RASTERSTOERER"} and not gruende(2)
-    assert set(gruende(2, [])) == {"RUNDFUNK_RASTER"}
+    assert set(gruende(2, ohne_kanalraster(cfg, tmp_path))) == {"RUNDFUNK_RASTER"}
     assert set(gruende(3, gesperrt=set(TAG[:2]))) == {"RASTERSTOERER"}
     assert set(gruende(3, gesperrt=set(TAG)).values()) == {"keine Messungen"}
 

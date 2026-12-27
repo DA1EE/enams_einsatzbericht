@@ -463,9 +463,7 @@ def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
                     vektor: bool = True) -> bytes:
     """Spektren je Tag zu festen Zeitpunkten. vektor: SVG mit ausgedünnten Linien (Standard), sonst PNG."""
     lo, hi = daten.baender[band]
-    bc = cfg.get("report", {})
-    bandbreite = bc.get("spectra_bandwidth", "2.75 kHz")
-    zeitpunkte = bc.get("spectra_times_utc", list(FARBEN_ZEITPUNKT))
+    bandbreite, zeitpunkte = cfg["report"]["spectra_bandwidth"], cfg["report"]["spectra_times_utc"]
     n_bins = BANDBREITEN_BINS[bandbreite]
     fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
     for ax, tag in zip(achsen, woche):

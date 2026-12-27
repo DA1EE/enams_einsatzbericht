@@ -58,9 +58,8 @@ def vergleich(zeiten: list[dt.datetime], pegel: np.ndarray, tz: ZoneInfo, p: dic
             "werktage": len(tage_wt), "wochenendtage": len(tage_we), "stunden": f"{p['hours'][0]:02d}–{p['hours'][1]:02d}"}
 
 
-@helfer("wochengang", "0.1.4", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("wochengang", {}).items() if x in STANDARD}, **parameter}
+@helfer("wochengang", "0.1.5", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",), STANDARD)
+def pruefe(k, p):
     tz = ZoneInfo(p["timezone"])
     out, reihen, gruende = [], bandpegel(k.spektren, k.cfg), []
     for r in reihen:

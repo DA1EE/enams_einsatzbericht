@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
-from .. import __version__, geraetedaten as geraet_mod, stoerbilder as sb_mod
+from .. import __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
 from ..erkenner import Kontext
 from ..helfer import alle as alle_helfer
@@ -143,7 +143,6 @@ def ohne_geheimnisse(cfg: dict) -> dict:
 
 
 BILDFORMATE = ("webp", "png")
-DIAGRAMM_PROZESSE = 6      # Default für report.diagram_workers; 9 Tage, 10 Bänder: 92 s nacheinander, 21 s mit 6 Prozessen
 WEBP_AUFWAND = 4          # Kompressionsaufwand 0–6 (Pillow „method“); KW 48: Stufe 4 8,8 MB in 13 s, Stufe 6 7,9 MB in 126 s
 
 
@@ -173,7 +172,7 @@ def _datei_uri(pfad: Path) -> str | None:
 
 def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | None, webdaten=()) -> None:
     """Tagesdateien unverändert (bereits gepackt, daher ohne erneute Kompression), Konfiguration ohne Zugangsdaten,
-    – falls vorhanden – Kalibrierdatensatz und die Rohdaten der Webdienste (Wetter, Kp-Index, Gewitter)."""
+    Frequenzliste, – falls vorhanden – Kalibrierdatensatz und die Rohdaten der Webdienste (Wetter, Kp-Index, Gewitter)."""
     with zipfile.ZipFile(ziel, "w") as z:
         for w in webdaten:
             z.writestr(w.datei, w.roh, compress_type=zipfile.ZIP_DEFLATED)
@@ -183,6 +182,8 @@ def schreibe_rohdaten_zip(ziel: Path, daten, cfg: dict, kalibrierung: Path | Non
             z.write(pfad, f"tagesdateien/{pfad.name}", compress_type=zipfile.ZIP_STORED)
         z.writestr("konfiguration.json", json.dumps(ohne_geheimnisse(cfg), ensure_ascii=False, indent=2),
                    compress_type=zipfile.ZIP_DEFLATED)
+        if liste := frequenzliste.pfad_aus_konfig(cfg):
+            z.write(liste, liste.name, compress_type=zipfile.ZIP_DEFLATED)
         if kalibrierung and kalibrierung.exists():
             z.write(kalibrierung, f"kalibrierung/{kalibrierung.name}", compress_type=zipfile.ZIP_DEFLATED)
 
@@ -323,7 +324,7 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: di
     aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine auffällige Änderung, oder nicht
     messbar. messbar: Kennungen der Eingriffe, für die der Pegelvergleich möglich war (helfer.eingriffe.Pegelvergleich).
     zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug)."""
-    zone = cfg.get("intervention_log", {}).get("entry_timezone", "Europe/Berlin")
+    zone = cfg["intervention_log"]["entry_timezone"]
     zeilen = []
     for e in eingriffe:
         wirkung = [{"band": bandname(f.von_mhz * 1e6, f.bis_mhz * 1e6, cfg),
@@ -345,14 +346,6 @@ def _funkbetrieb_zeilen(sperren: list, vorhanden: set, cfg: dict) -> list[dict]:
     p = funkbetrieb_parameter(cfg)
     return [{"von": s.von, "bis": s.bis, "geraet": s.geraet, "eingriffe": s.buchstaben, "art": s.art, "hinweis": s.hinweis,
              "messungen": sum(1 for t in vorhanden if s.von <= t < s.bis), "rand_min": p["margin_min"]} for s in sperren]
-
-
-def _stoerbilder_cfg(cfg: dict) -> dict:
-    c = cfg.get("interference_patterns") or {}
-    return {"correlation_min": float(c.get("correlation_min", sb_mod.KORRELATION_MIN)),
-            "recurrence": bool(c.get("recurrence", True)),
-            "frequency_overlap_min": float(c.get("frequency_overlap_min", sb_mod.FREQUENZ_UEBERDECKUNG_MIN)),
-            "comb_spacing_tolerance": float(c.get("comb_spacing_tolerance", sb_mod.ABSTAND_TOLERANZ))}
 
 
 def _mhz(x: float, stellen: int = 3) -> str:
@@ -579,7 +572,7 @@ def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, katalo
     if stoerbilder := [e for e in kennzeichen if isinstance(e, sb_mod.Stoerbild)]:
         aufgaben["stoerbild_verlauf",] = lambda: diagramme.stoerbild_verlauf(d, stoerbilder, katalog, standort)
 
-    prozesse = int(cfg.get("report", {}).get("diagram_workers", DIAGRAMM_PROZESSE))
+    prozesse = int(cfg["report"]["diagram_workers"])           # 9 Tage, 10 Bänder: 92 s nacheinander, 21 s mit 6 Prozessen
     fertig = dict(zip(aufgaben, parallel.ausfuehren([lambda f=f: _bild(f(), a.bildformat) for f in aufgaben.values()], prozesse)))
     bilder = {"dcf77": fertig["dcf77",],
               "baender": [{"band": band, "woche": diagramme.wochen_titel(woche), "wasserfall": fertig["wasserfall", i],
@@ -591,12 +584,12 @@ def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, katalo
 
 def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     cfg = a.cfg
-    bc = cfg.get("report", {})
+    bc, sb_cfg = cfg["report"], sb_mod.parameter(cfg)
     erzeugt = (a.erzeugt_utc or dt.datetime.now(UTC)).astimezone(UTC)
     bericht_id = a.bericht_id or uuid7(int(erzeugt.timestamp() * 1000))
     historie = historie_dieser_version(a, erzeugt)
     tage = daten_mod.tage_im_zeitraum(a.von, a.bis)
-    baender = a.baender or bc.get("bands") or list(cfg["bands_khz"])
+    baender = a.baender or bc["bands"] or list(cfg["bands_khz"])
 
     k = kontext_mod.lade(a.tageszips, tage, cfg, baender, station=a.station, geraetebuch=a.geraetebuch, protokoll=a.protokoll,
                          einsatz=a.einsatz, gegenprobe=a.gegenprobe, wetter_datei=a.wetter_datei, gewitter_datei=a.gewitter_datei,
@@ -608,7 +601,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     an = analysiere(k)
     katalog, merkmale, kz, stoerbilder, kennzeichen = an.katalog, an.merkmale, an.kz, an.stoerbilder, an.kennzeichen
     kz.unvollstaendige_tage = kz_mod.unvollstaendige_tage(
-        d, erzeugt, float(bc.get("complete_day_min_coverage", kz_mod.VOLLSTAENDIG_MIN)))
+        d, float(bc["complete_day_min_coverage"]), erzeugt)
 
     if a.bildformat not in BILDFORMATE:
         raise ValueError(f"Unbekanntes Bildformat {a.bildformat!r} (möglich: {', '.join(BILDFORMATE)})")
@@ -625,7 +618,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     a.ausgabe.mkdir(parents=True, exist_ok=True)
     dateien: dict[str, Path] = {}
 
-    mit_zip = bc.get("raw_data_zip_manual", False) if a.rohdaten_zip is None else a.rohdaten_zip
+    mit_zip = bc["raw_data_zip_manual"] if a.rohdaten_zip is None else a.rohdaten_zip
     rohdaten = None
     if mit_zip:
         fortschritt("Packe Rohdaten …")
@@ -649,7 +642,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                  "ergaenzung": p in d.ergaenzungen.values()} for p in d.eingabedateien]
     station_info = (d.geraetebuch or {}).get("station", {})
     kurztitel = f"ENAMS {d.station} · {zeitraum_lesbar}"
-    logo_pfad = bc.get("logo") or ""
+    logo_pfad = bc["logo"] or ""
     helfer = alle_helfer()
     verwendete_helfer = sorted({(f.helfer, f.helfer_version) for f in merkmale if f.helfer} |
                                {(h.name, h.version) for h in helfer.values()
@@ -684,13 +677,13 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "nicht_geprueft": _nicht_geprueft_zeilen(katalog, an.nicht_geprueft), "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen, "lange_aktive": _lange_aktive(stoerbild_zeilen),
         "stoerbild_uebersicht": _stoerbild_uebersicht(stoerbilder, katalog, d.baender),
-        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": _stoerbilder_cfg(cfg),
-        "spektren_bandbreite": bc.get("spectra_bandwidth", "2.75 kHz"),
-        "uebersicht_block_khz": bc.get("overview_block_khz", daten_mod.UEBERSICHT_BLOCK_KHZ),
+        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": sb_cfg,
+        "spektren_bandbreite": bc["spectra_bandwidth"],
+        "uebersicht_block_khz": bc["overview_block_khz"],
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG,
-                                "messbar_db": sb_mod.ERHOEHUNG_MESSBAR_DB, "hinweis_toleranz": sb_mod.ABSTAND_HINWEIS_TOLERANZ,
-                                "doppelt_ueberdeckung_min": sb_mod.DOPPELT_UEBERDECKUNG_MIN,
+                                "messbar_db": sb_cfg["measurable_db"], "hinweis_toleranz": sb_cfg["related_spacing_tolerance"],
+                                "doppelt_ueberdeckung_min": sb_cfg["duplicate_overlap_min"],
                                 "sammelkennung": sb_mod.SAMMELKENNUNG},
         "eingriffe": eingriff_zeilen, "pegelvergleich": an.pegelvergleich, "protokollstand": d.protokollstand,
         "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),
@@ -782,13 +775,14 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "eingriffe_pegelvergleich": {"nachweisgrenze_db": an.pegelvergleich.nachweisgrenze_db, "zufall": an.pegelvergleich.zufall},
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),
+        "frequenzliste": frequenzliste.herkunft(cfg),
         "kennzahlen": dataclasses.asdict(kz),
         "funkbetrieb": [{**dataclasses.asdict(x), "von": x.von.isoformat(), "bis": x.bis.isoformat()} for x in d.funkbetrieb],
         "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
                       "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
                       "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.alle_kennzahlen(),
                       "stoerbild": zu_sb.get(f.nr)} for f in merkmale],
-        "stoerbilder": {"verfahren": f"stoerbilder {sb_mod.VERSION}", **_stoerbilder_cfg(cfg),
+        "stoerbilder": {"verfahren": f"stoerbilder {sb_mod.VERSION}", **sb_cfg,
                         "liste": [{"kennung": x.kennung, **x.kennzahlen,
                                    "zeitbereiche": [[a.isoformat(), b.isoformat()] for a, b in x.spans]} for x in stoerbilder]},
     }

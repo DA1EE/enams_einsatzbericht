@@ -18,7 +18,7 @@ Erkennungsmerkmal von Powerline (PLC) und VDSL und werden so benannt; Kanten all
 from __future__ import annotations
 import math
 import numpy as np
-from .. import merkmale as mm, texte
+from .. import frequenzliste as fl, merkmale as mm, texte
 from ..zeitreihen import ganze_tage, nanmedian, tagesbereiche, uebersicht, z
 from . import NichtPruefbar, helfer, zu_wenige
 
@@ -60,11 +60,10 @@ def notch(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, lo: float, hi: flo
     return float(min(nanmedian(w[links]) - m, nanmedian(w[rechts]) - m))
 
 
-@helfer("kanten", "0.2.2", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
-        ("PLATEAU_KANTEN",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("kanten", {}).items() if x in STANDARD}, **parameter}
-    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], k.cfg.get("broadcast_khz"))
+@helfer("kanten", "0.2.3", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
+        ("PLATEAU_KANTEN",), STANDARD)
+def pruefe(k, p):
+    u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], fl.aus_konfig(k.cfg).rundfunk_khz)
     if u is None or u.alle_f_hz.size < 4 * p["window_blocks"]:
         raise NichtPruefbar(f"zu wenige Frequenzen über {z(p['start_khz'] / 1e3)} MHz")
     f, gesperrt = u.alle_f_hz, u.rundfunk.copy()

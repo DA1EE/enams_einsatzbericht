@@ -105,7 +105,6 @@ def test_was_ohne_eingriff_oft_vorkommt_zaehlt_nicht(cfg):
 @pytest.mark.parametrize("hub, anzahl", [(0.8, 0), (1.2, 1)])
 def test_mindestaenderung(cfg, hub, anzahl):
     """In a band without any other change every tenth of a dB would stand out."""
-    assert {x: cfg["eingriffe"][x] for x in eingriffe.STANDARD} == eingriffe.STANDARD
     assert len(eingriffe.pruefe(_kontext(cfg, {"10 m": _stufe(_t(24, 12), hub, 0)}, _e(_t(24, 12))))) == anzahl
 
 

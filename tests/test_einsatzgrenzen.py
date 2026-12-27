@@ -1,10 +1,11 @@
 """Tag eines Umzugs: Jeder Bericht wertet nur die Messungen seines Einsatzes aus (Programmversion 0.38.0).
 Synthetische Station 999: Einsatz A endet am ersten von drei Tagen um 10:00, Einsatz B beginnt um 11:40 UTC."""
-import copy, datetime as dt, json, re, zipfile
+import datetime as dt, json, re, zipfile
 from dataclasses import replace
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import ohne_kanalraster
 
 UTC = dt.timezone.utc
 BIN = 305.173
@@ -44,8 +45,9 @@ def ordner(tmp_path_factory):
 @pytest.fixture(scope="module")
 def cfg(cfg, tmp_path_factory):
     """Own cache, so that these day files do not displace entries of the other tests."""
-    c = copy.deepcopy(cfg)
-    c["cache"]["directory"], c["raster"]["known"] = str(tmp_path_factory.mktemp("cache")), []
+    ordner = tmp_path_factory.mktemp("cache")
+    c = ohne_kanalraster(cfg, ordner)
+    c["cache"]["directory"] = str(ordner)
     return c
 
 
@@ -102,7 +104,7 @@ def test_tag_ohne_messung_im_einsatz(ordner, cfg):
     from enams.bericht.kennzahlen import berechne, unvollstaendige_tage
     spaet = {**B, "von": t(23, 55)}
     d = _lade(ordner, cfg, spaet)
-    assert sorted(d.zips) == sorted(d.rms) == TAGE[1:] and unvollstaendige_tage(d) == []
+    assert sorted(d.zips) == sorted(d.rms) == TAGE[1:] and unvollstaendige_tage(d, 1.0) == []
     assert berechne(d, [], {}, cfg, spaet).erwartet == 2 * 144
     with pytest.raises(FileNotFoundError, match="Keine Messungen im Einsatz Bdorf"):
         _lade(ordner, cfg, spaet, TAGE[:1])
@@ -145,7 +147,7 @@ def test_luecke_im_einsatz_wird_gemeldet(ordner, cfg):
     d = _lade(ordner, cfg, B)
     d = replace(d, vorhanden=d.vorhanden - {t(12) + R * i for i in range(6)})
     assert [f.spans for f in luecken.pruefe(_kontext(d, cfg))] == [[(t(12), t(13))]]
-    assert [(x["tag"], x["messungen"], x["erwartet"]) for x in unvollstaendige_tage(d)] == [(TAGE[0], 68, 74)]
+    assert [(x["tag"], x["messungen"], x["erwartet"]) for x in unvollstaendige_tage(d, 1.0)] == [(TAGE[0], 68, 74)]
 
 
 def test_kammsuche_ohne_treffer_ausserhalb_des_einsatzes(ordner, cfg, monkeypatch):

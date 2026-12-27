@@ -16,17 +16,17 @@ import gzip, hashlib, json, os, tempfile
 from collections.abc import Iterable
 from pathlib import Path
 from .bericht_id import sha256
-from .konfig import WURZEL
+from .konfig import WURZEL, abschnitt
 
-STANDARD_ORDNER = "daten/cache"
+STANDARD = {"enabled": True, "directory": "daten/cache"}
 
 
 def ordner(cfg: dict | None, bereich: str) -> Path | None:
     """Ordner eines Bereichs (z. B. "raster") oder None, wenn der Zwischenspeicher abgeschaltet ist."""
-    c = (cfg or {}).get("cache") or {}
-    if not c.get("enabled", True):
+    p = abschnitt(cfg, "cache", STANDARD)
+    if not p["enabled"]:
         return None
-    basis = Path(c.get("directory") or STANDARD_ORDNER).expanduser()
+    basis = Path(p["directory"] or STANDARD["directory"]).expanduser()
     return (basis if basis.is_absolute() else WURZEL / basis) / bereich
 
 

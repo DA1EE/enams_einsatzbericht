@@ -196,10 +196,9 @@ def _merkmal(beginn: dt.datetime, ende: dt.datetime, baender: list[dict], nachts
                       **texte.streuung(beginn, ende, baender, nachts, tag))
 
 
-@helfer("streuung", "0.3.3", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
-        "Uhrzeiten im Zeitraum", ("ERHOEHTE_STREUUNG",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("streuung", {}).items() if x in STANDARD}, **parameter}
+@helfer("streuung", "0.3.4", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
+        "Uhrzeiten im Zeitraum", ("ERHOEHTE_STREUUNG",), STANDARD)
+def pruefe(k, p):
     je_tag: dict[tuple[dt.date, bool], list[tuple[dict, Zeitwert]]] = {}         # je Tag: auffällige Bänder (nur nachts: eigens)
     teile, reihen = [], bandpegel(k.spektren, k.cfg)
     for r in reihen:

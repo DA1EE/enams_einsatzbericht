@@ -64,6 +64,21 @@ def cfg():
     return c
 
 
+def ohne_kanalraster(cfg, ordner):
+    """Copy of the configuration whose frequency list has no channel spacing: the helper raster then does not look for the known
+    channel grids, which costs time; broadcast bands and transmitters stay."""
+    import copy
+    import yaml
+    cfg = copy.deepcopy(cfg)
+    liste = yaml.safe_load((WURZEL / cfg["knowledge"]["frequency_list"]).read_text(encoding="utf-8"))
+    for e in liste["broadcast_bands"] + liste["entries"]:
+        e.pop("spacing_khz", None)
+    datei = Path(ordner) / "frequenzliste_ohne_raster.yaml"
+    datei.write_text(yaml.safe_dump(liste, allow_unicode=True), encoding="utf-8")
+    cfg["knowledge"]["frequency_list"] = str(datei)
+    return cfg
+
+
 # 1 × 1 Pixel, statt der Diagramme
 PLATZHALTER_BILD = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJ"
                     "RU5ErkJggg==")

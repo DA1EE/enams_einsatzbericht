@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import KW48, TESTDATEN, WURZEL
+from conftest import KW48, TESTDATEN, WURZEL, ohne_kanalraster
 from test_muster import BERLIN, STANDORT, UTC, _band, _uebersicht, _zeiten
 from enams import merkmale as mm
 from enams.bericht import daten as daten_mod
@@ -40,8 +40,8 @@ def kw48(cfg):
 
 def muster(cfg):
     """Friday to Sunday of the following week, station 999. Some patterns lie on purpose where results change easily: across
-    midnight, at an uncertain switching time, in short showers (one ends together with the last switching)."""
-    cfg["raster"]["known"] = []                                     # known channel grids cost time and occur in KW 48
+    midnight, at an uncertain switching time, in short showers (one ends together with the last switching). Without the known channel
+    grids: they cost time and occur in KW 48."""
     tage = daten_mod.tage_im_zeitraum(dt.date(2026, 11, 20), dt.date(2026, 11, 29))
     zeiten = _zeiten(tage[0], len(tage))
     ort = [t.astimezone(BERLIN) for t in zeiten]
@@ -196,9 +196,10 @@ def lesbar(liste: list[tuple], hoechstens=80) -> str:
 # ---------- tests ----------
 
 @pytest.mark.parametrize("name", [pytest.param("kw48", marks=pytest.mark.testdaten), "muster"])
-def test_ergebnisse_wie_referenz(name, cfg, request, capsys):
+def test_ergebnisse_wie_referenz(name, cfg, request, capsys, tmp_path):
     datei = REFERENZ / f"{name}.json"
-    neu = json.loads(als_text(ergebnis({"kw48": kw48, "muster": muster}[name](deepcopy(cfg)))))
+    satz = kw48(deepcopy(cfg)) if name == "kw48" else muster(ohne_kanalraster(cfg, tmp_path))
+    neu = json.loads(als_text(ergebnis(satz)))
     alt = json.loads(datei.read_text(encoding="utf-8")) if datei.exists() else dict.fromkeys(neu, {})
     liste, ort = unterschiede(alt, neu), datei.relative_to(WURZEL)
     if request.config.getoption("--update-reference"):

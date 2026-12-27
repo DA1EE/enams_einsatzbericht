@@ -7,12 +7,12 @@ Verfahren (deterministisch, ohne KI):
    Welche Kategorie auf welche verweist, steht in DOPPELMELDUNG. Bedingungen:
    a) Breitband-Ereignis, Breitbandimpuls oder tägliches Zeitfenster zu einem geschalteten Breitbandstörer: gemeinsamer
       Frequenzbereich, und mindestens die Hälfte der Zeitbereiche deckt sich mit einem des anderen Merkmals zu mindestens
-      DOPPELT_UEBERDECKUNG_MIN (Schnitt / Vereinigung). Das Maß ist niedrig, weil jeder Helfer Beginn und Ende anders
+      duplicate_overlap_min (Schnitt / Vereinigung). Das Maß ist niedrig, weil jeder Helfer Beginn und Ende anders
       bestimmt; zufällig verschobene Zeiten erreichen es selten.
       Ein Zeitfenster nennt jeden aktiven Tag dieselben Stunden, auch wenn der Störer früher aus war. Wo es sich mit einem
       geschalteten Störer deckt, gelten im Störbild dessen gemessene Zeiten (Stoerbild.zeitbereiche). Sonst fehlten
       Ruhemessungen, und dem wichtigsten Störbild bliebe die Priorität oft offen.
-   b) Linien im Langwellenbereich zu einem Kamm: Die Grundfrequenz stimmt auf ABSTAND_HINWEIS_TOLERANZ mit dessen Abstand
+   b) Linien im Langwellenbereich zu einem Kamm: Die Grundfrequenz stimmt auf related_spacing_tolerance mit dessen Abstand
       überein, und beide sind zeitweise gleichzeitig aktiv. Mehr ist nicht verlangt: Der Kamm ist oft nur in einem kleinen Teil
       der Zeit stark genug.
 1. Je Störer-Merkmal (Art „stoerer“ im Wissenskatalog, ab 0.2.0 ohne Merkmale mit relevant = False, z. B.
@@ -55,7 +55,7 @@ Verfahren (deterministisch, ohne KI):
    Priorität offen; fehlen dafür die Ruhemessungen und nicht die Pegel, ist das Störbild dauernd oder lange aktiv
    (lange_aktiv). Bis 0.3.0 galt ersatzweise der Median aller Ruhemessungen: Bei fast immer aktiven Störern verglich
    das verschiedene Tageszeiten, und wenige Ruhemessungen ergaben die höchste Priorität.
-   Ab 0.6.0 gibt es auch keine Priorität, wenn die Erhöhung unter ERHOEHUNG_MESSBAR_DB liegt. So viel misst das Verfahren
+   Ab 0.6.0 gibt es auch keine Priorität, wenn die Erhöhung unter measurable_db liegt. So viel misst das Verfahren
    auch für Zeiten, die nichts mit dem Störbild zu tun haben; bei langer Dauer ergäbe das hohe Prioritäten aus Zufall.
 8. Höhe in dB (hoehe, ab 0.4.0): Maß für Störbilder ohne Priorität, weil sie dauernd oder lange aktiv sind. Sie braucht
    keine Ruhemessungen, denn sie vergleicht mit dem Rauschen auf den Nachbarfrequenzen: mittlere Höhe der Linien über
@@ -71,32 +71,38 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 import numpy as np
+from .konfig import abschnitt
 from .merkmale import Merkmal
 from .texte import beschreibung, doppelmeldung, kamm_abstand, merkmal_nummern
 from .zeitreihen import vereinigen, z
 
-VERSION = "0.7.2"
-KORRELATION_MIN = 0.8                      # Default für interference_patterns.correlation_min
-FREQUENZ_UEBERDECKUNG_MIN = 0.5            # Default für interference_patterns.frequency_overlap_min
+VERSION = "0.7.3"
+# Defaults of the configuration section interference_patterns
+STANDARD = {"correlation_min": 0.8, "recurrence": True, "frequency_overlap_min": 0.5,
+            "comb_spacing_tolerance": 0.03,        # gleicher Abstand zweier Kämme bei der Wiederkehr (lässt eine Drift zu)
+            "related_spacing_tolerance": 0.002,    # gleicher, doppelter, halber Abstand: darüber treffen sich Kämme meist zufällig
+            "duplicate_overlap_min": 0.25,         # Zeitbereiche; Ereignisse mindestens 0,33, Tage der Zeitfenster ab 0,29 oder bis 0,24
+            "duplicate_min_fraction": 0.5,         # Anteil der Zeitbereiche des Merkmals, die sich so decken
+            "quiet_window_h": 2.0,                 # Ruhemessungen vor dem Einschalten und nach dem Ausschalten …
+            "quiet_min_in_window": 3,              # … mindestens so viele, sonst Ruhepegel je Uhrzeit
+            "quiet_min_same_time": 2,              # Ruhemessungen zur selben Uhrzeit für den Ruhepegel je Uhrzeit
+            "comparable_min_fraction": 0.5,        # Anteil der aktiven Messungen mit Ruhepegel; darunter bleibt die Priorität offen
+            "measurable_db": 1.0}                  # 93 bis 95 % der Werte für zufällig verschobene Zeiten liegen darunter
 KAMM, LINIEN, GESCHALTET = "RASTERSTOERER", "OBERWELLEN_TAKTFREQUENZ", "GESCHALTETER_BREITBANDSTOERER"
 ZEITFENSTER = ("WIEDERKEHRENDER_STOERER", "DAEMMERUNGSSTOERER", "SOLAR_WECHSELRICHTER")            # jeden aktiven Tag dieselben Stunden
 DOPPELMELDUNG = {**dict.fromkeys(("BREITBAND_EREIGNIS", "KURZER_BREITBANDIMPULS", *ZEITFENSTER), GESCHALTET),
                  LINIEN: KAMM}             # Kategorie der zweiten Meldung -> Kategorie der ersten
-DOPPELT_UEBERDECKUNG_MIN = 0.25            # Zeitbereiche; Ereignisse mindestens 0,33, einzelne Tage der Zeitfenster ab 0,29 oder bis 0,24
-DOPPELT_ANTEIL_MIN = 0.5                   # Anteil der Zeitbereiche des Merkmals, die sich so decken
-ABSTAND_TOLERANZ = 0.03                    # Default für interference_patterns.comb_spacing_tolerance (lässt eine Drift zu)
-ABSTAND_HINWEIS_TOLERANZ = 0.002           # gleicher, doppelter, halber Abstand: darüber treffen sich Kämme meist zufällig
 ABSTAND_HINWEIS = {"gleich": (1, "gleicher Abstand wie"), "doppelt": (2, "doppelter Abstand von"),        # Vielfaches, Text
                    "halb": (0.5, "halber Abstand von")}
-RUHE_MIN_JE_UHRZEIT = 2                    # Ruhemessungen zur selben Uhrzeit für den Ruhepegel je Uhrzeit
-RUHE_UMGEBUNG = np.timedelta64(2, "h")     # Ruhemessungen vor dem Einschalten und nach dem Ausschalten …
-RUHE_MIN_UMGEBUNG = 3                      # … mindestens so viele, sonst Ruhepegel je Uhrzeit
-VERGLEICHBAR_MIN = 0.5                     # Anteil der aktiven Messungen mit Ruhepegel; darunter bleibt die Priorität offen
-ERHOEHUNG_MESSBAR_DB = 1.0                 # 93 bis 95 % der Werte für zufällig verschobene Zeiten liegen darunter
 SAMMELKENNUNG = "Σ"                        # Kämme der Sammelzeile in den Diagrammen
 LINIENHOEHE = {KAMM: "anhebung_db", LINIEN: "anhebung_db",                                       # Kennzahl mit der Höhe der Linien
                "SCHMALBANDIGER_DAUERTRAEGER": "hub_db"}                                        # (des Merkmals oder je Linie)
 FARBE_OHNE_KATALOG = "#283593"
+
+
+def parameter(cfg: dict | None = None) -> dict:
+    """Parameters of the method: STANDARD, overridden by the configuration section interference_patterns."""
+    return abschnitt(cfg, "interference_patterns", STANDARD)
 
 
 @dataclass
@@ -121,6 +127,7 @@ class Stoerbild:
     hoehe_db: float | None = None          # None: weder Linien noch Kanten
     sammelzeile: bool = False              # nur Kämme, ohne messbare Erhöhung (Schritt 9)
     kennzahlen: dict = field(default_factory=dict)
+    p: dict = field(default_factory=parameter, repr=False)         # Parameter des Verfahrens
 
     @property
     def nummern(self) -> list[int]:
@@ -129,7 +136,7 @@ class Stoerbild:
     @property
     def ohne_messbare_erhoehung(self) -> bool:
         """The elevation is known, but the method measures as much by chance (step 7)."""
-        return self.erhoehung_db is not None and self.erhoehung_db < ERHOEHUNG_MESSBAR_DB
+        return self.erhoehung_db is not None and self.erhoehung_db < self.p["measurable_db"]
 
     def zeitbereiche(self, f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
         """Time ranges of one of the findings as they count for the pattern. A daily window that is a second report counts only on
@@ -137,7 +144,7 @@ class Stoerbild:
         if f.kategorie not in ZEITFENSTER or not ist_doppelmeldung(f):
             return f.spans
         erste = [g for g in self.merkmale if g.nr in f.doppelmeldung_zu]
-        return [s for s in f.spans if not _deckungsgleich(s, erste)]
+        return [s for s in f.spans if not _deckungsgleich(s, erste, self.p["duplicate_overlap_min"])]
 
     @property
     def spans(self) -> list[tuple[dt.datetime, dt.datetime]]:
@@ -254,40 +261,40 @@ def linienabstand(f: Merkmal) -> float | None:
     return f.kennzahlen.get({KAMM: "abstand_khz", LINIEN: "grundfrequenz_khz"}.get(f.kategorie))
 
 
-def _vielfaches(a: float | None, b: float | None, n: float = 1) -> bool:
+def _vielfaches(a: float | None, b: float | None, toleranz: float, n: float = 1) -> bool:
     """Spacing a is n times spacing b, exactly enough not to be a coincidence."""
-    return bool(a and b) and abs(a / (n * b) - 1) <= ABSTAND_HINWEIS_TOLERANZ
+    return bool(a and b) and abs(a / (n * b) - 1) <= toleranz
 
 
-def _deckungsgleich(span: tuple[dt.datetime, dt.datetime], merkmale: list[Merkmal]) -> list[Merkmal]:
-    """The findings with a time range that largely matches span: common time / time covered by both."""
+def _deckungsgleich(span: tuple[dt.datetime, dt.datetime], merkmale: list[Merkmal], mindestens: float) -> list[Merkmal]:
+    """The findings with a time range that largely matches span: common time / time covered by both at least mindestens."""
     def sekunden(s):
         return [(s[0].timestamp(), s[1].timestamp())]
-    return [g for g in merkmale if any(ueberdeckung(sekunden(span), sekunden(s)) >= DOPPELT_UEBERDECKUNG_MIN for s in g.spans)]
+    return [g for g in merkmale if any(ueberdeckung(sekunden(span), sekunden(s)) >= mindestens for s in g.spans)]
 
 
-def _erste_meldungen(f: Merkmal, andere: list[Merkmal]) -> list[Merkmal]:
+def _erste_meldungen(f: Merkmal, andere: list[Merkmal], p: dict) -> list[Merkmal]:
     """The findings among andere that report the source of f as well (step 0). There may be several: A source that switches
     differently in two bands, or on several days, is one event or one daily window but several switched findings."""
     if f.kategorie == LINIEN:
-        return [g for g in andere if _vielfaches(linienabstand(f), linienabstand(g))
+        return [g for g in andere if _vielfaches(linienabstand(f), linienabstand(g), p["related_spacing_tolerance"])
                 and any(a < d and c < b for a, b in f.spans for c, d in g.spans)]
     andere = [g for g in andere if ueberdeckung(f.frequenzbereiche() or [], g.frequenzbereiche() or []) > 0]
-    je_zeitbereich = [_deckungsgleich(s, andere) for s in f.spans]
-    if sum(map(bool, je_zeitbereich)) < DOPPELT_ANTEIL_MIN * len(je_zeitbereich):
+    je_zeitbereich = [_deckungsgleich(s, andere, p["duplicate_overlap_min"]) for s in f.spans]
+    if sum(map(bool, je_zeitbereich)) < p["duplicate_min_fraction"] * len(je_zeitbereich):
         return []
     nummern = {g.nr for treffer in je_zeitbereich for g in treffer}
     return [g for g in andere if g.nr in nummern]
 
 
-def verknuepfe_doppelmeldungen(merkmale: list[Merkmal], katalog: dict) -> None:
+def verknuepfe_doppelmeldungen(merkmale: list[Merkmal], katalog: dict, cfg: dict | None = None) -> None:
     """Step 0: The second report refers to the first, in the field doppelmeldung_zu (numbers of the findings) and in its
     text. The findings have to be numbered and their time ranges final. Calling it again changes nothing."""
-    stoerer = [f for f in merkmale if ist_stoerer(f, katalog)]
+    p, stoerer = parameter(cfg), [f for f in merkmale if ist_stoerer(f, katalog)]
     for f in stoerer:
         if ist_doppelmeldung(f):
             continue
-        erste = _erste_meldungen(f, [g for g in stoerer if g.kategorie == DOPPELMELDUNG.get(f.kategorie)])
+        erste = _erste_meldungen(f, [g for g in stoerer if g.kategorie == DOPPELMELDUNG.get(f.kategorie)], p)
         if not erste:
             continue
         f.doppelmeldung_zu = [g.nr for g in erste]
@@ -306,14 +313,13 @@ def _gleicher_kamm(f: Merkmal, g: Merkmal, toleranz: float) -> bool:
     return bool(a and b) and max(a, b) / min(a, b) - 1 <= toleranz and quelle == andere
 
 
-def wiederholung(f: Merkmal, g: Merkmal, min_ueberdeckung: float = FREQUENZ_UEBERDECKUNG_MIN,
-                 abstand_toleranz: float = ABSTAND_TOLERANZ) -> bool:
+def wiederholung(f: Merkmal, g: Merkmal, p: dict) -> bool:
     """Gleiche Kategorie und überwiegend gleicher Frequenzbereich, bei Kämmen auch gleicher Abstand: vermutlich dieselbe
     Quelle, erneut aufgetreten."""
-    if f.kategorie != g.kategorie or f.kategorie == KAMM and not _gleicher_kamm(f, g, abstand_toleranz):
+    if f.kategorie != g.kategorie or f.kategorie == KAMM and not _gleicher_kamm(f, g, p["comb_spacing_tolerance"]):
         return False
     a, b = f.frequenzbereiche(), g.frequenzbereiche()
-    return a is not None and b is not None and ueberdeckung(a, b) >= min_ueberdeckung
+    return a is not None and b is not None and ueberdeckung(a, b) >= p["frequency_overlap_min"]
 
 
 def abstaende(sb: Stoerbild) -> list[float]:
@@ -326,7 +332,7 @@ def _verwandte_kaemme(stoerbilder: list[Stoerbild]) -> None:
     for sb in stoerbilder:
         for name, (vielfaches, _) in ABSTAND_HINWEIS.items():
             andere = [x.kennung for x in stoerbilder if x is not sb
-                      and any(_vielfaches(a, b, vielfaches) for a in abstaende(sb) for b in abstaende(x))]
+                      and any(_vielfaches(a, b, sb.p["related_spacing_tolerance"], vielfaches) for a in abstaende(sb) for b in abstaende(x))]
             if andere:
                 sb.verwandt[name] = andere
 
@@ -334,17 +340,13 @@ def _verwandte_kaemme(stoerbilder: list[Stoerbild]) -> None:
 def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | list[dt.datetime],
           cfg: dict | None = None) -> list[Stoerbild]:
     """Störbilder aus den Störer-Merkmalen eines Berichts. Die Merkmale müssen nummeriert sein."""
-    c = (cfg or {}).get("interference_patterns") or {}
-    schwelle = float(c.get("correlation_min", KORRELATION_MIN))
-    mit_wiederkehr = bool(c.get("recurrence", True))
-    grenzen = (float(c.get("frequency_overlap_min", FREQUENZ_UEBERDECKUNG_MIN)),
-               float(c.get("comb_spacing_tolerance", ABSTAND_TOLERANZ)))
+    p = parameter(cfg)
     stoerer = sorted((f for f in merkmale if ist_stoerer(f, katalog)), key=lambda f: f.nr)
     if not stoerer:
         return []
     x = aktivitaet(stoerer, list(vorhanden))
     r = korrelation(x, beurteilt(stoerer, list(vorhanden)))
-    gleichzeitig = [sorted(g) for g in _gruppen(r, schwelle)]          # Indizes; Reihenfolge = Nummern
+    gleichzeitig = [sorted(g) for g in _gruppen(r, p["correlation_min"])]          # Indizes; Reihenfolge = Nummern
 
     # Schritt 4: Gruppen über Wiederholungen und Doppelmeldungen verbinden (Union-Find über die Gruppen)
     gruppe_von = {i: k for k, g in enumerate(gleichzeitig) for i in g}
@@ -364,10 +366,10 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
         for nr in f.doppelmeldung_zu:
             verbinde(i, index[nr])
     verbunden: set[int] = set()
-    if mit_wiederkehr:
+    if p["recurrence"]:
         for i in range(len(stoerer)):
             for j in range(i + 1, len(stoerer)):
-                if wiederholung(stoerer[i], stoerer[j], *grenzen):
+                if wiederholung(stoerer[i], stoerer[j], p):
                     verbunden |= {i, j}
                     verbinde(i, j)
     zusammen: dict[int, list[list[int]]] = {}
@@ -382,7 +384,7 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
         r_min = [min(r[i, j] for k, i in enumerate(g) for j in g[k + 1:]) for g in mehrere]
         wieder = {}
         for i in alle:
-            if i in verbunden and any(wiederholung(stoerer[i], stoerer[j], *grenzen) for j in alle if j != i):
+            if i in verbunden and any(wiederholung(stoerer[i], stoerer[j], p) for j in alle if j != i):
                 wieder.setdefault(stoerer[i].kategorie, []).append(i)
         doppelt = [i for i in alle if ist_doppelmeldung(stoerer[i])]
         je_kategorie: dict[str, list[int]] = {}
@@ -397,7 +399,7 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
                        wiederkehrend=[{"kategorie": kat, "merkmale": [stoerer[i].nr for i in idx],
                                        "tage": len({a.date() for i in idx for a, _ in stoerer[i].spans})}
                                       for kat, idx in wieder.items()],
-                       doppelt_gemeldet=[stoerer[i].nr for i in doppelt])
+                       doppelt_gemeldet=[stoerer[i].nr for i in doppelt], p=p)
         sb.aktive_messungen = int(_in_bereichen([sb.spans], list(vorhanden)).sum())
         sb.kennzahlen = {"merkmale": sb.nummern, "hauptkategorie": haupt, "farbe": farbe,
                          "korrelation_min": sb.korrelation_min, "gleichzeitig": sb.gleichzeitig,
@@ -408,10 +410,10 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
     return out
 
 
-def _ruhepegel(reihe: dict, ruhe: list[dt.datetime]):
-    """Ruhepegel zu einem Messzeitpunkt t, in dieser Reihenfolge: Median der Ruhemessungen innerhalb ±RUHE_UMGEBUNG
-    um t (mindestens RUHE_MIN_UMGEBUNG; vor dem Einschalten und nach dem Ausschalten), Median der Ruhemessungen zur
-    selben Uhrzeit an anderen Tagen (mindestens RUHE_MIN_JE_UHRZEIT). None, wenn es beides nicht gibt: Messungen zu
+def _ruhepegel(reihe: dict, ruhe: list[dt.datetime], p: dict):
+    """Ruhepegel zu einem Messzeitpunkt t, in dieser Reihenfolge: Median der Ruhemessungen innerhalb ±quiet_window_h
+    um t (mindestens quiet_min_in_window; vor dem Einschalten und nach dem Ausschalten), Median der Ruhemessungen zur
+    selben Uhrzeit an anderen Tagen (mindestens quiet_min_same_time). None, wenn es beides nicht gibt: Messungen zu
     anderen Uhrzeiten sind kein Vergleich, der Rauschboden ändert sich im Lauf des Tages auch ohne Störer."""
     werte = sorted((t, reihe[t]) for t in ruhe if t in reihe and np.isfinite(reihe[t]))
     zeiten = np.array([_naiv(t) for t, _ in werte], dtype="datetime64[us]")
@@ -419,12 +421,13 @@ def _ruhepegel(reihe: dict, ruhe: list[dt.datetime]):
     je_uhrzeit: dict[tuple[int, int], list[float]] = {}
     for t, x in werte:
         je_uhrzeit.setdefault((t.hour, t.minute), []).append(x)
-    median = {k: float(np.median(v)) for k, v in je_uhrzeit.items() if len(v) >= RUHE_MIN_JE_UHRZEIT}
+    median = {k: float(np.median(v)) for k, v in je_uhrzeit.items() if len(v) >= p["quiet_min_same_time"]}
+    umgebung = np.timedelta64(dt.timedelta(hours=p["quiet_window_h"]))
 
     def basis(t: dt.datetime) -> float | None:
         mitte = np.datetime64(_naiv(t), "us")
-        i0, i1 = np.searchsorted(zeiten, [mitte - RUHE_UMGEBUNG, mitte + RUHE_UMGEBUNG], side="left")
-        if i1 - i0 >= RUHE_MIN_UMGEBUNG:
+        i0, i1 = np.searchsorted(zeiten, [mitte - umgebung, mitte + umgebung], side="left")
+        if i1 - i0 >= p["quiet_min_in_window"]:
             return float(np.median(w[i0:i1]))
         return median.get((t.hour, t.minute))
     return basis
@@ -463,12 +466,12 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
         for f, akt in zip(sb.merkmale, x):
             for lo, hi in f.frequenzbereiche() or []:
                 reihe = pegel(lo, hi) or {}
-                basis = _ruhepegel(reihe, ruhe)
+                basis = _ruhepegel(reihe, ruhe, sb.p)
                 for t, a in zip(z, akt):
                     if a and t in reihe and np.isfinite(reihe[t]) and (b := basis(t)) is not None:
                         erhoehung[t] = max(erhoehung.get(t, -np.inf), reihe[t] - b)
-        anzahl, mindestens = int(aktiv.sum()), VERGLEICHBAR_MIN * aktiv.sum()
-        ruhe_zu = _ruhepegel(dict.fromkeys(ruhe, 0.0), ruhe)            # nur ob es Ruhemessungen gibt, ohne Pegel
+        anzahl, mindestens = int(aktiv.sum()), sb.p["comparable_min_fraction"] * aktiv.sum()
+        ruhe_zu = _ruhepegel(dict.fromkeys(ruhe, 0.0), ruhe, sb.p)            # nur ob es Ruhemessungen gibt, ohne Pegel
         vergleichbar = sum(ruhe_zu(t) is not None for t, a in zip(z, aktiv) if a)
         sb.dauer_h = round(anzahl * raster_min / 60, 2)
         sb.aktiv_prozent = round(100 * anzahl / len(z)) if z else None

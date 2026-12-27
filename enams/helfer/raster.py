@@ -28,7 +28,7 @@ Verfahren je Messzeitpunkt und Suchfenster:
    grundraster_faktor = m). Bis 0.6.1 galt das größte Vielfache, das 75 % der belegten Plätze trug: Bei kleinem Abstand
    treffen aber viele fremde Spitzen zufällig einen Platz, das wahre Raster verfehlte dann die 75 % (Beispiel DR4W,
    17.12.2026, 10 m: ein Kamm mit 100 kHz wurde als 9,09 und 25 kHz gemeldet).
-0. Vorab: Spitzen auf bekannten Kanalrastern (z. B. Mittelwellen-Rundfunk 9 kHz, ab 0.7.0 CB-Funk 10 kHz) zählen und aus der Suche nehmen.
+0. Vorab: Spitzen auf bekannten Kanalrastern (Frequenzliste, z. B. Mittelwellen-Rundfunk 9 kHz, ab 0.7.0 CB-Funk 10 kHz) zählen und aus der Suche nehmen.
 4b. Breite Linien: Findet der Durchlauf für schmale Linien kein Raster, folgt ein zweiter Durchlauf auf dem über
    glatt_khz geglätteten Spektrum (Leistungsmittel) mit der niedrigeren Schwelle schwelle_breit_db. So ergibt
    eine breite, flache Linie (z. B. 3–4 kHz breit, nur 3–6 dB über dem Boden) genau eine Spitze. Weil die Glättung
@@ -88,7 +88,7 @@ from fractions import Fraction
 import numpy as np
 from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.stats import binom
-from .. import merkmale as mm, texte
+from .. import frequenzliste as fl, merkmale as mm, texte
 from ..zeitreihen import folgen
 from . import NichtPruefbar, helfer, zu_wenige
 
@@ -103,6 +103,9 @@ STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db":
             "reference_min_fraction": 0.05,     # Linien für Bezugslinie und Quellenabgleich: in diesem Anteil der Messungen beobachtet
             "window_khz": 2000.0,               # Suchfenster über den Messbereich (ab 0.4.0); kürzere Bereiche: ein Fenster
             "window_step_khz": 1000.0,          # Versatz der Suchfenster
+            "comb_tolerance_khz": 0.7,          # Abstand einer Linie zu einer beobachteten Kammlinie, bis zu dem sie dazugehört …
+            "comb_tolerance_ppm": 15.0,         # … plus dieser Anteil der Frequenz (mehrere Takte mit leicht verschiedener Frequenz) …
+            "comb_tolerance_fraction": 0.05,    # … höchstens dieser Anteil des Rasterabstands (enge Kämme träfen sonst zufällig)
             "workers": 0}                       # Prozesse für die Tagesdateien (0 = Anzahl Prozessorkerne)
 
 
@@ -635,11 +638,6 @@ def bekannte_quelle(linien_hz: np.ndarray, quellen: list[dict], p: dict) -> dict
     return beste[1] if beste else None
 
 
-KAMM_TOLERANZ_HZ = 700.0                # Abstand einer Linie zu einer beobachteten Kammlinie, bis zu dem sie dazugehört …
-KAMM_TOLERANZ_PPM = 15.0                # … plus dieser Anteil der Frequenz (mehrere Takte mit leicht verschiedener Frequenz; ab 0.7.3) …
-KAMM_TOLERANZ_ANTEIL = 0.05             # … höchstens dieser Anteil des Rasterabstands (enge Kämme träfen sonst zufällig)
-
-
 def kaemme(k) -> list[dict]:
     """Combs (RASTERSTOERER) of the context with their observed lines (linien_hz, all ranges, lines seen in at least
     reference_min_fraction of the measurements), for other helpers. Runs the comb search if it has not run yet."""
@@ -648,7 +646,7 @@ def kaemme(k) -> list[dict]:
     return k.raster_kaemme
 
 
-def auf_kamm(f_hz, kamm: dict) -> np.ndarray:
+def auf_kamm(f_hz, kamm: dict, p: dict = STANDARD) -> np.ndarray:
     """Which frequencies lie on an observed line of the comb? The tolerance covers double lines of two clocks, whose
     observed line is their middle and whose distance grows with the frequency; for narrow combs it shrinks with the
     spacing to keep chance hits rare."""
@@ -657,7 +655,8 @@ def auf_kamm(f_hz, kamm: dict) -> np.ndarray:
         return np.zeros(f.size, bool)
     i = np.clip(np.searchsorted(linien, f), 1, max(1, linien.size - 1))
     naechste = np.minimum(np.abs(f - linien[i - 1]), np.abs(f - linien[np.minimum(i, linien.size - 1)]))
-    return naechste <= np.minimum(KAMM_TOLERANZ_HZ + KAMM_TOLERANZ_PPM * 1e-6 * f, KAMM_TOLERANZ_ANTEIL * kamm["abstand_khz"] * 1e3)
+    return naechste <= np.minimum(p["comb_tolerance_khz"] * 1e3 + p["comb_tolerance_ppm"] * 1e-6 * f,
+                                  p["comb_tolerance_fraction"] * kamm["abstand_khz"] * 1e3)
 
 
 def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict, min_messungen: int) -> dict[str, int]:
@@ -671,12 +670,10 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.6", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
-        ("RASTERSTOERER", "RUNDFUNK_RASTER"))
-def pruefe(k, **parameter):
-    cfg = k.cfg.get("raster", {})
-    p = {**STANDARD, **{x: y for x, y in cfg.items() if x in STANDARD}, **parameter}
-    bekannte = cfg.get("known", [])
+@helfer("raster", "0.7.7", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+        ("RASTERSTOERER", "RUNDFUNK_RASTER"), STANDARD)
+def pruefe(k, p):
+    bekannte = list(fl.aus_konfig(k.cfg).kanalraster)
     schritt = dt.timedelta(minutes=k.raster_min)
     k.raster_kaemme = gefunden = []
     zeiten = set(k.vorhanden) if k.tageszips else {t for sp in k.spektren for t in sp.zeiten_utc}
@@ -686,7 +683,7 @@ def pruefe(k, **parameter):
     if messungen < p["min_measurements"]:
         k.nicht_geprueft["RASTERSTOERER"] = zu_wenige("Messungen", messungen, p["min_measurements"])
     if not bekannte:
-        k.nicht_geprueft["RUNDFUNK_RASTER"] = "keine bekannten Raster in der Konfiguration (raster.known)"
+        k.nicht_geprueft["RUNDFUNK_RASTER"] = "keine Kanalraster in der Frequenzliste"
     treffer = _alle_treffer(k, p, bekannte)
     baender = k.cfg.get("bands_khz")
     out = []
@@ -746,7 +743,7 @@ def pruefe(k, **parameter):
             mindestens = max(p["min_measurements"], int(np.ceil(p["reference_min_fraction"] * len(g))))
             alle = np.array(beobachtete_linien(g, mindestens)) * 1e6
             kz.update(bezugslinie(alle, kz["abstand_khz"] * 1e3, p) or {})
-            quelle = bekannte_quelle(alle, cfg.get("sources", []), p)
+            quelle = bekannte_quelle(alle, (k.cfg.get("raster") or {}).get("sources", []), p)
             if quelle:
                 kz["quelle"] = quelle
             f = mm.Merkmal("Rasterstörer", "info" if fest.get("relevant") is False else "warnung", spans=spans, kategorie="RASTERSTOERER",

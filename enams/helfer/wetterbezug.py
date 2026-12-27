@@ -117,10 +117,9 @@ def gemischte_quellen(wetter) -> list[dict]:
     return [{"name": s.get("name"), "anteil": s.get("anteil")} for s in stationen] if len(stationen) > 1 else []
 
 
-@helfer("wetterbezug", "0.3.3", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
-        "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("wetterbezug", {}).items() if x in STANDARD}, **parameter}
+@helfer("wetterbezug", "0.3.4", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
+        "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",), STANDARD)
+def pruefe(k, p):
     wetter = getattr(k, "wetter", None)
     if wetter is None or not wetter.stunden:
         raise NichtPruefbar("keine Wetterdaten")

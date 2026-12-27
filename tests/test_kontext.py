@@ -1,11 +1,11 @@
 """Ein Kontext für Bericht, Kommandozeile der Helfer und Skripte (bericht.kontext).
 Synthetische Station 999, zwei Tage an zwei Standorten: Einsatz A endet am ersten Tag um 03:00, B beginnt um 04:00 UTC."""
-import copy, datetime as dt, json, re, zipfile
+import datetime as dt, json, re, zipfile
 from dataclasses import fields
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import WURZEL
+from conftest import WURZEL, ohne_kanalraster
 
 UTC = dt.timezone.utc
 BIN = 305.173
@@ -47,8 +47,8 @@ def aufbau(ordner, cfg, tmp_path, monkeypatch):
     from enams.helfer import __main__ as zeile
     from enams.protokoll import Eingriff, erfasse, oeffne
     from enams.quellen import geraetebuch as gb
-    c = copy.deepcopy(cfg)
-    c["cache"]["directory"], c["raster"]["known"], c["report"]["bands"] = str(tmp_path / "cache"), [], ["80 m", "40 m"]
+    c = ohne_kanalraster(cfg, tmp_path)
+    c["cache"]["directory"], c["report"]["bands"] = str(tmp_path / "cache"), ["80 m", "40 m"]
     monkeypatch.setattr(zeile, "lade", lambda *_: c)
     for modul in (gb, daten):
         monkeypatch.setattr(modul, "lese_geraetebuch", lambda pfad: {"station": {"id": 999}, "einsaetze": [A, B]})

@@ -116,6 +116,9 @@
     "reference_min_fraction": 0.05,
     "window_khz": 2000.0,
     "window_step_khz": 1000.0,
+    "comb_tolerance_khz": 0.7,
+    "comb_tolerance_ppm": 15.0,
+    "comb_tolerance_fraction": 0.05,
     "workers": 0,
     "sources": [
       {
@@ -125,127 +128,6 @@
         "tolerance_khz": 0.5,
         "tolerance_ppm": 60.0,
         "min_share": 0.75
-      }
-    ],
-    "known": [
-      {
-        "name": "Rundfunk Mittelwelle",
-        "spacing_khz": 9.0,
-        "offset_khz": 0.0,
-        "from_khz": 522,
-        "to_khz": 1611
-      },
-      {
-        "name": "Rundfunk Langwelle",
-        "spacing_khz": 9.0,
-        "offset_khz": 0.0,
-        "from_khz": 148,
-        "to_khz": 284
-      },
-      {
-        "name": "Rundfunk Kurzwelle 120 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 2300,
-        "to_khz": 2495
-      },
-      {
-        "name": "Rundfunk Kurzwelle 90 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 3200,
-        "to_khz": 3400
-      },
-      {
-        "name": "Rundfunk Kurzwelle 75 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 3900,
-        "to_khz": 4000
-      },
-      {
-        "name": "Rundfunk Kurzwelle 60 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 4750,
-        "to_khz": 5060
-      },
-      {
-        "name": "Rundfunk Kurzwelle 49 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 5900,
-        "to_khz": 6200
-      },
-      {
-        "name": "Rundfunk Kurzwelle 41 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 7200,
-        "to_khz": 7450
-      },
-      {
-        "name": "Rundfunk Kurzwelle 31 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 9400,
-        "to_khz": 9900
-      },
-      {
-        "name": "Rundfunk Kurzwelle 25 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 11600,
-        "to_khz": 12100
-      },
-      {
-        "name": "Rundfunk Kurzwelle 22 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 13570,
-        "to_khz": 13870
-      },
-      {
-        "name": "Rundfunk Kurzwelle 19 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 15100,
-        "to_khz": 15800
-      },
-      {
-        "name": "Rundfunk Kurzwelle 16 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 17480,
-        "to_khz": 17900
-      },
-      {
-        "name": "Rundfunk Kurzwelle 15 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 18900,
-        "to_khz": 19020
-      },
-      {
-        "name": "Rundfunk Kurzwelle 13 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 21450,
-        "to_khz": 21850
-      },
-      {
-        "name": "Rundfunk Kurzwelle 11 m",
-        "spacing_khz": 5.0,
-        "offset_khz": 0.0,
-        "from_khz": 25670,
-        "to_khz": 26100
-      },
-      {
-        "name": "CB-Funk",
-        "spacing_khz": 10.0,
-        "offset_khz": 5.0,
-        "from_khz": 26560,
-        "to_khz": 27410
       }
     ]
   },
@@ -262,16 +144,22 @@
     "open_floor_quantile": 0.1,
     "min_period_r": 0.4,
     "min_period_prominence": 0.2,
+    "period_min_khz": 2.0,
+    "period_max_khz": 100.0,
     "beside_min_fraction": 0.25,
     "beside_gap_khz": 10.0,
     "beside_width_khz": 150.0,
     "beside_block_khz": 10.0
   },
   "linien": {
+    "floor_khz": 10.0,
     "threshold_db": 10.0,
     "min_measurements": 3,
     "max_fraction": 0.8,
     "min_sync": 0.6,
+    "min_khz": 2.0,
+    "max_khz": 100.0,
+    "max_order": 40,
     "max_chance_probability": 0.01,
     "max_chance_possible": 0.2,
     "min_band_r": 0.5,
@@ -279,7 +167,6 @@
     "sync_db": 3.0,
     "sync_steps": 1,
     "sync_min_fraction": 0.5,
-    "known_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
     "known_tolerance_khz": 0.8
   },
   "tagesgang": {
@@ -358,13 +245,13 @@
     "min_fraction": 0.8,
     "max_width_bins": 3,
     "max_per_band": 5,
+    "max_signal_width_bins": 5,
+    "width_fraction": 0.5,
+    "width_drop_db": 6.0,
     "comb_min_lines": 4,
     "comb_min_presence": 0.5,
     "list_tolerance_khz": 0.5
   },
-  "broadcast_khz": [[148, 284], [522, 1611], [2300, 2495], [3200, 3400], [3900, 4000], [4750, 5060], [5900, 6200],
-                   [7200, 7450], [9400, 9900], [11600, 12100], [13570, 13870], [15100, 15800], [17480, 17900],
-                   [18900, 19020], [21450, 21850], [25670, 26100]],
   "findings": {
     "systematic_min_days": 5,
     "transmitter_off_tolerance_db": 6.0,
@@ -377,7 +264,15 @@
     "correlation_min": 0.8,
     "recurrence": true,
     "frequency_overlap_min": 0.5,
-    "comb_spacing_tolerance": 0.03
+    "comb_spacing_tolerance": 0.03,
+    "related_spacing_tolerance": 0.002,
+    "duplicate_overlap_min": 0.25,
+    "duplicate_min_fraction": 0.5,
+    "quiet_window_h": 2.0,
+    "quiet_min_in_window": 3,
+    "quiet_min_same_time": 2,
+    "comparable_min_fraction": 0.5,
+    "measurable_db": 1.0
   },
   "review": {
     "time_margin_h": 2.0,

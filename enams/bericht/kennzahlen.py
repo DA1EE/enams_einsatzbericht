@@ -59,7 +59,7 @@ def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext, nur: str | None
     von, bis = k.von_utc or dt.datetime.min.replace(tzinfo=UTC), k.bis_utc or dt.datetime.max.replace(tzinfo=UTC)
     for f in merkmale:
         f.spans = [(max(a, von), min(b, bis)) for a, b in f.spans if a < bis and b > von]
-    verknuepfe_doppelmeldungen(merkmale, katalog)
+    verknuepfe_doppelmeldungen(merkmale, katalog, k.cfg)
     return merkmale
 
 
@@ -149,17 +149,13 @@ def ungueltige_messungen(merkmale: list[Merkmal], vorhanden: set[dt.datetime],
     return alle, [{**g, "messungen": len(g["messungen"])} for g in gruende.values()]
 
 
-VOLLSTAENDIG_MIN = 1.0                              # Default für report.complete_day_min_coverage
-
-
 def erwartete_messungen(daten: Berichtsdaten) -> dict[dt.date, int]:
     """Measurements per day according to the grid; on the day a deployment begins or ends only those within it."""
     von, bis = getattr(daten, "von_utc", None), getattr(daten, "bis_utc", None)
     return {tag: len(sollzeiten(tag, daten.raster_min, von, bis)) for tag in daten.tage}
 
 
-def unvollstaendige_tage(daten: Berichtsdaten, erzeugt_utc: dt.datetime | None = None,
-                         min_abdeckung: float = VOLLSTAENDIG_MIN) -> list[dict]:
+def unvollstaendige_tage(daten: Berichtsdaten, min_abdeckung: float, erzeugt_utc: dt.datetime | None = None) -> list[dict]:
     """Tage des Zeitraums, an denen Messungen fehlen: Abdeckung (Messungen / Soll im Raster) unter min_abdeckung. Am Tag,
     an dem der Einsatz beginnt oder endet, zählt nur die Zeit im Einsatz.
 
@@ -188,8 +184,7 @@ def berechne(daten: Berichtsdaten, merkmale: list[Merkmal], katalog: dict[str, K
     dcf = daten.dcf[~daten.dcf.zeit.isin(ausgeschlossen)]
     dcf_res = dcf_bewertung({"1.52 kHz": dcf.l152.to_numpy(), "2.75 kHz": dcf.l275.to_numpy(),
                              "9.15 kHz": dcf.l915.to_numpy()}, cfg) if len(dcf) else {}
-    ref = cfg["dcf77"].get("reference_bandwidth", "1.52 kHz")
-    min_anteil = cfg["dcf77"].get("min_fraction_valid", 0.8)
+    ref, min_anteil = cfg["dcf77"]["reference_bandwidth"], cfg["dcf77"]["min_fraction_valid"]
     baender = bandkennzahlen(daten, standort, ausgeschlossen)
     gesamt = [b.median_gesamt for b in baender if b.median_gesamt is not None]
     kat_median = float(np.median(gesamt)) if gesamt else None

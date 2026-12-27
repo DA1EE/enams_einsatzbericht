@@ -233,10 +233,9 @@ def beginnt_mit_daemmerung(spans: list, nacht: dict, p: dict) -> bool:
     return bool(abstand) and float(np.median(abstand)) <= p["twilight_tolerance_min"]
 
 
-@helfer("tagesgang", "0.3.3", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
-        ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("tagesgang", {}).items() if x in STANDARD}, **parameter}
+@helfer("tagesgang", "0.3.4", "Tagesprofil je Band: folgt dem Sonnenstand, von Dämmerung zu Dämmerung oder feste Uhrzeiten",
+        ("SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER"), STANDARD)
+def pruefe(k, p):
     if not k.standort:
         raise NichtPruefbar("kein Standort für den Sonnenstand")
     tz, schritt = ZoneInfo(p["timezone"]), dt.timedelta(minutes=k.raster_min)

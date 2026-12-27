@@ -27,13 +27,6 @@ from .referenz import db_ueber_rural
 
 UTC = dt.timezone.utc
 EXAKT_BIS = 8                                       # rangtest: bis zu so vielen Wertepaaren alle Vertauschungen (8! = 40320)
-# Rundfunkbänder (kHz) – dort liegen Sender dicht an dicht, sie werden für Rauschanalysen ausgeblendet
-RUNDFUNK_KHZ = [(148, 284), (522, 1611), (2300, 2495), (3200, 3400), (3900, 4000), (4750, 5060), (5900, 6200),
-                (7200, 7450), (9400, 9900), (11600, 12100), (13570, 13870), (15100, 15800), (17480, 17900),
-                (18900, 19020), (21450, 21850), (25670, 26100)]
-# Transmitters between 66 and 200 kHz, not interference for linien and dauertraeger (defaults of the configuration section linien)
-SENDER_LANGWELLE = {"known_khz": [77.5, 129.1, 135.6, 139.0, 147.3, 153.0, 162.0, 171.0, 177.0, 183.0, 189.0, 198.0],
-                    "known_tolerance_khz": 0.8}
 KANTE_FENSTER, KANTE_STEILHEIT = 3, 0.4             # kanten: measurements on each side, share of the largest single step
 
 
@@ -311,9 +304,9 @@ class Uebersicht:
         return [t for t, da in zip(self.zeiten, np.isfinite(self.werte).any(axis=0)) if da]
 
 
-def uebersicht(spektren: list, ab_khz: float = 1500.0, rundfunk_khz=None) -> Uebersicht | None:
+def uebersicht(spektren: list, ab_khz: float, rundfunk_khz: Iterable[tuple[float, float]]) -> Uebersicht | None:
     """Verdichtete Spektren je Tag zu einer Matrix verbinden. Ausgeblendet werden Blöcke unter ab_khz und in
-    Rundfunkbändern. Die Auswahl hängt nur von der Frequenz ab, nicht von den Messwerten: Eine Auswahl nach der
+    Rundfunkbändern (Frequenzliste): Dort liegen Sender dicht an dicht. Die Auswahl hängt nur von der Frequenz ab, nicht von den Messwerten: Eine Auswahl nach der
     Schwankung über die Zeit blendete längere Störungen samt ihren Blöcken aus (breitband bis 0.1.2)."""
     teile = [sp for sp in spektren if sp.frequenzen_hz.size and sp.zeiten_utc]
     if not teile:
@@ -323,7 +316,7 @@ def uebersicht(spektren: list, ab_khz: float = 1500.0, rundfunk_khz=None) -> Ueb
                            for sp in teile if sp.frequenzen_hz.size == f.size)
     ab = f >= ab_khz * 1e3
     rf = np.zeros(f.size, bool)
-    for a, b in (rundfunk_khz or RUNDFUNK_KHZ):
+    for a, b in rundfunk_khz:
         rf |= (f >= a * 1e3) & (f <= b * 1e3)
     m = ab & ~rf
     return Uebersicht(f[m], zeiten, w[m], f[ab], w[ab], rf[ab])

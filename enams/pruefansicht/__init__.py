@@ -24,6 +24,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 import numpy as np
+from ..konfig import abschnitt
 from ..merkmale import Merkmal
 from ..modell import Spektren
 from ..quellen.csv_dateien import lese_tageszip, ergaenzung_pfad
@@ -37,9 +38,7 @@ STANDARD = {"time_margin_h": 2.0, "min_window_h": 6.0, "max_window_h": 30.0, "ed
 
 def parameter(cfg: dict, **ueberschrieben) -> dict:
     """Parameter der Prüfansicht: STANDARD, darüber review aus der Konfiguration, darüber Kommandozeile."""
-    p = {**STANDARD, **{k: v for k, v in (cfg.get("review") or {}).items() if k in STANDARD}}
-    p.update({k: v for k, v in ueberschrieben.items() if v is not None})
-    return p
+    return abschnitt(cfg, "review", STANDARD, **{k: v for k, v in ueberschrieben.items() if v is not None})
 
 
 # ---------- Protokoll ----------

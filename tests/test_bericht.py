@@ -283,12 +283,12 @@ def test_unvollstaendige_tage_laufend_und_schwelle():
         vorhanden |= {start(tag) + dt.timedelta(minutes=10 * k) for k in range(n)}
     d = SimpleNamespace(tage=tage, vorhanden=vorhanden, raster_min=10)
     erzeugt = start(tage[4]) + dt.timedelta(hours=10, minutes=5)
-    u = unvollstaendige_tage(d, erzeugt)
+    u = unvollstaendige_tage(d, 1.0, erzeugt)
     assert [t["laufend"] for t in u] == [False, False, False, False, True]
     assert [t["messungen"] for t in u] == [53, 138, 138, 138, 60]
-    assert [t["tag"] for t in unvollstaendige_tage(d, erzeugt, min_abdeckung=0.9)] == [tage[0], tage[4]]
+    assert [t["tag"] for t in unvollstaendige_tage(d, 0.9, erzeugt)] == [tage[0], tage[4]]
     leer = SimpleNamespace(tage=[tage[0]], vorhanden=set(), raster_min=10)
-    assert [(t["messungen"], t["erste"]) for t in unvollstaendige_tage(leer)] == [(0, None)]
+    assert [(t["messungen"], t["erste"]) for t in unvollstaendige_tage(leer, 1.0)] == [(0, None)]
 
 @pytest.mark.parametrize("bildformat, svg_im_pdf", [("webp", True), ("png", False)])
 def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_im_pdf):
@@ -437,7 +437,8 @@ def test_bericht_kennzahlen_und_merkmale(synthetischer_bericht):
 def test_rohdaten_zip_ohne_zugangsdaten(synthetischer_bericht):
     with zipfile.ZipFile(synthetischer_bericht.dateien["rohdaten"]) as z:
         namen = set(z.namelist())
-        assert {"tagesdateien/999_2026-11-23.zip", "tagesdateien/999_2026-11-24.zip", "konfiguration.json"} <= namen
+        assert {"tagesdateien/999_2026-11-23.zip", "tagesdateien/999_2026-11-24.zip", "konfiguration.json",
+                "frequenzliste.yaml"} <= namen
         assert "darf-nicht-ins-zip" not in z.read("konfiguration.json").decode()
         roh = z.read("wetter/brightsky.json")
     import hashlib

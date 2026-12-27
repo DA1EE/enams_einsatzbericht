@@ -36,7 +36,7 @@ massnahmen:
   - Wochenvergleich auf Wiederholung nach Wochentag und Uhrzeit prüfen
 erkennung:
   status: umgesetzt
-  parameter: [linien.threshold_db, linien.min_measurements, linien.min_sync, linien.known_khz,
+  parameter: [linien.threshold_db, linien.min_measurements, linien.min_sync, knowledge.frequency_list,
               linien.max_chance_probability, linien.max_chance_possible, linien.min_band_r,
               linien.ref_tolerance_db, linien.sync_db, linien.sync_steps, linien.sync_min_fraction]
   liefert: [Linien mit Frequenz und Anhebung, Grundfrequenz in kHz mit Einstufung und Zufallswahrscheinlichkeit,
@@ -50,5 +50,5 @@ beispiele:
     zeitraum: 2026-12-06 15:10 UTC – 2026-12-07 01:50 UTC (Linien; im Band länger)
     notiz: Linien um 153,8 und 160,0 kHz, über Nacht um 1 bis 1,5 kHz steigend; Grundfrequenz 6,15–6,17 kHz, gesichert
       durch den Kamm auf 160 m; Rauschboden 160 m +17 dB und 80 m +7 dB schaltet mit
-version: 4
+version: 5
 geaendert: 2026-12-26

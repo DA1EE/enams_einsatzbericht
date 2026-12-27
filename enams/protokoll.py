@@ -21,6 +21,7 @@ import argparse, csv, datetime as dt, io, json, sqlite3, sys
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from .konfig import abschnitt
 
 ARTEN = {"ausgeschaltet", "eingeschaltet", "umgesteckt", "verlegt", "sonstiges"}
 QUELLEN = {"web", "import", "papier", "nachtrag"}
@@ -263,7 +264,7 @@ class Sperrzeit:
 def funkbetrieb_parameter(cfg: dict | None) -> dict:
     """Parameter aus radio_operation: margin_min (Rand vor und nach jeder Sperrzeit, Minuten) und max_open_min
     (Höchstdauer, wenn das Gegenereignis fehlt)."""
-    return {**FUNKBETRIEB_STANDARD, **((cfg or {}).get("radio_operation") or {})}
+    return abschnitt(cfg, "radio_operation", FUNKBETRIEB_STANDARD)
 
 
 def funkbetrieb_zeitraeume(eingriffe: list[Eingriff], cfg: dict | None = None) -> list[Sperrzeit]:
@@ -473,7 +474,7 @@ def main(argv=None) -> int:
             else:
                 if a.station is None:
                     ap.error("--station ist beim CSV-Import Pflicht")
-                ids = importiere_csv(conn, a.datei, a.station, cfg["intervention_log"].get("entry_timezone", "Europe/Berlin"))
+                ids = importiere_csv(conn, a.datei, a.station, cfg["intervention_log"]["entry_timezone"])
                 print(f"{a.datei.name} -> {db}: neu {len(ids)}")
         else:
             von = dt.datetime.combine(a.von, dt.time(), dt.timezone.utc)

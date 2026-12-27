@@ -5,6 +5,10 @@
                        Enthält Zugangsdaten (Datenbank, Sprachmodell) und lokale Abweichungen.
 
 Geladen wird: Default <- lokale Datei <- Umgebungsvariablen (für Docker-Secrets).
+
+Quelle der Voreinstellungen ist STANDARD im jeweiligen Modul; abschnitt() mischt den Abschnitt der Konfiguration darüber.
+config.default.json zeigt dieselben Werte vollständig, tests/test_konfig.py vergleicht beide. Abschnitte ohne STANDARD
+(z. B. findings, dcf77, report) stehen nur in config.default.json. Frequenzen bekannter Sender: enams/frequenzliste.py.
 """
 from __future__ import annotations
 import copy, json, os, stat
@@ -137,6 +141,31 @@ def _umbenennen(d: dict, alt: list[str], pfad: str = "", alter_pfad: str = "") -
     return out
 
 
+# Settings that moved to the frequency list. A value in a local file has no effect any more, so loading says so.
+IN_DER_FREQUENZLISTE = (("raster", "known"), ("linien", "known_khz"), ("broadcast_khz",))
+
+
+def _in_die_frequenzliste(lokal: dict) -> None:
+    """Removes the settings of IN_DER_FREQUENZLISTE from a local configuration, with a note."""
+    funde = []
+    for *abschnitte, name in IN_DER_FREQUENZLISTE:
+        d = lokal
+        for a in abschnitte:
+            d = d.get(a) or {}
+        if name in d:
+            del d[name]
+            funde.append(".".join([*abschnitte, name]))
+    if funde:
+        print(f"Hinweis: {', '.join(funde)} in der lokalen Konfiguration ohne Wirkung. Rundfunkbänder und bekannte Sender stehen "
+              "jetzt in der Frequenzliste; eine eigene Liste nennt knowledge.frequency_list.")
+
+
+def abschnitt(cfg: dict | None, name: str, standard: dict, **ueberschrieben) -> dict:
+    """Parameters of one section: standard <- section of the configuration <- keyword arguments. Keys of the section that
+    standard does not have are left out."""
+    return {**standard, **{k: v for k, v in ((cfg or {}).get(name) or {}).items() if k in standard}, **ueberschrieben}
+
+
 def _alte_schluessel(lokal: dict) -> dict:
     """Schlüssel mit altem (deutschem) Namen aus einer lokalen Konfiguration unter dem neuen Namen übernehmen."""
     alt: list[str] = []
@@ -157,7 +186,9 @@ def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD
         if lege_lokal_an(lokal_pfad):
             print(f"Lokale Konfiguration angelegt: {lokal_pfad} – bitte Zugangsdaten eintragen.")
         with open(lokal_pfad, encoding="utf-8") as fh:
-            cfg = _zusammenfuehren(cfg, _alte_schluessel(json.load(fh)))
+            lokal = _alte_schluessel(json.load(fh))
+        _in_die_frequenzliste(lokal)
+        cfg = _zusammenfuehren(cfg, lokal)
     if umgebung:
         for var, pfad in UMGEBUNG.items():
             wert = os.environ.get(var) or _aus_datei(os.environ.get(f"{var}_FILE"), var)

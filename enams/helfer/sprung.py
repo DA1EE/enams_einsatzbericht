@@ -169,10 +169,9 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.
     return out, verworfen
 
 
-@helfer("sprung", "0.4.3", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
-        ("PEGELSPRUNG_DAUERHAFT",))
-def pruefe(k, **parameter):
-    p = {**STANDARD, **{x: y for x, y in k.cfg.get("sprung", {}).items() if x in STANDARD}, **parameter}
+@helfer("sprung", "0.4.4", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
+        ("PEGELSPRUNG_DAUERHAFT",), STANDARD)
+def pruefe(k, p):
     schritt = dt.timedelta(minutes=k.raster_min)
     out, reihen = [], bandpegel(k.spektren, k.cfg)
     stunden = max((int((~np.isnan(r.pegel)).sum()) for r in reihen), default=0) * k.raster_min / 60

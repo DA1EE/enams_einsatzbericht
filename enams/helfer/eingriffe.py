@@ -35,14 +35,10 @@ from dataclasses import dataclass
 import numpy as np
 from .. import merkmale as mm, texte
 from ..zeitreihen import Bandreihe, bandpegel, nanmedian
-from . import NichtPruefbar, helfer
+from . import NichtPruefbar, helfer, parameter
 
 STANDARD = {"window_min": 30, "threshold_db": 1.0, "min_measurements": 2,
             "max_chance_single": 0.025, "max_chance_pair": 0.001}
-
-
-def parameter_aus(cfg: dict) -> dict:
-    return {**STANDARD, **{x: y for x, y in cfg.get("eingriffe", {}).items() if x in STANDARD}}
 
 
 # ---------- level comparison ----------
@@ -127,9 +123,9 @@ def _ohne_eingriff(ts: np.ndarray, pegel: np.ndarray, vorgaenge: list[Vorgang], 
     return t, np.abs(nachher - vorher)
 
 
-def pegelvergleich(k, **parameter) -> Pegelvergleich:
+def pegelvergleich(k, **ueberschrieben) -> Pegelvergleich:
     """Level before and after every operation in every band, judged by the changes at the times without an intervention."""
-    p = {**parameter_aus(k.cfg), **parameter}
+    p = parameter(k.cfg, "eingriffe", **ueberschrieben)
     fenster, mindestens, anteil = 60.0 * p["window_min"], p["min_measurements"], p["max_chance_single"]
     vorgaenge = _vorgaenge(k.eingriffe, fenster)
     genau = (-fenster, 0.0, 0.0, fenster)                                # windows if the time is known exactly
@@ -157,12 +153,12 @@ def pegelvergleich(k, **parameter) -> Pegelvergleich:
     return Pegelvergleich(vergleiche, grenzen, len(zufaellig) / max(len(geprueft), 1), p)
 
 
-@helfer("eingriffe", "0.5.2", "Pegel vor und nach jedem protokollierten Eingriff je Band, verglichen mit den Änderungen ohne "
-        "Eingriff, dazu Störer-Merkmale, die zeitgleich beginnen oder enden", ("EINGRIFF_WIRKUNG",))
-def pruefe(k, **parameter):
+@helfer("eingriffe", "0.5.3", "Pegel vor und nach jedem protokollierten Eingriff je Band, verglichen mit den Änderungen ohne "
+        "Eingriff, dazu Störer-Merkmale, die zeitgleich beginnen oder enden", ("EINGRIFF_WIRKUNG",), STANDARD)
+def pruefe(k, p):
     if all(e.funkbetrieb for e in k.eingriffe):
         raise NichtPruefbar("keine Eingriffe außer eigenem Funkbetrieb protokolliert")
-    vergleiche = pegelvergleich(k, **parameter).vergleiche
+    vergleiche = pegelvergleich(k, **p).vergleiche
     if not vergleiche:
         raise NichtPruefbar("zu wenige Messungen vor und nach den Eingriffen")
     out = []
@@ -205,7 +201,7 @@ def zeitbezug(eingriffe: list, merkmale: list[mm.Merkmal], gueltig: set[dt.datet
     gueltig: measurement times without own radio operation. Entries: nr, typ, wechsel (beginnt | endet), paar (letters
     of the switching pair or None), zufall (probability of a chance coincidence)."""
     from ..protokoll import schaltpaare
-    p = parameter_aus(cfg)
+    p = parameter(cfg, "eingriffe")
     schritt = dt.timedelta(minutes=raster_min)
     zeiten = np.array(sorted(t.timestamp() for t in gueltig))
     # single switching operations; an entry with an end is a pair of its own

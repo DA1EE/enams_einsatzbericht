@@ -70,7 +70,7 @@ def test_tagesgang_folgt_der_sonne(cfg):
     k.wetter = _wetter(stunden)
     f = tagesgang.pruefe(k)
     assert f[0].schwere == "warnung" and f[0].kennzahlen["r_sonnenschein"] >= 0.4 and "Photovoltaik" in f[0].text
-    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.3"
+    assert f[0].helfer == "tagesgang" and f[0].helfer_version == "0.3.4"
 
 
 def test_tagesgang_daemmerung_und_raumwelle(cfg):
@@ -792,8 +792,6 @@ def test_sprung_nachbarvergleich_schwelle_und_richtung(cfg, richtung):
     stufe = richtung * 6 * QUELLE
     assert [len(_sprung_mit_nachbarn(cfg, stufe, anteil * stufe)) for anteil in (0.45, 0.35, -1.0)] == [1, 0, 0]
     assert len(_sprung_mit_nachbarn(cfg, stufe, 0.45 * stufe, beside_min_fraction=0.5)) == 0
-    from enams.helfer import sprung
-    assert cfg["sprung"] == sprung.STANDARD and sprung.STANDARD["beside_min_fraction"] == 0.4
 
 
 def test_sprung_nachbarvergleich_mit_fehlenden_daten(cfg):
@@ -1047,7 +1045,7 @@ def test_dauertraeger_frequenzliste_auffaellig_und_ohne_eintrag(cfg, tmp_path):
     from enams.tagesauszug import tageslinien
     from enams.modell import Spektren
     liste = tmp_path / "frequenzliste.yaml"
-    liste.write_text("entries:\n"
+    liste.write_text("broadcast_bands: []\ntransmitters: []\nentries:\n"
                      "  - {from_khz: 7500, to_khz: 8200, label: Fest, service: Fester Funkdienst, assessment: allowed}\n"
                      "  - {from_khz: 7900, to_khz: 7950, label: Pirat, service: Piratensender, assessment: suspicious}\n"
                      "  - {from_khz: 7120, to_khz: 7124, label: Bake, service: Bake, assessment: allowed}\n", encoding="utf-8")
@@ -1081,7 +1079,7 @@ def test_dauertraeger_nutzsignal_im_amateurfunkband_ohne_stoerbild(cfg, tmp_path
     from enams.modell import Spektren
     from enams.stoerbilder import ist_stoerer
     liste = tmp_path / "frequenzliste.yaml"
-    liste.write_text("entries:\n"
+    liste.write_text("broadcast_bands: []\ntransmitters: []\nentries:\n"
                      "  - {from_khz: 7047, to_khz: 7050, label: Datenstationen, service: Amateurfunk, assessment: allowed}\n"
                      "  - {from_khz: 7170, to_khz: 7190, label: Pirat, service: Piratensender, assessment: suspicious}\n",
                      encoding="utf-8")
@@ -1135,7 +1133,7 @@ def test_dauertraeger_breites_signal_ist_kein_traeger(cfg):
 def test_frequenzliste_zuordnung():
     from enams.frequenzliste import lade, zuordnen
     from enams.konfig import WURZEL
-    liste = lade(WURZEL / "wissen" / "frequenzliste.yaml")
+    liste = lade(WURZEL / "wissen" / "frequenzliste.yaml").eintraege
     erwartet = {4279.4: "Seefunk", 6455.0: "Seefunk", 6215.8: "Seefunk Notfrequenz", 5498.6: "Flugfunk",
                 7889.6: "Fester Funkdienst", 8128.6: "Fester Funkdienst/Seefunk", 13560.3: "ISM 13,56 MHz",
                 27158.8: "ISM 27,12 MHz", 24998.8: "Zeitzeichen", 6933.2: "Piratensender"}
@@ -1150,7 +1148,7 @@ def test_frequenzliste_bandplan_nur_dauersendungen():
     Abschnitte für Datenstationen und für alle Betriebsarten nicht, damit örtliche Störer Kandidaten bleiben (Prüfung V03, Station 332, 14.–23.12.2026)."""
     from enams.frequenzliste import lade, zuordnen
     from enams.konfig import WURZEL
-    liste = lade(WURZEL / "wissen" / "frequenzliste.yaml")
+    liste = lade(WURZEL / "wissen" / "frequenzliste.yaml").eintraege
     assert [e.bezeichnung for e in zuordnen(3594.63, liste, 0.5)] == ["Datenstationen"]      # Digitalsignal, auch in Twente
     assert zuordnen(14100.0, liste)[0].bezeichnung == zuordnen(28210.0, liste)[0].bezeichnung == "Baken"
     for oertlich in (1874.98, 14335.18, 24960.38, 24961.29, 28288.29, 14091.0, 28123.2):     # örtliche Kandidaten aus V03
@@ -1159,10 +1157,17 @@ def test_frequenzliste_bandplan_nur_dauersendungen():
 
 def test_frequenzliste_fehlerhafter_eintrag(tmp_path):
     from enams.frequenzliste import lade
+    andere = "broadcast_bands: []\ntransmitters: []\n"
     p = tmp_path / "f.yaml"
-    p.write_text("entries:\n  - {from_khz: 10, to_khz: 5, label: x, service: y, assessment: allowed}\n", encoding="utf-8")
+    p.write_text(andere + "entries:\n  - {from_khz: 10, to_khz: 5, label: x, service: y, assessment: allowed}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="liegt über"):
         lade(p)
-    p.write_text("entries:\n  - {from_khz: 1, to_khz: 5, label: x, service: y, assessment: gut}\n", encoding="utf-8")
+    p.write_text(andere + "entries:\n  - {from_khz: 1, to_khz: 5, label: x, service: y, assessment: gut}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="assessment"):
+        lade(p)
+    p.write_text("transmitters: []\nentries: []\n", encoding="utf-8")                  # broadcasting would count as noise
+    with pytest.raises(ValueError, match="Abschnitte fehlen: broadcast_bands"):
+        lade(p)
+    p.write_text("broadcast_bands: [{from_khz: 1, to_khz: 5, label: x, spacing_khz: 1}]\ntransmitters: []\nentries: []\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="offset_khz"):
         lade(p)

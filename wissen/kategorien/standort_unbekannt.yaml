@@ -15,11 +15,11 @@ massnahmen:
   - Koordinaten und Land im Gerätebuch nachtragen
 erkennung:
   status: umgesetzt
-  parameter: [standort_default]
+  parameter: [default_location]
   liefert: [Ersatzstandort]
 beispiele:
   - station: 332
     zeitraum: Einsatz Bayreuth ab 2026-11-16
     notiz: Gerätebuch-Entwurf ohne Koordinaten
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2026-12-26

@@ -53,7 +53,7 @@ def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None
             return db.lese_messungen(conn, cfg, station, von, bis)
 
         ergebnis = abgleich(Path(ordner), tage, station, hole, dt.datetime.now(UTC), f"ENAMS-Auswertung {__version__}",
-                            c.get("trailing_min", 60), neu)
+                            c["trailing_min"], neu)
     finally:
         conn.close()
     for e in ergebnis:
@@ -127,7 +127,7 @@ def gegenprobe(cfg: dict, station: int, von: dt.date, bis: dt.date, ordner: Path
             raise AbrufFehler(f"Tabelle {c['table_measurements']} ohne erwartete Spalten: {', '.join(fehlend)}")
         zeilen = db.lese_zeitversatz(conn, cfg, station, *_zeitraum(von, bis, einsatz))
         schluessel = {z["messzeit_utc"]: z["M_Start"] for z in zeilen}
-        anzahl, stichproben = int(cfg["findings"].get("calibration_samples_per_day", 4)), {}
+        anzahl, stichproben = int(cfg["findings"]["calibration_samples_per_day"]), {}
         for i in range((bis - von).days + 1):
             tag = von + dt.timedelta(days=i)
             datei = Path(ordner) / f"{station}_{tag}.zip"

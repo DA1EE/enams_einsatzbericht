@@ -84,7 +84,7 @@ def _auswahl_text(a, seed) -> str:
 def main(argv=None) -> int:
     a = _parser().parse_args(argv)
     cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
-    wissen_pfad = a.wissen or WURZEL / cfg.get("knowledge", {}).get("database", "daten/wissen.sqlite")
+    wissen_pfad = a.wissen or WURZEL / cfg["knowledge"]["database"]
     try:
         prot = lade_protokoll(a.protokoll)
     except ValueError as fehler:

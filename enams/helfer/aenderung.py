@@ -59,10 +59,6 @@ STANDARD = {"threshold_db": 3.0, "window": KANTE_FENSTER, "min_steepness": KANTE
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 
-def parameter_aus(cfg: dict) -> dict:
-    return {**STANDARD, **{x: y for x, y in cfg.get("aenderung", {}).items() if x in STANDARD}}
-
-
 def anstieg_daneben(reihe: np.ndarray | None, innen: list[int], ref: list[int]) -> float | None:
     """Change of the noise beside the range during the event against the state without it, mean of the two sides in dB."""
     if reihe is None or not len(innen) or not len(ref):
@@ -226,10 +222,9 @@ def gemeinsamer_grund(gruende: list[str]) -> str:
     return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
 
 
-@helfer("aenderung", "0.4.4", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
-        ("GESCHALTETER_BREITBANDSTOERER",))
-def pruefe(k, **parameter):
-    p = {**parameter_aus(k.cfg), **parameter}
+@helfer("aenderung", "0.4.5", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+        ("GESCHALTETER_BREITBANDSTOERER",), STANDARD)
+def pruefe(k, p):
     schritt = dt.timedelta(minutes=k.raster_min)
     roh, laengster = [], 0                                                      # Ereignisse je Bereich
     for b in bereiche_zusammenfuehren(k.spektren):
