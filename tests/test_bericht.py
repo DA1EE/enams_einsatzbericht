@@ -399,7 +399,11 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert html.count("data:image/webp;base64,") == 2                         # DCF77 + Wochenvergleich
     assert anhang.count("data:image/webp;base64,") == 5                       # Wochen-Spektren (D) + 2 Tage × 2 (C)
     assert "data:image/png;base64," not in html + anhang                      # Standard: WebP verlustfrei (--image-format)
-    assert json.loads(synthetischer_bericht.dateien["protokoll"].read_text(encoding="utf-8"))["bildformat"] == "webp"
+    protokoll = json.loads(synthetischer_bericht.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert protokoll["bildformat"] == "webp"
+    from enams import GRUNDLAGEN_VERSION                         # shared base of all helpers, named in section 5 and in the log
+    assert protokoll["grundlagen"] == GRUNDLAGEN_VERSION
+    assert f"<tr><td>Grundlagen der Auswertung</td><td>{GRUNDLAGEN_VERSION}</td>" in html
     assert 'id="tages-wasserfaelle"' in anhang
     bericht_name, anhang_name = (synthetischer_bericht.dateien[a].name for a in ("html", "anhang_html"))
     glossar = anhang.split('id="glossar"')[1]                                # Anhang E am Ende, im Inhaltsverzeichnis verlinkt

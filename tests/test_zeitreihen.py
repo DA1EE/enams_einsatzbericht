@@ -1,13 +1,11 @@
 """Shared functions for time series (enams/zeitreihen.py), and the direction of the imports: helpers use the base modules, never
 the other way round (Architektur 7i)."""
-import ast
 import datetime as dt
-from pathlib import Path
 import numpy as np
 import pytest
 from enams import zeitreihen as zr
 from enams.modell import Spektren
-from conftest import WURZEL
+from conftest import WURZEL, importe
 
 T0 = dt.datetime(2026, 11, 23, tzinfo=dt.timezone.utc)
 SCHRITT = dt.timedelta(minutes=10)
@@ -113,27 +111,11 @@ NUTZEN_HELFER = {"erkenner", "wissen", "bericht.erzeugen"}      # register the h
 HELFER_UNTEREINANDER = {("dauertraeger", "raster")}             # uses the combs, a result of the other helper
 
 
-def _importe(pfad: Path) -> set[str]:
-    """Modules of the package that the file imports, also within functions, e.g. "helfer.raster" or "zeitreihen"."""
-    paket = ("enams", *pfad.relative_to(WURZEL / "enams").parts[:-1])
-    out = set()
-    for n in ast.walk(ast.parse(pfad.read_text())):
-        if isinstance(n, ast.Import):
-            namen = [a.name for a in n.names]
-        elif isinstance(n, ast.ImportFrom):
-            basis = ".".join((*(paket[:len(paket) - n.level + 1] if n.level else ()), *filter(None, [n.module])))
-            namen = [basis, *(f"{basis}.{a.name}" for a in n.names)]
-        else:
-            continue
-        out |= {x.removeprefix("enams.") for x in namen if x.startswith("enams.")}
-    return out
-
-
 def test_grundmodule_importieren_keine_helfer():
     gefunden = set()
     for p in (WURZEL / "enams").rglob("*.py"):
         name = ".".join(p.relative_to(WURZEL / "enams").with_suffix("").parts)
-        if not name.startswith("helfer.") and any(x.split(".")[0] == "helfer" for x in _importe(p)):
+        if not name.startswith("helfer.") and any(x.split(".")[0] == "helfer" for x in importe(p)):
             gefunden.add(name)
     assert gefunden == NUTZEN_HELFER
 
@@ -141,5 +123,5 @@ def test_grundmodule_importieren_keine_helfer():
 def test_helfer_importieren_einander_nur_fuer_ergebnisse():
     ordner = WURZEL / "enams" / "helfer"
     helfer = {p.stem for p in ordner.glob("[!_]*.py")}
-    assert {(h, x.split(".")[1]) for h in helfer for x in _importe(ordner / f"{h}.py")
+    assert {(h, x.split(".")[1]) for h in helfer for x in importe(ordner / f"{h}.py")
             if x.startswith("helfer.") and x.split(".")[1] in helfer} == HELFER_UNTEREINANDER

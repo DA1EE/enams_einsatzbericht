@@ -1,4 +1,4 @@
-import atexit, datetime as dt, os, shutil, sys, tempfile
+import ast, atexit, datetime as dt, os, shutil, sys, tempfile
 from pathlib import Path
 import pytest
 
@@ -24,6 +24,22 @@ def _ohne_ergaenzungen(ordner: Path) -> Path:
 
 TESTDATEN = _ohne_ergaenzungen(TESTDATEN_ORDNER)
 KW48 = [dt.date(2026, 11, 23) + dt.timedelta(days=i) for i in range(7)]
+
+
+def importe(pfad: Path) -> set[str]:
+    """Modules of the package that the file imports, also within functions, e.g. "helfer.raster" or "zeitreihen"."""
+    paket = ("enams", *pfad.relative_to(WURZEL / "enams").parts[:-1])
+    out = set()
+    for n in ast.walk(ast.parse(pfad.read_text())):
+        if isinstance(n, ast.Import):
+            namen = [a.name for a in n.names]
+        elif isinstance(n, ast.ImportFrom):
+            basis = ".".join((*(paket[:len(paket) - n.level + 1] if n.level else ()), *filter(None, [n.module])))
+            namen = [basis, *(f"{basis}.{a.name}" for a in n.names)]
+        else:
+            continue
+        out |= {x.removeprefix("enams.") for x in namen if x.startswith("enams.")}
+    return out
 
 
 def pytest_addoption(parser):

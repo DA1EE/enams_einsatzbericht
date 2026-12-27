@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
-from .. import __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod
+from .. import GRUNDLAGEN_VERSION, __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import dateiname, sha256, uuid7
 from ..erkenner import Kontext
 from ..helfer import alle as alle_helfer
@@ -54,6 +54,8 @@ SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeiti
                    "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich, bei Kämmen auch gleicher Abstand der Linien) und "
                    "doppelt gemeldet (von zwei Verfahren gefunden); "
                    "Großbuchstaben A, B …, Hypothese gleicher Ursache")
+GRUNDLAGEN_BESCHREIBUNG = ("Gemeinsamer Teil aller Analyse-Helfer: Messdaten, Wetter- und Gewitterdaten einlesen, Pegel und "
+                           "Zeitbereiche berechnen, Regeln für DCF77 und Datenqualität, Texte der Merkmale")
 FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "aenderungsnotiz")
 # Kategorien, deren Merkmale nur in Anhang B einzeln stehen; Abschnitt 7.1 und die KI-Eingabe nennen nur ihre Zahl
 NUR_IM_ANHANG = frozenset({"RUNDFUNK_RASTER"})
@@ -681,6 +683,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "spektren_bandbreite": bc["spectra_bandwidth"],
         "uebersicht_block_khz": bc["overview_block_khz"],
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
+        "grundlagen": {"version": GRUNDLAGEN_VERSION, "beschreibung": GRUNDLAGEN_BESCHREIBUNG},
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG,
                                 "messbar_db": sb_cfg["measurable_db"], "hinweis_toleranz": sb_cfg["related_spacing_tolerance"],
                                 "doppelt_ueberdeckung_min": sb_cfg["duplicate_overlap_min"],
@@ -756,6 +759,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     zu_sb = sb_mod.zuordnung(stoerbilder)
     protokoll = {
         "programm": f"ENAMS-Auswertung {__version__}", "vorlage": f"{VORLAGE_NAME} {VORLAGE_VERSION}",
+        "grundlagen": GRUNDLAGEN_VERSION,
         "bericht_id": str(bericht_id), "version": a.version, "erzeugt_utc": erzeugt.isoformat(),
         "station": d.station, "zeitraum": [tage[0].isoformat(), tage[-1].isoformat()],
         "zeitraum_utc": [t.isoformat() for t in d.zeitraum_utc], "messungen_ausserhalb_einsatz": len(d.ausserhalb), "baender": baender,

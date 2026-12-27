@@ -18,7 +18,7 @@ inklusive der verwendeten Parameter und Eingabedateien (SHA-256), damit das Erge
 from __future__ import annotations
 import argparse, datetime as dt, json, sys
 from pathlib import Path
-from .. import __version__, frequenzliste
+from .. import GRUNDLAGEN_VERSION, __version__, frequenzliste
 from ..konfig import lade, LOKAL_PFAD, DEFAULT_PFAD, WURZEL
 from ..bericht_id import sha256
 from . import alle
@@ -127,7 +127,8 @@ def main(argv=None) -> int:
     print(_eingaben_text(k), file=sys.stderr)
     if a.json:
         print(json.dumps({
-            "programm": f"ENAMS-Auswertung {__version__}", "helfer": h.name, "version": h.version, "kategorien": h.kategorien,
+            "programm": f"ENAMS-Auswertung {__version__}", "grundlagen": GRUNDLAGEN_VERSION, "helfer": h.name,
+            "version": h.version, "kategorien": h.kategorien,
             "zeitraum": [a.von, a.bis], "zeitraum_utc": [t.isoformat() for t in k.daten.zeitraum_utc],
             "bereiche_mhz": [[lo / 1e6, hi / 1e6] for lo, hi in k.daten.baender.values()],
             "standort": k.standort, "standort_ist_default": k.standort_ist_default, "ausfall": k.ausfall,

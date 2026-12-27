@@ -362,6 +362,7 @@
     <tr><th>Programm</th><th>Version</th><th>Aufgabe</th></tr>
     <tr><td>ENAMS-Auswertung</td><td>{{ programm_version }}</td><td>Auswertung und Berichtserzeugung</td></tr>
     <tr><td>Vorlage {{ vorlage.name }}</td><td>{{ vorlage.version }}</td><td>Berichtslayout</td></tr>
+    <tr><td>Grundlagen der Auswertung</td><td>{{ grundlagen.version }}</td><td>{{ grundlagen.beschreibung }}</td></tr>
     {% for h in helfer %}<tr><td>Analyse-Helfer {{ h.name }}</td><td>{{ h.version }}</td><td>{{ h.beschreibung }}</td></tr>{% endfor %}
     <tr><td>Störbild-Verfahren stoerbilder</td><td>{{ stoerbild_verfahren.version }}</td><td>{{ stoerbild_verfahren.beschreibung }}</td></tr>
     {% if ki.verfuegbar %}<tr><td>Sprachmodell ({{ ki.anbieter }})</td><td>{{ ki.modell }}</td><td>Kernaussagen (Executive Summary) und Interpretation (Abschnitt 4); nicht Teil der deterministischen Auswertung</td></tr>{% endif %}
