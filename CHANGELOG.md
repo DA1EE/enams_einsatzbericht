@@ -10,6 +10,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.54.3** (2026-12-27): Läuft ein geschalteter Breitbandstörer schon zu Beginn der Daten und schaltet innerhalb eines Tages noch einmal ein und aus, fehlt sein erstes Ereignis nicht mehr (aenderung 0.4.7, 7i). In den vorhandenen Wochenberichten ändert sich dadurch kein Merkmal.
+
 **0.54.2** (2026-12-27): Die Beschreibungen der Helfer im Quelltext nennen die heutigen, englischen Parameternamen; ein Test verhindert, dass alte Namen zurückkehren. Neun Einträge im Katalog der Kategorien (7h) entsprechen wieder dem Programm, vor allem Wetterbezug (Absicherung gegen Zufall), Schmalbandiger Dauerträger (Breite, Dauer, Nutzsignale) und Wiederkehrender Störer, der jetzt „Tagesmuster“ statt „Tages- oder Wochenmuster“ heißt, weil das Wochenmuster eine eigene Kategorie ist. Diese Texte gehen auch an das Sprachmodell. Merkmale und Störbilder sind unverändert.
 
 **0.54.1** (2026-12-27): Altlasten entfernt: Übersetzung der früheren deutschen Schlüsselnamen, frühere Formen von `language_model`, frühere Adressen und Felder der Startseite, Umbau alter Datenbanken (Eingriffsprotokoll vor 0.29.0, Wissensdatenbank vor 0.32.1) und Funktionen ohne Aufrufer. Unbekannte Schlüssel einer lokalen Konfiguration nennt das Programm beim Laden. Die Ergebnisse sind unverändert.
@@ -449,6 +451,8 @@ Mit der Suche über den ganzen Messbereich (Fenster, Zufallstest, Relevanz) erge
 **0.1.0** (2026-12-04): Erste Version.
 
 ### aenderung
+
+**0.4.7** (2026-12-27): Offener Beginn und offenes Ende (Schritt 3a) prüft jetzt dieselbe Funktion, einmal rückwärts und einmal vorwärts in der Zeit. Bis 0.4.6 beachtete nur das offene Ende, dass eine Gegenflanke schon zu einem anderen Ereignis gehören kann; aus „an, aus, an, aus“ ab Beginn der Daten wurde deshalb ein Ereignis statt zwei. Gemessen an 63 Tagesdateien der Stationen 331 und 332, zehn Bänder und zwei weitere, Zeiträume von 7 Tagen ab jedem Starttag: in 8 von 756 Messreihen ein Ereignis mehr (1725 → 1733), keines entfällt. Nach Kalenderwochen ausgewertet bleiben alle Merkmale gleich.
 
 **0.4.6** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
 

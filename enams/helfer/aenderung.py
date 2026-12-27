@@ -24,7 +24,9 @@ Verfahren je Frequenzbereich (z. B. Band):
    offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau wie in Schritt 3; max_duration_h nicht, weil die Dauer
    unbekannt ist. Liegt im Abschnitt eine Gegenflanke von mindestens der halben Sprunghöhe, ist das Ereignis nicht offen;
    ebenso, wenn die Flanke nur zum Pegel vor einer Gegenflanke zurückführt (Einbruch: erst Abfall, dann Anstieg,
-   ab 0.4.0 höchstens max_duration_h auseinander).
+   ab 0.4.0 höchstens max_duration_h auseinander). Eine Gegenflanke, die schon zu einem anderen Ereignis gehört, ist kein
+   Teil eines Einbruchs; bis 0.4.6 galt das nur beim offenen Ende, ein Störer, der zu Beginn der Daten lief und später
+   noch einmal schaltete, verlor dadurch sein erstes Ereignis.
    Der Ausgangswert (Pegel ohne Störer) muss mindestens beim üblichen Rauschboden liegen (Quantil open_floor_quantile
    des Bandpegels abzüglich der Rückkehr-Toleranz); ein Abfall weit darunter ist ein Gerätefehler, kein Abschalten.
 3b. Allmählicher Rückgang (ab 0.4.0): Liegt der Pegel am offenen Rand mindestens min_measurements lang unter der halben
@@ -102,6 +104,39 @@ def allmaehlicher_rand(innen: np.ndarray, basis: float, anstieg: float, p: dict)
     return zurueck if zurueck >= p["min_measurements"] else 0
 
 
+def offenes_ereignis(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, k: dict, ks: list[dict], verbraucht: set[int],
+                     boden: float, p: dict) -> dict | None:
+    """Event of a single edge k (steps 3a and 3b): a rise after which the level stays up until the end of the gapless section,
+    or, the same backwards in time, a fall before which it was up since the beginning. None = no event. ks: all edges,
+    verbraucht: index i of those that already belong to an event."""
+    anstieg = k["sprung"] > 0
+    ohne, mit = (k["vor"], k["nach"]) if anstieg else (k["nach"], k["vor"])                # level without and with the interferer
+    hoehe = abs(k["sprung"])
+    toleranz = max(p["return_db"], p["return_fraction"] * hoehe)
+    von, bis = abschnitt(pegel, zeiten, schritt, k["i"])
+    for g in ks:                                                      # opposite edges in the same section
+        if g["sprung"] * k["sprung"] >= 0 or not von <= g["i"] < bis or abs(g["sprung"]) < 0.5 * hoehe:
+            continue
+        if (g["i"] > k["i"]) == anstieg:                              # on the raised side: not open
+            return None
+        # On the other side: a dip that ends at the level before it. An edge of another event is no part of a dip.
+        if (g["i"] not in verbraucht and abs(zeiten[k["i"]] - zeiten[g["i"]]) <= dt.timedelta(hours=p["max_duration_h"])
+                and abs((g["vor"] if anstieg else g["nach"]) - mit) <= toleranz):
+            return None
+    beginn, ende = (k["beginn"], bis) if anstieg else (von, k["beginn"])
+    innen = pegel[beginn + 1:ende] if anstieg else pegel[beginn:ende][::-1]                 # from the edge to the open side
+    ok, erhoehung = _plateau_ok(innen, ohne, p)
+    if not ok or ende - beginn < p["min_measurements"] or ohne < boden - toleranz:
+        return None
+    seite = "ende" if anstieg else "beginn"
+    zurueck = allmaehlicher_rand(innen, ohne, erhoehung, p)
+    if zurueck:
+        erhoehung = float(np.median(innen[:-zurueck]) - ohne)
+        beginn, ende = (beginn, ende - zurueck) if anstieg else (beginn + zurueck, ende)
+    return {"beginn": beginn, "ende": ende, "anstieg_db": erhoehung, "vorher_db": ohne if anstieg else None,
+            "nachher_db": None if anstieg else ohne, f"{seite}_{'allmaehlich' if zurueck else 'offen'}": True}
+
+
 def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) -> list[dict]:
     """Anstieg mit dem nächsten passenden Abfall zu einem Ereignis [beginn, ende) verbinden; Anstiege ohne Abfall und
     Abfälle ohne Anstieg innerhalb eines lückenlosen Abschnitts ergeben Ereignisse mit offenem Ende bzw. Beginn."""
@@ -110,12 +145,15 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
     out, belegt, verbraucht = [], -1, set()
     with np.errstate(all="ignore"):
         boden = float(np.nanquantile(pegel, p["open_floor_quantile"])) if np.isfinite(pegel).any() else np.nan
+
+    def zu_lang(e: dict) -> bool:                                     # an open event has no known duration
+        return ("ende_allmaehlich" in e or "beginn_allmaehlich" in e) and zeiten[e["ende"]] - zeiten[e["beginn"]] > hoechstens
     for a in ks:
         if a["sprung"] <= 0 or a["i"] <= belegt:
             continue
         toleranz = max(p["return_db"], p["return_fraction"] * a["sprung"])
         gepaart = False
-        von, bis = abschnitt(pegel, zeiten, schritt, a["i"])
+        _, bis = abschnitt(pegel, zeiten, schritt, a["i"])
         for b in ks:
             if b["i"] <= a["i"] or b["sprung"] >= 0:
                 continue
@@ -133,49 +171,16 @@ def ereignisse(pegel: np.ndarray, zeiten: list, schritt: dt.timedelta, p: dict) 
                     belegt = b["i"]
                     verbraucht |= {a["i"], b["i"]}
                 break
-        if gepaart:
-            continue
-        # Anstieg ohne Abfall: Ende offen?
-        if any(b["sprung"] < 0 and a["i"] < b["i"] < bis and -b["sprung"] >= 0.5 * a["sprung"] for b in ks):
-            continue
-        if any(b["sprung"] < 0 and von <= b["i"] < a["i"] and b["i"] not in verbraucht        # Rückkehr nach einem Einbruch
-               and zeiten[a["i"]] - zeiten[b["i"]] <= hoechstens
-               and -b["sprung"] >= 0.5 * a["sprung"] and abs(b["vor"] - a["nach"]) <= toleranz for b in ks):
-            continue
-        ok, anstieg = _plateau_ok(pegel[a["beginn"] + 1:bis], a["vor"], p)
-        if ok and bis - a["beginn"] >= p["min_measurements"] and a["vor"] >= boden - toleranz:
+        if not gepaart and (e := offenes_ereignis(pegel, zeiten, schritt, a, ks, verbraucht, boden, p)):
             verbraucht.add(a["i"])
-            if zurueck := allmaehlicher_rand(pegel[a["beginn"] + 1:bis], a["vor"], anstieg, p):
-                ende = bis - zurueck
-                belegt = ende - 1
-                if zeiten[ende] - zeiten[a["beginn"]] <= hoechstens:
-                    out.append({"beginn": a["beginn"], "ende": ende, "vorher_db": a["vor"], "nachher_db": None,
-                                "anstieg_db": float(np.median(pegel[a["beginn"] + 1:ende]) - a["vor"]), "ende_allmaehlich": True})
-                continue
-            out.append({"beginn": a["beginn"], "ende": bis, "anstieg_db": anstieg, "vorher_db": a["vor"],
-                        "nachher_db": None, "ende_offen": True})
-            belegt = len(pegel) if bis == len(pegel) else bis - 1
-    for b in ks:                                                      # Abfall ohne Anstieg: Beginn offen?
+            belegt = e["ende"] - 1
+            if not zu_lang(e):
+                out.append(e)
+    for b in ks:                                                      # after all rises: only now their falls are known
         if b["sprung"] >= 0 or b["i"] in verbraucht or any(e["beginn"] <= b["i"] < e["ende"] for e in out):
             continue
-        von, bis = abschnitt(pegel, zeiten, schritt, b["i"])
-        if any(a["sprung"] > 0 and von <= a["i"] < b["i"] and a["sprung"] >= 0.5 * -b["sprung"] for a in ks):
-            continue
-        toleranz = max(p["return_db"], p["return_fraction"] * -b["sprung"])
-        if any(a["sprung"] > 0 and b["i"] < a["i"] < bis and a["sprung"] >= 0.5 * -b["sprung"]  # Beginn eines Einbruchs
-               and zeiten[a["i"]] - zeiten[b["i"]] <= hoechstens
-               and abs(a["nach"] - b["vor"]) <= toleranz for a in ks):
-            continue
-        ok, anstieg = _plateau_ok(pegel[von:b["beginn"]], b["nach"], p)
-        if ok and b["beginn"] - von >= p["min_measurements"] and b["nach"] >= boden - toleranz:
-            if zurueck := allmaehlicher_rand(pegel[von:b["beginn"]][::-1], b["nach"], anstieg, p):
-                beginn = von + zurueck
-                if zeiten[b["beginn"]] - zeiten[beginn] <= hoechstens:
-                    out.append({"beginn": beginn, "ende": b["beginn"], "vorher_db": None, "nachher_db": b["nach"],
-                                "anstieg_db": float(np.median(pegel[beginn:b["beginn"]]) - b["nach"]), "beginn_allmaehlich": True})
-                continue
-            out.append({"beginn": von, "ende": b["beginn"], "anstieg_db": anstieg, "vorher_db": None,
-                        "nachher_db": b["nach"], "beginn_offen": True})
+        if (e := offenes_ereignis(pegel, zeiten, schritt, b, ks, verbraucht, boden, p)) and not zu_lang(e):
+            out.append(e)
     return sorted(out, key=lambda e: e["beginn"])
 
 
@@ -223,7 +228,7 @@ def gemeinsamer_grund(gruende: list[str]) -> str:
     return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
 
 
-@helfer("aenderung", "0.4.6", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.4.7", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",), STANDARD)
 def pruefe(k, p):
     schritt = dt.timedelta(minutes=k.raster_min)

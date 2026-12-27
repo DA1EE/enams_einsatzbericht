@@ -284,6 +284,24 @@ def test_aenderung_offenes_ende_und_offener_beginn():
     assert f.spans == [(t(12, 0), t(13, 40))] and "ein Anstieg davor ist nicht beobachtet" in f.text
 
 
+@pytest.mark.parametrize("rueckwaerts", [False, True])
+def test_aenderung_offene_seite_neben_einem_weiteren_ereignis(rueckwaerts):
+    """Ab 0.4.7: On, off, on, off from the beginning of the data gives two events, as the same series backwards in time always
+    did. The rise of the second event does not turn the first fall into a dip."""
+    pegel = [8.0] * 24 + [0.0] * 24 + [8.0] * 24 + [0.0] * 72
+    f = _aenderung([_band_reihe(1.81e6, 622, pegel[::-1] if rueckwaerts else pegel, 11)])
+    t0 = dt.datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+    stunden = [((a - t0) / dt.timedelta(hours=1), (b - t0) / dt.timedelta(hours=1)) for x in f for a, b in x.spans]
+    offen = [[s for s in ("beginn", "ende") if x.kennzahlen.get(f"{s}_offen")] for x in f]
+    assert (stunden, offen) == (([(12, 16), (20, 24)], [[], ["ende"]]) if rueckwaerts else ([(0, 4), (8, 12)], [["beginn"], []]))
+
+
+@pytest.mark.parametrize("oben_danach", [60, 40])
+def test_aenderung_einbruch_ist_kein_offenes_ereignis(oben_danach):
+    """Level up, a dip of two hours, up again until the end: neither side of the dip is an event, in both directions."""
+    assert _aenderung([_band_reihe(1.81e6, 622, [8.0] * (100 - oben_danach) + [0.0] * 12 + [8.0] * oben_danach, 12)]) == []
+
+
 def test_aenderung_offenes_ende_vor_datenluecke():
     """Der Abfall fällt in eine Datenlücke: Ende offen, Zeitbereich bis zur letzten Messung vor der Lücke."""
     vorher = _band_reihe(1.81e6, 622, [0.0] * 8 + [8.0] * 6, 6)
