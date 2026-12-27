@@ -1,5 +1,5 @@
 """Versions-Prüfung für den pre-commit-Hook: je Commit steigt jede Versionsnummer höchstens einmal."""
-import importlib.util, json, subprocess, sys
+import importlib.util, json, re, subprocess, sys
 import pytest
 from conftest import WURZEL, importe
 
@@ -98,6 +98,21 @@ def test_werte_der_konfiguration_einzeln_verglichen():
     assert vp.geaenderte_werte(json.dumps(alt), json.dumps(neu)) == ["config.default.json: dcf77", "config.default.json: raster.sources"]
     assert vp.geaenderte_werte(json.dumps(alt), json.dumps({**alt, "language_model": {}})) == []
     assert vp.geaenderte_werte(None, json.dumps(alt)) == ["config.default.json: dcf77", "config.default.json: raster.sources"]
+
+
+def test_changelog_nennt_jede_aktuelle_version():
+    """Whoever raises a version adds an entry: the newest entry below the heading of a component is its current version."""
+    aktuell = {f"## {name}": muster.search((WURZEL / pfad).read_text(encoding="utf-8")).group(1)
+               for name, pfad, muster, _ in (vp.PROGRAMM, vp.VORLAGE, vp.STOERBILDER, vp.GRUNDLAGEN, vp.FREQUENZLISTE)}
+    for datei in (WURZEL / vp.HELFER_ORDNER).glob("*.py"):
+        aktuell |= {f"### {name}": version for name, version in vp.HELFER.findall(datei.read_text(encoding="utf-8"))}
+    neueste, titel = {}, None
+    for zeile in (WURZEL / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
+        if zeile.startswith("#"):
+            titel = zeile
+        elif m := re.match(r"\*\*([\d.]+)\*\* \(\d{4}-\d\d-\d\d\): \S", zeile):
+            neueste.setdefault(titel, m.group(1))
+    assert neueste == aktuell
 
 
 def test_frequenzliste_zaehlt_ganzzahlig():

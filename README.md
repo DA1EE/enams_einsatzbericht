@@ -18,6 +18,7 @@ Details: [Architekturdokument](docs/architektur.md)
 | `tools/` | Geheimnis- und Versions-Prüfung für Git-Hooks und CI |
 | `docs/` | Architektur, Abbildungen, Build-Pipeline für HTML/PDF |
 | `config.default.json` | Default-Konfiguration (ohne Zugangsdaten) |
+| [`CHANGELOG.md`](CHANGELOG.md) | Änderungen je Version: Programm, Berichtsvorlage, Störbild-Verfahren, Grundlagen, Frequenzliste und jeder Helfer |
 
 ## Einrichtung
 
