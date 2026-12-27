@@ -94,7 +94,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].von_mhz == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.8"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.9"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -302,7 +302,7 @@ def test_aenderung_rechteck_ueber_18_stunden():
 
 
 def test_aenderung_rechteck_ueber_30_stunden_ist_kein_ereignis():
-    """Länger als max_dauer_h (24 h): kein Ereignis von aenderung, auch kein offenes (Fall für den Helfer sprung)."""
+    """Länger als max_duration_h (24 h): kein Ereignis von aenderung, auch kein offenes (Fall für den Helfer sprung)."""
     assert _aenderung([_band_reihe(1.81e6, 622, [0.0] * 12 + [8.0] * 180 + [0.0] * 12, 10)]) == []
 
 

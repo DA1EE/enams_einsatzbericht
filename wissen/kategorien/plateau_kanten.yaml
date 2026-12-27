@@ -28,8 +28,9 @@ erkennung:
     mit steilem Einzelschritt, nicht am Rand von Rundfunkbändern; stabil, wenn an der Hälfte der Tage vorhanden.
     Plateau aus steigender und folgender fallender Kante (mindestens 1 MHz). Notch je Amateurfunkband gegen beide
     Nachbarbereiche getrennt.
-  parameter: [kanten.edge_db, kanten.window_blocks, kanten.min_fraction_days, kanten.notch_db, knowledge.frequency_list]
+  parameter: [kanten.start_khz, kanten.edge_db, kanten.window_blocks, kanten.min_steepness, kanten.min_fraction_days,
+              kanten.plateau_min_mhz, kanten.notch_db, kanten.notch_neighborhood_khz, kanten.min_notches, knowledge.frequency_list]
   liefert: [Kanten mit Frequenz und Höhe, Plateaus, Notches je Band]
 beispiele: []
-version: 3
-geaendert: 2026-12-26
+version: 4
+geaendert: 2026-12-27

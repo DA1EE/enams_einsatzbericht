@@ -10,6 +10,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.54.2** (2026-12-27): Die Beschreibungen der Helfer im Quelltext nennen die heutigen, englischen Parameternamen; ein Test verhindert, dass alte Namen zurückkehren. Neun Einträge im Katalog der Kategorien (7h) entsprechen wieder dem Programm, vor allem Wetterbezug (Absicherung gegen Zufall), Schmalbandiger Dauerträger (Breite, Dauer, Nutzsignale) und Wiederkehrender Störer, der jetzt „Tagesmuster“ statt „Tages- oder Wochenmuster“ heißt, weil das Wochenmuster eine eigene Kategorie ist. Diese Texte gehen auch an das Sprachmodell. Merkmale und Störbilder sind unverändert.
+
 **0.54.1** (2026-12-27): Altlasten entfernt: Übersetzung der früheren deutschen Schlüsselnamen, frühere Formen von `language_model`, frühere Adressen und Felder der Startseite, Umbau alter Datenbanken (Eingriffsprotokoll vor 0.29.0, Wissensdatenbank vor 0.32.1) und Funktionen ohne Aufrufer. Unbekannte Schlüssel einer lokalen Konfiguration nennt das Programm beim Laden. Die Ergebnisse sind unverändert.
 
 **0.54.0** (2026-12-27): Der gemeinsame Teil aller Helfer hat als „Grundlagen“ eine eigene Version (7i). Sie steht in Abschnitt 5, im Protokoll und im JSON der Helfer, und die Versions-Prüfung verlangt bei Änderungen eine neue. Die Ergebnisse sind unverändert.
@@ -282,6 +284,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Grundlagen
 
+**0.1.2** (2026-12-27): Ein Kommentar in `zeitreihen.py` nennt den heutigen Parameternamen (Programm 0.54.2). Ergebnisse unverändert.
+
 **0.1.1** (2026-12-27): Ungenutzter Code entfallen (Programm 0.54.1). Ergebnisse unverändert.
 
 **0.1.0** (2026-12-27): Startversion (Programm 0.54.0). Bis dahin konnte eine Korrektur in `zeitreihen.py` oder an der Bezugsstunde des Wetters Ergebnisse ändern, ohne dass eine Versionsnummer das zeigte.
@@ -378,6 +382,8 @@ Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen He
 
 ### raster
 
+**0.7.9** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
+
 **0.7.8** (2026-12-27): Ungenutzter Code entfallen: eine Funktion nur für Tests und das Merken der Treffer am Kontext, das seit 0.51.3 (ein Lauf je Bericht) keinen Zweck mehr hatte (Programm 0.54.1). Merkmale unverändert.
 
 **0.7.7** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
@@ -444,6 +450,8 @@ Mit der Suche über den ganzen Messbereich (Fenster, Zufallstest, Relevanz) erge
 
 ### aenderung
 
+**0.4.6** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
+
 **0.4.5** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
 **0.4.4** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Merkmale unverändert.
@@ -477,6 +485,8 @@ Ergebnis 16.11.–07.12.2026: Die geschlossenen Ereignisse sind unverändert (38
 **0.1.0** (2026-12-05): Erste Version.
 
 ### linien
+
+**0.3.5** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
 
 **0.3.4** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
@@ -543,6 +553,8 @@ Ergebnis 16.11.–07.12.2026: Die geschlossenen Ereignisse sind unverändert (38
 
 ### wochengang
 
+**0.1.6** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
+
 **0.1.5** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
 **0.1.4** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Merkmale unverändert.
@@ -585,6 +597,8 @@ Dieselbe Version prüft zusätzlich Tagesabschnitte (7i), weil Unruhe von wenige
 
 ### sprung
 
+**0.4.5** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
+
 **0.4.4** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
 **0.4.3** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Merkmale unverändert.
@@ -624,6 +638,8 @@ Ergebnis: Auf acht Zeiträumen zwischen 13.11. und 07.12.2026 (alle Bänder) sin
 
 ### wetterbezug
 
+**0.3.5** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
+
 **0.3.4** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
 **0.3.3** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Merkmale unverändert.
@@ -659,6 +675,8 @@ Ergebnis: Auf acht Zeiträumen zwischen 13.11. und 07.12.2026 (alle Bänder) sin
 
 ### breitband
 
+**0.4.5** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Die Beschreibung nennt auch, wie die Gegenprobe mit Gewittern auf der Kommandozeile arbeitet. Merkmale unverändert.
+
 **0.4.4** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
 **0.4.3** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Merkmale unverändert.
@@ -681,6 +699,8 @@ Ergebnis: Auf acht Zeiträumen zwischen 13.11. und 07.12.2026 (alle Bänder) sin
 
 ### kanten
 
+**0.2.4** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
+
 **0.2.3** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
 **0.2.2** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Merkmale unverändert.
@@ -698,6 +718,8 @@ Ergebnis: Auf acht Zeiträumen zwischen 13.11. und 07.12.2026 (alle Bänder) sin
 **0.1.0** (2026-12-05): Erste Version (Programm 0.4.0).
 
 ### dauertraeger
+
+**0.6.5** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
 
 **0.6.4** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 

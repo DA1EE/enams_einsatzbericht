@@ -562,7 +562,7 @@ Der Einsatzbericht hat acht feste Abschnitte und eine Executive Summary. Reihenf
 - **Textherkunft:** Jeder Textblock hat das Attribut herkunft = formular | messung | ki. Formular- und Messdatentexte in Schwarz, KI-Interpretationen in Blau; Abschnitt 5 erläutert Blau als Kennzeichen KI-generierter Texte. KI-Blöcke tragen zusätzlich einen Randbalken und das Kürzel „KI“, damit die Trennung auch im Schwarzweißdruck erhalten bleibt.
 - **KI-Texte:** Das Sprachmodell erhält nur Kennzahlen und Merkmale. Jede Zahl im KI-Text wird automatisch gegen die Kennzahlen geprüft; passt sie nicht, wird der Text verworfen und neu erzeugt. Negative Werte in dB über Rural schreibt es wie der übrige Fließtext ohne Vorzeichen als „… dB unter Rural“ (Regel der Systemanweisung); die Zahlenprüfung vergleicht Beträge, „0,4 dB unter Rural“ passt also zur Kennzahl −0,4.
   - **Umsetzung** (`enams/bericht/ki.py`, Programmversion 0.11.0, Ollama ab 0.12.0, mehrere Modelle und OpenAI ab 0.13.0).
-  - **Konfiguration mehrerer Modelle** (ab 0.13.0): `language_model.models` enthält benannte Modelle, je Modell `provider`, `model` und die Einstellungen unten; `language_model.default` ist das Standardmodell (Default `claude`), `python -m enams.bericht --model NAME` wählt für einen Aufruf ein anderes, `--models` listet alle (unbekannter Name: Abbruch vor dem Bericht). Adresse und API-Schlüssel stehen einmal je Anbieter unter `language_model.access.<provider>`, Werte eines Modells haben Vorrang; ein Schlüssel geht nur an seinen Anbieter. Einträge, deren Name mit `_` beginnt, sind Kommentare (JSON kennt keine); `language_model.models._excluded` nennt installierte Modelle, die für den Bericht nicht taugen, mit Grund. Gemeinsam für alle Modelle: `enabled`, `attempts`. Die alte, flache Form (`provider`, `model` usw. direkt im Abschnitt, Schlüssel unter `language_model.api_key`) gilt weiter als einzelnes Modell `standard`. Das Protokoll nennt das gewählte Modell (`ki.auswahl`). Drei Anbieter:
+  - **Konfiguration mehrerer Modelle** (ab 0.13.0): `language_model.models` enthält benannte Modelle, je Modell `provider`, `model` und die Einstellungen unten; `language_model.default` ist das Standardmodell (Default `claude`), `python -m enams.bericht --model NAME` wählt für einen Aufruf ein anderes, `--models` listet alle (unbekannter Name: Abbruch vor dem Bericht). Adresse und API-Schlüssel stehen einmal je Anbieter unter `language_model.access.<provider>`, Werte eines Modells haben Vorrang; ein Schlüssel geht nur an seinen Anbieter. Einträge, deren Name mit `_` beginnt, sind Kommentare (JSON kennt keine); `language_model.models._excluded` nennt installierte Modelle, die für den Bericht nicht taugen, mit Grund. Gemeinsam für alle Modelle: `enabled`, `attempts`. Das Protokoll nennt das gewählte Modell (`ki.auswahl`). Drei Anbieter:
     - `anthropic` (Default): Claude Opus 5.5 (`claude-opus-5-5`) in der Cloud über das Python-SDK `anthropic`; `api_key` (nur lokale Datei oder `ENAMS_LLM_API_KEY`; leer: `ANTHROPIC_API_KEY` bzw. Anmeldung mit `ant auth login`), `effort` (Default high), `fallbacks` (Default `default`: lehnt das Modell eine Anfrage ab, übernimmt serverseitig das vom Anbieter empfohlene Ersatzmodell).
     - `ollama`: lokales Modell über die Ollama-Schnittstelle `/api/chat` (`url`, Default `http://127.0.0.1:11434`), nur Python-Standardbibliothek, Daten verlassen das Netz nicht. Antwort im selben JSON-Schema (Parameter `format`); `num_ctx` ergibt sich aus der Länge der Eingabe (2,5 Zeichen je Token, plus `max_tokens`, aufgerundet auf 4096), weil Ollama eine zu lange Eingabe sonst stillschweigend kürzt; `think` schaltet das Nachdenken von Modellen wie Qwen ein oder aus (leer: Voreinstellung des Modells). Im Docker-Container ist `127.0.0.1` der Container selbst: dort die Adresse des Rechners mit Ollama eintragen.
     - `openai`: ChatGPT-Modelle über die Chat-Completions-Schnittstelle (`url`, Default `https://api.openai.com/v1`), nur Python-Standardbibliothek; Antwort im selben JSON-Schema (`response_format` mit `strict`), `max_tokens` als `max_completion_tokens`, `effort` als `reasoning_effort` (leer: Voreinstellung des Modells); Schlüssel aus `access.openai.api_key` bzw. `ENAMS_OPENAI_API_KEY`, sonst `OPENAI_API_KEY`. Abgelehnter Schlüssel, erschöpftes Kontingent, unbekanntes Modell: kein weiterer Versuch.
@@ -777,7 +777,7 @@ Ein Merkmal beschreibt ein einzelnes Ereignis (wann, wo). Die Wissensdatenbank s
 | `beschreibung` | Fließtext für Mensch und KI: was es ist, woran man es erkennt, was es für die Bewertung bedeutet |
 | `merkmale`, `ursachen`, `massnahmen` | Listen in kurzen Sätzen |
 | `abgrenzung` | Verweise auf ähnliche Kategorien mit dem Unterschied |
-| `erkennung` | `funktion` (Python-Pfad), `status` (umgesetzt / geplant), `verfahren` (Plan für geplante Funktionen), `parameter` (Konfigurationsschlüssel), `liefert` (Kennzahlen) |
+| `erkennung` | `status` (umgesetzt / geplant), `verfahren` (Ablauf, bei geplanten Kategorien der Plan), `parameter` (Konfigurationsschlüssel), `liefert` (Kennzahlen) |
 | `beispiele` | bekannte Vorkommen als Orientierung |
 | `farbe` | nur Art stoerer, Pflicht: Farbe der Störbilder dieser Kategorie in Tabellen und Diagrammen (`#rrggbb`, je Kategorie verschieden, 7k) |
 | `version`, `geaendert` | Änderungsstand des Eintrags |
@@ -830,7 +830,7 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 
 - Jeder Helfer hat einen Namen und eine Version nach Semantic Versioning: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar, MINOR = neue Erkennung oder Kennzahl, PATCH = Korrektur ohne geänderte Ergebnisse auf den Testdaten. Ändert sich ein Regressionstest-Ergebnis oder die Referenz des Ergebnisvergleichs, muss die Version steigen. Für alle Versionsnummern (Programm, Berichtsvorlage, Störbild-Verfahren, Grundlagen, Helfer) gilt: Je Commit steigt jede Nummer höchstens einmal, gemessen am Stand des letzten Commits. Umfasst ein Commit mehrere Änderungen, bestimmt die gewichtigste die Stufe (z. B. eine neue Funktion und eine Korrektur: nur MINOR, 0.3.0 → 0.4.0). Weitere Änderungen vor dem Commit bleiben in derselben Version. Der pre-commit-Hook prüft das automatisch (3b). Was sich mit welcher Version geändert hat, steht im [CHANGELOG](../CHANGELOG.md).
 - Ergebnisvergleich (`tests/test_ergebnisvergleich.py`): Bei jedem Testlauf werden alle Merkmale, Kennzahlen und Störbilder sowie die Angaben zum Pegelvergleich der Eingriffe (messbare Eingriffe, Nachweisgrenze je Band, Zufallsanteil; 7j) mit einer versionierten Referenz verglichen (`tests/referenz/`) und Abweichungen mit altem und neuem Wert genannt. Ausgewertet werden KW 48 und zehn synthetische Tage für die Kategorien, die in KW 48 nicht vorkommen. Nach einer beabsichtigten Änderung schreibt `make referenz` die Referenz neu; im selben Commit zeigt ihr Diff, welche Ergebnisse sich geändert haben. Die Referenz hält den jeweiligen Stand fest, sie belegt nicht seine Richtigkeit.
-- Jedes Merkmal trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Merkmalsliste („erkannt durch raster 0.7.8“), in Abschnitt 5 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
+- Jedes Merkmal trägt Name und Version des Helfers, der es erzeugt hat. Beides steht im Bericht in der Merkmalsliste („erkannt durch raster 0.7.9“), in Abschnitt 5 als Liste aller verwendeten Helfer mit Version und in der Wissensdatenbank bei jedem Vorkommen. So bleibt nachvollziehbar, welche Version zu welcher Aussage geführt hat.
 - **Grundlagen (ab Programmversion 0.54.0):** Was alle Helfer gemeinsam nutzen, hat eine eigene Version (`GRUNDLAGEN_VERSION` in `enams/__init__.py`, Start 0.1.0) nach denselben Stufen.
   - Dazu gehören die Module, die Daten einlesen, gemeinsam rechnen oder Merkmale formulieren (`GRUNDLAGEN_DATEIEN` in `tools/versions_pruefung.py`), und die ergebnisrelevanten Werte, die nur in `config.default.json` stehen (`GRUNDLAGEN_WERTE`: `default_location`, `dcf77`, `findings`, `bands_khz`, `ft8_khz`, `raster.sources`, `report.bands`, `report.overview_block_khz`). Die Prüfung vergleicht diese Werte einzeln; ein neues Sprachmodell oder Logo verlangt also keine neue Version.
   - Nicht dazu gehören `konfig.py` (die verwendeten Werte stehen in Anhang A und im Protokoll), `zwischenspeicher.py` und Module nur für die Darstellung. `test_jedes_modul_der_auswertung_ist_zugeordnet` folgt den Importen der Auswertung und schlägt fehl, wenn ein Modul weder zugeordnet noch mit Grund ausgenommen ist.
@@ -872,6 +872,7 @@ Die aktuelle Version jedes Helfers zeigt `python -m enams.helfer list`, die frü
 - **Bekannte Frequenzen** stehen nur in `wissen/frequenzliste.yaml`: Rundfunkbänder, Sender im Langwellenbereich, Einträge zur Bewertung der Linien und feste Kanalraster. Eine eigene Liste braucht alle drei Abschnitte (leer: `[]`) und wird mit `knowledge.frequency_list` gewählt. Die entfallenen Schlüssel `raster.known`, `linien.known_khz` und `broadcast_khz` wirken in einer lokalen Datei nicht mehr, und beim Laden erscheint ein Hinweis.
 - **Nachvollziehbarkeit:** Protokoll des Berichts und JSON der Helfer nennen Datei, Version und SHA-256 der Frequenzliste.
 - **Konstanten im Code** bleiben nur reine Rechengrößen, z. B. `GIPFEL_BIN` in linien.
+- **Namen in Beschreibungen:** Kommentare, Docstrings und Katalogtexte nennen Parameter so, wie sie in der Konfiguration heißen. Zwei Tests in `tests/test_konfig.py` prüfen das für Namen mit Unterstrich; einzelne Wörter wie `window` oder `hours` lassen sich nicht von gewöhnlichem Text unterscheiden.
 
 **Helfer „raster“: Störer im Frequenzraster**
 
@@ -981,9 +982,9 @@ python -m enams.helfer dauertraeger --day-zips testdaten --from 2026-11-24 --to 
 ```
 
 ```text
-raster 0.7.8: 1 Merkmal(e), 1 Tag(e)
+raster 0.7.9: 1 Merkmal(e), 1 Tag(e)
   1  RUNDFUNK_RASTER   info  Rundfunk Mittelwelle: Raster 9,000 kHz, 73 Linien, 0,531–1,602 MHz (124 Messungen an 1 Tag; 30.11. 00:00–08:50, 30.11. 12:10–00:00 UTC)
-linien 0.3.4: 1 Merkmal(e), 1 Tag(e)
+linien 0.3.5: 1 Merkmal(e), 1 Tag(e)
   1  OBERWELLEN_TAKTFREQUENZ  warnung  Linien im Langwellenbereich schalten gemeinsam (5. 79,9 kHz +18 dB, 6. 95,8 kHz +15 dB; 26.11. 11:10–14:10 UTC); Grundfrequenz 15,97 kHz, gesichert durch den Kamm im Band; Kamm nachweisbar in 1,81–2,00 MHz (26.11. 11:10–14:10)
 ```
 
@@ -1418,7 +1419,7 @@ Lässt sich das Programm mit kleinen, sicheren Schritten ändern und erweitern?
 | W2 | Ein weiterer Anbieter von Sprachmodellen soll angebunden werden. | Eine Anfragefunktion in `ki.py` und ein Eintrag in der Konfiguration; Prüfung, Protokoll und Bericht bleiben gleich. | so geschehen für OpenAI (0.13.0) | erfüllt |
 | W3 | Ein Schwellwert oder eine Bandgrenze soll sich ändern. | Änderung in der Konfiguration, nicht im Code; der Wert erscheint in Anhang A und im Protokoll. | Grundsatz 2a | erfüllt |
 | W4 | Ein Leser meldet einen auffälligen Satz in der Interpretation. | Aus dem Protokoll lassen sich Eingabe, Systemanweisung (Prüfsumme), Modell, jede Antwort und die verworfenen Stellen nachvollziehen. | Protokoll `ki` (7d) | erfüllt |
-| W5 | Ein Entwickler ändert den Analysekern. | Die Testsuite läuft ohne Netz und ohne Sprachmodell durch, mit Testdaten zusätzlich die Regression KW 48. Der Ergebnisvergleich nennt jedes Merkmal, jede Kennzahl und jedes Störbild, das sich geändert hat (7i). | 753 Tests in 60 bis 90 s (`make test-parallel`) | erfüllt |
+| W5 | Ein Entwickler ändert den Analysekern. | Die Testsuite läuft ohne Netz und ohne Sprachmodell durch, mit Testdaten zusätzlich die Regression KW 48. Der Ergebnisvergleich nennt jedes Merkmal, jede Kennzahl und jedes Störbild, das sich geändert hat (7i). | 755 Tests in 60 bis 90 s (`make test-parallel`) | erfüllt |
 | W6 | Ein Helfer oder ein gemeinsames Modul wird geändert, aber die Version nicht erhöht. | Der Commit bricht ab; jede Version steigt je Commit um höchstens eine Stufe. | `tools/versions_pruefung.py` im pre-commit-Hook (3b) | erfüllt |
 
 ### Flexibilität (mittel)
@@ -1563,6 +1564,7 @@ prüft. Sie läuft nur bei Bedarf und ändert weder Helfer noch Bericht.
 - Störbilder (7k): Tagesrhythmus als Scheinkopplung ausschließen
 - Analyse-Helfer: jeden Helfer einzeln an echten Messdaten verifizieren, Punkte V01 bis V17 in 8a
 - Muster-Helfer (7i): Schwellen an weiteren Einsätzen prüfen, vor allem mit bekannten Quellen (PV-Anlage, PLC, Gewerbe); bisher nur Station 332 über drei Wochen
+- Berichtsvorlage: Abschnitt 2 verweist auf „Fotos und Beschreibung des Aufbaus“ in Abschnitt 6, der Bericht kann aber keine Fotos aufnehmen (8b)
 
 ### 8a. Verifikation der Analyse-Helfer
 

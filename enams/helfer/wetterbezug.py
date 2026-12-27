@@ -3,7 +3,7 @@
 Stündliche Werte: Residuum des Bandpegels (Pegel − Median derselben Tageszeit, Median je Stunde) gegen das Residuum
 der Wettergröße (Wert − Median derselben Stunde über alle Tage). So zählen nur Abweichungen vom üblichen Tagesgang;
 Luftfeuchte und Ausbreitung haben beide einen Tagesgang, der sonst eine Scheinkorrelation ergäbe. Von beiden Reihen wird
-zusätzlich der gleitende Median über hochpass_h Stunden abgezogen: Langsame Änderungen über Tage (Wetterlagen, Ausbreitung,
+zusätzlich der gleitende Median über highpass_h Stunden abgezogen: Langsame Änderungen über Tage (Wetterlagen, Ausbreitung,
 neue Geräte) ergäben sonst bei wenigen unabhängigen Werten scheinbare Zusammenhänge; es zählen Abweichungen über Stunden.
 - Bewölkung, Luftfeuchte, Wind: Rangkorrelation nach Spearman, mindestens min_hours Wertepaare.
 - Niederschlag: Rangkorrelation des Pegels mit der Reihe Regen ja/nein (≥ 0,1 mm), mindestens min_rain_hours Stunden
@@ -117,7 +117,7 @@ def gemischte_quellen(wetter) -> list[dict]:
     return [{"name": s.get("name"), "anteil": s.get("anteil")} for s in stationen] if len(stationen) > 1 else []
 
 
-@helfer("wetterbezug", "0.3.4", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
+@helfer("wetterbezug", "0.3.5", "Bandpegel gegen Bewölkung, Luftfeuchte, Wind und Niederschlag (ohne Tagesgang, über Stunden), "
         "abgesichert gegen Autokorrelation und viele Tests", ("WETTERBEZUG",), STANDARD)
 def pruefe(k, p):
     wetter = getattr(k, "wetter", None)

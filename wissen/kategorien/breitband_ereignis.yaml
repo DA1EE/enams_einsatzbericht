@@ -30,8 +30,9 @@ erkennung:
     Regression gegen log f, Gewitterstunden aus den Wettermeldungen der Flughäfen im Umkreis. Grenzen: Dauert eine
     Anhebung länger als etwa 30 % des Zeitraums, kann sie unerkannt bleiben, weil sie dann selbst den üblichen Wert und
     die Schwelle anhebt. Ein Gewitter zwischen den Flughäfen kann in den Meldungen fehlen.
-  parameter: [breitband.factor_mad, breitband.min_fraction, breitband.min_width_mhz, breitband.event_min_measurements]
+  parameter: [breitband.start_khz, breitband.factor_mad, breitband.min_swing_db, breitband.min_fraction, breitband.min_width_mhz,
+              breitband.event_min_measurements, breitband.min_steepness]
   liefert: [Zeitbereich, Anteil und Breite, Anhebung in dB, Ereignisform, Neigung, Gewitterstunden und Abstand]
 beispiele: []
-version: 4
-geaendert: 2026-12-26
+version: 5
+geaendert: 2026-12-27

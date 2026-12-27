@@ -10,8 +10,8 @@ geteilt; je Fenster und Messung höchstens ein unbekanntes Raster. Ein Bereich, 
 (z. B. ein einzelnes Band beim Aufruf mit Spektren), ist ein einziges Fenster.
 
 Verfahren je Messzeitpunkt und Suchfenster:
-1. Rauschboden = gleitender Median (Fenster boden_khz); Erhöhung r = Pegel - Boden.
-2. Spitzen = lokale Maxima mit r > schwelle_db.
+1. Rauschboden = gleitender Median (Fenster floor_khz); Erhöhung r = Pegel - Boden.
+2. Spitzen = lokale Maxima mit r > threshold_db.
 3. Für jeden Kandidatenabstand d (min_khz ... max_khz) die Phasenkohärenz R(d) = |Σ w·exp(2πi·f/d)| der
    Spitzenfrequenzen f berechnen, Gewicht w = Leistung der Spitze, gedeckelt auf weight_cap × Median (ab 0.4.0).
    Liegen die Spitzen auf einem Raster, ist R nahe 1. Teiler des Rasters (d/2, d/3 ...) sind ebenfalls kohärent;
@@ -30,16 +30,16 @@ Verfahren je Messzeitpunkt und Suchfenster:
    17.12.2026, 10 m: ein Kamm mit 100 kHz wurde als 9,09 und 25 kHz gemeldet).
 0. Vorab: Spitzen auf bekannten Kanalrastern (Frequenzliste, z. B. Mittelwellen-Rundfunk 9 kHz, ab 0.7.0 CB-Funk 10 kHz) zählen und aus der Suche nehmen.
 4b. Breite Linien: Findet der Durchlauf für schmale Linien kein Raster, folgt ein zweiter Durchlauf auf dem über
-   glatt_khz geglätteten Spektrum (Leistungsmittel) mit der niedrigeren Schwelle schwelle_breit_db. So ergibt
+   smoothing_khz geglätteten Spektrum (Leistungsmittel) mit der niedrigeren Schwelle threshold_wide_db. So ergibt
    eine breite, flache Linie (z. B. 3–4 kHz breit, nur 3–6 dB über dem Boden) genau eine Spitze. Weil die Glättung
    Linien mit kleinem Abstand verwischt, sucht dieser Durchlauf erst ab dem Dreifachen der Glättungsbreite.
 5. Treffer desselben Rasters über alle Messungen und Tage zu einem Merkmal zusammenfassen: gleiches Raster =
    Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich. Die Toleranz ist
-   toleranz_abstand oder, falls größer, die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand));
+   tolerance_spacing oder, falls größer, die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand));
    bei breiten Linien streut der gemessene Abstand stärker. Der Versatz
    zählt dabei nicht, weil er bei großen Abständen von Messung zu Messung stark schwankt. Zeitlich nahe Treffer
    (höchstens 3 Messschritte Abstand) bilden einen Zeitbereich; ein Merkmal kann viele Zeitbereiche haben.
-   Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens min_messungen Treffern derselben
+   Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens min_measurements Treffern derselben
    Linienform (schmal oder breit); einzelne Treffer gelten als Zufall, auch wenn an anderen Tagen oder im
    anderen Durchlauf ein ähnlicher Abstand vorkommt.
    Ab 0.4.0 gehört bei unbekannten Rastern auch ein Treffer mit einem ganzzahligen Teiler oder Vielfachen des
@@ -654,7 +654,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.8", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.9", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"), STANDARD)
 def pruefe(k, p):
     bekannte = list(fl.aus_konfig(k.cfg).kanalraster)
@@ -676,7 +676,7 @@ def pruefe(k, p):
         g = _je_messung(g)
         bereiche = folgen((t for t, _, _ in g), 3 * schritt)               # hit times per time range
         if schluessel == "unbekannt":
-            # Zufall ausschließen: je Zeitbereich mindestens min_messungen Treffer derselben Linienform
+            # Zufall ausschließen: je Zeitbereich mindestens min_measurements Treffer derselben Linienform
             form = {}
             for t, e, _ in g:
                 form.setdefault(t, set()).add(e.get("linienform", "schmal"))

@@ -5,7 +5,7 @@ config.local.json
 secrets/
 konfig/
 
-# DARC-Logo: Nutzungsrecht beim DARC, Datei stellt der Template Owner lokal bereit (bericht.logo)
+# DARC-Logo: Nutzungsrecht beim DARC, Datei stellt der Template Owner lokal bereit (report.logo)
 vorlagen/DARC_Logo.svg
 
 # Mess- und Testdaten (personen- und standortbezogen, groß), Exporte der App (Gerätebuch, Eingriffe)

@@ -1,29 +1,29 @@
 """Helfer 'breitband': Breitbandanteil, Ereignisform und Neigung über den gesamten Messbereich (Muster M1, M7; F1, F2).
 
-Grundlage ist die verdichtete Übersicht (Median je Block, also der Rauschboden) in dB über Rural, ab ab_khz und ohne
+Grundlage ist die verdichtete Übersicht (Median je Block, also der Rauschboden) in dB über Rural, ab start_khz und ohne
 Rundfunkbänder (zeitreihen.uebersicht). Sender außerhalb der Rundfunkbänder bleiben drin: Dauernd belegte Blöcke heben
-sich im Residuum auf, zeitweise belegte sind zu wenige für min_anteil.
+sich im Residuum auf, zeitweise belegte sind zu wenige für min_fraction.
 - Neigung (F2): Regressionsgerade dB über Rural gegen log10 f je Messung, in dB je Dekade. 0 = Verlauf wie die
   Rural-Kurve nach ITU-R P.372; negativ = fällt zu hohen Frequenzen stärker ab (Schaltnetzteile, LED, Stromleitung,
-  Gewitter). Liegt der Tagesmedian unter neigung_schwelle_db und der Rauschboden mindestens neigung_min_niveau_db über
+  Gewitter). Liegt der Tagesmedian unter slope_threshold_db und der Rauschboden mindestens slope_min_level_db über
   Rural, entsteht je Tagesfolge ein Merkmal BREITBAND_NEIGUNG. Tage mit weniger als der Hälfte der Messungen werden dafür
   nicht ausgewertet; ab 0.3.0 nennt das Feld nicht_ausgewertet sie, vorher galten sie als Tage ohne die Neigung.
-- Kurzer Impuls (F1 gegen die Nachbarn): Residuum gegen den Median der nachbarn Messungen davor und danach; Anteil der
-  Blöcke über max(faktor_mad · MAD, min_hub_db). Höchstens impuls_max_messungen Messungen in Folge mit Anteil über
-  min_anteil und betroffene Blöcke über mindestens min_breite_mhz: KURZER_BREITBANDIMPULS (je Tag ein Merkmal).
+- Kurzer Impuls (F1 gegen die Nachbarn): Residuum gegen den Median der Messungen davor und danach (je neighbors); Anteil der
+  Blöcke über max(factor_mad · MAD, min_swing_db). Höchstens impulse_max_measurements Messungen in Folge mit Anteil über
+  min_fraction und betroffene Blöcke über mindestens min_width_mhz: KURZER_BREITBANDIMPULS (je Tag ein Merkmal).
 - Ereignis (F1 gegen die Basislinie): Residuum gegen den Median je Block und Tageszeit (ab 5 Tagen, sonst gegen den
-  Median des Zeitraums); mindestens ereignis_min_messungen in Folge mit Anteil über min_anteil: BREITBAND_EREIGNIS.
-  Ebenso Folgen gegen die Nachbarn, die länger als ein Impuls und höchstens nachbarn Messungen lang sind. Impulse
+  Median des Zeitraums); mindestens event_min_measurements in Folge mit Anteil über min_fraction: BREITBAND_EREIGNIS.
+  Ebenso Folgen gegen die Nachbarn, die länger als ein Impuls und höchstens neighbors Messungen lang sind. Impulse
   innerhalb eines Ereignisses werden nicht gesondert gemeldet.
   Grenze: Die Schwelle (MAD) wächst mit der Dauer des Ereignisses. Eine Anhebung um 10 dB wird bis etwa 30 % des
   Zeitraums vollständig gefunden; ab der Hälfte wäre sie selbst die Basislinie.
   Ereignisform (M7): scharf, wenn der Breitbandpegel (Median des Residuums über alle Blöcke) an Beginn und Ende in
-  einem Messschritt mindestens min_steilheit der Anhebung zurücklegt (Schaltvorgang), sonst allmählich (Wetter,
-  Ausbreitung). Gesucht wird die Kante im Bereich ± ereignis_min_messungen Messungen um Beginn und Ende der Folge.
+  einem Messschritt mindestens min_steepness der Anhebung zurücklegt (Schaltvorgang), sonst allmählich (Wetter,
+  Ausbreitung). Gesucht wird die Kante im Bereich ± event_min_measurements Messungen um Beginn und Ende der Folge.
   Gegenprobe Gewitter: Meldete während des Ereignisses ein Flughafen in der Umgebung ein Gewitter (quellen.gewitter), nennt
   das Merkmal die Stunden und den Abstand des nächsten dieser Flughäfen. gewitterstunden = None heißt nicht geprüft; so
-  ist es immer auf der Kommandozeile der Helfer, die den Einsatzort nicht kennt. Bis 0.3.0 kamen die Stunden aus den
-  Wetterdaten, die Gewitter nicht enthalten; die Kennzahl war deshalb immer 0.
+  ist es auf der Kommandozeile der Helfer, solange weder --fetch-weather noch --thunderstorm-file angegeben ist.
+  Bis 0.3.0 kamen die Stunden aus den Wetterdaten, die Gewitter nicht enthalten; die Kennzahl war deshalb immer 0.
 """
 from __future__ import annotations
 import datetime as dt
@@ -95,7 +95,7 @@ def _scharf(pegel: np.ndarray, a: int, b: int, p: dict) -> bool:
                 and np.nanmax(d_aus, initial=0) >= p["min_steepness"] * aus)
 
 
-@helfer("breitband", "0.4.4", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
+@helfer("breitband", "0.4.5", "Breitbandanteil je Messung über den gesamten Messbereich, Ereignisform und Neigung des Rauschbodens",
         ("KURZER_BREITBANDIMPULS", "BREITBAND_EREIGNIS", "BREITBAND_NEIGUNG"), STANDARD)
 def pruefe(k, p):
     u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], fl.aus_konfig(k.cfg).rundfunk_khz)

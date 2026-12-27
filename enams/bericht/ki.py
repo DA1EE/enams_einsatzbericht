@@ -9,10 +9,9 @@ Abschnitt 4 (Bewertung), formuliert von einem Sprachmodell (Claude in der Cloud 
 - Ausfall: fehlt der Zugang, ist das Modell nicht erreichbar oder besteht kein Versuch die Prüfung, entsteht der Bericht
   ohne KI-Texte mit dem Hinweis „Interpretation nicht verfügbar“; der Grund steht im Protokoll.
 
-Konfiguration (Abschnitt „sprachmodell“): benannte Modelle unter „modelle“, je Modell Anbieter, Modellname und eigene
-Einstellungen; „auswahl“ nennt das Standardmodell, `--model NAME` wählt ein anderes. Zugang (Adresse, API-Schlüssel)
-einmal je Anbieter unter „zugang“; Werte eines Modells haben Vorrang. Die alte, flache Form (anbieter/modell direkt im
-Abschnitt) gilt weiter als einzelnes Modell „standard“.
+Konfiguration (Abschnitt language_model): benannte Modelle unter models, je Modell Anbieter, Modellname und eigene
+Einstellungen; default nennt das Standardmodell, `--model NAME` wählt ein anderes. Zugang (Adresse, API-Schlüssel)
+einmal je Anbieter unter access; Werte eines Modells haben Vorrang.
 
 Anbieter:
 - anthropic: Claude über das offizielle Python-SDK; Zugang aus access.anthropic.api_key (lokale Datei oder

@@ -1,8 +1,8 @@
 """Helfer 'wochengang': Werktage gegen Wochenende je Band (Muster M6, Funktion F8).
 
-Je Band und Stunde der Ortszeit im Fenster stunden (Default 06–18 Uhr) der Median über die Werktage (Mo–Fr) minus
-der Median über Samstag und Sonntag. Liegt der Median dieser Differenzen mindestens schwelle_db über oder unter null
-und zeigen mindestens min_anteil der Stunden in dieselbe Richtung, entsteht ein Merkmal: werktags höher spricht für
+Je Band und Stunde der Ortszeit im Fenster hours (Default 06–18 Uhr) der Median über die Werktage (Mo–Fr) minus
+der Median über Samstag und Sonntag. Liegt der Median dieser Differenzen mindestens threshold_db über oder unter null
+und zeigen mindestens min_fraction der Stunden in dieselbe Richtung, entsteht ein Merkmal: werktags höher spricht für
 Gewerbe oder Arbeitszeiten, am Wochenende höher für Haushalte. Photovoltaik und Dauerverbraucher unterscheiden nicht
 zwischen Werktag und Wochenende. Voraussetzung: mindestens min_workdays Werktage und min_weekends Wochen, in deren Fenster
 an Werktagen und am Wochenende je sechs Messungen liegen, sonst ist nichts prüfbar; jede dieser Wochen für sich (ihr
@@ -58,7 +58,7 @@ def vergleich(zeiten: list[dt.datetime], pegel: np.ndarray, tz: ZoneInfo, p: dic
             "werktage": len(tage_wt), "wochenendtage": len(tage_we), "stunden": f"{p['hours'][0]:02d}–{p['hours'][1]:02d}"}
 
 
-@helfer("wochengang", "0.1.5", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",), STANDARD)
+@helfer("wochengang", "0.1.6", "Werktage gegen Wochenende je Band zu Arbeitszeiten (Ortszeit)", ("WOCHENMUSTER",), STANDARD)
 def pruefe(k, p):
     tz = ZoneInfo(p["timezone"])
     out, reihen, gruende = [], bandpegel(k.spektren, k.cfg), []

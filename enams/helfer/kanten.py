@@ -1,13 +1,13 @@
 """Helfer 'kanten': Blockkanten und Notches im Rauschboden (Muster M4, Funktion F5).
 
-Grundlage: verdichtete Übersicht in dB über Rural ab ab_khz, je Tag der Median über die Messungen (Rauschboden des
+Grundlage: verdichtete Übersicht in dB über Rural ab start_khz, je Tag der Median über die Messungen (Rauschboden des
 Tages). Rundfunkbänder sind ausgeblendet; eine Kante darf nicht an ihrem Rand liegen.
-- Kante: Median der fenster_bloecke Blöcke danach minus davor mindestens kante_db, und der größte Schritt zwischen zwei
-  benachbarten Blöcken am Übergang macht mindestens min_steilheit davon aus (scharf). Zählt, wenn sie an mindestens
-  min_anteil_tage der Tage an derselben Stelle (± 1 Block) auftritt. Eine steigende und eine folgende fallende Kante im
+- Kante: Median der window_blocks Blöcke danach minus davor mindestens edge_db, und der größte Schritt zwischen zwei
+  benachbarten Blöcken am Übergang macht mindestens min_steepness davon aus (scharf). Zählt, wenn sie an mindestens
+  min_fraction_days der Tage an derselben Stelle (± 1 Block) auftritt. Eine steigende und eine folgende fallende Kante im
   Abstand von mindestens plateau_min_mhz bilden ein Plateau.
-- Notch: Amateurfunkband (baender_khz, mindestens 3 Blöcke breit), dessen Rauschboden auf beiden Seiten getrennt
-  gemessen mindestens notch_db niedriger ist als daneben, an mindestens min_anteil_tage der Tage. Kanten an den Rändern
+- Notch: Amateurfunkband (bands_khz, mindestens 3 Blöcke breit), dessen Rauschboden auf beiden Seiten getrennt
+  gemessen mindestens notch_db niedriger ist als daneben, an mindestens min_fraction_days der Tage. Kanten an den Rändern
   einer Notch gehören zu ihr und zählen nicht als eigene Kante.
 - Zeitbereich (ab 0.2.0): die ausgewerteten Tage, also die mit mindestens der Hälfte der Messungen. Über die übrigen sagt
   der Helfer nichts aus, auch nicht, dass die Kanten dort fehlen; sie stehen im Feld nicht_ausgewertet. Bis 0.1.3
@@ -60,7 +60,7 @@ def notch(f: np.ndarray, w: np.ndarray, gesperrt: np.ndarray, lo: float, hi: flo
     return float(min(nanmedian(w[links]) - m, nanmedian(w[rechts]) - m))
 
 
-@helfer("kanten", "0.2.3", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
+@helfer("kanten", "0.2.4", "Scharfe Kanten, Plateaus und Notches an Amateurfunkbändern im Rauschboden (PLC/VDSL-Muster)",
         ("PLATEAU_KANTEN",), STANDARD)
 def pruefe(k, p):
     u = uebersicht(getattr(k, "uebersicht", []), p["start_khz"], fl.aus_konfig(k.cfg).rundfunk_khz)

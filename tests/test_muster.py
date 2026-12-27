@@ -628,7 +628,7 @@ def test_sprung_dauerhaft_aber_nicht_ereignis(cfg):
 
 def test_sprung_ereignis_vor_datenluecke_am_ende(cfg):
     """Wie am 06./07.12.2026: Anstieg 20 h vor dem Ende der Daten, Rückkehr in einer Datenlücke. Die Segmentierung legt
-    die Stufe wegen min_stunden früher; die Kante liegt aber im letzten Tag und der Pegel kehrt zurück: kein Merkmal."""
+    die Stufe wegen min_hours früher; die Kante liegt aber im letzten Tag und der Pegel kehrt zurück: kein Merkmal."""
     from enams.helfer import sprung
     t0, aus = dt.datetime(2026, 11, 27, 15, 10, tzinfo=UTC), dt.datetime(2026, 11, 28, 11, 10, tzinfo=UTC)
     zeiten = [t for t in _zeiten(dt.date(2026, 11, 23), 6) if not aus <= t < aus.replace(hour=21)]

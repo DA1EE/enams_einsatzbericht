@@ -5,39 +5,40 @@ und senkt ihn später ebenso schlagartig wieder ab. Natürliche Ausbreitung änd
 
 Verfahren je Frequenzbereich (z. B. Band):
 1. Pegel je Messung = Median über alle Bins (robust gegen einzelne Signale).
-2. Kanten: Median der fenster Messungen nach einem Zeitpunkt minus Median der fenster Messungen davor.
-   Kandidat, wenn der Betrag mindestens schwelle_db erreicht, die Messungen in beiden Fenstern lückenlos
-   aufeinander folgen und der größte Einzelschritt im Übergang mindestens min_steilheit des Sprungs ausmacht
+2. Kanten: Median der Messungen im Fenster (window) nach einem Zeitpunkt minus Median im gleich langen Fenster davor.
+   Kandidat, wenn der Betrag mindestens threshold_db erreicht, die Messungen in beiden Fenstern lückenlos
+   aufeinander folgen und der größte Einzelschritt im Übergang mindestens min_steepness des Sprungs ausmacht
    (scharfe Kante, kein allmählicher Verlauf). Je Kante wird nur das lokale Maximum behalten.
 3. Ereignis = Anstieg und der nächste Abfall, nach dem der Pegel wieder beim Ausgangswert liegt
-   (Abweichung höchstens max(rueckkehr_db, rueckkehr_anteil · Anstieg)), Dauer mindestens min_messungen und
-   höchstens max_dauer_h (24 h: länger zuständig ist der Helfer sprung). Der Pegel muss während des Ereignisses (Median) mindestens schwelle_db über dem
-   Ausgangswert liegen – sonst waren Anstieg und Abfall zwei unabhängige Sprünge – und mindestens min_plateau
-   der Messungen dazwischen über der halben Sprunghöhe (ein Rechteck, keine Folge einzelner Spitzen).
+   (Abweichung höchstens max(return_db, return_fraction · Anstieg)), Dauer mindestens min_measurements und
+   höchstens max_duration_h (24 h: für längere ist der Helfer sprung zuständig). Der Pegel muss während des Ereignisses
+   (Median) mindestens threshold_db über dem Ausgangswert liegen – sonst waren Anstieg und Abfall zwei unabhängige
+   Sprünge – und mindestens min_plateau der Messungen dazwischen über der halben Sprunghöhe (ein Rechteck, keine Folge
+   einzelner Spitzen).
    Messungen ohne Pegel (Lücken in den Daten) beenden jede Kante. Ab 0.4.0 müssen Anstieg und Abfall im selben
-   lückenlosen Abschnitt und höchstens max_dauer_h auseinander liegen; ein späterer Abfall verdeckt kein offenes Ereignis.
+   lückenlosen Abschnitt und höchstens max_duration_h auseinander liegen; ein späterer Abfall verdeckt kein offenes Ereignis.
    Ein Einbruch (erst Abfall, dann Anstieg) ist kein Ereignis; Gerätefehler meldet der Helfer dcf77.
 3a. Offene Ereignisse: Ein Anstieg ohne passenden Abfall, nach dem der Pegel bis zum Ende des lückenlosen Abschnitts
    (Ende der Daten, Datenlücke, eigener Funkbetrieb oder Messung ohne Pegel) oben bleibt, ist ein Ereignis mit offenem Ende; umgekehrt ist
    ein Abfall ohne vorausgehenden Anstieg, vor dem der Pegel seit Beginn des Abschnitts oben war, ein Ereignis mit
-   offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau wie in Schritt 3; max_dauer_h nicht, weil die Dauer
+   offenem Beginn. Es gelten Mindestdauer, Anhebung und Plateau wie in Schritt 3; max_duration_h nicht, weil die Dauer
    unbekannt ist. Liegt im Abschnitt eine Gegenflanke von mindestens der halben Sprunghöhe, ist das Ereignis nicht offen;
    ebenso, wenn die Flanke nur zum Pegel vor einer Gegenflanke zurückführt (Einbruch: erst Abfall, dann Anstieg,
-   ab 0.4.0 höchstens max_dauer_h auseinander).
-   Der Ausgangswert (Pegel ohne Störer) muss mindestens beim üblichen Rauschboden liegen (Quantil offen_boden_quantil
+   ab 0.4.0 höchstens max_duration_h auseinander).
+   Der Ausgangswert (Pegel ohne Störer) muss mindestens beim üblichen Rauschboden liegen (Quantil open_floor_quantile
    des Bandpegels abzüglich der Rückkehr-Toleranz); ein Abfall weit darunter ist ein Gerätefehler, kein Abschalten.
-3b. Allmählicher Rückgang (ab 0.4.0): Liegt der Pegel am offenen Rand mindestens min_messungen lang unter der halben
+3b. Allmählicher Rückgang (ab 0.4.0): Liegt der Pegel am offenen Rand mindestens min_measurements lang unter der halben
    Anhebung, ist die Rückkehr beobachtet, nur ohne scharfe Kante. Das Ereignis endet dann nach der letzten Messung über
    der halben Anhebung (ende_allmaehlich) statt offen am Rand; spiegelbildlich beginnt es dort (beginn_allmaehlich).
-   Die Dauer ist damit bekannt, max_dauer_h gilt.
-4. Ereignisse mehrerer Bereiche mit gleichen Schaltzeiten (± toleranz_schritte Messschritte) werden ein Merkmal.
+   Die Dauer ist damit bekannt, max_duration_h gilt.
+4. Ereignisse mehrerer Bereiche mit gleichen Schaltzeiten (± tolerance_steps Messschritte) werden ein Merkmal.
 4a. Nachbarvergleich (ab 0.4.0): Ein Breitbandstörer hebt auch das Rauschen neben dem Band an, Funksignale im Band
    (Amateurfunkverkehr, ein breites Signal) nicht. Je Messung und Seite zählt der Median über Blöcke von
    beside_block_khz, je Block das untere Quartil der Bins (nachbarpegel). Die Änderung während des Ereignisses, gemittelt
    über beide Seiten, muss in mindestens einem Bereich beside_min_fraction des Anstiegs erreichen. Ohne Daten neben dem
    Band entfällt die Prüfung. Was hier wegfällt, steht in kontext.verworfen und damit im Protokoll des Berichts (ab 0.4.2).
 5. Differenzspektrum je Bereich (Ereignis minus Zustand davor und danach): enthält es eine deutliche Periode
-   (Maximum der Autokorrelation ≥ min_periode_r über mindestens 8 Perioden, das sich ab 0.4.0 um mindestens
+   (Maximum der Autokorrelation ≥ min_period_r über mindestens 8 Perioden, das sich ab 0.4.0 um mindestens
    min_period_prominence von seiner Umgebung abhebt; der abfallende Rand bei kleinen Abständen zählt nicht), steckt im Breitbandstörer ein Kammspektrum;
    die Periode erscheint in den Kennzahlen.
 """
@@ -222,7 +223,7 @@ def gemeinsamer_grund(gruende: list[str]) -> str:
     return gruende[0] if len(set(gruende)) == 1 else ("datenluecke" if "datenluecke" in gruende else "funkbetrieb")
 
 
-@helfer("aenderung", "0.4.5", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
+@helfer("aenderung", "0.4.6", "Scharfe Pegelsprünge je Band, gepaart zu Ein-/Ausschaltvorgängen; Periode im Differenzspektrum",
         ("GESCHALTETER_BREITBANDSTOERER",), STANDARD)
 def pruefe(k, p):
     schritt = dt.timedelta(minutes=k.raster_min)

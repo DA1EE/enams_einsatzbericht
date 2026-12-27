@@ -1,7 +1,7 @@
 """Helfer 'dauertraeger': schmale Linien, die über lange Zeit auf derselben Frequenz liegen (Muster M2, Funktion F3).
 
 Vorverarbeitung je Tag (tagesauszug.tageslinien, beim Einlesen, weil nur dann das volle Spektrum mit allen Bins im Speicher ist):
-Rauschboden je Messung als Median von block_bins benachbarten Bins; ein Bin ist aktiv, wenn er schwelle_db darüber
+Rauschboden je Messung als Median von block_bins benachbarten Bins; ein Bin ist aktiv, wenn er threshold_db darüber
 liegt. Behalten werden Bins, die an diesem Tag in mindestens der Hälfte der Messungen aktiv sind (Anteil, Median-Hub).
 
 Auswertung über den Zeitraum: Anteil je Bin = Mittel der Tagesanteile (fehlender Tag = 0). Dauerträger sind Gruppen
@@ -95,7 +95,7 @@ def _haupt(treffer: list[fl.Eintrag]) -> fl.Eintrag | None:
     return next((e for e in treffer if e.auffaellig), treffer[0] if treffer else None)
 
 
-@helfer("dauertraeger", "0.6.4", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
+@helfer("dauertraeger", "0.6.5", "Schmale Linien über lange Zeit auf derselben Frequenz (ohne Rundfunk, FT8, bekannte Sender), "
         "geprüft gegen die Frequenzliste und die Kämme des Helfers raster", ("SCHMALBANDIGER_DAUERTRAEGER",), STANDARD)
 def pruefe(k, p):
     tage = [t for t in getattr(k, "traeger", []) if t]

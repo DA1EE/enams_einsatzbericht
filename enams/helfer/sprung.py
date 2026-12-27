@@ -4,33 +4,33 @@ Verfahren je Band (binäre Segmentierung, robust mit Medianen):
 1. Residuum = Pegel − Tagesform (Median derselben Tageszeit über alle Tage, nachdem jeder Tag um seinen Median
    bereinigt wurde): Der Tagesgang ist herausgerechnet, die Stufe bleibt zur richtigen Uhrzeit stehen.
 2. Kandidaten durch binäre Segmentierung: In einem Abschnitt ist der Teilungspunkt mit dem größten Betrag von
-   Median danach − Median davor der Kandidat (mindestens min_stunden Daten auf beiden Seiten); beide Teile werden bis
-   zur Tiefe max_tiefe erneut geteilt.
+   Median danach − Median davor der Kandidat (mindestens min_hours Daten auf beiden Seiten); beide Teile werden bis
+   zur Tiefe max_depth erneut geteilt.
 3. Rückkehr: Fällt der Pegel nach der Stufe bis zum nächsten Kandidaten wieder zurück (Teilung des Abschnitts danach
-   mit mindestens min_rueckkehr_stunden Daten auf beiden Seiten, Gegensprung mindestens schwelle_db, danach höchstens
+   mit mindestens min_return_hours Daten auf beiden Seiten, Gegensprung mindestens threshold_db, danach höchstens
    die halbe Stufe vom Pegel davor entfernt), endet die Stufe dort.
 4. Prüfung jedes Kandidaten gegen die Abschnitte bis zu den benachbarten Kandidaten (danach höchstens bis zur Rückkehr):
    Residuum der Messungen danach, bezogen auf den Tagesgang der Messungen davor. Die Stufe zählt, wenn ihr Median
-   mindestens schwelle_db beträgt und an mindestens min_anteil_tage der Tage danach mindestens die halbe Stufe in
-   dieselbe Richtung erreicht wird (dauerhaft, kein einzelnes Ereignis). Gemeldet werden höchstens max_spruenge Stufen
+   mindestens threshold_db beträgt und an mindestens min_fraction_days der Tage danach mindestens die halbe Stufe in
+   dieselbe Richtung erreicht wird (dauerhaft, kein einzelnes Ereignis). Gemeldet werden höchstens max_jumps Stufen
    je Band, die größten zuerst.
 4a. Nachbarvergleich (ab 0.4.0): Eine Quelle, ein Gerätefehler oder ein Umbau ändert auch das Rauschen neben dem Band,
    Funkbetrieb im Band (z. B. ein Contest über zwei Tage) nicht. Das Rauschen daneben (tagesauszug.nachbarpegel) wird je Seite
    gemessen wie die Stufe selbst, über dieselben Messungen gegen den Tagesgang davor. Im Mittel beider Seiten muss es sich
    um mindestens beside_min_fraction der Stufe in dieselbe Richtung ändern. Eine Stufe, die daran scheitert, begrenzt auch
-   keine andere und zählt nicht zu max_spruenge. Ohne Daten neben dem Band entfällt die Prüfung.
+   keine andere und zählt nicht zu max_jumps. Ohne Daten neben dem Band entfällt die Prüfung.
 5. Genaue Lage und Dauer nach der Mehrheit (ab 0.3.0): Der Teilungspunkt liegt oft Stunden neben der Stufe, weil sich die
    Mediane in ihrer Nähe kaum ändern. Deshalb zählt jede Messung zu dem Pegel, auf dessen Seite der Mitte zwischen
    beiden sie liegt. Die Stufe liegt dort, wo die wenigsten Messungen auf der falschen Seite liegen. Ein Pegel hält so
    lange an, wie seine Messungen die des anderen am deutlichsten überwiegen (größter Unterschied der Anzahlen):
-   Einzelne Ausreißer beenden ihn nicht, ein Überschuss des anderen Pegels von min_stunden Daten schon. Beide Pegel
-   müssen mindestens min_stunden Daten anhalten; sonst ist es ein Ereignis und keine dauerhafte Stufe.
+   Einzelne Ausreißer beenden ihn nicht, ein Überschuss des anderen Pegels von min_hours Daten schon. Beide Pegel
+   müssen mindestens min_hours Daten anhalten; sonst ist es ein Ereignis und keine dauerhafte Stufe.
 6. Zeitbereich (ab 0.3.0, vorher nur die Messung an der Stufe): die Zeit mit dem höheren Pegel, denn dann ist der Störer
    aktiv. Steigt der Pegel, reicht sie von der Stufe bis zu ihrem Ende: Rückkehr (Dauer nach 5, danach mindestens
-   min_rueckkehr_stunden Daten), nächste Stufe oder Ende der Daten. Sinkt er, liegt sie vor der Stufe, frühestens ab der
+   min_return_hours Daten), nächste Stufe oder Ende der Daten. Sinkt er, liegt sie vor der Stufe, frühestens ab der
    letzten Änderung davor; kehrt er danach auf den höheren Pegel zurück, zählt auch die Zeit ab der Rückkehr.
 Geschaltete Ereignisse von wenigen Stunden findet der Helfer aenderung, auch solche mit offenem Ende vor einer Datenlücke;
-hier geht es um neue Geräte, Defekte oder Abschaltungen, die mindestens min_stunden anhalten.
+hier geht es um neue Geräte, Defekte oder Abschaltungen, die mindestens min_hours anhalten.
 """
 from __future__ import annotations
 import datetime as dt
@@ -169,7 +169,7 @@ def stufen(zeiten: list, pegel: np.ndarray, raster_min: int, p: dict, neben: np.
     return out, verworfen
 
 
-@helfer("sprung", "0.4.4", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
+@helfer("sprung", "0.4.5", "Dauerhafte Pegelstufe ab einem Zeitpunkt je Band (binäre Segmentierung), bestätigt durch das Rauschen daneben",
         ("PEGELSPRUNG_DAUERHAFT",), STANDARD)
 def pruefe(k, p):
     schritt = dt.timedelta(minutes=k.raster_min)

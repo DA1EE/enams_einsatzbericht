@@ -1,5 +1,5 @@
 """Zwei Konfigurationsdateien: Default (im Repository) und lokal (gitignored, beim ersten Start angelegt)."""
-import json, os, stat
+import ast, io, json, os, re, stat, tokenize
 import pytest
 from conftest import WURZEL
 
@@ -107,6 +107,74 @@ def test_katalog_nennt_nur_vorhandene_parameter():
             for teil in name.split("."):
                 assert teil in d, f"{kategorie.schluessel}: {name}"
                 d = d[teil]
+
+
+# Names in comments and docstrings that no code knows: symbols in formulas, array shapes, names of other systems
+FREMDE_NAMEN = {"f_ref", "n_eff", "rand_a", "rand_b", "dd_enams", "n_zeiten", "n_times", "time_zone", "anthropic_api_key"}
+
+
+def _namen(text):
+    """Names with an underscore; single words cannot be told from ordinary text."""
+    return {w for w in re.findall(r"[^\W\d]\w*", text) if "_" in w.strip("_") and w.lower() not in FREMDE_NAMEN}
+
+
+def _schluessel(d):
+    return {n for k, v in d.items() for n in {k} | _schluessel(v)} if isinstance(d, dict) else set()
+
+
+def _quelltext(pfad):
+    """(docstring of the module, other docstrings and comments, all words of the code, words of the code that are visible
+    from outside: strings, attributes, functions, classes, assignments of modules and classes; no arguments or local variables)."""
+    text = pfad.read_text(encoding="utf-8")
+    baum = ast.parse(text)
+    mit_docstring = [n for n in ast.walk(baum) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(n)]
+    docstrings = {(d := n.body[0].value).lineno: d.value for n in mit_docstring}
+    teile = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    kommentare = [t.string for t in teile if t.type == tokenize.COMMENT]
+    code = {w for t in teile if t.type != tokenize.COMMENT and t.start[0] not in docstrings for w in re.findall(r"\w+", t.string)}
+    sichtbar = set()
+    for n in ast.walk(baum):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.lineno not in docstrings:
+            sichtbar |= set(re.findall(r"\w+", n.value))
+        elif isinstance(n, ast.Attribute):
+            sichtbar.add(n.attr)
+        elif isinstance(n, (ast.FunctionDef, ast.ClassDef)):
+            sichtbar.add(n.name)
+        if isinstance(n, (ast.Module, ast.ClassDef)):
+            sichtbar |= {z.id for a in n.body if isinstance(a, (ast.Assign, ast.AnnAssign)) for z in ast.walk(a) if isinstance(z, ast.Name)}
+    modul = ast.get_docstring(baum) or ""
+    return modul, "\n".join([*(ast.get_docstring(n) for n in mit_docstring if n is not baum), *kommentare]), code, sichtbar
+
+
+def _unbekannte_namen(dateien):
+    """Names in comments and docstrings that do not exist: anywhere in the code, and in the docstring of a helper (it describes
+    the procedure with its parameters) not even as an argument or a local variable, which keep their German names."""
+    quelltexte = {f: _quelltext(f) for f in dateien}
+    fest = _schluessel(_default()) | {f.stem for f in (*dateien, *(WURZEL / "tests").glob("*.py"))}
+    code, sichtbar = (fest.union(*(q[i] for q in quelltexte.values())) for i in (2, 3))
+    return sorted(f"{f.name}: {n}" for f, (modul, uebrige, _, _) in quelltexte.items()
+                  for n in _namen(uebrige) - code | _namen(modul) - (sichtbar if f.parent.name == "helfer" else code))
+
+
+def test_docstrings_und_kommentare_nennen_nur_vorhandene_namen(tmp_path):
+    """Renamed parameters must not live on in the descriptions."""
+    dateien = sorted([*(WURZEL / "enams").rglob("*.py"), *(WURZEL / "tools").glob("*.py")])
+    assert _unbekannte_namen(dateien) == []
+    (ordner := tmp_path / "helfer").mkdir()
+    (alt := ordner / "alt.py").write_text(
+        '"""Schwelle schwelle_db, mindestens min_messungen, Default threshold_db."""\n'
+        'def f(min_messungen):\n    """Ab min_messungen, siehe max_dauer_h."""\n    return min_messungen   # wie in ab_khz\n')
+    assert _unbekannte_namen([alt]) == ["alt.py: ab_khz", "alt.py: max_dauer_h", "alt.py: min_messungen", "alt.py: schwelle_db"]
+
+
+def test_katalogtexte_nennen_nur_vorhandene_namen():
+    """The descriptions go to the language model; categories are written in capitals and checked by pruefe_katalog."""
+    from enams.wissen import lade_katalog
+    code = _schluessel(_default()).union(*(_quelltext(f)[2] for f in (WURZEL / "enams").rglob("*.py")))
+    ordner = WURZEL / "wissen/kategorien"
+    bekannt = code | set(lade_katalog(ordner))
+    unbekannt = {f"{f.name}: {n}" for f in ordner.glob("*.yaml") for n in _namen(f.read_text(encoding="utf-8")) - bekannt}
+    assert unbekannt == set()
 
 
 def test_abschnitt_mischt_standard_konfiguration_und_aufruf():

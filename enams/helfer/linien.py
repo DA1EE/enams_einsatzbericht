@@ -9,12 +9,12 @@ Der Befund ist das gemeinsame Schalten. Die Grundfrequenz ist eine Deutung und k
 erkennbar sein (Schritt 5 und 7).
 
 Verfahren:
-1. Je Messung Erhöhung über dem gleitenden Median (boden_khz); Linie = Bin mit Erhöhung > schwelle_db.
+1. Je Messung Erhöhung über dem gleitenden Median (floor_khz); Linie = Bin mit Erhöhung > threshold_db.
 2. Je Frequenz (Nachbarbins zusammengefasst) die Zeiten, in denen die Linie da ist. Geschaltet heißt: in
-   mindestens min_messungen aufeinanderfolgenden Messungen da und in höchstens max_anteil aller Messungen.
+   mindestens min_measurements aufeinanderfolgenden Messungen da und in höchstens max_fraction aller Messungen.
    Dauerhafte Sender und bekannte Frequenzen (Frequenzliste, z. B. DCF77, Langwelle) zählen nicht. Ab 0.3.0 hat eine Linie
    in mindestens der Hälfte ihrer Messungen ein eigenes Maximum; sonst ist sie die Flanke eines Nachbarsignals.
-3. Linien, die gemeinsam schalten (Übereinstimmung der Zeiten ≥ min_gleichlauf), bilden eine Gruppe.
+3. Linien, die gemeinsam schalten (Übereinstimmung der Zeiten ≥ min_sync), bilden eine Gruppe.
 4. Genaue Lage (ab 0.3.0): Scheitel der Parabel durch das Maximum und seine Nachbarbins, gemittelt über die Messungen, in
    denen die meisten Linien der Gruppe da sind. Echte Oberwellen liegen so meist auf 0,1 Bin (30 Hz) genau auf ihrem
    Vielfachen; der Bin allein ließe fast jede Grundfrequenz zu.
@@ -28,14 +28,14 @@ Verfahren:
    bis 1 %), oder gleiche, mindestens mögliche Grundfrequenz (±1 %).
 7. Gegenprobe in den Bändern (Kontext.spektren): je Zeitbereich Differenzspektrum während minus direkt davor
    und danach. Ein Vergleichsblock (davor bzw. danach) zählt nur, wenn der Bandpegel dort nicht ebenfalls angehoben
-   ist (höchstens max(ref_toleranz_db, halbe Anhebung) über dem niedrigeren Block); sonst läuft der Störer im Band
+   ist (höchstens max(ref_tolerance_db, halbe Anhebung) über dem niedrigeren Block); sonst läuft der Störer im Band
    noch, etwa weil die LF-Linie wegen wandernder Taktfrequenz früher verloren geht. Zwei Nachweise:
    a) Kamm: Differenzspektrum mit f0 periodisch – Autokorrelation bei f0 um mindestens min_band_r höher als im Tal
       bei f0/2, 1,5·f0 und (ab 0.3.0) f0/3. Der Kamm sichert auch die Grundfrequenz: Beim Doppelten oder Dreifachen des
       wahren Abstands läge an einer dieser Stellen ebenfalls eine Spitze.
    b) Gleichlauf: Der Bandpegel (Median über die Bins) hat am Beginn oder Ende des Zeitbereichs eine scharfe Kante
-      (Kantenerkennung des Helfers aenderung, mindestens gleichlauf_db) höchstens gleichlauf_schritte Messschritte
-      neben der Schaltzeit der LF-Linien, und liegt im Zeitbereich mindestens gleichlauf_db über dem Vergleich.
+      (Kantenerkennung des Helfers aenderung, mindestens sync_db) höchstens sync_steps Messschritte
+      neben der Schaltzeit der LF-Linien, und liegt im Zeitbereich mindestens sync_db über dem Vergleich.
       Das trägt auch dann, wenn der Kamm im Band breitbandig verwischt ist (wandernde Taktfrequenz, hohe Ordnung).
       Ab 0.3.0 muss das in mindestens der Hälfte der prüfbaren Zeitbereiche so sein (sync_min_fraction): Bei vielen
       Schaltzeiten trifft eine davon meist auch zufällig auf eine Kante im Band.
@@ -296,7 +296,7 @@ def _status(f0s: list[float], zufall: float, belegt: bool, p: dict) -> str:
     return "gesichert" if belegt else "möglich"
 
 
-@helfer("linien", "0.3.4", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
+@helfer("linien", "0.3.5", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
         "ihr Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden",
         ("OBERWELLEN_TAKTFREQUENZ",), STANDARD)
 def pruefe(k, p):

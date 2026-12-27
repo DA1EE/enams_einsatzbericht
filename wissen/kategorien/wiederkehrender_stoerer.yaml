@@ -1,16 +1,17 @@
 schluessel: WIEDERKEHRENDER_STOERER
-titel: Wiederkehrender Störer (Tages- oder Wochenmuster)
+titel: Wiederkehrender Störer (Tagesmuster)
 art: stoerer
 farbe: "#465f09"
 schwere_default: warnung
 beschreibung: >-
-  Derselbe Störer tritt an mehreren Tagen zu ähnlicher Uhrzeit und auf ähnlichen Frequenzen auf.
-  Das Muster ist der wichtigste Hinweis auf die Quelle: tägliche Zeiten deuten auf Zeitschaltuhren
-  oder Gewohnheiten, Wochentagsmuster auf Arbeits- oder Betriebszeiten. Die Kategorie verknüpft
-  einzelne Vorkommen anderer Störer-Kategorien über die Zeit. Nachts steigt das Rauschen der unteren
-  Bänder jeden Tag auch ohne Störer, aber allmählich; ein Störer schaltet mit einer scharfen Kante.
+  Der Rauschpegel eines Bandes ist an den meisten Tagen im selben Uhrzeitfenster deutlich höher als davor und danach. Das
+  Muster ist der wichtigste Hinweis auf die Quelle: Tägliche Zeiten deuten auf Zeitschaltuhren, Betriebszeiten oder
+  Gewohnheiten. Nachts steigt das Rauschen der unteren Bänder jeden Tag auch ohne Störer, aber allmählich; ein Störer
+  schaltet mit einer scharfen Kante.
 merkmale:
-  - gleiche Frequenzlage und Uhrzeit an mindestens drei Tagen und an den meisten Tagen des Zeitraums
+  - >-
+    Pegel des Bandes im Mittel aller Tage im Uhrzeitfenster mindestens 3 dB höher, und an mindestens 60 % der Tage
+    (mindestens drei) auch einzeln höher
   - Beginn oder Ende als scharfe Kante, höchstens eine Stunde von der üblichen Uhrzeit entfernt
 ursachen:
   - Zeitschaltuhren, Betriebszeiten, Gewohnheiten der Anwohner
@@ -19,8 +20,10 @@ abgrenzung:
     unterschied: dort fehlen Daten, hier sind erhöhte Pegel gemessen
   - kategorie: DAEMMERUNGSSTOERER
     unterschied: dort beginnt die Störung mit dem Sonnenuntergang, hier jeden Tag zur selben Uhrzeit
+  - kategorie: WOCHENMUSTER
+    unterschied: dort der Unterschied zwischen Werktagen und Wochenende, hier ein festes tägliches Uhrzeitfenster
 massnahmen:
-  - Muster im Bericht mit Wochentagen und Uhrzeiten nennen
+  - Uhrzeiten im Bericht nennen und mit Schaltzeiten im Haus und in der Nachbarschaft vergleichen
 erkennung:
   status: umgesetzt
   verfahren: >-
@@ -34,5 +37,5 @@ erkennung:
               tagesgang.edge_tolerance_min, tagesgang.timezone]
   liefert: [Band, Uhrzeitfenster in Ortszeit, Anstieg in dB, Anzahl aktiver Tage, scharfe Kanten bei Beginn und Ende]
 beispiele: []
-version: 4
-geaendert: 2026-12-26
+version: 5
+geaendert: 2026-12-27

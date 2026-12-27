@@ -23,7 +23,8 @@ erkennung:
     Übersicht des gesamten Messbereichs ab 1,5 MHz ohne Rundfunkbänder (Median je 30-kHz-Block); Residuum gegen den
     Median der 6 Messungen davor und danach. Anteil der Blöcke über 3 · MAD (mindestens 1,5 dB) über 50 % für höchstens
     zwei Messungen in Folge, betroffene Blöcke über mindestens 3 MHz: Impuls. Je Tag ein Merkmal.
-  parameter: [breitband.factor_mad, breitband.min_fraction, breitband.min_width_mhz, breitband.impulse_max_measurements]
+  parameter: [breitband.start_khz, breitband.neighbors, breitband.factor_mad, breitband.min_swing_db, breitband.min_fraction,
+              breitband.min_width_mhz, breitband.impulse_max_measurements]
   liefert: [Zeitpunkt, Pegelanstieg in dB, Anteil und Breite der betroffenen Frequenzen, Neigung]
 beispiele:
   - station: 332
@@ -32,5 +33,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-20 07:10 UTC
     notiz: eine Messung, über den gesamten Messbereich angehoben (Kalibrierlauf mit den Testdaten 13.11.–03.12.2026)
-version: 3
-geaendert: 2026-12-05
+version: 4
+geaendert: 2026-12-27

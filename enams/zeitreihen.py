@@ -65,7 +65,7 @@ def mittel_db(werte: np.ndarray) -> np.ndarray:
 
 @dataclass
 class Bandreihe:
-    name: str                     # Bandname aus baender_khz oder „a–b MHz“
+    name: str                     # Bandname aus bands_khz oder „a–b MHz“
     lo_hz: float
     hi_hz: float
     zeiten: list[dt.datetime]

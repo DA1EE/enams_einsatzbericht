@@ -3,13 +3,14 @@ titel: Messbare Wirkung eines Eingriffs vor Ort
 art: eingriff
 schwere_default: info
 beschreibung: >-
-  Die Person am Standort hat ein Gerät ein- oder ausgeschaltet und das im Eingriffsprotokoll festgehalten
-  (Kleinbuchstabe a, b, c ... in den Diagrammen). Unmittelbar danach liegt der Rauschpegel eines Bandes höher oder
-  niedriger als unmittelbar davor, und zwar so deutlich, wie er sich ohne Eingriff nur selten ändert. Das ist ein Hinweis,
-  dass dieses Gerät zur Störung beiträgt. Ein einzelner Treffer kann Zufall sein, weil bei jedem Eingriff alle Bänder
-  geprüft werden. Ein starker Hinweis wird daraus erst, wenn sich die Änderung beim Zurückschalten umkehrt oder beim
-  Wiederholen bestätigt. Bleibt der Pegel gleich, trägt das Gerät in diesem Band höchstens wenig zum Rauschpegel bei. Das
-  Merkmal beschreibt eine eigene Schalthandlung und zählt deshalb nicht als Störer.
+  Die Person am Standort hat ein Gerät ein- oder ausgeschaltet und das im Eingriffsprotokoll festgehalten (in den
+  Diagrammen ein Kleinbuchstabe je Gerät, bei mehreren Eingriffen mit Nummer, z. B. a₁, a₂). Unmittelbar danach liegt der
+  Rauschpegel eines Bandes höher oder niedriger als unmittelbar davor, und zwar so deutlich, wie er sich ohne Eingriff
+  nur selten ändert. Das ist ein Hinweis, dass dieses Gerät zur Störung beiträgt. Ein einzelner Treffer kann Zufall sein,
+  weil bei jedem Eingriff alle Bänder geprüft werden. Ein starker Hinweis wird daraus erst, wenn sich die Änderung beim
+  Zurückschalten umkehrt oder beim Wiederholen bestätigt. Bleibt der Pegel gleich, trägt das Gerät in diesem Band
+  höchstens wenig zum Rauschpegel bei. Das Merkmal beschreibt eine eigene Schalthandlung und zählt deshalb nicht als
+  Störer.
 merkmale:
   - Rauschpegel des Bandes in den 30 Minuten nach dem Schaltzeitpunkt mindestens 1 dB höher oder niedriger als in den 30
     Minuten davor; ist die Uhrzeit unsicher, bleibt die Unsicherheit davor und danach ausgespart
@@ -40,8 +41,8 @@ erkennung:
     Pegel auch ohne ihn so stark ändert.
   parameter: [eingriffe.window_min, eingriffe.threshold_db, eingriffe.min_measurements,
               eingriffe.max_chance_single, eingriffe.max_chance_pair]
-  liefert: [Eingriff (Buchstabe), Schaltvorgang, Band, Differenz in dB, Pegel vorher und nachher, Anteil der Zeitpunkte ohne
-            Eingriff mit ebenso großer Änderung]
+  liefert: [Eingriff (Kleinbuchstabe mit Nummer), Schaltvorgang, Band, Differenz in dB, Pegel vorher und nachher,
+            Anteil der Zeitpunkte ohne Eingriff mit ebenso großer Änderung]
 beispiele: []
-version: 4
-geaendert: 2026-12-26
+version: 5
+geaendert: 2026-12-27
