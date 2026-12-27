@@ -36,7 +36,6 @@ ANBIETER_STANDARD = {
     "ollama": {"url": "http://127.0.0.1:11434", "timeout_s": 3600, "max_tokens": 4096, "think": None, "num_ctx": None},
 }
 ANBIETER = {"anthropic": "Anthropic, Cloud", "openai": "OpenAI, Cloud", "ollama": "lokal, Ollama"}
-_ALLGEMEIN = {"enabled", "default", "attempts", "access", "models"}   # Schlüssel des Abschnitts, die kein Modell beschreiben
 ZEICHEN_JE_TOKEN = 2.5                                 # vorsichtige Schätzung für JSON mit deutschem Text (num_ctx)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 METHODE = ("Das ENAMS-Gerät misst die elektrische Feldstärke von ca. 66 kHz bis 31 MHz als Spektrum: RMS-Werte mit einer "
@@ -167,21 +166,15 @@ def aktiv(cfg: dict) -> bool:
 
 
 def modelle(cfg: dict) -> dict[str, dict]:
-    """Die konfigurierten Modelle: Name -> Einstellungen (Einträge, die mit _ beginnen, sind Kommentare).
-    Alte, flache Form: ein Modell „standard“ aus den Schlüsseln des Abschnitts."""
+    """Die konfigurierten Modelle: Name -> Einstellungen (Einträge, die mit _ beginnen, sind Kommentare)."""
     sm = cfg.get("language_model") or {}
-    if isinstance(sm.get("model"), str) or isinstance(sm.get("provider"), str):
-        return {"standard": {k: v for k, v in sm.items() if k not in _ALLGEMEIN}}
     liste = {n: m for n, m in (sm.get("models") or {}).items() if not n.startswith("_") and isinstance(m, dict)}
     return liste or {STANDARD_AUSWAHL: {"provider": "anthropic"}}       # nichts konfiguriert: Claude mit Voreinstellungen
 
 
 def auswahl(cfg: dict, name: str | None = None) -> str:
     """Name des zu verwendenden Modells: Aufrufparameter, sonst language_model.default, sonst der Standard."""
-    sm = cfg.get("language_model") or {}
-    if isinstance(sm.get("model"), str) or isinstance(sm.get("provider"), str):
-        return name or "standard"
-    return name or sm.get("default") or STANDARD_AUSWAHL
+    return name or (cfg.get("language_model") or {}).get("default") or STANDARD_AUSWAHL
 
 
 def modell_liste(cfg: dict) -> str:
@@ -216,8 +209,6 @@ def parameter(cfg: dict, name: str | None = None) -> dict:
         raise KIFehler(f"Anbieter „{anbieter}“ des Modells „{gewaehlt}“ wird nicht unterstützt (möglich: "
                        f"{', '.join(ANBIETER)})", True)
     zugang = _gesetzt((sm.get("access") or {}).get(anbieter))
-    if anbieter == "anthropic" and sm.get("api_key"):          # alte Form: Schlüssel direkt im Abschnitt
-        zugang.setdefault("api_key", sm["api_key"])
     return {**allgemein, **ANBIETER_STANDARD[anbieter], **zugang, **_gesetzt(modell), "name": gewaehlt, "provider": anbieter}
 
 

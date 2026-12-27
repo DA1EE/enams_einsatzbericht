@@ -341,13 +341,6 @@ def analysiere_bereich(f: np.ndarray, v: np.ndarray, p: dict | None = None, beka
     return {"bekannt": bekannt, "unbekannt": unbekannt}
 
 
-def analysiere_spektrum(f: np.ndarray, v: np.ndarray, p: dict | None = None, bekannte: list[dict] = ()) -> dict:
-    """Ein Spektrum als ein einziges Suchfenster untersuchen: erst bekannte Raster abziehen, dann im Rest ein
-    unbekanntes Raster suchen. Rückgabe {"bekannt": [...], "unbekannt": Treffer oder None}."""
-    e = analysiere_bereich(f, v, p, bekannte)
-    return {"bekannt": e["bekannt"], "unbekannt": e["unbekannt"][0] if e["unbekannt"] else None}
-
-
 def tagestreffer(sp, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.datetime, dict]]:
     """Alle Treffer eines Spektrensatzes (z. B. eines Tages über den ganzen Messbereich), je Messung und Suchfenster:
     (Schlüssel, Zeit, Kennzahlen) mit Schlüssel "bekannt:<Name>" oder "unbekannt"."""
@@ -400,12 +393,7 @@ def _treffer_je_zip(zips: list[str], p: dict, bekannte: list[dict]) -> list[list
 
 def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.datetime, dict]]:
     """Treffer aus den Tagesdateien des Kontexts (ganzer Messbereich, parallel je Tag, mit Zwischenspeicher je
-    Tagesdatei) oder, ohne Tagesdateien, aus seinen Spektren. Das Ergebnis bleibt am Kontext, weil pruefe für zwei
-    Kategorien aufgerufen wird."""
-    schluessel = (tuple(sorted(p.items(), key=str)), str(bekannte))
-    gemerkt = getattr(k, "raster_treffer", None)
-    if gemerkt and gemerkt[0] == schluessel:
-        return gemerkt[1]
+    Tagesdatei) oder, ohne Tagesdateien, aus seinen Spektren."""
     zips = [str(z) for _, z in sorted((getattr(k, "tageszips", None) or {}).items())]
     if zips:
         from pathlib import Path
@@ -428,12 +416,8 @@ def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.dateti
             if z in dateien:
                 zs.speichere(dateien[z], _speicher_inhalt(neu))
         gesperrt = getattr(k, "gesperrt", None) or set()            # eigener Funkbetrieb: Tagesdateien sind nicht maskiert
-        treffer = [x for z in zips for x in teile[z] if x[1] not in gesperrt]
-        k.raster_treffer = (schluessel, treffer)
-        return treffer
-    treffer = [x for sp in k.spektren for x in tagestreffer(sp, p, bekannte)]
-    k.raster_treffer = (schluessel, treffer)
-    return treffer
+        return [x for z in zips for x in teile[z] if x[1] not in gesperrt]
+    return [x for sp in k.spektren for x in tagestreffer(sp, p, bekannte)]
 
 
 def _teiler(a: float, ref: float, max_teiler: int) -> tuple[int, float] | None:
@@ -670,7 +654,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.7", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.7.8", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"), STANDARD)
 def pruefe(k, p):
     bekannte = list(fl.aus_konfig(k.cfg).kanalraster)

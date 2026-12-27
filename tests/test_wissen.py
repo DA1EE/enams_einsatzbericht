@@ -1,5 +1,5 @@
 """Wissensdatenbank: Katalog, Zuordnung zu den Helfern, Vorkommen und Historie."""
-import datetime as dt
+import datetime as dt, json
 import pandas as pd
 import pytest
 from conftest import WURZEL, KW48
@@ -41,7 +41,7 @@ def test_katalog_und_helfer_muessen_zusammenpassen(katalog):
 def test_kw48_mit_kategorien_und_historie(katalog, kw48_dcf_fenster, cfg, tmp_path):
     from enams.dcf77 import kennzahlen
     from enams.erkenner import Kontext, erkenne
-    from enams.wissen import oeffne, speichere, historie, bewerte, ki_kontext
+    from enams.wissen import oeffne, speichere, historie, bewerte, ki_eintraege
     zeilen = []
     for sp in kw48_dcf_fenster.values():
         k = kennzahlen(sp)
@@ -63,5 +63,5 @@ def test_kw48_mit_kategorien_und_historie(katalog, kw48_dcf_fenster, cfg, tmp_pa
     assert historie(conn, "GERAETEFEHLER_PEGELEINBRUCH")["bestaetigt"] == 1
     assert all(x.helfer and x.helfer_version for x in f)                                    # jedes Merkmal nennt seinen Helfer
     assert conn.execute("SELECT DISTINCT helfer_version FROM vorkommen").fetchall()[0][0] == "0.1.1"
-    text = ki_kontext(katalog, f, conn, 332)
+    text = json.dumps(ki_eintraege(katalog, f, conn, 332), ensure_ascii=False)
     assert "Antenne" in text and "historie_station" in text and "019aeb2c" not in text

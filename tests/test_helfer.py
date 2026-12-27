@@ -94,7 +94,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].von_mhz == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.7"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.7.8"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 
@@ -164,11 +164,11 @@ def _breiter_kamm(abstand_hz, seed, hoehe_db=4.0, breite_hz=3.5e3):
 def test_raster_breite_flache_linien():
     """Breite Linien knapp über dem Boden findet erst der geglättete Durchlauf (Version 0.3.0)."""
     from enams.helfer import raster
-    from enams.helfer.raster import analysiere_spektrum, STANDARD
+    from enams.helfer.raster import analysiere_bereich, STANDARD
     from enams.modell import Spektren
     from enams.erkenner import Kontext
     f, v = _breiter_kamm(15.97e3, 0)
-    assert analysiere_spektrum(f, v, {**STANDARD, "smoothing_khz": 0})["unbekannt"] is None        # ohne Glättung: nichts
+    assert analysiere_bereich(f, v, {**STANDARD, "smoothing_khz": 0}, [])["unbekannt"] == []        # ohne Glättung: nichts
     t0 = dt.datetime(2026, 11, 29, 11, 0, tzinfo=UTC)
     spalten = [_breiter_kamm(15.97e3, s)[1] for s in range(4)]
     sp = Spektren(332, "RMS", f, [t0 + dt.timedelta(minutes=10 * i) for i in range(4)], np.column_stack(spalten), 305.173, "test")
@@ -195,16 +195,16 @@ def test_raster_160m_breiter_kamm(tageszip):
 @pytest.mark.testdaten
 def test_raster_mittelwelle_9khz(tageszip):
     """Echte Daten: europäisches Mittelwellen-Kanalraster nachts 9,000 kHz, mittags kaum Sender."""
-    from enams.helfer.raster import analysiere_spektrum, spitzen, raster_suche, STANDARD
+    from enams.helfer.raster import analysiere_bereich, spitzen, raster_suche, STANDARD
     sp = tageszip("2026-11-30", "RMS", [(0.45e6, 1.75e6)])
     nacht = sp.werte_dbuvm[:, sp.zeiten_utc.index(dt.datetime(2026, 11, 30, 0, 0, tzinfo=UTC))]
     roh = raster_suche(*spitzen(sp.frequenzen_hz, nacht, STANDARD), STANDARD)         # ohne Vorwissen gesucht
     assert roh["abstand_khz"] == pytest.approx(9.0, abs=0.005) and abs(roh["versatz_khz"]) < 0.1 and roh["zaehne"] >= 60
     bekannte = [{"name": "Rundfunk Mittelwelle", "spacing_khz": 9.0, "offset_khz": 0.0, "from_khz": 522, "to_khz": 1611}]
-    e = analysiere_spektrum(sp.frequenzen_hz, nacht, None, bekannte)
-    assert e["bekannt"][0][0]["name"] == "Rundfunk Mittelwelle" and e["unbekannt"] is None
+    e = analysiere_bereich(sp.frequenzen_hz, nacht, STANDARD, bekannte)
+    assert e["bekannt"][0][0]["name"] == "Rundfunk Mittelwelle" and e["unbekannt"] == []
     mittag = sp.werte_dbuvm[:, sp.zeiten_utc.index(dt.datetime(2026, 11, 30, 12, 0, tzinfo=UTC))]
-    assert analysiere_spektrum(sp.frequenzen_hz, mittag, None, bekannte)["bekannt"] == []
+    assert analysiere_bereich(sp.frequenzen_hz, mittag, STANDARD, bekannte)["bekannt"] == []
 
 
 # --- Helfer aenderung -------------------------------------------------------------------------------------------

@@ -107,7 +107,7 @@ def test_abruf_geraetedaten_nur_im_einsatz(cfg, monkeypatch):
 
 @pytest.mark.testdaten
 def test_geraetedaten_aus_dump(dump_zeilen):
-    from enams.quellen.sqldump import lese_tabelle
+    from sqldump import lese_tabelle
     from enams.quellen.datenbank import dekodiere_geraetedaten, kalibrierdatum
     from enams.geraetedaten import zusammenfassen
     zeilen = [dekodiere_geraetedaten(z) for z in dump_zeilen]

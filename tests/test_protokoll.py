@@ -209,23 +209,6 @@ def test_import_app_json_fehler(tmp_path, kopf, eintrag, meldung):
     assert conn.execute("SELECT COUNT(*) FROM eingriffe").fetchone()[0] == 0
 
 
-def test_alte_ablage_bekommt_uid_spalte(tmp_path):
-    """Protokoll aus der Zeit vor dem JSON-Import (ohne Spalte uid): wird beim Öffnen ergänzt, Einträge bleiben."""
-    import sqlite3
-    from enams.protokoll import oeffne, fuer_zeitraum
-    pfad = tmp_path / "alt.sqlite"
-    alt = sqlite3.connect(pfad)
-    alt.executescript("""CREATE TABLE eingriffe (id INTEGER PRIMARY KEY, station INTEGER NOT NULL, beginn_utc TEXT NOT NULL,
-        ende_utc TEXT, art TEXT NOT NULL, geraet TEXT NOT NULL, ort TEXT, person TEXT, notiz TEXT, quelle TEXT NOT NULL,
-        erfasst_utc TEXT NOT NULL, geaendert_utc TEXT, geloescht INTEGER NOT NULL DEFAULT 0);
-        INSERT INTO eingriffe (station, beginn_utc, art, geraet, quelle, erfasst_utc)
-        VALUES (332, '2026-11-23T18:00:00Z', 'ausgeschaltet', 'Wallbox', 'web', '2026-11-23T18:05:00Z');""")
-    alt.commit(); alt.close()
-    conn = oeffne(pfad)
-    e, = fuer_zeitraum(conn, 332, dt.datetime(2026, 11, 23, tzinfo=UTC), dt.datetime(2026, 11, 24, tzinfo=UTC))
-    assert e.geraet == "Wallbox" and e.uid is None
-
-
 def test_kommandozeile_import_und_liste(tmp_path, capsys):
     from enams.protokoll import main
     datei = _schreibe(tmp_path, _app_export([_app_eintrag(_u(1), "2026-12-06T15:07:00Z", "on", "Ecoflow Delta 3", "angesteckt")]))

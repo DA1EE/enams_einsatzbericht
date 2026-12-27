@@ -40,15 +40,6 @@ def test_kalibrierung_db_gleich_csv(db_messungen, tageszip, cfg, art, schluessel
     assert kalibrier_gegenprobe(a, b, dt.date(2026, 11, 30), cfg) == []
 
 
-def test_kalibrierdatensatz():
-    from enams.quellen.sqldump import lese_tabelle
-    from enams.quellen.datenbank import dekodiere_kalibrierung
-    k = dekodiere_kalibrierung(lese_tabelle(str(TESTDATEN / "alignment.sql"), "alignmentdata")[0])
-    assert k["station"] == 332 and k["kalibrierdatum_utc"] == dt.datetime(2026, 7, 6, 11, 40)
-    assert k["band_trennung_hz"] == 7.5e6
-    assert len(k["CAL_1"]) == 31616 and len(k["CAL_2"]) == 86124
-
-
 def test_geraetebuch():
     from enams.quellen.geraetebuch import finde_geraetebuch, lese_geraetebuch, einsatz_fuer, umfeld, umfeld_wert
     pfad = finde_geraetebuch(TESTDATEN)

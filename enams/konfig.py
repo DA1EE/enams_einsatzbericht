@@ -11,7 +11,7 @@ config.default.json zeigt dieselben Werte vollständig, tests/test_konfig.py ver
 (z. B. findings, dcf77, report) stehen nur in config.default.json. Frequenzen bekannter Sender: enams/frequenzliste.py.
 """
 from __future__ import annotations
-import copy, json, os, stat
+import copy, json, os, stat, sys
 from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parents[1]
@@ -25,7 +25,7 @@ LOKAL_VORLAGE = {
     "database": {"access": {"host": "", "port": 3306, "user": "", "password": ""}},
     "language_model": {"access": {"anthropic": {"api_key": ""}, "openai": {"api_key": ""}}},
 }
-# Schlüsselnamen, die in der Default-Datei leer bleiben müssen (auch die alten deutschen)
+# Schlüsselnamen, die in der Default-Datei leer bleiben müssen und nie in Bericht oder Protokoll gelangen (auch die früheren deutschen)
 GEHEIM = {"passwort", "password", "api_schluessel", "api_key", "token", "secret"}
 # Umgebungsvariablen haben Vorrang: Variable -> Pfad in der Konfiguration. Zu jeder gibt es <VARIABLE>_FILE mit dem Pfad
 # einer Datei, die den Wert enthält (Docker-Secrets unter /run/secrets): Der Schlüssel bleibt dann in einer Datei auf
@@ -68,112 +68,29 @@ def lege_lokal_an(pfad: Path = LOKAL_PFAD) -> bool:
     return True
 
 
-# Umbenannte Schlüssel: alter Name -> neuer Name; lokale Dateien mit alten Namen bleiben gültig.
-# Alle Schlüssel sind englisch; die Abschnitte der Analyse-Helfer heißen wie der Helfer (z. B. tagesgang).
-# Der Abschnitt findings hieß von 0.2.0 an merkmale und heißt jetzt wieder findings.
-UMBENANNT = {
-    # Abschnitte
-    "standort_default": "default_location", "datenbank": "database", "sprachmodell": "language_model",
-    "bericht": "report", "wetter": "weather", "wissen": "knowledge", "protokoll": "intervention_log",
-    "merkmale": "findings", "stoerbilder": "interference_patterns", "rundfunk_khz": "broadcast_khz",
-    "baender_khz": "bands_khz",
-    # Schlüssel
-    "_hinweis": "_note", "_ausgeschlossen": "_excluded", "ab_khz": "start_khz", "abstand_khz": "spacing_khz",
-    "aktiv": "enabled", "anbieter": "provider", "auswahl": "default", "baender": "bands",
-    "bandbreiten_schwelle_db": "bandwidth_threshold_db", "bekannte": "known", "bekannte_khz": "known_khz",
-    "benutzer": "user", "bis_khz": "to_khz", "boden_khz": "floor_khz",
-    "daemmerung_toleranz_min": "twilight_tolerance_min", "denken": "think",
-    "ereignis_min_messungen": "event_min_measurements", "erwartung_dbuvm": "expected_dbuvm", "faktor": "factor",
-    "faktor_mad": "factor_mad", "fenster": "window", "fenster_bloecke": "window_blocks", "fenster_min": "window_min",
-    "frequenz_ueberdeckung_min": "frequency_overlap_min", "geraetefehler_abfall_db": "device_fault_drop_db",
-    "glatt_khz": "smoothing_khz", "gleichlauf_db": "sync_db", "gleichlauf_schritte": "sync_steps",
-    "hochpass_h": "highpass_h", "impuls_max_messungen": "impulse_max_measurements",
-    "kalibrier_toleranz_db": "calibration_tolerance_db", "kamm_min_linien": "comb_min_lines", "kante_db": "edge_db",
-    "katalog": "catalog", "korrelation_min": "correlation_min", "land": "country", "max_abstand_km": "max_distance_km",
-    "max_anteil": "max_fraction", "max_breite_bins": "max_width_bins", "max_dauer_h": "max_duration_h",
-    "max_je_band": "max_per_band", "max_spruenge": "max_jumps", "max_tiefe": "max_depth",
-    "min_anteil": "min_fraction", "min_anteil_gueltig": "min_fraction_valid", "min_anteil_tage": "min_fraction_days",
-    "min_breite_mhz": "min_width_mhz", "min_dauer_min": "min_duration_min", "min_gleichlauf": "min_sync",
-    "min_hub_db": "min_swing_db", "min_kohaerenz": "min_coherence", "min_messungen": "min_measurements",
-    "min_paare": "min_pairs", "min_periode_r": "min_period_r", "min_r_einstrahlung": "min_r_irradiance",
-    "min_r_sonne": "min_r_sun", "min_regenstunden": "min_rain_hours", "min_rueckkehr_stunden": "min_return_hours",
-    "min_steilheit": "min_steepness", "min_stunden": "min_hours", "min_tage": "min_days",
-    "min_werktage": "min_workdays", "min_wochenenden": "min_weekends",
-    "min_zaehne": "min_teeth", "modell": "model", "modelle": "models", "nachbarn": "neighbors",
-    "nachlauf_min": "trailing_min", "neigung_min_niveau_db": "slope_min_level_db",
-    "neigung_schwelle_db": "slope_threshold_db", "notch_umgebung_khz": "notch_neighborhood_khz",
-    "offen_boden_quantil": "open_floor_quantile", "ref_toleranz_db": "ref_tolerance_db",
-    "referenz_bandbreite": "reference_bandwidth", "regen_schwelle_db": "rain_threshold_db",
-    "rohdaten_zip_automatisch": "raw_data_zip_automatic", "rohdaten_zip_manuell": "raw_data_zip_manual",
-    "rueckkehr_anteil": "return_fraction", "rueckkehr_db": "return_db", "schwelle_breit_db": "threshold_wide_db",
-    "schwelle_db": "threshold_db", "sender_aus_toleranz_db": "transmitter_off_tolerance_db",
-    "spektren_bandbreite": "spectra_bandwidth", "spektren_zeitpunkte_utc": "spectra_times_utc",
-    "standort": "location", "stunden": "hours", "systematisch_min_tage": "systematic_min_days",
-    "tabelle_kalibrierung": "table_calibration", "tabelle_messungen": "table_measurements",
-    "toleranz_abstand": "tolerance_spacing", "toleranz_db": "tolerance_db",
-    "toleranz_schritte": "tolerance_steps", "uebersicht_block_khz": "overview_block_khz", "versatz_khz": "offset_khz",
-    "versuche": "attempts", "von_khz": "from_khz", "wiederkehr": "recurrence", "zeitzone": "timezone",
-    "zeitzone_erfassung": "entry_timezone", "zugang": "access",
-    "zusammenfassen_max_abstand_min": "merge_max_gap_min",
-    "api_schluessel": "api_key", "passwort": "password",   # nur Schlüsselnamen; geheimnis-pruefung: ignorieren
-    # nur in den Voreinstellungen der Helfer (STANDARD), in der Konfiguration überschreibbar
-    "max_ordnung": "max_order", "bekannte_toleranz_khz": "known_tolerance_khz", "periode_min_khz": "period_min_khz",
-    "periode_max_khz": "period_max_khz",
-}
-# Unter diesen Pfaden stehen frei gewählte Namen (Bänder, Modelle, Anbieter): sie bleiben, wie sie sind.
-FREIE_NAMEN = {"bands_khz", "ft8_khz", "language_model.models", "language_model.access", "language_model.models._excluded"}
+# Names below these paths are chosen freely (models, bands) or belong to a provider: not compared with the default file
+FREIE_NAMEN = {"bands_khz", "ft8_khz", "language_model.models", "language_model.access"}
 
 
-def _umbenennen(d: dict, alt: list[str], pfad: str = "", alter_pfad: str = "") -> dict:
-    """Schlüssel mit altem Namen rekursiv umbenennen (pfad: neuer Pfad von d); alte Pfade in alt sammeln."""
-    out: dict = {}
-    for k, v in d.items():
-        neu = k if pfad in FREIE_NAMEN and not k.startswith("_") else UMBENANNT.get(k, k)
-        bisher = f"{alter_pfad}.{k}" if alter_pfad else k
-        if neu != k:
-            alt.append(bisher)
-        unter = f"{pfad}.{neu}" if pfad else neu
-        if isinstance(v, dict):
-            v = _umbenennen(v, alt, unter, bisher)
-        elif isinstance(v, list):
-            v = [_umbenennen(x, alt, unter, bisher) if isinstance(x, dict) else x for x in v]
-        out[neu] = {**v, **out[neu]} if isinstance(out.get(neu), dict) and isinstance(v, dict) else v
+def unbekannte_schluessel(lokal: dict, default: dict, pfad: str = "") -> list[str]:
+    """Paths in a local configuration that the default file does not have, e.g. misspelt or outdated names; they have no effect.
+    Names starting with _ are comments."""
+    out = []
+    for k, v in lokal.items():
+        if k.startswith("_"):
+            continue
+        hier = f"{pfad}.{k}" if pfad else k
+        if k not in default:
+            out.append(hier)
+        elif isinstance(v, dict) and isinstance(default[k], dict) and hier not in FREIE_NAMEN:
+            out += unbekannte_schluessel(v, default[k], hier)
     return out
-
-
-# Settings that moved to the frequency list. A value in a local file has no effect any more, so loading says so.
-IN_DER_FREQUENZLISTE = (("raster", "known"), ("linien", "known_khz"), ("broadcast_khz",))
-
-
-def _in_die_frequenzliste(lokal: dict) -> None:
-    """Removes the settings of IN_DER_FREQUENZLISTE from a local configuration, with a note."""
-    funde = []
-    for *abschnitte, name in IN_DER_FREQUENZLISTE:
-        d = lokal
-        for a in abschnitte:
-            d = d.get(a) or {}
-        if name in d:
-            del d[name]
-            funde.append(".".join([*abschnitte, name]))
-    if funde:
-        print(f"Hinweis: {', '.join(funde)} in der lokalen Konfiguration ohne Wirkung. Rundfunkbänder und bekannte Sender stehen "
-              "jetzt in der Frequenzliste; eine eigene Liste nennt knowledge.frequency_list.")
 
 
 def abschnitt(cfg: dict | None, name: str, standard: dict, **ueberschrieben) -> dict:
     """Parameters of one section: standard <- section of the configuration <- keyword arguments. Keys of the section that
     standard does not have are left out."""
     return {**standard, **{k: v for k, v in ((cfg or {}).get(name) or {}).items() if k in standard}, **ueberschrieben}
-
-
-def _alte_schluessel(lokal: dict) -> dict:
-    """Schlüssel mit altem (deutschem) Namen aus einer lokalen Konfiguration unter dem neuen Namen übernehmen."""
-    alt: list[str] = []
-    lokal = _umbenennen(lokal, alt)
-    if alt:
-        print(f"Hinweis: Die lokale Konfiguration verwendet alte Schlüsselnamen ({', '.join(alt[:5])}"
-              f"{', …' if len(alt) > 5 else ''}); sie gelten weiter, heißen jetzt aber englisch – bitte umbenennen.")
-    return lokal
 
 
 def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD, umgebung: bool = True) -> dict:
@@ -186,8 +103,10 @@ def lade(default_pfad: Path = DEFAULT_PFAD, lokal_pfad: Path | None = LOKAL_PFAD
         if lege_lokal_an(lokal_pfad):
             print(f"Lokale Konfiguration angelegt: {lokal_pfad} – bitte Zugangsdaten eintragen.")
         with open(lokal_pfad, encoding="utf-8") as fh:
-            lokal = _alte_schluessel(json.load(fh))
-        _in_die_frequenzliste(lokal)
+            lokal = json.load(fh)
+        if unbekannt := unbekannte_schluessel(lokal, cfg):
+            print(f"Hinweis: unbekannte Schlüssel in {lokal_pfad.name}, ohne Wirkung: {', '.join(unbekannt)}. Alle Namen stehen "
+                  "in config.default.json, bekannte Sender in der Frequenzliste (knowledge.frequency_list).", file=sys.stderr)
         cfg = _zusammenfuehren(cfg, lokal)
     if umgebung:
         for var, pfad in UMGEBUNG.items():

@@ -357,9 +357,7 @@ def argumente(p: dict, cfg: dict | None = None, wurzeln: list[Path] | None = Non
         a += ["--bands", *baender]
     if p.get("bildformat") == "png":
         a.append("--image-format=png")
-    if p.get("nur_html"):                                 # Feld der Seite bis 0.31.0
-        a.append("--html-only")
-    elif (ausgabeformat := _text(p, "ausgabeformat")) and ausgabeformat != "pdf":
+    if (ausgabeformat := _text(p, "ausgabeformat")) and ausgabeformat != "pdf":
         if ausgabeformat not in ("html", "both"):
             raise Eingabefehler(f"Unbekanntes Ausgabeformat „{ausgabeformat}“ (pdf, html oder both).")
         a.append(f"--output-format={ausgabeformat}")
@@ -701,8 +699,6 @@ class Handler(BaseHTTPRequestHandler):
                 for d in stand["dateien"]:
                     d["url"] = datei_url(d["pfad"])
                 return self._json(stand)
-            if url.path == "/datei":
-                return self._datei(Path(q.get("pfad", "")))
             if url.path.startswith("/datei/"):                  # Pfadform: relative Links Bericht <-> Anhang
                 return self._datei(Path(unquote(url.path[len("/datei"):])))
             return self._fehler("Nicht gefunden", 404)

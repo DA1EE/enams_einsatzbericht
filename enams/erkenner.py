@@ -29,7 +29,6 @@ class Kontext(Messzeitraum):
     gewitter: object | None = None                       # Gewitter in der Umgebung (quellen.gewitter.Gewitter) oder None
     ausfall: dict[str, str] = field(default_factory=dict)             # wetter, gewitter -> Grund, warum die Angaben fehlen
     tageszips: dict = field(default_factory=dict)        # Tag -> Tagesdatei; Helfer raster liest daraus den ganzen Messbereich
-    raster_treffer: object | None = None                 # vom Helfer raster gemerkte Einzeltreffer (Parameter, Treffer)
     raster_kaemme: list | None = None                    # gefundene Kämme mit ihren Linien (raster.kaemme)
     # Messzeitpunkte der Tagesdateien, die nicht ausgewertet werden: eigener Funkbetrieb (in den Daten maskiert) und Zeit
     # außerhalb des Einsatzes (in den Daten nicht enthalten)

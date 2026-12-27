@@ -17,8 +17,8 @@
   Format enams-interventions/1 oder Gesamtexport enams-full/1, Schnittstellenspezifikation Anhang G); Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
 """
 from __future__ import annotations
-import argparse, csv, datetime as dt, io, json, sqlite3, sys
-from dataclasses import dataclass, asdict
+import argparse, csv, datetime as dt, json, sqlite3, sys
+from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from .konfig import abschnitt
@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS eingriffe_historie (
   person TEXT, aktion TEXT NOT NULL, vorher TEXT
 );
 CREATE INDEX IF NOT EXISTS eingriffe_zeit ON eingriffe (station, beginn_utc);
+CREATE UNIQUE INDEX IF NOT EXISTS eingriffe_uid ON eingriffe (uid);
 """
 
 
@@ -103,13 +104,6 @@ def oeffne(pfad: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(pfad)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    spalten = {r["name"] for r in conn.execute("PRAGMA table_info(eingriffe)")}
-    if "uid" not in spalten:                                                                # Ablage vor dem JSON-Import
-        conn.execute("ALTER TABLE eingriffe ADD COLUMN uid TEXT")
-    if "funkbetrieb" not in spalten:                                                        # Ablage vor Version 0.29.0
-        conn.execute("ALTER TABLE eingriffe ADD COLUMN funkbetrieb INTEGER NOT NULL DEFAULT 0")
-        conn.execute("ALTER TABLE eingriffe ADD COLUMN unsicherheit_min INTEGER")
-    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS eingriffe_uid ON eingriffe (uid)")
     conn.commit()
     return conn
 
@@ -334,13 +328,6 @@ def protokollstand(conn: sqlite3.Connection, station: int) -> str | None:
 
 
 # ---------- Vorlage und Import (Papier oder Tabelle während des Einsatzes) ----------
-
-def vorlage_csv() -> str:
-    """Leere Vorlage zum Ausfüllen am Standort (Semikolon, Ortszeit, Excel/LibreOffice-tauglich)."""
-    puffer = io.StringIO()
-    csv.writer(puffer, delimiter=";").writerow(VORLAGE_SPALTEN)
-    return puffer.getvalue()
-
 
 def importiere_csv(conn: sqlite3.Connection, pfad: str | Path, station: int, zeitzone: str = "Europe/Berlin",
                    quelle: str = "import") -> list[int]:

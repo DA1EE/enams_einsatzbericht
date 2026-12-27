@@ -151,7 +151,7 @@ def tageszip():
 @pytest.fixture(scope="session")
 def dump_zeilen():
     """Zeilen des Datenbankauszugs aligned_2026-11-30.sql, einmal je Testlauf gelesen."""
-    from enams.quellen.sqldump import lese_tabelle
+    from sqldump import lese_tabelle
     return lese_tabelle(str(TESTDATEN / "aligned_2026-11-30.sql"), "aligneddata")
 
 

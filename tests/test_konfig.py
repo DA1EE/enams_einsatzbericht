@@ -116,15 +116,26 @@ def test_abschnitt_mischt_standard_konfiguration_und_aufruf():
     assert abschnitt(None, "x", standard) == abschnitt({"x": None}, "x", standard) == standard == {"a": 1, "b": 2, "c": 3}
 
 
-def test_frequenzen_in_der_lokalen_datei_ohne_wirkung(tmp_path, capsys):
-    """They moved to the frequency list; a local value must not vanish without a word, neither under its old German name."""
+def test_unbekannte_schluessel_werden_gemeldet(tmp_path, capsys):
+    """Outdated or misspelt names have no effect, but not without a word; values are never printed."""
     from enams.konfig import lade
-    (lokal := tmp_path / "l.json").write_text(json.dumps({"rundfunk_khz": [[1, 2]], "raster": {"known": [], "min_teeth": 9},
-                                                          "linien": {"known_khz": [77.5]}}), encoding="utf-8")
+    (lokal := tmp_path / "l.json").write_text(json.dumps({
+        "_note": "x", "datenbank": {"zugang": {"passwort": "geheim"}},                     # geheimnis-pruefung: ignorieren
+        "broadcast_khz": [[1, 2]], "raster": {"known": [], "min_teeth": 9, "_note": "y"},
+        "language_model": {"default": "lokal", "modell": "x", "access": {"ollama": {"url": "http://x:1", "eigenes": 1}},
+                           "models": {"lokal": {"provider": "ollama", "num_ctx": 8192}}}}), encoding="utf-8")
     cfg = lade(WURZEL / "config.default.json", lokal, umgebung=False)
-    assert "broadcast_khz" not in cfg and "known" not in cfg["raster"] and "known_khz" not in cfg["linien"]
-    assert cfg["raster"]["min_teeth"] == 9
-    assert "raster.known, linien.known_khz, broadcast_khz in der lokalen Konfiguration ohne Wirkung" in capsys.readouterr().out
+    aus = capsys.readouterr()
+    assert "in l.json, ohne Wirkung: datenbank, broadcast_khz, raster.known, language_model.modell. " in aus.err
+    assert aus.out == "" and "geheim" not in aus.err                        # stdout carries the JSON of the helpers
+    assert cfg["raster"]["min_teeth"] == 9 and cfg["language_model"]["models"]["lokal"]["num_ctx"] == 8192
+
+
+def test_lokale_datei_ohne_unbekannte_schluessel_bleibt_still(tmp_path, capsys):
+    from enams.konfig import LOKAL_VORLAGE, lade
+    (lokal := tmp_path / "l.json").write_text(json.dumps(LOKAL_VORLAGE), encoding="utf-8")
+    lade(WURZEL / "config.default.json", lokal, umgebung=False)
+    assert capsys.readouterr() == ("", "")
 
 
 def test_modell_mit_eigener_url(tmp_path):
@@ -140,28 +151,3 @@ def test_modell_mit_eigener_url(tmp_path):
 def test_gitignore_schuetzt_lokale_datei():
     zeilen = (WURZEL / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "config.local.json" in zeilen and "testdaten/" in zeilen
-
-
-def test_alte_deutsche_schluessel_werden_uebernommen(tmp_path, capsys):
-    from enams.konfig import lade
-    lokal = tmp_path / "config.local.json"
-    lokal.write_text(json.dumps({
-        "merkmale": {"systematisch_min_tage": 5},
-        "datenbank": {"zugang": {"benutzer": "enams", "passwort": "geheim"}},  # geheimnis-pruefung: ignorieren
-        "sprachmodell": {"auswahl": "lokal", "zugang": {"ollama": {"url": "http://x:1"}},
-                         "modelle": {"lokal": {"anbieter": "ollama", "modell": "qwen", "denken": False},
-                                     "_ausgeschlossen": {"phi:latest": "zu klein"}}},
-        "raster": {"sources": [{"name": "Netzteil", "abstand_khz": 9.0, "versatz_khz": 0.5}]},
-        "baender_khz": {"80 m": [3500.0, 3800.0]},
-    }), encoding="utf-8")
-    cfg = lade(WURZEL / "config.default.json", lokal, umgebung=False)
-    assert cfg["findings"]["systematic_min_days"] == 5 and "merkmale" not in cfg
-    assert cfg["findings"]["calibration_tolerance_db"] is not None                # übrige Werte aus dem Default
-    assert cfg["database"]["access"]["user"] == "enams" and cfg["database"]["access"]["password"] == "geheim"
-    lm = cfg["language_model"]
-    assert lm["default"] == "lokal" and lm["access"]["ollama"]["url"] == "http://x:1"
-    assert lm["models"]["lokal"] == {"provider": "ollama", "model": "qwen", "think": False}
-    assert lm["models"]["_excluded"] == {"phi:latest": "zu klein"}
-    assert cfg["raster"]["sources"] == [{"name": "Netzteil", "spacing_khz": 9.0, "offset_khz": 0.5}]
-    assert cfg["bands_khz"]["80 m"] == [3500.0, 3800.0] and "baender_khz" not in cfg
-    assert "alte Schlüsselnamen" in capsys.readouterr().out

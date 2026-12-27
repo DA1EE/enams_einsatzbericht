@@ -1,5 +1,5 @@
 """Liest Tabellen aus einer mysqldump-Datei (mit --hex-blob) ohne Datenbankverbindung.
-Nutzen: Offline-Import und Testdaten (gleiches Zeilenformat wie eine Datenbankabfrage)."""
+Nur für die Testdaten (gleiches Zeilenformat wie eine Datenbankabfrage)."""
 from __future__ import annotations
 import re
 

@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import yaml
 from .helfer import je_kategorie
-from .merkmale import frequenzbereiche
 
 # eingriff: effect of an own switching operation, neither an interferer nor a finding of the plausibility check
 ARTEN = {"datenqualitaet", "geraet", "referenz", "konfiguration", "stoerer", "nutzsignal", "eingriff"}
@@ -114,42 +113,10 @@ CREATE TABLE IF NOT EXISTS vorkommen (
 );
 CREATE INDEX IF NOT EXISTS vorkommen_kat ON vorkommen (kategorie, station);
 """
-# Columns of a table without the frequency key (databases before program version 0.32.1), in this order
-_SPALTEN_ALT = ("id", "kategorie", "station", "bericht_id", "start_utc", "ende_utc", "schwere", "text", "helfer",
-                "helfer_version", "kennzahlen", "bewertung", "notiz", "erfasst_utc", "bewertet_utc", "abweichungen")
-
-
 def frequenz_schluessel(bereiche: list[tuple[float, float]] | None) -> str:
     """Part of the occurrence key: frequency ranges (MHz) rounded to 100 Hz, e.g. '1.8574-1.8614'; '' without frequency.
     Findings of the same category at the same time but on different frequencies (e.g. several carriers) stay apart."""
     return ";".join(f"{a:.4f}-{b:.4f}" for a, b in sorted(bereiche or []))
-
-
-def _frequenz_nachruesten(conn: sqlite3.Connection) -> None:
-    """Rebuild a table without the frequency key: SQLite cannot change a UNIQUE constraint in place.
-    The key is filled from the stored key figures; ratings and notes are kept."""
-    conn.commit()
-    alt = [dict(r) for r in conn.execute("SELECT * FROM vorkommen")]
-    spalten = ", ".join(_SPALTEN_ALT + ("frequenz",))
-    conn.execute("BEGIN")                       # one transaction: an interrupted rebuild leaves the old table intact
-    try:
-        conn.execute("ALTER TABLE vorkommen RENAME TO vorkommen_alt")
-        conn.execute("DROP INDEX IF EXISTS vorkommen_kat")
-        for anweisung in SCHEMA.split(";"):
-            if anweisung.strip():
-                conn.execute(anweisung)
-        for r in alt:
-            try:
-                kz = json.loads(r.get("kennzahlen") or "{}")
-            except json.JSONDecodeError:
-                kz = {}
-            conn.execute(f"INSERT INTO vorkommen ({spalten}) VALUES ({', '.join('?' * (len(_SPALTEN_ALT) + 1))})",
-                         tuple(r.get(s) for s in _SPALTEN_ALT) + (frequenz_schluessel(frequenzbereiche(kz)),))
-        conn.execute("DROP TABLE vorkommen_alt")
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
 
 
 def oeffne(pfad: str | Path) -> sqlite3.Connection:
@@ -157,12 +124,6 @@ def oeffne(pfad: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(pfad)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    vorhanden = {r[1] for r in conn.execute("PRAGMA table_info(vorkommen)")}
-    for spalte in ("helfer", "helfer_version", "kennzahlen", "bewertet_utc", "abweichungen"):   # ältere nachrüsten
-        if spalte not in vorhanden:
-            conn.execute(f"ALTER TABLE vorkommen ADD COLUMN {spalte} TEXT")
-    if "frequenz" not in vorhanden:
-        _frequenz_nachruesten(conn)
     return conn
 
 
@@ -217,13 +178,8 @@ def historie(conn: sqlite3.Connection, kategorie: str, station: int | None = Non
     return {k: (v or 0) if k not in ("erstes", "letztes") else v for k, v in r.items()}
 
 
-def ki_kontext(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Connection | None, station: int) -> str:
-    """Eingabe für das Sprachmodell: nur Katalogwissen, aktuelle Vorkommen und Historie, keine Rohdaten."""
-    return json.dumps(ki_eintraege(katalog, merkmale, conn, station), ensure_ascii=False, indent=1)
-
-
 def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Connection | None, station: int) -> list[dict]:
-    """Je vorkommender Kategorie: Katalogbeschreibung, aktuelle Merkmale und Historie (ohne Bericht-IDs)."""
+    """Für das Sprachmodell, je vorkommender Kategorie: Katalogbeschreibung, aktuelle Merkmale und Historie (ohne Bericht-IDs)."""
     eintraege = []
     for schluessel in sorted({f.kategorie for f in merkmale if f.kategorie}):
         k = katalog[schluessel]

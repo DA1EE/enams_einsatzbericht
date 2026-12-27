@@ -60,7 +60,7 @@ def test_verworfen_und_neu_erzeugt(monkeypatch):
         return {"antwort": _antwort("59,1" if len(anfragen) == 1 else "57,5"), "modell": "claude-test", "request_id": "req_1",
                 "stop_reason": "end_turn", "tokens_ein": 10, "tokens_aus": 5}
     monkeypatch.setattr(ki, "anfrage", anfrage)
-    r = ki.interpretiere(_daten(), {"language_model": {"model": "claude-test"}}, _abschnitte())
+    r = ki.interpretiere(_daten(), {"language_model": {"default": "test", "models": {"test": {"model": "claude-test"}}}}, _abschnitte())
     assert r.verfuegbar and len(anfragen) == 2
     assert "verworfen" in anfragen[1] and "59,1" in anfragen[1] and "verworfen" not in anfragen[0]
     assert r.kernaussagen[0]["verweise"] == [{"text": "Abschnitt 6.1", "href": "#dcf77"}]
@@ -214,8 +214,8 @@ def test_ollama_anfrage_schema_kontext_und_fehler(monkeypatch):
         return _OllamaAntwort({"model": "qwen-test", "done_reason": "stop", "prompt_eval_count": 900, "eval_count": 300,
                                "message": {"role": "assistant", "content": json.dumps(_antwort())}})
     monkeypatch.setattr(ki.urllib.request, "urlopen", urlopen)
-    cfg = {"language_model": {"provider": "ollama", "url": "http://127.0.0.1:11435/", "model": "qwen-test", "think": False,
-                            "max_tokens": 6000, "timeout_s": 3600}}
+    cfg = {"language_model": {"default": "lokal", "access": {"ollama": {"url": "http://127.0.0.1:11435/"}}, "models": {
+        "lokal": {"provider": "ollama", "model": "qwen-test", "think": False, "max_tokens": 6000, "timeout_s": 3600}}}}
     r = ki.interpretiere(_daten(), cfg, _abschnitte())
     assert r.verfuegbar and r.protokoll["modell"] == "qwen-test" and r.protokoll["anbieter_text"] == "lokal, Ollama"
     url, body, timeout = gesendet[0]
@@ -242,7 +242,7 @@ def test_ollama_anfrage_schema_kontext_und_fehler(monkeypatch):
 
 def test_mehrere_modelle_auswahl_und_zugang():
     """language_model.models: Auswahl per Name (Default auswahl), Zugang je Anbieter, Kommentare (_…) ignoriert,
-    alte flache Form als Modell „standard“, unbekannter Name als endgültiger Fehler."""
+    unbekannter Name als endgültiger Fehler."""
     from enams.bericht import ki
     from enams.konfig import lade
     cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
@@ -270,9 +270,6 @@ def test_mehrere_modelle_auswahl_und_zugang():
     sm["models"]["lokal"]["provider"] = "unbekannt"
     with pytest.raises(ki.KIFehler, match="nicht unterstützt"):
         ki.parameter(cfg)
-    alt = {"language_model": {"provider": "ollama", "model": "qwen-alt", "url": "http://x:1", "attempts": 2}}
-    p = ki.parameter(alt)
-    assert (p["name"], p["model"], p["url"], p["attempts"]) == ("standard", "qwen-alt", "http://x:1", 2)
 
 
 def test_openai_anfrage_schema_und_fehler(monkeypatch):

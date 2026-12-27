@@ -49,10 +49,10 @@ def test_eingriffsdateien_und_inhalt(tmp_path):
 
 def test_argumente_optionen():
     a = st.argumente(formular(zeitraum="datum", von="2026-12-01", bis="2026-12-07", ki=False, rohdaten=True, datenbank=False,
-                              baender=["80 m", "40 m"], bildformat="png", nur_html=True, wetterdatei="/x/roh.zip",
+                              baender=["80 m", "40 m"], bildformat="png", ausgabeformat="html", wetterdatei="/x/roh.zip",
                               ausgabe="/tmp/anderswo", geraetebuch=""), CFG)
     assert a == ["--day-zips=/daten/zips", "--from=2026-12-01", "--to=2026-12-07", "--no-ai", "--raw-data",
-                 "--bands", "80 m", "40 m", "--image-format=png", "--html-only", "--weather-file=/x/roh.zip",
+                 "--bands", "80 m", "40 m", "--image-format=png", "--output-format=html", "--weather-file=/x/roh.zip",
                  "--output=/tmp/anderswo"]
     assert st.argumente(formular(zeitraum="wochen", wochen="1"), CFG)[2] == "--weeks"
     assert "--weeks=3" in st.argumente(formular(zeitraum="wochen", wochen=3), CFG)
@@ -87,7 +87,7 @@ def test_argumente_versteht_die_kommandozeile(capsys):
     """Die erzeugten Optionen parst python -m enams.bericht (--models beendet direkt nach dem Parsen)."""
     from enams.bericht.__main__ import main
     a = st.argumente(formular(art="version", bericht_id=ID, aenderung="neu", zeitraum="datum", von="2026-12-01",
-                              bis="2026-12-02", baender=["80 m"], bildformat="png", nur_html=True, rohdaten=True), CFG)
+                              bis="2026-12-02", baender=["80 m"], bildformat="png", ausgabeformat="html", rohdaten=True), CFG)
     assert main([*a, "--models"]) == 0
     assert "Sprachmodelle" in capsys.readouterr().out
 
@@ -221,10 +221,10 @@ def test_server_schutz(server, tmp_path):
     c.close()
     geheim = tmp_path / "config.local.json"
     geheim.write_text("{}")
-    assert anfrage(server, "GET", "/datei?pfad=" + quote(str(geheim)))[0] == 404              # nicht im Ausgabeordner
-    assert anfrage(server, "GET", "/datei?pfad=" + quote(str(st.standard_ausgabe() / ".." / "config.default.json")))[0] == 404
+    assert anfrage(server, "GET", "/datei" + quote(str(geheim)))[0] == 404              # nicht im Ausgabeordner
+    assert anfrage(server, "GET", "/datei" + quote(str(st.standard_ausgabe() / ".." / "config.default.json")))[0] == 404
     assert anfrage(server, "GET", "/api/berichte?ausgabe=" + quote(str(tmp_path)))[0] == 200          # Ordner freigegeben …
-    assert anfrage(server, "GET", "/datei?pfad=" + quote(str(geheim)))[0] == 404              # … aber nur Berichtsdateien
+    assert anfrage(server, "GET", "/datei" + quote(str(geheim)))[0] == 404              # … aber nur Berichtsdateien
 
 
 def test_server_liefert_anhang(server, tmp_path):

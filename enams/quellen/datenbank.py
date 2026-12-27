@@ -13,7 +13,6 @@ Befunde aus Station 332 (04.12.2026), die hier umgesetzt sind:
 from __future__ import annotations
 import datetime as dt, math, re
 import numpy as np
-from ..modell import Spektren
 
 DBM_ZU_DBUV = 90.0 + 10 * math.log10(50.0)  # 106,99 dB, physikalische Umrechnung dBm (50 Ohm) -> dBµV
 CAL_DATE_DEFAULT = dt.datetime(2019, 10, 1, 10, 0, 0)
@@ -134,15 +133,6 @@ def dekodiere_geraetedaten(rec: dict) -> dict:
             "P_VERS": _version(rec.get("P_VERS")), **{k: _messwert(rec.get(k)) for k in UMWELT_FELDER}}
 
 
-def zu_spektren(dekodiert: list[dict], art: str = "RMS") -> Spektren:
-    """Mehrere dekodierte Messungen zu einer Spektren-Matrix zusammenfassen (zeitlich sortiert)."""
-    d = sorted(dekodiert, key=lambda x: x["messzeit_utc"])
-    key_f, key_v, key_b = ("f_rms", "rms_dbuvm", "bin_breite") if art == "RMS" else ("f_peak", "peak_dbuvm", "peak_bin_breite")
-    return Spektren(station=d[0]["station"], art=art, frequenzen_hz=d[0][key_f],
-                    zeiten_utc=[x["messzeit_utc"] for x in d], werte_dbuvm=np.column_stack([x[key_v] for x in d]),
-                    bin_breite_hz=d[0][key_b], quelle="datenbank", meta=[x["meta"] for x in d])
-
-
 # ---------- Abfragen ----------
 
 def stationen(conn, cfg: dict) -> list[int]:
@@ -191,29 +181,6 @@ def kalibrierdatum(wert) -> dt.datetime | None:
     """CAL_DATE als Datum; der Standardwert 2019-10-01 10:00:00 bedeutet „unbekannt“ (None)."""
     cal = wert if isinstance(wert, dt.datetime) else dt.datetime.fromisoformat(str(wert))
     return None if cal == CAL_DATE_DEFAULT else cal
-
-
-def dekodiere_kalibrierung(rec: dict) -> dict:
-    k = {"station": int(rec["DEV_ID"]), "kalibrierdatum_utc": kalibrierdatum(rec["CAL_DATE"]),
-         "band_trennung_hz": float(rec["F_12"]), "bin_breite_hz": float(rec["BIN_WID"])}
-    for band in ("1", "2"):
-        n = int(rec[f"BIN_ANZ_{band}"])
-        k[f"f_{band}"] = float(rec[f"F_UG_{band}"]) + k["bin_breite_hz"] * np.arange(n)
-        k[f"CAL_{band}"] = blob_zu_float32(rec[f"CAL_{band}"], n)
-        k[f"AKF_{band}"] = blob_zu_float32(rec[f"AKF_{band}"], n)
-    return k
-
-
-def lese_kalibrierung(conn, cfg: dict, station: int) -> dict | None:
-    """Neuester Kalibrierdatensatz einer Station; dient im Bericht der Nachweisführung
-    (die Korrekturen sind in den Spektren bereits angewendet)."""
-    t = cfg["database"]["table_calibration"]
-    with conn.cursor() as cur:
-        cur.execute(f"SELECT * FROM {t} WHERE DEV_ID=%s ORDER BY CAL_DATE DESC LIMIT 1", (station,))
-        r = cur.fetchone()
-        if not r:
-            return None
-        return dekodiere_kalibrierung(dict(zip([d[0] for d in cur.description], r)))
 
 
 def lese_kalibrierdatum(conn, cfg: dict, station: int) -> dict:
