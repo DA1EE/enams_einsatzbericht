@@ -162,6 +162,50 @@ def test_abgleichen_station_und_fehler(tmp_path, cfg, monkeypatch):
         abruf.abgleichen(cfg, tmp_path, [TAG], ausgabe=zeilen.append)
 
 
+def test_verbindung_mit_zeitgrenze(cfg, monkeypatch):
+    """A missing answer must end the query: the connection carries the limit database.timeout_s."""
+    import copy
+    import pymysql
+    from unittest.mock import MagicMock
+    from enams.quellen import datenbank as db
+    cfg = copy.deepcopy(cfg)
+    cfg["database"]["access"] = {"host": "db.invalid", "port": 3306, "user": "test"}
+    assert cfg["database"]["timeout_s"] > 0
+    cfg["database"]["timeout_s"] = 7
+    verbinden = MagicMock()
+    monkeypatch.setattr(pymysql, "connect", verbinden)
+    db.verbinde(cfg)
+    assert verbinden.call_args.kwargs["read_timeout"] == 7
+
+
+def test_abbruch_waehrend_des_abgleichs(cfg, tmp_path, monkeypatch, capsys):
+    """The connection breaks on the second day: error message instead of a traceback, the first day stays stored."""
+    import pymysql
+    from enams import abruf
+    from enams.quellen import datenbank as db
+    geschlossen = []
+
+    class Verbindung:
+        def close(self):
+            geschlossen.append(True)
+    folgetag = TAG + dt.timedelta(days=1)
+
+    def lese(conn, c, station, von, bis):
+        if von.date() == folgetag:
+            raise pymysql.err.OperationalError(2013, "Lost connection to MySQL server during query (timed out)")
+        return _messungen()
+    monkeypatch.setattr(db, "verbinde", lambda c: Verbindung())
+    monkeypatch.setattr(db, "pruefe_schema", lambda *a: [])
+    monkeypatch.setattr(db, "stationen", lambda *a: [332])
+    monkeypatch.setattr(db, "lese_messungen", lese)
+    monkeypatch.setattr(abruf, "lade", lambda *a: cfg)
+    assert abruf.main(["--from", str(TAG), "--to", str(folgetag), "--target", str(tmp_path)]) == 1
+    fehler = capsys.readouterr().err
+    assert "Abgleich abgebrochen" in fehler and "timed out" in fehler
+    assert geschlossen == [True]
+    assert [p.name for p in tmp_path.iterdir()] == [f"332_{TAG}.zip"]
+
+
 def test_ohne_zugangsdaten(cfg, tmp_path):
     from enams import abruf
     with pytest.raises(abruf.AbrufFehler, match="config.local.json"):

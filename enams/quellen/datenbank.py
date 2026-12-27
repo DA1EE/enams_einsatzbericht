@@ -36,13 +36,16 @@ META_FELDER = ["R_VERS", "P_VERS", "DAT_TYP", "FFT_Window", "Noise_Bandwidth", "
 # ---------- Verbindung und Schema ----------
 
 def verbinde(cfg: dict):
-    """Schreibgeschützte Verbindung. Zugangsdaten stehen nie im Repository."""
+    """Schreibgeschützte Verbindung. Zugangsdaten stehen nie im Repository. Bleibt eine Antwort länger als
+    database.timeout_s aus (Netz unterbrochen), endet die Abfrage mit einem Fehler; die Grenze gilt je Empfang, nicht
+    für die ganze Übertragung."""
     import pymysql  # erst hier, damit der CSV-Weg ohne Datenbanktreiber läuft
     c = cfg["database"]; z = c["access"]  # Zugangsdaten aus config.local.json oder Umgebungsvariablen
     if not (z.get("host") and z.get("user")):
         raise RuntimeError("Datenbankzugang fehlt – in config.local.json eintragen")
     conn = pymysql.connect(host=z["host"], port=int(z.get("port", 3306)), user=z["user"],
-                           password=z.get("password", ""), database=c["database"], autocommit=True)
+                           password=z.get("password", ""), database=c["database"], autocommit=True,
+                           read_timeout=c["timeout_s"])
     with conn.cursor() as cur:
         cur.execute("SET SESSION TRANSACTION READ ONLY")
         # Bewusst KEIN 'SET time_zone': M_Start wird nur als Schlüssel genutzt, die Messzeit kommt aus M_Times.

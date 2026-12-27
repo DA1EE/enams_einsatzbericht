@@ -10,6 +10,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.54.4** (2026-12-27): Bricht die Verbindung zur Gerätedatenbank während des Abgleichs ab, endet er nach `database.timeout_s` (120 s) mit einer Fehlermeldung, statt unbegrenzt zu warten (4a). Fertig geholte Tage bleiben gespeichert. Die Ergebnisse sind unverändert.
+
 **0.54.3** (2026-12-27): Läuft ein geschalteter Breitbandstörer schon zu Beginn der Daten und schaltet innerhalb eines Tages noch einmal ein und aus, fehlt sein erstes Ereignis nicht mehr (aenderung 0.4.7, 7i). In den vorhandenen Wochenberichten ändert sich dadurch kein Merkmal.
 
 **0.54.2** (2026-12-27): Die Beschreibungen der Helfer im Quelltext nennen die heutigen, englischen Parameternamen; ein Test verhindert, dass alte Namen zurückkehren. Neun Einträge im Katalog der Kategorien (7h) entsprechen wieder dem Programm, vor allem Wetterbezug (Absicherung gegen Zufall), Schmalbandiger Dauerträger (Breite, Dauer, Nutzsignale) und Wiederkehrender Störer, der jetzt „Tagesmuster“ statt „Tages- oder Wochenmuster“ heißt, weil das Wochenmuster eine eigene Kategorie ist. Diese Texte gehen auch an das Sprachmodell. Merkmale und Störbilder sind unverändert.
@@ -285,6 +287,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-05): Erste Version: Störer-Merkmale werden nach Gleichzeitigkeit und Wiederkehr zu Störbildern zusammengefasst (Programm 0.7.0).
 
 ## Grundlagen
+
+**0.1.3** (2026-12-27): Zeitgrenze für ausbleibende Antworten der Gerätedatenbank in `datenbank.py` (Programm 0.54.4). Ergebnisse unverändert.
 
 **0.1.2** (2026-12-27): Ein Kommentar in `zeitreihen.py` nennt den heutigen Parameternamen (Programm 0.54.2). Ergebnisse unverändert.
 

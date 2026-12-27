@@ -161,7 +161,8 @@ Zugangsdaten in `konfig/config.local.json` (nur die Abweichungen vom Default; di
 Das Programm öffnet die Verbindung schreibgeschützt und setzt nur SELECT ab. Eine aus der Datenbank erzeugte
 Tagesdatei hat das Format des Geräts, enthält aber den ganzen Tag (die CSV des Geräts endet um 22:50 UTC) und trägt im
 ZIP-Kommentar Programmversion und Abrufzeit. Tage, die vor Tagesende + `database.trailing_min` (60 min) geholt
-wurden, holt der nächste Abgleich erneut.
+wurden, holt der nächste Abgleich erneut. Bleibt eine Antwort der Datenbank länger als `database.timeout_s` (120 s) aus,
+endet der Abgleich mit einer Fehlermeldung; fertig geholte Tage bleiben gespeichert.
 
 **Test auf dem eigenen Rechner (Linux Mint)**
 

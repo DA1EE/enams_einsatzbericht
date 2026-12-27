@@ -32,7 +32,8 @@ class AbrufFehler(RuntimeError):
 
 def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None = None, neu: bool = False,
                ausgabe=print) -> int:
-    """Tage aus der Datenbank in den Ordner holen; liefert die Station. Fehler als AbrufFehler (ohne Zugangsdaten)."""
+    """Tage aus der Datenbank in den Ordner holen; liefert die Station. Fehler als AbrufFehler (ohne Zugangsdaten); die
+    bis dahin geholten Tage bleiben im Ordner."""
     conn = _verbinde(cfg)
     try:
         c = cfg["database"]
@@ -54,6 +55,10 @@ def abgleichen(cfg: dict, ordner: Path, tage: list[dt.date], station: int | None
 
         ergebnis = abgleich(Path(ordner), tage, station, hole, dt.datetime.now(UTC), f"ENAMS-Auswertung {__version__}",
                             c["trailing_min"], neu)
+    except AbrufFehler:
+        raise
+    except Exception as e:                                   # pymysql: Verbindung abgebrochen, Abfrage
+        raise AbrufFehler(f"Abgleich abgebrochen: {e}. Fertig geholte Tage bleiben gespeichert, ein neuer Aufruf holt den Rest.") from None
     finally:
         conn.close()
     for e in ergebnis:

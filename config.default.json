@@ -10,6 +10,7 @@
     "table_measurements": "aligneddata",
     "table_calibration": "alignmentdata",
     "trailing_min": 60,
+    "timeout_s": 120,
     "access": {
       "host": "",
       "port": 3306,
