@@ -619,7 +619,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         dateien["gewitter"] = a.ausgabe / name(f"Gewitter-{gewitter_mod.DIENST}", "json")
         dateien["gewitter"].write_bytes(gewitter.roh)
 
-    eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6,
+    messungen = _messungen_je_datei(d)
+    eingaben = [{"datei": p.name, "sha256": sha256(str(p)), "groesse_mb": p.stat().st_size / 1e6, "messungen": messungen[p],
                  "ergaenzung": p in d.ergaenzungen.values()} for p in d.eingabedateien]
     station_info = (d.geraetebuch or {}).get("station", {})
     kurztitel = f"ENAMS {d.station} · {zeitraum_lesbar}"
@@ -635,7 +636,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     stoerbild_zeilen = _stoerbild_zeilen(gezeigt, katalog, fenster, d.raster_min)
     merkmal_zeilen = _merkmal_zeilen(an.im_bericht, katalog, gezeigt, fenster, d.raster_min)
     ki = _ki_interpretation(a, d, an, merkmal_zeilen, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
-                            ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt, kp)
+                            ist_default, f"3.{len(bilder['baender']) + 1}", fortschritt, kp)
 
     glossar = lade_glossar()
     kontext = {
@@ -668,7 +669,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "eingriffe": eingriff_zeilen, "pegelvergleich": an.pegelvergleich, "protokollstand": d.protokollstand,
         "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
-        "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": _ergaenzte_messungen(d),
+        "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": sum(e["messungen"] for e in eingaben if e["ergaenzung"]),
         "ki_text": KI_NICHT_VERFUEGBAR, "wetter_text": WETTER_NICHT_VERFUEGBAR, "kp_text": KP_NICHT_VERFUEGBAR,
         "gewitter_text": GEWITTER_NICHT_VERFUEGBAR,
         "ki": {"verfuegbar": ki.verfuegbar, "kernaussagen": ki.kernaussagen, "interpretation": ki.interpretation,
@@ -838,11 +839,17 @@ def _ki_interpretation(a: Auftrag, d, an: Analyse, merkmal_zeilen, stoerbild_zei
     return ki
 
 
-def _ergaenzte_messungen(d) -> int:
-    """Messungen, die aus den Ergänzungsdateien (Gerätedatenbank) statt aus den Tagesdateien des Geräts stammen."""
+def _messungen_je_datei(d) -> dict[Path, int]:
+    """Evaluated measurements per input file; they add up to Kennzahlen.messungen. A supplement (device database) counts only
+    what the day file of the device lacks; measurements outside the deployment do not count."""
     from ..quellen.csv_dateien import zeiten_aus_tageszip
-    return sum(len(set(zeiten_aus_tageszip(d.zips[t])) - set(zeiten_aus_tageszip(d.zips[t], mit_ergaenzung=False)) - d.ausserhalb)
-               for t in d.ergaenzungen)
+    out = {}
+    for t, p in d.zips.items():
+        geraet = set(zeiten_aus_tageszip(p, mit_ergaenzung=False))
+        out[p] = len(geraet - d.ausserhalb)
+        if t in d.ergaenzungen:
+            out[d.ergaenzungen[t]] = len(set(zeiten_aus_tageszip(p)) - geraet - d.ausserhalb)
+    return out
 
 
 def koordinaten_text(st: dict) -> str:

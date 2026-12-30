@@ -10,6 +10,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.58.0** (2026-12-30): Der Abschnitt „Kennzahlen je Band“ des Berichts entfällt, weil die Mediane je Band schon in der Executive Summary stehen. Die Tabelle der Eingabedateien in Abschnitt 7 nennt dafür die Zahl der ausgewerteten Messungen je Datei, ebenso das Protokoll (`eingaben[].messungen`). Die Zahl je Band, getrennt nach Tag und Nacht, steht nur noch im Protokoll (`kennzahlen.baender`). Das Sprachmodell verweist für die Mediane auf „Median je Band“ statt auf Abschnitt 3.1. Die Ergebnisse sind unverändert (Template-Version 0.39.0).
+
 **0.57.0** (2026-12-30): Die Helfer wetterbezug und wochengang entfallen, mit ihnen die Kategorien WETTERBEZUG und WOCHENMUSTER und die gleichnamigen Abschnitte der Konfiguration. Ein Wochenmuster stand in keinem Bericht, ein Wetterbezug nur in drei Berichten vom Dezember 2026 vor der statistischen Absicherung (wetterbezug 0.1.1). Der Bericht nennt die beiden Prüfungen nicht mehr unter „ohne Befund“ und „nicht geprüft“. Die Wettertabelle und der Vergleich mit dem Sonnenschein (tagesgang) bleiben. Alle übrigen Merkmale sind unverändert. Ältere Protokolle bleiben lesbar; ihre Merkmale zum Wetterbezug zeigt die Prüfansicht mit `--all-kinds`.
 
 **0.56.0** (2026-12-30): Die Dateien eines Berichts beginnen mit Datum und Uhrzeit der Erzeugung in UTC, z. B. `2026-12-30_21-05_ENAMS-332_KW48-2026_v1_Bericht.pdf`. Die Bericht-ID steht nur noch im Namen, wenn er im Ausgabeordner schon vergeben ist (7d). Vorgängerversionen und die Berichtsliste der Weboberfläche findet das Programm über das Protokoll statt über den Dateinamen. Vorhandene Berichte behalten ihren Namen und werden weiter erkannt. Die Ergebnisse sind unverändert (Template-Version 0.38.1).
@@ -149,6 +151,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-04): Startversion.
 
 ## Berichtsvorlage
+
+**0.39.0** (2026-12-30): Abschnitt 3.1 „Kennzahlen je Band“ entfällt; die Bänder beginnen bei 3.1, die Störbilder folgen direkt nach dem letzten Band. Die Tabelle der Eingabedateien in Abschnitt 7 hat die Spalte „Messungen“; Dateinamen und Prüfsummen darin sind kleiner gesetzt, damit die Tabelle auf die Seite passt (Programm 0.58.0).
 
 **0.38.1** (2026-12-30): Glossar: Die Bericht-ID steht nicht mehr in jedem Dateinamen (Programm 0.56.0).
 

@@ -213,8 +213,8 @@ def parameter(cfg: dict, name: str | None = None) -> dict:
 # ---------------------------------------------------------------- Eingabe
 
 def abschnitte(stoerbilder_abschnitt: str) -> dict[str, tuple[str, str]]:
-    """Abschnitte, auf die KI-Texte verweisen dürfen: Nummer -> (Titel, Sprungmarke im Bericht)."""
-    return {"3": ("Ergebnisse", "abschnitt-3"), "3.1": ("Kennzahlen je Band", "kennzahlen-baender"),
+    """Abschnitte, auf die KI-Texte verweisen dürfen: Nummer oder Name -> (Titel, Sprungmarke im Bericht)."""
+    return {"Median je Band": ("Tabelle der Executive Summary", "kennzahlen-baender"), "3": ("Ergebnisse", "abschnitt-3"),
             stoerbilder_abschnitt: ("Störbilder", "stoerbilder"), "4": ("Bewertung", "abschnitt-4"),
             "6": ("Messbedingungen und Durchführung", "abschnitt-6"), "6.1": ("Antennenprüfung mit DCF77", "dcf77"),
             "6.2": ("Eingriffe vor Ort", "eingriffe"), "7": ("Daten und Auswertung", "abschnitt-7"),
@@ -435,7 +435,7 @@ def verweise(e: dict, abschnitte_liste: dict) -> list[dict]:
     out = [{"text": f"Merkmal {n}", "href": f"#merkmal-{n}"} for n in sorted(set(e.get("merkmale", [])))]
     out += [{"text": f"Störbild {k}", "href": "#stoerbilder"} for k in sorted(set(e.get("stoerbilder", [])), key=lambda k: (len(k), k))]
     for a in dict.fromkeys(e.get("abschnitte", [])):
-        out.append({"text": a if a.startswith("Anhang") else f"Abschnitt {a}", "href": "#" + abschnitte_liste[a][1]})
+        out.append({"text": f"Abschnitt {a}" if a[0].isdigit() else a, "href": "#" + abschnitte_liste[a][1]})
     return out
 
 

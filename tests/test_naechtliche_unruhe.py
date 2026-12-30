@@ -45,7 +45,7 @@ def test_bericht_ohne_naechtliche_unruhe(tmp_path, monkeypatch, cfg, ohne_diagra
 
     def anfrage(p, system, nutzer):
         eingaben.append(json.loads(nutzer.split("\n", 1)[1]))
-        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [], "abschnitte": ["3.1"]}
+        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [], "abschnitte": ["Median je Band"]}
         return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
     monkeypatch.setattr(ki, "anfrage", anfrage)
     _tagesdateien(tmp_path, (_t(25, 21), _t(26, 3)), (_t(27, 8), _t(27, 14)))

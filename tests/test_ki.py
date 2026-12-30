@@ -9,7 +9,7 @@ UTC = dt.timezone.utc
 
 def _abschnitte():
     from enams.bericht import ki
-    return ki.abschnitte("3.3")
+    return ki.abschnitte("3.2")
 
 
 def test_zahlen_aus_der_eingabe_gerundet_erlaubt():
@@ -102,7 +102,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch, ohne_diagramme):
         gesehen.update(daten)
         nr = daten["merkmale"][0]["nr"]
         e = lambda text, **v: {"text": text, "merkmale": [], "stoerbilder": [], "abschnitte": [], **v}  # noqa: E731
-        return {"antwort": {"kernaussagen": [e("Kernaussage eins.", merkmale=[nr]), e("Kernaussage zwei.", abschnitte=["3.1"]),
+        return {"antwort": {"kernaussagen": [e("Kernaussage eins.", merkmale=[nr]), e("Kernaussage zwei.", abschnitte=["Median je Band"]),
                                              e("Kernaussage drei.", abschnitte=["Anhang B"])],
                             "interpretation": [e("Erster Absatz der Interpretation."), e("Zweiter Absatz.")]},
                 "modell": "claude-test", "request_id": "req_1", "stop_reason": "end_turn", "tokens_ein": 1, "tokens_aus": 1}
@@ -112,7 +112,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch, ohne_diagramme):
     html = e.dateien["html"].read_text(encoding="utf-8")
     zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
     assert '<ul class="ki-liste" data-herkunft="ki">' in zusammenfassung and "Kernaussage zwei." in zusammenfassung
-    assert '(siehe <a href="#kennzahlen-baender">Abschnitt 3.1</a>)' in zusammenfassung
+    assert '(siehe <a href="#kennzahlen-baender">Median je Band</a>)' in zusammenfassung and '<h3 id="kennzahlen-baender">' in zusammenfassung
     anhang_name = e.dateien["anhang_html"].name                             # Merkmale und Anhänge im Anhang-Dokument
     assert f'<a href="{anhang_name}#merkmalsverzeichnis">Anhang B</a>' in zusammenfassung
     assert f'href="{anhang_name}#merkmal-' in zusammenfassung
@@ -124,7 +124,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch, ohne_diagramme):
     assert protokoll["ki"]["verfuegbar"] and protokoll["ki"]["modell"] == "claude-test"
     assert "DL0TST" not in json.dumps(gesehen) and "bericht_id" not in json.dumps(gesehen)
     assert gesehen["kennzahlen"]["messungen"] == e.kennzahlen.messungen
-    assert "3.3" in gesehen["abschnitte"]                                  # Störbilder bei einem Band: Abschnitt 3.3
+    assert gesehen["abschnitte"]["3.2"] == "Störbilder" and "3.1" not in gesehen["abschnitte"]       # ein Band: 3.1 Wochenvergleich
     # negative Ergebnisse: gelaufene Prüfungen ohne Merkmal, ohne die Eingriffswirkung (keine Eingriffe)
     ohne = {o["kategorie"]: o for o in gesehen["ohne_befund"]}
     gefunden = {m["kategorie"] for m in gesehen["merkmale"]}
@@ -152,7 +152,7 @@ def test_executive_summary_hoechstens_eine_seite(tmp_path, monkeypatch, ohne_dia
     cfg["weather"]["enabled"] = False
     satz = ("Eine sehr ausführliche Kernaussage mit vielen Nebensätzen, die das Sprachmodell trotz der Regel "
             "„genau ein kurzer Satz“ geschrieben hat, damit die Seite voll wird, ") * 5
-    lang = {"text": satz + "Ende.", "merkmale": [], "stoerbilder": [], "abschnitte": ["3.1"]}
+    lang = {"text": satz + "Ende.", "merkmale": [], "stoerbilder": [], "abschnitte": ["Median je Band"]}
     monkeypatch.setattr(ki, "anfrage", lambda p, s, n: {
         "antwort": {"kernaussagen": [lang] * 5, "interpretation": [{**lang, "abschnitte": []}] * 2},
         "modell": "claude-test", "request_id": "r", "stop_reason": "end_turn", "tokens_ein": 1, "tokens_aus": 1})

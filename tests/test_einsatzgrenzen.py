@@ -163,18 +163,18 @@ def test_kammsuche_ohne_treffer_ausserhalb_des_einsatzes(ordner, cfg, monkeypatc
 
 # ---------- Bericht ----------
 
-def test_ergaenzte_messungen_nur_im_einsatz(tmp_path):
+def test_messungen_je_datei_nur_im_einsatz(tmp_path):
     """Am Tag des Abbaus stammen die ergänzten Messungen der letzten Stunde schon vom nächsten Standort."""
     from types import SimpleNamespace
-    from enams.bericht.erzeugen import _ergaenzte_messungen
+    from enams.bericht.erzeugen import _messungen_je_datei
     datei, ergaenzung = tmp_path / "999_2026-11-23.zip", tmp_path / "999_2026-11-23_ergaenzung.zip"
-    for pfad, zeiten in ((datei, "00:00;22:50"), (ergaenzung, "23:00;23:10")):
+    for pfad, zeiten in ((datei, "00:00;22:50"), (ergaenzung, "22:50;23:00;23:10")):
         with zipfile.ZipFile(pfad, "w") as z:
             z.writestr("RSFS999_2026-11-23_300.csv", f";{zeiten}\n")
     d = SimpleNamespace(zips={TAGE[0]: datei}, ergaenzungen={TAGE[0]: ergaenzung}, ausserhalb=set())
-    assert _ergaenzte_messungen(d) == 2
+    assert _messungen_je_datei(d) == {datei: 2, ergaenzung: 2}              # 22:50 zählt nur beim Gerät
     d.ausserhalb = {t(22, 50), t(23), t(23, 10)}
-    assert _ergaenzte_messungen(d) == 0
+    assert _messungen_je_datei(d) == {datei: 1, ergaenzung: 0}
 
 
 def _geraetebuch(pfad):
@@ -204,6 +204,7 @@ def test_bericht_nennt_die_grenzen_des_einsatzes(ordner, cfg, tmp_path, ohne_dia
     assert any("70 Messungen" in m and "davon 10 in keinem Einsatz" in m for m in meldungen)
     assert eingaben[0]["bericht"]["ausgewertet"] == "23.11.2026 11:40 – 25.11.2026 24:00 UTC, ab Beginn des Einsatzes"
     p = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+    assert sum(x["messungen"] for x in p["eingaben"]) == e.kennzahlen.messungen
     assert p["zeitraum"] == ["2026-11-23", "2026-11-25"]                   # Tage wie bisher, dazu die genauen Grenzen
     assert p["zeitraum_utc"] == ["2026-11-23T11:40:00+00:00", "2026-11-26T00:00:00+00:00"]
 

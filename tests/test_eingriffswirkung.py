@@ -192,7 +192,7 @@ def test_bericht_nennt_wirkung_als_hinweis_und_nicht_als_stoerer(tmp_path, monke
 
     def anfrage(p, system, nutzer):
         anfragen.append((system, json.loads(nutzer.split("\n", 1)[1])))
-        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [], "abschnitte": ["3.1"]}
+        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [], "abschnitte": ["Median je Band"]}
         return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
     monkeypatch.setattr(ki, "anfrage", anfrage)
     tage = [z.date() for z in ZEITEN[:2 * 144:144]]

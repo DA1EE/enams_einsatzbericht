@@ -34,7 +34,7 @@
     <tr><th>Bericht</th><td class="mono"><a href="{{ bericht_href }}">{{ bericht_href }}</a></td></tr>
   </table>
   <p class="klein grau" data-herkunft="system">Dieses Dokument enthält die Anhänge A–E zu genau dieser Version des Einsatzberichts.
-    Abschnittsnummern wie 6.2 oder 3.{{ bilder.baender | length + 2 }} beziehen sich auf den Bericht. Die Prüfsummen beider Dokumente stehen in
+    Abschnittsnummern wie 6.2 oder 3.{{ bilder.baender | length + 1 }} beziehen sich auf den Bericht. Die Prüfsummen beider Dokumente stehen in
     <span class="mono">{{ dateien.pruefsummen }}</span>.</p>
   <nav class="inhalt" id="inhalt">
     <h2>Inhalt</h2>
@@ -68,7 +68,7 @@
 <section class="kapitel" id="merkmalsverzeichnis">
   <h1>Anhang B: Verzeichnis der Merkmale</h1>
   <p class="klein grau" data-herkunft="system">Die Merkmale, auf denen der Bericht beruht, nummeriert nach erstem Auftreten. Dieselben Nummern
-    stehen in den Diagrammen; Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Abschnitt 3.{{ bilder.baender | length + 2 }}).
+    stehen in den Diagrammen; Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Abschnitt 3.{{ bilder.baender | length + 1 }}).
     {% if merkmale_nur_im_protokoll %}{{ merkmale_nur_im_protokoll }} {{ "weiteres Merkmal steht" if merkmale_nur_im_protokoll == 1 else "weitere Merkmale stehen" }} nur im
     Protokoll, deshalb fehlen Nummern: Störer, die für den Bericht zu schwach oder zu selten sind, und Nutzsignale.{% endif %}</p>
   {% if merkmale %}
@@ -123,7 +123,7 @@
   {% if bilder.baender %}
   <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
     {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
-    Nummern = Merkmale (Anhang B) und Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
+    Nummern = Merkmale (Anhang B) und Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 1 }}), die zu einem der gezeigten
     Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
     Der Wochenvergleich desselben Bands steht in Abschnitt 3 des Berichts.</p>
   {% for b in bilder.baender %}
@@ -131,7 +131,7 @@
   <figure>
     <img src="{{ b.spektren }}" alt="Wochen-Spektren {{ b.band }}">
     <figcaption><b>Wochen-Spektren {{ b.band }}, {{ b.woche }}.</b> Spektren um 00, 06, 12 und 18 UTC;
-      Wochenvergleich in <a href="{{ bericht_href }}#band-{{ loop.index }}">Abschnitt 3.{{ loop.index + 1 }}</a> des Berichts.</figcaption>
+      Wochenvergleich in <a href="{{ bericht_href }}#band-{{ loop.index }}">Abschnitt 3.{{ loop.index }}</a> des Berichts.</figcaption>
   </figure>
   {% endfor %}
   {% else %}

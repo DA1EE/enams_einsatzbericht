@@ -479,8 +479,9 @@ def test_bericht_mit_ergaenzung_der_letzten_stunde(tmp_path, cfg, ohne_diagramme
     html = e.dateien["html"].read_text(encoding="utf-8")
     assert "6 Messungen, die in den Tagesdateien des Geräts fehlen, stammen aus der Gerätedatenbank" in html
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
-    assert [(x["datei"], x["ergaenzung"]) for x in protokoll["eingaben"]] == \
-        [(f"999_{tag}.zip", False), (f"999_{tag}_ergaenzung.zip", True)]
+    assert [(x["datei"], x["ergaenzung"], x["messungen"]) for x in protokoll["eingaben"]] == \
+        [(f"999_{tag}.zip", False, 138), (f"999_{tag}_ergaenzung.zip", True, 6)]
+    assert f'<td class="mono">999_{tag}.zip</td><td class="zahl">138</td>' in html and "Kennzahlen je Band" not in html
     with zipfile.ZipFile(e.dateien["rohdaten"]) as z:
         assert {f"tagesdateien/999_{tag}.zip", f"tagesdateien/999_{tag}_ergaenzung.zip"} <= set(z.namelist())
 

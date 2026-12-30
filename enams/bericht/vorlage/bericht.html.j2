@@ -82,7 +82,7 @@
     <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen{% if kz.unvollstaendige_tage %} · <span class="vermerk">{{ kz.unvollstaendige_tage | length }} {{ "Tag" if kz.unvollstaendige_tage | length == 1 else "Tage" }} unvollständig</span>{% endif %}</td></tr>
     <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | rural }})</td></tr>
     <tr><th>Daten und Gerät</th><td><span class="schwere-fehler">{{ anzahl("fehler", "Fehler", "Fehler") }}</span>, <span class="schwere-warnung">{{ anzahl("warnung", "Warnung", "Warnungen") }}</span>, <span class="schwere-info">{{ anzahl("info", "Hinweis", "Hinweise") }}</span> (<a href="#merkmale">Abschnitt 7.1</a>)</td></tr>
-    <tr><th>Störbilder</th><td>{{ stoerbilder | length }} im Bericht{% if nur_protokoll %}, {{ schwaechere }} nur im Protokoll{% endif %} (<a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>)</td></tr>
+    <tr><th>Störbilder</th><td>{{ stoerbilder | length }} im Bericht{% if nur_protokoll %}, {{ schwaechere }} nur im Protokoll{% endif %} (<a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 1 }}</a>)</td></tr>
   </table>
   {% if kz.unvollstaendige_tage %}
   <div class="hinweis" data-herkunft="system"><div class="kopf">Unvollständige Tage: {{ kz.unvollstaendige_tage | length }} von {{ zeitraum.tage }}</div>
@@ -113,11 +113,11 @@
     {% if ohne_prioritaet %}Ohne Priorität: Die Erhöhung liegt unter {{ schwelle_db }}, oder es fehlen Messungen ohne das Störbild zum Vergleich.
     Aktiv = Anteil der Messungen; Höhe = Linien über dem Rauschboden, bei Kanten die Stufe darin; je Kategorie eine Zeile,
     weitere Störbilder nach „auch“. {% endif %}
-    (n×) = n getrennte Bereiche; alle Störbilder in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>.</p>
+    (n×) = n getrennte Bereiche; alle Störbilder in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 1 }}</a>.</p>
   {% else %}
   <p data-herkunft="messung">{{ keine_stoerbilder }}</p>
   {% endif %}
-  <h3>Median je Band in dB über Rural</h3>
+  <h3 id="kennzahlen-baender">Median je Band in dB über Rural</h3>
   <table class="summary-median" data-herkunft="messung">
     <tr><th></th>{% for b in kz.baender %}<th class="zahl">{{ b.band }}</th>{% endfor %}</tr>
     {% for zeile, feld in (("Tag", "median_tag"), ("Nacht", "median_nacht"), ("Gesamt", "median_gesamt")) %}
@@ -145,9 +145,8 @@
     <li><a href="#abschnitt-2">2. Messobjekt</a></li>
     <li><a href="#abschnitt-3">3. Ergebnisse</a>
       <ol>
-        <li><a href="#kennzahlen-baender">3.1 Kennzahlen je Band</a></li>
-        {% for b in bilder.baender %}<li><a href="#band-{{ loop.index }}">3.{{ loop.index + 1 }} {{ b.band }}, {{ b.woche }}</a></li>{% endfor %}
-        <li><a href="#stoerbilder">3.{{ bilder.baender | length + 2 }} Störbilder</a></li>
+        {% for b in bilder.baender %}<li><a href="#band-{{ loop.index }}">3.{{ loop.index }} {{ b.band }}, {{ b.woche }}</a></li>{% endfor %}
+        <li><a href="#stoerbilder">3.{{ bilder.baender | length + 1 }} Störbilder</a></li>
       </ol></li>
     <li><a href="#abschnitt-4">4. Bewertung</a></li>
     <li><a href="#abschnitt-5">5. Methode und Messmittel</a></li>
@@ -183,28 +182,20 @@
 {# ======================= 3. Ergebnisse ======================= #}
 <section class="kapitel" id="abschnitt-3">
   <h1>3. Ergebnisse</h1>
-  <h2 id="kennzahlen-baender">3.1 Kennzahlen je Band</h2>
-  <table data-herkunft="messung">
-    <tr><th>Band</th><th class="zahl">Median Tag</th><th class="zahl">Messungen</th><th class="zahl">Median Nacht</th><th class="zahl">Messungen</th><th class="zahl">gesamt</th></tr>
-    {% for b in kz.baender %}<tr><td>{{ b.band }}</td><td class="zahl">{{ b.median_tag | zahl(1, "dB") }}</td><td class="zahl">{{ b.messungen_tag }}</td>
-      <td class="zahl">{{ b.median_nacht | zahl(1, "dB") }}</td><td class="zahl">{{ b.messungen_nacht }}</td><td class="zahl">{{ b.median_gesamt | zahl(1, "dB") }}</td></tr>{% endfor %}
-  </table>
-  <p class="klein grau">Alle Werte in dB über Rural bei Bin-Bandbreite (305 Hz).</p>
-
   {% for b in bilder.baender %}
-  <h2 id="band-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>3.{{ loop.index + 1 }} {{ b.band }}, {{ b.woche }}</h2>
+  <h2 id="band-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>3.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>
   <figure>
     <img src="{{ b.wasserfall }}" alt="Wochenvergleich {{ b.band }}">
     <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural (feste Skala −5 bis 40 dB);
       grau = keine Daten{% if zeitraum.grenze %} oder außerhalb des Einsatzes{% endif %}; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).
-      Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}), Kleinbuchstaben = Eingriffe (6.2).
+      Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 1 }}), Kleinbuchstaben = Eingriffe (6.2).
       Rechts als zweite Frequenzachse je Tag die an diesem Tag aktiven Störbilder mit Frequenzbezug, je Störbild eine Spalte:
       Striche an ihren Linien (z. B. jede Linie eines Kammspektrums), Klammern über Frequenzbereichen ohne einzelne Linien.
       Die Wochen-Spektren dieses Bands stehen in <a href="{{ anhang_href }}#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
   </figure>
   {% endfor %}
 
-  <h2 id="stoerbilder" class="kapitel">3.{{ bilder.baender | length + 2 }} Störbilder</h2>
+  <h2 id="stoerbilder" class="kapitel">3.{{ bilder.baender | length + 1 }} Störbilder</h2>
   {% if stoerbilder %}
   <p data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben; es ist eine Hypothese,
     keine bestätigte Störquelle. Hier stehen die Störbilder, die den Rauschboden um mindestens {{ schwelle_db }} anheben oder in mindestens
@@ -286,7 +277,7 @@
     <a href="#merkmale">Abschnitt 7.1</a>.</p>
   <ul data-herkunft="messung">
     {% for f in daten_geraet if f.schwere in ("fehler", "warnung") %}<li>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
-    <li>Störeinflüsse: {% if stoerbilder %}{{ stoerbilder | length }} {{ "Störbild" if stoerbilder | length == 1 else "Störbilder" }}, beschrieben in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>{% if nach_prioritaet %}; die höchste Priorität hat Störbild {{ nach_prioritaet[0].kennung }}{% endif %}.{% else %}{{ keine_stoerbilder }}{% endif %}</li>
+    <li>Störeinflüsse: {% if stoerbilder %}{{ stoerbilder | length }} {{ "Störbild" if stoerbilder | length == 1 else "Störbilder" }}, beschrieben in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 1 }}</a>{% if nach_prioritaet %}; die höchste Priorität hat Störbild {{ nach_prioritaet[0].kennung }}{% endif %}.{% else %}{{ keine_stoerbilder }}{% endif %}</li>
     {% if geraet.status != "ok" %}<li data-herkunft="system">Umgebungsdaten, Kalibrierstatus und Gerätesoftware: {{ geraet.grund }}.</li>{% endif %}
     {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
     {% if nicht_geprueft %}<li data-herkunft="system">Nicht geprüft, weil die Daten dafür nicht reichen: {{ nicht_geprueft | sum(attribute="titel", start=[]) | sort | join(", ") }}
@@ -449,7 +440,7 @@
     <figcaption><b>Abbildung {{ 2 if kp else 1 }} – DCF77-Referenzsignal, {{ zeitraum.lesbar }}.</b> Pegel bei 77,5 kHz in drei Bandbreiten; gültiger Bereich
       {{ kz.dcf.gueltig_von | zahl(0) if kz.dcf else "–" }}–{{ kz.dcf.gueltig_bis | zahl(0) if kz.dcf else "–" }} dB(µV/m) grün ({{ dcf_cfg.location }}).
       Die drei Linien sollen nahezu übereinanderliegen. Nummern = Merkmale (Anhang B), Kleinbuchstaben = Eingriffe (6.2);
-      Störbilder zeigt dieses Diagramm nicht (siehe 3.{{ bilder.baender | length + 2 }}).</figcaption>
+      Störbilder zeigt dieses Diagramm nicht (siehe 3.{{ bilder.baender | length + 1 }}).</figcaption>
   </figure>
   {% if kz.dcf %}
   <table data-herkunft="messung">
@@ -500,7 +491,7 @@
     (zuzüglich seiner Unsicherheit) beginnt oder endet; das zeigt auch Störer aus einzelnen Linien, die den Rauschpegel kaum ändern.
     „Schaltpaar“: Das Merkmal wechselt bei beiden Vorgängen und dazwischen nicht, ein starker Hinweis auf das Gerät. Ohne diesen
     Zusatz ist es ein zeitliches Zusammentreffen, das ein zweiter Versuch bestätigen sollte. „nur im Protokoll“: Der Störer ist zu
-    schwach oder zu selten für Abschnitt 3.{{ bilder.baender | length + 2 }}.</p>
+    schwach oder zu selten für Abschnitt 3.{{ bilder.baender | length + 1 }}.</p>
   {% else %}
   <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>
   {% endif %}
@@ -536,11 +527,11 @@
     {{ ergaenzte_messungen }} Messungen, die in den Tagesdateien des Geräts fehlen, stammen aus der Gerätedatenbank
     (Ergänzungsdateien <span class="mono">…_ergaenzung.zip</span>, gleiches Format; die Tagesdateien des Geräts bleiben unverändert).</p>{% endif %}
   {% if zeitraum.ausserhalb %}<p data-herkunft="system">Ausgewertet ist nur die Zeit {{ zeitraum.grenze }}:
-    {{ zeitraum.ausserhalb }} Messungen in den Tagesdateien liegen außerhalb des Einsatzes und gehen nicht in den Bericht ein. Die
-    Tagesdateien selbst{% if rohdaten %}, auch die im Rohdaten-ZIP,{% endif %} enthalten sie unverändert.</p>{% endif %}
-  <table class="klein">
-    <tr><th>Eingabedatei</th><th class="zahl">Größe</th><th>SHA-256</th></tr>
-    {% for e in eingaben %}<tr><td class="mono">{{ e.datei }}</td><td class="zahl">{{ e.groesse_mb | zahl(1, "MB") }}</td><td class="mono">{{ e.sha256 }}</td></tr>{% endfor %}
+    {{ zeitraum.ausserhalb }} Messungen in den Tagesdateien liegen außerhalb des Einsatzes und gehen nicht in den Bericht ein,
+    auch nicht in die Zahlen der Tabelle. Die Tagesdateien selbst{% if rohdaten %}, auch die im Rohdaten-ZIP,{% endif %} enthalten sie unverändert.</p>{% endif %}
+  <table class="klein eingaben">
+    <tr><th>Eingabedatei</th><th class="zahl">Messungen</th><th class="zahl">Größe</th><th>SHA-256</th></tr>
+    {% for e in eingaben %}<tr><td class="mono">{{ e.datei }}</td><td class="zahl">{{ e.messungen }}</td><td class="zahl">{{ e.groesse_mb | zahl(1, "MB") }}</td><td class="mono">{{ e.sha256 }}</td></tr>{% endfor %}
   </table>
   <h2>Auswerteverfahren</h2>
   <ul data-herkunft="system">
@@ -548,7 +539,7 @@
       E = F<sub>a</sub> + 20·log<sub>10</sub>(f/MHz) + 10·log<sub>10</sub>(b/Hz) − 95,5 dB(µV/m). Residential liegt {{ kategorien_rural.residential | zahl }} dB, City {{ kategorien_rural.city | zahl }} dB über Rural.</li>
     <li><b>Bandbreitenumrechnung:</b> Leistungssumme benachbarter RMS-Bins (1,52 kHz = 5, 2,75 kHz = 9, 9,15 kHz = 30 Bins à 305,17 Hz),
       verglichen mit der Rural-Kurve derselben Bandbreite.</li>
-    <li><b>Wasserfälle und Kennzahlen je Band</b> in dB über Rural bei Bin-Bandbreite; Tag = zwischen Sonnenauf- und -untergang am Standort.</li>
+    <li><b>Wasserfälle und Median je Band</b> in dB über Rural bei Bin-Bandbreite; Tag = zwischen Sonnenauf- und -untergang am Standort.</li>
     <li><b>DCF77-Pegel:</b> Leistungssumme um 77,5 kHz in drei Bandbreiten; Träger = stärkster Bin 77,3–77,7 kHz, Rauschen = Median 75,5–77,0 und 78,0–79,5 kHz.</li>
     <li><b>Einordnung:</b> Median aller Bänder in dB über Rural; höchste Kategorie, deren Abstand erreicht ist.</li>
     <li><b>Störbilder:</b> (1) gleichzeitig: je Störer-Merkmal eine Aktivitätsreihe über alle Messzeitpunkte (aktiv / nicht aktiv; Tage,
@@ -587,7 +578,7 @@
 
   <h2 id="merkmale">7.1 Merkmale der Plausibilitätsprüfung</h2>
   <p class="klein grau" data-herkunft="system">Hier stehen die Merkmale zu Datenqualität, Gerät, Referenz und Konfiguration, in
-    <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a> die Störbilder und in <a href="#eingriffe">Abschnitt 6.2</a> die Wirkung von Eingriffen.
+    <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 1 }}</a> die Störbilder und in <a href="#eingriffe">Abschnitt 6.2</a> die Wirkung von Eingriffen.
     Alle Merkmale des Berichts listet <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a> auf.</p>
   {% if daten_geraet %}
   <table data-herkunft="messung">

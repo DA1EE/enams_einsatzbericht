@@ -126,7 +126,7 @@ def test_bericht_nennt_die_uebrigen_nur_als_zahl(tmp_path, monkeypatch, cfg, ohn
         assert _tabelle(summary, "Priorität") == [
             ["A", "■ Geschalteter Breitbandstörer +1", "1,5–30,977", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]]
         assert "2 schwächere oder seltenere stehen nur im Protokoll" in _text(abschnitt)
-        assert "Störeinflüsse: 1 Störbild , beschrieben in Abschnitt 3.3 ; die höchste Priorität hat Störbild A." in _text(abschnitt)
+        assert "Störeinflüsse: 1 Störbild , beschrieben in Abschnitt 3.2 ; die höchste Priorität hat Störbild A." in _text(abschnitt)
         (beschreibung, grundlage, *_), = _tabelle(abschnitt, "Merkmal-Nr. und Grundlage")
         verweis = f"vermutlich derselbe Störer wie Merkmal {schalter} (Geschalteter Breitbandstörer)"
         assert beschreibung.startswith("A ■ Geschalteter Breitbandstörer") and beschreibung.endswith(verweis)       # second report last

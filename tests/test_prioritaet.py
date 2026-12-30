@@ -265,7 +265,7 @@ def _bericht(tmp_path, monkeypatch, cfg, band):
     def anfrage(p, system, nutzer):
         daten = json.loads(nutzer.split("\n", 1)[1])
         anfragen.append((system, daten))
-        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [s["kennung"] for s in daten["stoerbilder"][:1]], "abschnitte": ["3.1"]}
+        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [s["kennung"] for s in daten["stoerbilder"][:1]], "abschnitte": ["Median je Band"]}
         return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
     monkeypatch.setattr(ki, "anfrage", anfrage)
     e = erzeuge(Auftrag(tageszips=tmp_path, von=T0.date(), bis=T0.date(), ausgabe=tmp_path / "aus", cfg=c, baender=[band],
