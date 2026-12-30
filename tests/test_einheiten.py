@@ -64,11 +64,28 @@ def test_koordinaten_text():
 
 
 def test_uuid7_und_dateiname():
-    from enams.bericht_id import uuid7, dateiname
+    from enams.bericht_id import uuid7, dateiname, dateistamm
     a, b = uuid7(1_000), uuid7(2_000)
     assert a.version == 7 and a.variant == "specified in RFC 4122" and a < b
-    n = dateiname(dt.datetime(2026, 12, 4, 0, 30, tzinfo=UTC), 332, "KW48-2026", a, 1, "Bericht", "pdf")
-    assert n.startswith("2026-12-04_ENAMS-332_KW48-2026_") and n.endswith(f"{a}_v1_Bericht.pdf")
+    zeit = dt.datetime(2026, 12, 4, 1, 5, 59, tzinfo=dt.timezone(dt.timedelta(hours=1)))         # Name in UTC
+    assert dateiname(dateistamm(zeit, 332, "KW48-2026", 1), "Bericht", "pdf") == "2026-12-04_00-05_ENAMS-332_KW48-2026_v1_Bericht.pdf"
+    assert dateistamm(zeit, 332, "KW48-2026", 1, a) == f"2026-12-04_00-05_ENAMS-332_KW48-2026_{a}_v1"
+
+
+def test_bericht_id_im_namen_nur_wenn_er_vergeben_ist(tmp_path):
+    from enams.bericht_id import belege_stamm, uuid7
+    zeit, a, b = dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC), uuid7(1_000), uuid7(2_000)
+    kurz = "2026-12-04_10-00_ENAMS-332_KW48-2026_v1"
+    assert belege_stamm(tmp_path, zeit, 332, "KW48-2026", 1, a) == kurz
+    assert [p.name for p in tmp_path.iterdir()] == [f"{kurz}_Pruefsummen.sha256"]      # belegt, bevor etwas anderes entsteht
+    assert belege_stamm(tmp_path, zeit, 332, "KW48-2026", 1, b) == f"2026-12-04_10-00_ENAMS-332_KW48-2026_{b}_v1"
+    # andere Minute, Station, Zeitraum oder Version: keine Kollision
+    for t, station, zeitraum, version in ((zeit + dt.timedelta(minutes=1), 332, "KW48-2026", 1), (zeit, 331, "KW48-2026", 1),
+                                          (zeit, 332, "KW49-2026", 1), (zeit, 332, "KW48-2026", 2)):
+        assert str(b) not in belege_stamm(tmp_path, t, station, zeitraum, version, b)
+    # eine beliebige Datei mit dem Namen genügt, auch ohne Prüfsummendatei (abgebrochener Lauf)
+    (tmp_path / "2026-12-04_10-00_ENAMS-332_KW50-2026_v1_Anhang.pdf").write_bytes(b"x")
+    assert str(b) in belege_stamm(tmp_path, zeit, 332, "KW50-2026", 1, b)
 
 
 def test_marker():

@@ -239,7 +239,7 @@ def test_wetterdaten_als_eigene_datei_beim_bericht(synthetischer_bericht, tmp_pa
     from enams.quellen.wetter import lade_datei
     e = synthetischer_bericht
     datei = e.dateien["wetter"]
-    assert datei.name.endswith(f"_v{e.version}_Wetter-brightsky.json") and datei.name.startswith("2026-12-04_ENAMS-999_")
+    assert datei.name.endswith(f"_v{e.version}_Wetter-brightsky.json") and datei.name.startswith("2026-12-04_10-00_ENAMS-999_")
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
     assert protokoll["wetter"]["berichtsdatei"] == datei.name
     assert hashlib.sha256(datei.read_bytes()).hexdigest() == protokoll["wetter"]["sha256"]
@@ -373,7 +373,7 @@ def test_bericht_dateien_und_namen(synthetischer_bericht):
     assert set(e.dateien) == {"html", "anhang_html", "protokoll", "rohdaten", "wetter", "pruefsummen"}   # ohne PDF
     for art, pfad in e.dateien.items():
         assert pfad.exists()
-        assert pfad.name.startswith(f"2026-12-04_ENAMS-999_2026-11-23-bis-2026-11-24_{e.bericht_id}_v1_")
+        assert pfad.name.startswith("2026-12-04_10-00_ENAMS-999_2026-11-23-bis-2026-11-24_v1_")
     assert str(e.bericht_id)[14] == "7"                                       # UUID Version 7
     namen = {z.split("  ")[1].strip() for z in e.dateien["pruefsummen"].read_text().splitlines()}
     assert namen == {e.dateien[a].name for a in ("html", "anhang_html", "protokoll", "rohdaten", "wetter")}
@@ -563,6 +563,30 @@ def test_historie_ueber_drei_versionen(tmp_path, monkeypatch, cfg, ohne_diagramm
     assert cli.main([*leer, "--predecessor", str(v3), "-m", "Archiv"]) == 0
     p4 = json.loads(next((tmp_path / "leer").glob("*_v4_Protokoll.json")).read_text(encoding="utf-8"))
     assert [e["version"] for e in p4["historie"]] == [1, 2, 3, 4]
+
+
+def test_zweiter_bericht_in_derselben_minute_ueberschreibt_nichts(tmp_path, cfg, ohne_diagramme):
+    """Gleicher Zeitraum, gleiche Minute: Der zweite Bericht trägt in allen Dateinamen seine ID, seine Links zeigen auf den eigenen
+    Anhang, und beide Berichte werden über das Protokoll gefunden."""
+    from enams.bericht import historie
+    from enams.bericht.erzeugen import Auftrag, erzeuge
+    ordner, ausgabe = tmp_path / "zips", tmp_path / "berichte"
+    ordner.mkdir()
+    tag = dt.date(2026, 11, 23)
+    _tages_zip(ordner, 999, tag, seed=1)
+    auftrag = lambda: Auftrag(tageszips=ordner, von=tag, bis=tag, ausgabe=ausgabe, cfg=cfg, baender=["80 m"], pdf=False, ki=False,  # noqa: E731
+                              erzeugt_utc=dt.datetime(2026, 12, 4, 10, 0, tzinfo=UTC))
+    a = erzeuge(auftrag())
+    vorher = {p.name: p.read_bytes() for p in a.dateien.values()}
+    b = erzeuge(auftrag())
+    assert a.bericht_id != b.bericht_id and vorher == {n: (ausgabe / n).read_bytes() for n in vorher}
+    kurz, lang = "2026-12-04_10-00_ENAMS-999_2026-11-23_v1_", f"2026-12-04_10-00_ENAMS-999_2026-11-23_{b.bericht_id}_v1_"
+    assert all(p.name.startswith(kurz) for p in a.dateien.values()) and all(p.name.startswith(lang) for p in b.dateien.values())
+    assert f'href="{lang}Anhang.html' in b.dateien["html"].read_text(encoding="utf-8")
+    summen = b.dateien["pruefsummen"].read_text(encoding="utf-8")
+    assert f"{lang}Protokoll.json" in summen and kurz not in summen
+    for e in (a, b):
+        assert historie.versionen(ausgabe, e.bericht_id)[1][0] == e.dateien["protokoll"]
 
 
 def test_historie_pflicht_ab_version_2(tmp_path, cfg):

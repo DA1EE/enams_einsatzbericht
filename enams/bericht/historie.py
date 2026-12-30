@@ -35,20 +35,30 @@ def aus_protokoll(protokoll: dict) -> list[dict]:
              "vorlage": protokoll.get("vorlage", ""), "aenderung": ERSTERSTELLUNG if v == 1 else NICHT_DOKUMENTIERT}]
 
 
+def protokolle(ordner: Path) -> list[tuple[Path, dict]]:
+    """All report protocols in the folder, sorted by file name. The report ID is taken from the protocol, because the file name
+    rarely contains it; the version must match the name. Unreadable files, e.g. of a cancelled run, are skipped."""
+    out = []
+    for pfad in sorted(Path(ordner).glob("*_Protokoll.json")):   # empty if the folder does not exist
+        if not (m := _VERSION.search(pfad.name)):
+            continue
+        try:
+            p = json.loads(pfad.read_text(encoding="utf-8"))
+            if p.get("bericht_id") and int(p.get("version") or 0) == int(m.group(1)):
+                out.append((pfad, p))
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return out
+
+
 def versionen(ordner: Path, bericht_id: uuid.UUID) -> dict[int, tuple[Path, dict]]:
     """Gespeicherte Versionen eines Berichts im Ordner: Version -> (Protokolldatei, Protokoll)."""
     out: dict[int, tuple[Path, dict]] = {}
-    if not Path(ordner).is_dir():
-        return out
-    for pfad in sorted(Path(ordner).glob(f"*_{bericht_id}_v*_Protokoll.json")):
-        m = _VERSION.search(pfad.name)
-        if not m:
-            continue
-        p = json.loads(pfad.read_text(encoding="utf-8"))
-        if p.get("bericht_id") == str(bericht_id) and int(p.get("version", 0)) == int(m.group(1)):
-            alt = out.get(int(m.group(1)))
-            if alt is None or p.get("erzeugt_utc", "") > alt[1].get("erzeugt_utc", ""):
-                out[int(m.group(1))] = (pfad, p)
+    for pfad, p in protokolle(ordner):
+        if p["bericht_id"] == str(bericht_id):
+            v = int(p["version"])
+            if v not in out or p.get("erzeugt_utc", "") > out[v][1].get("erzeugt_utc", ""):
+                out[v] = (pfad, p)
     return out
 
 

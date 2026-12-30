@@ -117,8 +117,11 @@ def test_einsaetze_fehlende_datei():
         st.einsaetze("/gibt/es/nicht.json")
 
 
-def _protokoll(ordner, bid, version, erzeugt, aenderung):
-    stamm = f"2026-12-14_ENAMS-332_2026-12-12-bis-2026-12-14_{bid}_v{version}"
+def _protokoll(ordner, bid, version, erzeugt, aenderung, bis_0_55=False):
+    """Protokoll und Bericht; bis_0_55: Dateiname bis Programmversion 0.55.0 (nur Datum, immer mit Bericht-ID)."""
+    zeit = erzeugt[:16].replace("T", "_").replace(":", "-")
+    stamm = (f"{erzeugt[:10]}_ENAMS-332_2026-12-12-bis-2026-12-14_{bid}_v{version}" if bis_0_55
+             else f"{zeit}_ENAMS-332_2026-12-12-bis-2026-12-14_v{version}")
     (ordner / f"{stamm}_Protokoll.json").write_text(json.dumps({
         "bericht_id": bid, "version": version, "erzeugt_utc": erzeugt, "zeitraum": ["2026-12-12", "2026-12-14"],
         "standort": {"name": "DR4W"}, "baender": ["80 m"], "historie": [{"aenderung": aenderung}]}))
@@ -128,10 +131,11 @@ def _protokoll(ordner, bid, version, erzeugt, aenderung):
 
 def test_berichte_neueste_version_je_id(tmp_path):
     andere = "01a26b9e-6f13-71b8-b08f-a2a028d19694"
-    _protokoll(tmp_path, ID, 1, "2026-12-14T23:05:00+00:00", "Ersterstellung")
+    _protokoll(tmp_path, ID, 1, "2026-12-14T23:05:00+00:00", "Ersterstellung", bis_0_55=True)
     _protokoll(tmp_path, ID, 2, "2026-12-15T08:00:00+00:00", "Bänder ergänzt")
     _protokoll(tmp_path, andere, 1, "2026-12-12T10:00:00+00:00", "Ersterstellung")
     (tmp_path / f"x_{andere}_v3_Protokoll.json").write_text(json.dumps({"bericht_id": andere, "version": 2}))  # Nummer passt nicht
+    (tmp_path / "abgebrochen_v1_Protokoll.json").write_text('{"bericht_id":')
     liste = st.berichte(tmp_path)
     assert [(b["id"], b["version"], b["versionen"]) for b in liste] == [(ID, 2, 2), (andere, 1, 1)]
     assert liste[0]["aenderung"] == "Bänder ergänzt" and liste[0]["standort"] == "DR4W"
@@ -142,11 +146,21 @@ def test_berichte_neueste_version_je_id(tmp_path):
     assert st.berichte(tmp_path / "fehlt") == []
 
 
+@pytest.mark.parametrize("name, abrufbar", [
+    ("2026-12-14_23-05_ENAMS-332_KW50-2026_v1_Bericht.pdf", True),
+    (f"2026-12-14_23-05_ENAMS-332_KW50-2026_{ID}_v1_Pruefsummen.sha256", True),
+    (f"2026-12-14_ENAMS-332_KW50-2026_{ID}_v2_Protokoll.json", True),                   # Name bis 0.55.0
+    ("2026-12-14_23-05_ENAMS-332_KW50-2026_v1_Notiz.txt", False),
+    ("x_v1_Protokoll.json", False), ("config.local.json", False)])
+def test_nur_berichtsdateien_abrufbar(name, abrufbar):
+    assert bool(st._BERICHTSDATEI.search(name)) == abrufbar
+
+
 # ---------- Server ----------
 
 @pytest.fixture
 def server(tmp_path):
-    pdf = tmp_path / f"2026-12-16_ENAMS-332_x_{ID}_v1_Bericht.pdf"
+    pdf = tmp_path / "2026-12-16_09-30_ENAMS-332_x_v1_Bericht.pdf"
     pdf.write_bytes(b"%PDF-1.7")
     skript = f"import sys; print('Lese Tagesdateien'); print('Bericht x v1 (16.12.2026): 3 Merkmale'); print('  pdf          {pdf}')"
     s = st.Starter(port=0, kommando=lambda argv: [sys.executable, "-c", skript])

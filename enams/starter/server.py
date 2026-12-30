@@ -14,13 +14,14 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
+from ..bericht.historie import protokolle
 from ..konfig import DEFAULT_PFAD, LOKAL_PFAD, WURZEL, lade
 
 SEITE = Path(__file__).with_name("seite.html")
 STANDARD_PORT = 8765
 ZEITRAEUME = ("einsatz", "datum", "wochen", "vorgaenger")
-_PROTOKOLL = re.compile(r"_(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_v(?P<v>\d+)_Protokoll\.json$")
-_BERICHTSDATEI = re.compile(r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_v\d+_"
+# names of report files (bericht_id.dateistamm); until 0.55.0 they began with the date only
+_BERICHTSDATEI = re.compile(r"^\d{4}-\d\d-\d\d(_\d\d-\d\d)?_ENAMS-\d+_[A-Za-z0-9._-]+_v\d+_"
                             r"((Bericht|Anhang)\.(pdf|html)|Protokoll\.json|Pruefsummen\.sha256|Rohdaten\.zip|(Wetter|Kp|Gewitter)-[a-z-]+\.json)$")
 _DATEI_ZEILE = re.compile(r"^  (?P<art>\w+)\s+(?P<pfad>/.+)$")       # „  pdf          /…/Bericht.pdf“ am Ende eines Laufs
 
@@ -215,21 +216,11 @@ def einsaetze(pfad: str, wurzeln: list[Path] | None = None) -> dict:
 
 def berichte(ausgabe: str | Path) -> list[dict]:
     """Berichte im Ausgabeordner, je Bericht-ID die neueste Version; zuletzt erzeugte zuerst."""
-    ordner = Path(ausgabe).expanduser()
     gruppen: dict[str, list[dict]] = {}
-    for p in ordner.glob("*_Protokoll.json") if ordner.is_dir() else []:
-        m = _PROTOKOLL.search(p.name)
-        if not m:
-            continue
-        try:
-            d = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if d.get("bericht_id") != m["id"] or int(d.get("version") or 0) != int(m["v"]):
-            continue
+    for p, d in protokolle(Path(ausgabe).expanduser()):
         historie = d.get("historie") or [{}]
-        gruppen.setdefault(m["id"], []).append({
-            "version": int(m["v"]), "erzeugt": d.get("erzeugt_utc") or "", "zeitraum": d.get("zeitraum"),
+        gruppen.setdefault(d["bericht_id"], []).append({
+            "version": int(d["version"]), "erzeugt": d.get("erzeugt_utc") or "", "zeitraum": d.get("zeitraum"),
             "standort": (d.get("standort") or {}).get("name"), "baender": d.get("baender"),
             "aenderung": historie[-1].get("aenderung"), "ki": ki_text(d.get("ki")), "dateien": berichtsdateien(p)})
     out = []
@@ -615,7 +606,7 @@ class Starter(ThreadingHTTPServer):
             echt = pfad.expanduser().resolve(strict=True)
         except (OSError, RuntimeError):
             return False
-        # nur Dateien eines Berichts (Name mit Bericht-ID und Version): ein freigegebener Ordner kann auch anderes
+        # nur Dateien eines Berichts (am Namen erkannt): ein freigegebener Ordner kann auch anderes
         # enthalten, z. B. config.local.json, wenn jemand den Projektordner als Ausgabeordner angibt
         return echt.is_file() and echt.parent in self.ausgaben and bool(_BERICHTSDATEI.search(echt.name))
 

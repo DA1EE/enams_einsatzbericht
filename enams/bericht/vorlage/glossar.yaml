@@ -25,7 +25,7 @@
 - begriff: Bericht-ID
   erklaerung: >-
     Eindeutige Kennung des Berichts (UUID Version 7 nach RFC 9562). Sie bleibt über alle Versionen eines Berichts gleich
-    und steht in allen Dateinamen des Berichtspakets.
+    und steht im Protokoll, im Dateinamen nur, wenn er sonst schon vergeben wäre.
 
 - begriff: Bin
   formen: [Bins]

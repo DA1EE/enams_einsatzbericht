@@ -1,17 +1,16 @@
 """Bericht zusammensetzen: Kennzahlen, Merkmale und Diagramme in die HTML-Vorlage, daraus PDF mit WeasyPrint.
 
-Ausgabe je Bericht (Dateinamen nach Architektur 7d):
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Bericht.pdf   (und/oder .html)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Anhang.pdf    (und/oder .html; Anhänge A–E, ab Template-Version 0.19.0)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Rohdaten.zip  (optional)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Wetter-<Dienst>.json (unveränderte Antwort des Wetterdienstes, wenn
-                                                                          Wetterdaten vorliegen; mit --weather-file wiederverwendbar)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Kp-gfz.json  (Kp-Index und Ap des GFZ, beide Antworten unverändert;
-                                                                  mit --kp-file wiederverwendbar)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Gewitter-iem.json (Flughäfen des Landes und ihre Wettermeldungen, daraus
-                                                                  die Gewitter; mit --thunderstorm-file wiederverwendbar)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Protokoll.json (Merkmale, Kennzahlen, Eingaben mit SHA-256)
-  <Datum>_ENAMS-<Station>_<Zeitraum>_<ID>_v<Version>_Pruefsummen.sha256
+Ausgabe je Bericht: Dateien <Stamm>_<Inhalt> mit dem Stamm <Datum>_<Uhrzeit>_ENAMS-<Station>_<Zeitraum>_v<Version>
+(Architektur 7d; Erzeugung in UTC als YYYY-MM-DD und hh-mm; vor _v<Version> steht die Bericht-ID, wenn der
+Name im Ausgabeordner schon vergeben ist):
+  Bericht.pdf         (und/oder .html)
+  Anhang.pdf          (und/oder .html; Anhänge A–E, ab Template-Version 0.19.0)
+  Rohdaten.zip        (optional)
+  Wetter-<Dienst>.json (unveränderte Antwort des Wetterdienstes, wenn Wetterdaten vorliegen; mit --weather-file wiederverwendbar)
+  Kp-gfz.json         (Kp-Index und Ap des GFZ, beide Antworten unverändert; mit --kp-file wiederverwendbar)
+  Gewitter-iem.json   (Flughäfen des Landes und ihre Wettermeldungen, daraus die Gewitter; mit --thunderstorm-file wiederverwendbar)
+  Protokoll.json      (Merkmale, Kennzahlen, Eingaben mit SHA-256)
+  Pruefsummen.sha256  (leer angelegt, sobald der Stamm feststeht, damit kein zweiter Lauf ihn benutzt; gefüllt am Ende)
 
 Das Protokoll trägt die vollständige Änderungshistorie (historie.py); eine neue Version übernimmt die Einträge
 ihrer Vorgängerin und ergänzt einen eigenen.
@@ -26,7 +25,7 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from .. import GRUNDLAGEN_VERSION, __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod
-from ..bericht_id import dateiname, sha256, uuid7
+from ..bericht_id import PRUEFSUMMEN, belege_stamm, dateiname, sha256, uuid7
 from ..erkenner import Kontext
 from ..helfer import alle as alle_helfer
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
@@ -595,8 +594,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     genau, grenze = genauer_zeitraum(d)
     zeitraum = {"von": tage[0], "bis": tage[-1], "lesbar": zeitraum_lesbar, "genau": genau, "grenze": grenze, "tage": len(tage),
                 "tage_mit_daten": len(d.zips), "ausserhalb": len(d.ausserhalb)}
-    name = lambda inhalt, endung: dateiname(erzeugt, d.station, zeitraum_datei, bericht_id, a.version, inhalt, endung)  # noqa: E731
     a.ausgabe.mkdir(parents=True, exist_ok=True)
+    stamm = belege_stamm(a.ausgabe, erzeugt, d.station, zeitraum_datei, a.version, bericht_id)
+    name = lambda inhalt, endung: dateiname(stamm, inhalt, endung)  # noqa: E731
     dateien: dict[str, Path] = {}
 
     mit_zip = bc["raw_data_zip_manual"] if a.rohdaten_zip is None else a.rohdaten_zip
@@ -685,7 +685,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "dateien": {"pdf": name("Bericht", "pdf") if a.pdf else None, "html": name("Bericht", "html") if a.html else None,
                     "protokoll": name("Protokoll", "json"),
                     "anhang_html": name("Anhang", "html") if a.html else None, "anhang_pdf": name("Anhang", "pdf") if a.pdf else None,
-                    "pruefsummen": name("Pruefsummen", "sha256"),
+                    "pruefsummen": name(*PRUEFSUMMEN),
                     "wetter": dateien["wetter"].name if "wetter" in dateien else None,
                     "kp": dateien["kp"].name if "kp" in dateien else None,
                     "gewitter": dateien["gewitter"].name if "gewitter" in dateien else None},

@@ -10,6 +10,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.56.0** (2026-12-30): Die Dateien eines Berichts beginnen mit Datum und Uhrzeit der Erzeugung in UTC, z. B. `2026-12-30_21-05_ENAMS-332_KW48-2026_v1_Bericht.pdf`. Die Bericht-ID steht nur noch im Namen, wenn er im Ausgabeordner schon vergeben ist (7d). Vorgängerversionen und die Berichtsliste der Weboberfläche findet das Programm über das Protokoll statt über den Dateinamen. Vorhandene Berichte behalten ihren Namen und werden weiter erkannt. Die Ergebnisse sind unverändert (Template-Version 0.38.1).
+
 **0.55.0** (2026-12-30): Der Bericht zeigt nur noch Störbilder, die den Rauschboden messbar anheben (mindestens 1 dB) oder in mindestens 15 % der Messungen aktiv sind (neuer Wert `interference_patterns.report_min_active_fraction`). In acht Wochen der Stationen 331 und 332 sind das 95 von 191 Störbildern und 288 von 571 Merkmalen. Alle übrigen stehen weiter im Protokoll (`im_bericht` = false) und in der Prüfansicht, auch nächtliche Unruhe und Funkdienste im Kanalraster, die bisher im Anhang standen. Diagramme und Sprachmodell erhalten nur, was der Bericht zeigt. Die Sammelzeile Σ und die Hinweise auf gleichen, doppelten oder halben Abstand entfallen. Schwache Kämme, die zwar an vielen Tagen, aber jeweils nur kurz auftreten, nennt der Bericht damit nicht mehr. Erkennung, Gruppen und Prioritäten sind unverändert (Verfahren `stoerbilder` 0.8.0, Template-Version 0.38.0, 7k).
 
 **0.54.4** (2026-12-27): Bricht die Verbindung zur Gerätedatenbank während des Abgleichs ab, endet er nach `database.timeout_s` (120 s) mit einer Fehlermeldung, statt unbegrenzt zu warten (4a). Fertig geholte Tage bleiben gespeichert. Die Ergebnisse sind unverändert.
@@ -145,6 +147,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-04): Startversion.
 
 ## Berichtsvorlage
+
+**0.38.1** (2026-12-30): Glossar: Die Bericht-ID steht nicht mehr in jedem Dateinamen (Programm 0.56.0).
 
 **0.38.0** (2026-12-30): Nur noch Störbilder über der Schwelle (Programm 0.55.0); die Zahl der übrigen steht in der Executive Summary und in Abschnitt 3. Die Executive Summary zählt Störbilder statt Merkmale und fasst alle ohne Priorität in der Gruppe „Ohne Priorität, aber oft aktiv“ zusammen, je Kategorie eine Zeile, zuerst die mit offener Priorität. „Einschränkungen und Auffälligkeiten“ führt nur noch Merkmale zu Daten und Gerät auf, die Tabelle der Eingriffe nennt Störbilder statt einzelner Merkmale. Anhang B enthält die Merkmale, auf denen der Bericht beruht. Sammelzeile Σ entfallen, Erklärungen zu den Störbildern gekürzt.
 
