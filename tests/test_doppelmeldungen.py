@@ -38,7 +38,7 @@ def test_zeitgleiche_meldung_verweist_auf_geschalteten_stoerer(katalog, kategori
 
 def test_andere_kategorien_verweisen_nicht(katalog):  # noqa: F811
     """Edges of a lasting step, scatter and simultaneous lines describe something else, even at the same time."""
-    for kategorie in ("PEGELSPRUNG_DAUERHAFT", "ERHOEHTE_STREUUNG", "WOCHENMUSTER", "BREITBAND_NEIGUNG", "RASTERSTOERER", SCHALTER):
+    for kategorie in ("PEGELSPRUNG_DAUERHAFT", "ERHOEHTE_STREUUNG", "BREITBAND_NEIGUNG", "RASTERSTOERER", SCHALTER):
         assert _zweite(katalog, _merkmal(1, SCHALTER, (100, 120)), _merkmal(2, kategorie, (100, 120))) == {}
     assert _zweite(katalog, _merkmal(1, SCHALTER, (100, 120)), _linien(2, 16.0, (100, 120))) == {}
 

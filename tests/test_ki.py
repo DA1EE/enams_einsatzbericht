@@ -131,11 +131,11 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch, ohne_diagramme):
     assert ohne and not set(ohne) & gefunden and "EINGRIFF_WIRKUNG" not in ohne and "NUTZSIGNAL_FT8" not in ohne
     assert ohne["GESCHALTETER_BREITBANDSTOERER"]["geprueft_durch"].startswith("aenderung ")
     assert ohne["GESCHALTETER_BREITBANDSTOERER"]["verfahren"]
-    # ein Tag ist für Tagesgang, Wochengang, Streuung und Stufen zu kurz, ein Band für Kanten und Breitband-Ereignisse zu
+    # ein Tag ist für Tagesgang, Streuung und Stufen zu kurz, ein Band für Kanten und Breitband-Ereignisse zu
     # schmal: nicht geprüft statt kein Befund
     nicht = {n["kategorie"]: n["grund"] for n in gesehen["nicht_geprueft"]}
     assert not set(nicht) & set(ohne) and not set(nicht) & gefunden
-    assert {"SOLAR_WECHSELRICHTER", "WOCHENMUSTER", "ERHOEHTE_STREUUNG", "PEGELSPRUNG_DAUERHAFT", "SYSTEMATISCHE_LUECKE",
+    assert {"SOLAR_WECHSELRICHTER", "ERHOEHTE_STREUUNG", "PEGELSPRUNG_DAUERHAFT", "SYSTEMATISCHE_LUECKE",
             "PLATEAU_KANTEN", "BREITBAND_EREIGNIS"} <= set(nicht)
     assert nicht["SOLAR_WECHSELRICHTER"] == "zu kurzer Zeitraum: Tage mit genug Messwerten 1, nötig 3"
 

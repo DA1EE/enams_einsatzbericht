@@ -150,6 +150,6 @@ def test_bericht_nennt_die_uebrigen_nur_als_zahl(tmp_path, monkeypatch, cfg, ohn
     assert eingabe["kennzahlen"].items() >= {"stoerbilder": int(geschaltet), "stoerbilder_nur_im_protokoll": 2, "schwelle_fuer_stoerbilder": {
         "erhoehung_db": 1.0, "anteil_der_messungen_prozent": 15.0}}.items()
     genannt = {k["kategorie"] for x in ("ohne_befund", "nicht_geprueft", "kategorien") for k in eingabe[x]}
-    assert KAMM not in genannt and "WOCHENMUSTER" in genannt
+    assert KAMM not in genannt and "SYSTEMATISCHE_LUECKE" in genannt
     assert "- Die Eingaben enthalten nur Störbilder, die den Rauschboden messbar anheben oder oft aktiv sind" in system
     assert "- Doppelmeldung (im Text eines Merkmals): Ein zweites Verfahren hat vermutlich denselben Störer gefunden" in system

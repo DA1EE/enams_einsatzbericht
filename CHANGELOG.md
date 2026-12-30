@@ -10,6 +10,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.57.0** (2026-12-30): Die Helfer wetterbezug und wochengang entfallen, mit ihnen die Kategorien WETTERBEZUG und WOCHENMUSTER und die gleichnamigen Abschnitte der Konfiguration. Ein Wochenmuster stand in keinem Bericht, ein Wetterbezug nur in drei Berichten vom Dezember 2026 vor der statistischen Absicherung (wetterbezug 0.1.1). Der Bericht nennt die beiden Prüfungen nicht mehr unter „ohne Befund“ und „nicht geprüft“. Die Wettertabelle und der Vergleich mit dem Sonnenschein (tagesgang) bleiben. Alle übrigen Merkmale sind unverändert. Ältere Protokolle bleiben lesbar; ihre Merkmale zum Wetterbezug zeigt die Prüfansicht mit `--all-kinds`.
+
 **0.56.0** (2026-12-30): Die Dateien eines Berichts beginnen mit Datum und Uhrzeit der Erzeugung in UTC, z. B. `2026-12-30_21-05_ENAMS-332_KW48-2026_v1_Bericht.pdf`. Die Bericht-ID steht nur noch im Namen, wenn er im Ausgabeordner schon vergeben ist (7d). Vorgängerversionen und die Berichtsliste der Weboberfläche findet das Programm über das Protokoll statt über den Dateinamen. Vorhandene Berichte behalten ihren Namen und werden weiter erkannt. Die Ergebnisse sind unverändert (Template-Version 0.38.1).
 
 **0.55.0** (2026-12-30): Der Bericht zeigt nur noch Störbilder, die den Rauschboden messbar anheben (mindestens 1 dB) oder in mindestens 15 % der Messungen aktiv sind (neuer Wert `interference_patterns.report_min_active_fraction`). In acht Wochen der Stationen 331 und 332 sind das 95 von 191 Störbildern und 288 von 571 Merkmalen. Alle übrigen stehen weiter im Protokoll (`im_bericht` = false) und in der Prüfansicht, auch nächtliche Unruhe und Funkdienste im Kanalraster, die bisher im Anhang standen. Diagramme und Sprachmodell erhalten nur, was der Bericht zeigt. Die Sammelzeile Σ und die Hinweise auf gleichen, doppelten oder halben Abstand entfallen. Schwache Kämme, die zwar an vielen Tagen, aber jeweils nur kurz auftreten, nennt der Bericht damit nicht mehr. Erkennung, Gruppen und Prioritäten sind unverändert (Verfahren `stoerbilder` 0.8.0, Template-Version 0.38.0, 7k).
@@ -298,6 +300,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Grundlagen
 
+**0.2.1** (2026-12-30): Die Texte der gestrichenen Helfer wetterbezug und wochengang entfallen (Programm 0.57.0). Merkmale der übrigen Helfer unverändert.
+
 **0.2.0** (2026-12-30): Neue Kennzahl `stoerbilder_im_bericht` (Programm 0.55.0). Merkmale unverändert.
 
 **0.1.3** (2026-12-27): Zeitgrenze für ausbleibende Antworten der Gerätedatenbank in `datenbank.py` (Programm 0.54.4). Ergebnisse unverändert.
@@ -321,6 +325,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 ### Gemeinsame Änderungen
 
 Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen Helfer steht dazu nur ein kurzer Satz.
+
+**2026-12-30:** Programm 0.57.0: wetterbezug und wochengang sind gestrichen. Ihre Geschichte bleibt unten stehen. Die übrigen Helfer behalten ihre Version.
 
 **2026-12-27:** Programm 0.54.0: Kein Helfer steigt. Neu ist die Version der Grundlagen (0.1.0).
 
@@ -571,7 +577,9 @@ Ergebnis 16.11.–07.12.2026: Die geschlossenen Ereignisse sind unverändert (38
 
 **0.1.0** (2026-12-05): Erste Version (Programm 0.4.0).
 
-### wochengang
+### wochengang (gestrichen)
+
+Mit Programm 0.57.0 entfernt.
 
 **0.1.6** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
 
@@ -658,7 +666,9 @@ Ergebnis: Auf acht Zeiträumen zwischen 13.11. und 07.12.2026 (alle Bänder) sin
 
 **0.1.0** (2026-12-05): Erste Version (Programm 0.4.0).
 
-### wetterbezug
+### wetterbezug (gestrichen)
+
+Mit Programm 0.57.0 entfernt.
 
 **0.3.5** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
 

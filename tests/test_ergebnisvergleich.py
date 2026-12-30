@@ -64,7 +64,7 @@ def muster(cfg):
              "40 m": 6 * np.array([o.hour in (18, 19, 23, 0, 1) for o in ort]),               # timer, twice a day
              "30 m": zufall.normal(0, 3, i.size) * (tag == 4),                                # scatter on one day
              "20 m": 5 * (stunde >= 60), "17 m": 5 * (stunde < 150),                          # rising and falling step
-             "15 m": (feuchte[stunde] - 80) / 2, "12 m": 5 * regen[stunde],                   # weather
+             "15 m": (feuchte[stunde] - 80) / 2, "12 m": 5 * regen[stunde],                   # weather: no helper reports it
              "10 m": 6 * (np.searchsorted(schalten + [1, 0, 0, 0], i, "right") % 2)}          # first time logged 10 min too early
     baender = daten_mod.band_bereiche(cfg, list(pegel))
     spektren = [_band(zeiten, 10 + p, seed, lo) for seed, (p, (lo, _)) in enumerate(zip(pegel.values(), baender.values()))]

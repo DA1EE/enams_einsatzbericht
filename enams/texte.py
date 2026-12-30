@@ -336,7 +336,7 @@ def rauschboden_kanten(kanten: list[dict], plateaus: list[dict], notches: list[d
                         Punkt("Muster von Powerline (PLC) oder VDSL" if viele_notches else "technische Quelle?", mit=" – "))
 
 
-# ---------- level of a band: tagesgang, wochengang, streuung, sprung, wetterbezug, eingriffe ----------
+# ---------- level of a band: tagesgang, streuung, sprung, eingriffe ----------
 
 def tagesgang_sonne(band: str, w: dict, belegt: bool) -> dict:
     """belegt: the daily pattern is stronger on sunny days, which only photovoltaics explain."""
@@ -370,16 +370,6 @@ def feste_uhrzeiten(band: str, w: dict, absenkung: bool) -> dict:
         for name, (ja, n) in (("Beginn", w["beginn_scharf"]), ("Ende", w["ende_scharf"]))) + ")"
     return beschreibung(Punkt(f"{band}: täglich {w['von']}–{w['bis']} Uhr Ortszeit"),
                         Punkt(f"{hoeher}, {scharf}", satz=f"{hoeher}, {an_tagen}, {scharf}", mit=" um "), Punkt(an_tagen, satz=""))
-
-
-def wochenmuster(band: str, w: dict) -> dict:
-    werktags = w["werktag_minus_wochenende_db"] > 0
-    wann, sonst = ("werktags", "am Wochenende") if werktags else ("am Wochenende", "werktags")
-    belege = f"{w['werktage']} Werktage, {w['wochenendtage']} Tage am Wochenende, {len(w['je_woche_db'])} Wochen gleichsinnig"
-    return beschreibung(
-        Punkt(f"{band}: {wann} {w['stunden']} Uhr Ortszeit um {z(abs(w['werktag_minus_wochenende_db']))} dB höher als {sonst}"),
-        Punkt(belege, satz=f"({belege})", mit=" "),
-        Punkt("Hinweis auf Gewerbe oder Arbeitszeiten" if werktags else "Hinweis auf Haushalte", mit=" – "))
 
 
 def streuung(beginn: dt.datetime, ende: dt.datetime, baender: list[dict], nachts: bool, tag: dt.date | None = None) -> dict:
@@ -420,18 +410,6 @@ def pegelsprung(band: str, s: dict) -> dict:
         Punkt(f"Störer vermutlich davor (seit {seit}){' und ab der Rückkehr' if len(s['aktiv']) > 1 else ''} aktiv"),
         Punkt("neues Gerät, Defekt oder Änderung am Messaufbau?" if steigt else "Abschaltung, Reparatur oder Änderung am Messaufbau?",
               mit=" – "))
-
-
-def wetterbezug(band: str, befunde: list[dict], stationen: list[dict]) -> dict:
-    """stationen: weather stations if the data come from more than one."""
-    teile = [f"{b['groesse']} r = {z(b['r'], 2)} ({b['stunden']} h, q {_p(b['q'])})" if "r" in b else
-             f"bei Regen {z(b['differenz_db'])} dB {'höher' if b['differenz_db'] > 0 else 'niedriger'} "
-             f"({b['stunden']} h Regen, q {_p(b['q'])})" for b in befunde]
-    was, ort = f"{band}: Pegel hängt mit dem Wetter zusammen", "Wetter am Einsatzort geschätzt"
-    aus = ", ".join(s["name"] if s.get("anteil") is None else f"{s['name']} ({round(s['anteil'] * 100)} %)" for s in stationen)
-    vorsicht, folge = f"Vorsicht: Wetterdaten aus {aus} zusammengesetzt", "der Wechsel der Wetterstation kann einen Zusammenhang vortäuschen"
-    return beschreibung(Punkt(f"{was}:", tuple(teile), f"{was} – {'; '.join(teile)}"), Punkt(ort, satz=f"({ort})", mit=" "),
-                        Punkt(vorsicht, (folge,), f"{vorsicht}; {folge}", " – ") if stationen else None)
 
 
 def eingriff_wirkung(eingriff, vorgang: str, band: str, differenz_db: float, so_stark: int, zeitpunkte: int) -> dict:

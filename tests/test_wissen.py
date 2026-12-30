@@ -15,12 +15,12 @@ def katalog():
 
 def test_katalog_konsistent(katalog):
     from enams.wissen import pruefe_katalog
-    assert len(katalog) == 27
+    assert len(katalog) == 25
     assert pruefe_katalog(katalog) == []
     assert {k.status for k in katalog.values()} == {"umgesetzt", "geplant"}
     assert all(len(k.beschreibung) > 150 for k in katalog.values())   # genug Text für die KI-Interpretation
     stoerer = [k for k in katalog.values() if k.art == "stoerer"]
-    assert len({k.farbe for k in stoerer}) == len(stoerer) == 16         # je Störer-Kategorie eine eigene Farbe (7k)
+    assert len({k.farbe for k in stoerer}) == len(stoerer) == 14         # je Störer-Kategorie eine eigene Farbe (7k)
 
 
 def test_katalog_und_helfer_muessen_zusammenpassen(katalog):
@@ -33,8 +33,8 @@ def test_katalog_und_helfer_muessen_zusammenpassen(katalog):
     assert fehler("NUTZSIGNAL_FT8", status="umgesetzt") == ["NUTZSIGNAL_FT8: Status umgesetzt, aber kein Helfer prüft sie"]
     assert fehler("RASTERSTOERER", status="geplant") == ["RASTERSTOERER: Status geplant, aber Helfer raster prüft sie"]
     assert fehler("RASTERSTOERER", helfer="raster") == ["RASTERSTOERER: unbekannte Angaben unter erkennung: helfer"]
-    ohne = {s: replace(k, abgrenzung=[]) for s, k in katalog.items() if s != "WETTERBEZUG"}
-    assert pruefe_katalog(ohne) == ["WETTERBEZUG: Helfer wetterbezug prüft sie, aber der Katalogeintrag fehlt"]
+    ohne = {s: replace(k, abgrenzung=[]) for s, k in katalog.items() if s != "PLATEAU_KANTEN"}
+    assert pruefe_katalog(ohne) == ["PLATEAU_KANTEN: Helfer kanten prüft sie, aber der Katalogeintrag fehlt"]
 
 
 @pytest.mark.testdaten

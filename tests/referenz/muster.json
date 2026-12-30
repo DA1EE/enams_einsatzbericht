@@ -6,7 +6,7 @@
     "merkmale_je_schwere": {
       "fehler": 1,
       "warnung": 13,
-      "info": 13
+      "info": 10
     },
     "dcf": {
       "gueltig_von": 57.0,
@@ -33,10 +33,10 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 24.05091,
     "einordnung_geraetebuch": null,
-    "stoerer": 17,
+    "stoerer": 14,
     "ungueltig": [{"grund": "Kalibrierung", "merkmale": ["KALIBRIERABWEICHUNG 2026-11-28 00:00"], "messungen": 144, "zeitbereiche": ["2026-11-28 00:00–2026-11-29 00:00"]}],
-    "stoerbilder": 12,
-    "stoerbilder_im_bericht": 11,
+    "stoerbilder": 10,
+    "stoerbilder_im_bericht": 9,
     "doppelmeldungen": 0,
     "unvollstaendige_tage": []
   },
@@ -251,24 +251,6 @@
       "helfer": "standort",
       "gliederung": []
     },
-    "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {
-      "text": "21,00–21,01 MHz: Pegel hängt mit dem Wetter zusammen – Luftfeuchte r = 1,00 (240 h, q < 0,001) (Wetter am Einsatzort geschätzt)",
-      "spans": ["2026-11-20 00:00–2026-11-30 00:00"],
-      "kennzahlen": {"band": "21,00–21,01 MHz", "von_mhz": 21.0, "bis_mhz": 21.009, "befunde": [{"groesse": "Luftfeuchte", "r": 1.0, "stunden": 240, "n_eff": 90.5, "p": 0.0, "q": 0.0}], "tests": 20},
-      "typ": "Wetterbezug",
-      "schwere": "info",
-      "helfer": "wetterbezug",
-      "gliederung": [{"text": "21,00–21,01 MHz: Pegel hängt mit dem Wetter zusammen:", "unter": ["Luftfeuchte r = 1,00 (240 h, q < 0,001)"]}, {"text": "Wetter am Einsatzort geschätzt", "unter": []}]
-    },
-    "WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz": {
-      "text": "24,89–24,90 MHz: Pegel hängt mit dem Wetter zusammen – bei Regen 5,0 dB höher (27 h Regen, q < 0,001) (Wetter am Einsatzort geschätzt)",
-      "spans": ["2026-11-20 00:00–2026-11-30 00:00"],
-      "kennzahlen": {"band": "24,89–24,90 MHz", "von_mhz": 24.89, "bis_mhz": 24.899, "befunde": [{"groesse": "Niederschlag", "differenz_db": 5.0, "stunden": 27, "n_eff": 151.5, "p": 0.0, "q": 0.0}], "tests": 20},
-      "typ": "Wetterbezug",
-      "schwere": "info",
-      "helfer": "wetterbezug",
-      "gliederung": [{"text": "24,89–24,90 MHz: Pegel hängt mit dem Wetter zusammen:", "unter": ["bei Regen 5,0 dB höher (27 h Regen, q < 0,001)"]}, {"text": "Wetter am Einsatzort geschätzt", "unter": []}]
-    },
     "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz": {
       "text": "1,81–1,82 MHz: täglich 07:00–17:00 Uhr Ortszeit um 4,9 dB höher als in der übrigen Zeit, an 6 von 10 Tagen, mit scharfen Kanten (Beginn 6 von 6, Ende 6 von 6)",
       "spans": ["2026-11-20 06:00–16:00", "2026-11-23 06:00–16:00", "2026-11-24 06:00–16:00", "2026-11-25 06:00–16:00", "2026-11-26 06:00–16:00", "2026-11-27 06:00–16:00"],
@@ -295,15 +277,6 @@
       "schwere": "warnung",
       "helfer": "tagesgang",
       "gliederung": [{"text": "7,00–7,01 MHz: täglich 23:00–02:00 Uhr Ortszeit", "unter": []}, {"text": "6,0 dB höher als in der übrigen Zeit, mit scharfen Kanten (Beginn 10 von 10, Ende 9 von 9)", "unter": []}, {"text": "an 10 von 10 Tagen", "unter": []}]
-    },
-    "WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz": {
-      "text": "1,81–1,82 MHz: werktags 06–18 Uhr Ortszeit um 5,0 dB höher als am Wochenende (7 Werktage, 4 Tage am Wochenende, 2 Wochen gleichsinnig) – Hinweis auf Gewerbe oder Arbeitszeiten",
-      "spans": ["2026-11-20 05:00–17:00", "2026-11-23 05:00–17:00", "2026-11-24 05:00–17:00", "2026-11-25 05:00–17:00", "2026-11-26 05:00–17:00", "2026-11-27 05:00–17:00", "2026-11-30 05:00–17:00"],
-      "kennzahlen": {"band": "1,81–1,82 MHz", "von_mhz": 1.81, "bis_mhz": 1.819, "werktag_minus_wochenende_db": 5.0, "anteil_stunden": 0.92, "je_woche_db": {"2026-W47": 5.0, "2026-W48": 5.0}, "werktage": 7, "wochenendtage": 4, "stunden": "06–18"},
-      "typ": "Wochenmuster",
-      "schwere": "info",
-      "helfer": "wochengang",
-      "gliederung": [{"text": "1,81–1,82 MHz: werktags 06–18 Uhr Ortszeit um 5,0 dB höher als am Wochenende", "unter": []}, {"text": "7 Werktage, 4 Tage am Wochenende, 2 Wochen gleichsinnig", "unter": []}, {"text": "Hinweis auf Gewerbe oder Arbeitszeiten", "unter": []}]
     },
     "ZEITVERSATZ_MSTART 2026-11-26 22:40": {
       "text": "Versatz M_Start springt auf 0 min",
@@ -460,39 +433,21 @@
       "hoehe_db": null,
       "im_bericht": true
     },
-    "WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz": {
-      "merkmale": ["WETTERBEZUG 2026-11-20 00:00 21,000–21,009 MHz"],
-      "hauptkategorie": "WETTERBEZUG",
+    "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz": {
+      "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz"],
+      "hauptkategorie": "WIEDERKEHRENDER_STOERER",
       "korrelation_min": null,
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "aktive_messungen": 1440,
-      "dauer_h": 216.0,
-      "aktiv_prozent": 100,
-      "vergleichbar_prozent": 0,
-      "lange_aktiv": true,
-      "erhoehung_db": null,
-      "erhoehung_roh_db": null,
-      "prioritaet_dbh": null,
-      "hoehe_db": null,
-      "im_bericht": true
-    },
-    "WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz": {
-      "merkmale": ["WETTERBEZUG 2026-11-20 00:00 24,890–24,899 MHz"],
-      "hauptkategorie": "WETTERBEZUG",
-      "korrelation_min": null,
-      "gleichzeitig": [],
-      "wiederkehrend": [],
-      "doppelt_gemeldet": [],
-      "aktive_messungen": 1440,
-      "dauer_h": 216.0,
-      "aktiv_prozent": 100,
-      "vergleichbar_prozent": 0,
-      "lange_aktiv": true,
-      "erhoehung_db": null,
-      "erhoehung_roh_db": null,
-      "prioritaet_dbh": null,
+      "aktive_messungen": 360,
+      "dauer_h": 60.0,
+      "aktiv_prozent": 28,
+      "vergleichbar_prozent": 100,
+      "lange_aktiv": false,
+      "erhoehung_db": 5.0,
+      "erhoehung_roh_db": 5.0,
+      "prioritaet_dbh": 300,
       "hoehe_db": null,
       "im_bericht": true
     },
@@ -511,24 +466,6 @@
       "erhoehung_db": 6.0,
       "erhoehung_roh_db": 6.0,
       "prioritaet_dbh": 264,
-      "hoehe_db": null,
-      "im_bericht": true
-    },
-    "WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz": {
-      "merkmale": ["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz"],
-      "hauptkategorie": "WOCHENMUSTER",
-      "korrelation_min": 0.882,
-      "gleichzeitig": [["WOCHENMUSTER 2026-11-20 05:00 1,810–1,819 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 06:00 1,810–1,819 MHz"]],
-      "wiederkehrend": [],
-      "doppelt_gemeldet": [],
-      "aktive_messungen": 432,
-      "dauer_h": 72.0,
-      "aktiv_prozent": 33,
-      "vergleichbar_prozent": 100,
-      "lange_aktiv": false,
-      "erhoehung_db": 5.0,
-      "erhoehung_roh_db": 5.0,
-      "prioritaet_dbh": 360,
       "hoehe_db": null,
       "im_bericht": true
     }

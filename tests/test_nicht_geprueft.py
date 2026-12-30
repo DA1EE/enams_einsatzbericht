@@ -6,7 +6,7 @@ import pytest
 from conftest import WURZEL, ohne_kanalraster
 from enams.erkenner import Kontext, erkenne
 from enams.helfer import (NichtPruefbar, aenderung, alle, breitband, dauertraeger, dcf77_pruefung, kanten, linien, luecken, raster,
-                          sprung, tagesgang, wochengang)
+                          sprung, tagesgang)
 from enams.wissen import ki_ohne_befund, lade_katalog
 from test_muster import (CONTEST, QUELLE, TAGE_9, TAGESGANG, _band, _kontext, _neben_dem_band, _uebersicht, _zeiten)
 
@@ -44,11 +44,11 @@ def test_ohne_daten_meldet_jeder_helfer_einen_grund(cfg, name):
 def test_rahmen_uebernimmt_den_grund_und_vergisst_den_vorigen_aufruf(cfg):
     """Callers get an empty list, not the exception; only the last call counts, other categories stay."""
     k = _kontext(cfg, TAG, _band(TAG, np.full(144, 10.0)))
-    k.nicht_geprueft["WETTERBEZUG"] = "keine Wetterdaten"
-    assert sprung.pruefe(k) == [] and set(k.nicht_geprueft) == {"WETTERBEZUG", "PEGELSPRUNG_DAUERHAFT"}
+    k.nicht_geprueft["EINGRIFF_WIRKUNG"] = "keine Eingriffe"
+    assert sprung.pruefe(k) == [] and set(k.nicht_geprueft) == {"EINGRIFF_WIRKUNG", "PEGELSPRUNG_DAUERHAFT"}
     lang = _zeiten(MONTAG, 2)
     k.spektren = _band(lang, np.full(288, 10.0))
-    assert sprung.pruefe(k) == [] and set(k.nicht_geprueft) == {"WETTERBEZUG"}
+    assert sprung.pruefe(k) == [] and set(k.nicht_geprueft) == {"EINGRIFF_WIRKUNG"}
     with pytest.raises(NichtPruefbar):
         sprung.pruefe.__wrapped__(_kontext(cfg, TAG), sprung.STANDARD)
 
@@ -58,7 +58,7 @@ def test_ein_band_genuegt(cfg):
     kurz = _band(TAG, np.full(144, 10.0), lo_hz=7.0e6)
     zeiten = _zeiten(MONTAG, 14)
     k = _kontext(cfg, zeiten, [*kurz, *_band(zeiten, np.full(len(zeiten), 10.0))])
-    for helfer in (sprung, tagesgang, wochengang):
+    for helfer in (sprung, tagesgang):
         assert not _gruende(helfer, k)
 
 
@@ -148,17 +148,6 @@ def test_tagesgang_braucht_tag_und_nacht(cfg, stunden, erwartet):
     assert set(_gruende(tagesgang, _kontext(cfg, zeiten, _band(zeiten, np.full(len(zeiten), 10.0))))) == erwartet
 
 
-@pytest.mark.parametrize("behalten, grund", [
-    (lambda t: True, None),
-    (lambda t: t.isocalendar()[1] == 48, "Wochen mit Werktagen und Wochenende 1, nötig 2"),
-    (lambda t: t.weekday() in (0, 5) and 5 <= t.hour < 18, "Werktage 2, nötig 3"),
-    (lambda t: 8 <= t.hour < 12, "Stunden mit Messwerten an Werktagen und am Wochenende 4, nötig 6")])
-def test_wochengang(cfg, behalten, grund):
-    zeiten = [t for t in _zeiten(MONTAG, 14) if behalten(t)]
-    k = _kontext(cfg, zeiten, _band(zeiten, np.full(len(zeiten), 10.0)))
-    assert _gruende(wochengang, k) == ({"WOCHENMUSTER": f"zu kurzer Zeitraum: {grund}"} if grund else {})
-
-
 def test_systematische_luecke_neben_einzelnen_luecken(cfg):
     """Two days: the single gap is a finding, whether it repeats every day cannot be said."""
     zeiten = _zeiten(MONTAG, 2)
@@ -241,7 +230,7 @@ def test_zeilen_je_grund(cfg):
     from enams.bericht.erzeugen import _nicht_geprueft_zeilen
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
     assert _nicht_geprueft_zeilen(katalog, {}) == []
-    a, b = _nicht_geprueft_zeilen(katalog, {"WOCHENMUSTER": "x", "BREITBAND_EREIGNIS": "y", "BREITBAND_NEIGUNG": "y"})
+    a, b = _nicht_geprueft_zeilen(katalog, {"ERHOEHTE_STREUUNG": "x", "BREITBAND_EREIGNIS": "y", "BREITBAND_NEIGUNG": "y"})
     assert (a["grund"], len(a["titel"]), b["grund"], len(b["titel"])) == ("y", 2, "x", 1)
 
 

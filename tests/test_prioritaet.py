@@ -145,7 +145,7 @@ def test_hoehe_aus_den_kennzahlen_der_helfer():
 
     assert hoehe(_merkmal(1, "OBERWELLEN_TAKTFREQUENZ", linien=[{"anhebung_db": x} for x in (5.0, 9.0, 22.0)])) == 9.0
     assert hoehe(_merkmal(1, "PLATEAU_KANTEN", kanten=[{"db": -6.6}, {"db": 5.0}], notches=[{"tiefe_db": 8.0}])) == 6.6
-    assert hoehe(_merkmal(1, "WETTERBEZUG")) is None                                              # neither lines nor edges
+    assert hoehe(_merkmal(1, "ERHOEHTE_STREUUNG")) is None                                        # neither lines nor edges
 
 
 def test_hoehe_des_stoerbilds_nach_dauer():
@@ -228,7 +228,7 @@ def test_ohne_prioritaet_je_kategorie_eine_zeile():
     from enams.bericht.erzeugen import _ohne_prioritaet
     zeilen = [{"kennung": k, "hauptkategorie": kat, "prioritaet_dbh": prioritaet, "lange_aktiv": offen, "hoehe_db": h}
               for k, kat, prioritaet, offen, h in (
-        ("A", "Wetterbezug", None, True, None), ("B", "Träger", None, True, 9.0), ("C", "Kamm", None, True, 8.0),
+        ("A", "Streuung", None, True, None), ("B", "Träger", None, True, 9.0), ("C", "Kamm", None, True, 8.0),
         ("D", "Träger", None, True, 14.0), ("E", "Kamm", 0, False, 30.0), ("F", "Träger", None, True, 12.0),
         ("G", "Kamm", None, False, 11.0), ("H", "Linien", None, False, 20.0))]
     assert [(z["kennung"], z["auch"]) for z in _ohne_prioritaet(zeilen)] == [("D", ["F", "B"]), ("C", ["G"]), ("A", []), ("H", [])]

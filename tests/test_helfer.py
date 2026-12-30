@@ -12,8 +12,7 @@ def test_registry_und_versionen():
     from enams.helfer import alle, SEMVER
     h = alle()
     assert set(h) == {"luecken", "dcf77", "zeitversatz", "kalibrierung", "standort", "raster", "eingriffe",
-                      "aenderung", "linien", "tagesgang", "wochengang", "streuung", "sprung", "wetterbezug", "breitband",
-                      "kanten", "dauertraeger"}
+                      "aenderung", "linien", "tagesgang", "streuung", "sprung", "breitband", "kanten", "dauertraeger"}
     assert all(SEMVER.match(x.version) for x in h.values())
     assert h["raster"].kategorien == ("RASTERSTOERER", "RUNDFUNK_RASTER")
 
@@ -67,7 +66,7 @@ def test_jeder_helfer_laeuft_einmal(cfg, monkeypatch):
     monkeypatch.setattr(helfer, "HELFER", {n: replace(h, funktion=ersatz(n)) for n, h in helfer.alle().items()})
     monkeypatch.setattr(raster, "pruefe", ersatz("raster"))
     assert erkenne(lade_katalog(WURZEL / cfg["knowledge"]["catalog"]), Kontext(cfg=cfg, tage=[], raster_min=10)) == []
-    assert sorted(laeufe) == sorted(helfer.alle()) and len(laeufe) == 17
+    assert sorted(laeufe) == sorted(helfer.alle()) and len(laeufe) == 15
 
 
 def _kammspektrum(abstand_hz, versatz_hz, seed):

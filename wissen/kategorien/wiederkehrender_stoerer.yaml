@@ -20,8 +20,6 @@ abgrenzung:
     unterschied: dort fehlen Daten, hier sind erhöhte Pegel gemessen
   - kategorie: DAEMMERUNGSSTOERER
     unterschied: dort beginnt die Störung mit dem Sonnenuntergang, hier jeden Tag zur selben Uhrzeit
-  - kategorie: WOCHENMUSTER
-    unterschied: dort der Unterschied zwischen Werktagen und Wochenende, hier ein festes tägliches Uhrzeitfenster
 massnahmen:
   - Uhrzeiten im Bericht nennen und mit Schaltzeiten im Haus und in der Nachbarschaft vergleichen
 erkennung:
@@ -37,5 +35,5 @@ erkennung:
               tagesgang.edge_tolerance_min, tagesgang.timezone]
   liefert: [Band, Uhrzeitfenster in Ortszeit, Anstieg in dB, Anzahl aktiver Tage, scharfe Kanten bei Beginn und Ende]
 beispiele: []
-version: 5
-geaendert: 2026-12-27
+version: 6
+geaendert: 2026-12-30

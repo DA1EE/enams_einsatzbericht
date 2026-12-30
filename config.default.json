@@ -183,14 +183,6 @@
     "edge_tolerance_min": 60,
     "timezone": "Europe/Berlin"
   },
-  "wochengang": {
-    "threshold_db": 3.0,
-    "min_workdays": 3,
-    "min_weekends": 2,
-    "hours": [6, 18],
-    "min_fraction": 0.7,
-    "timezone": "Europe/Berlin"
-  },
   "streuung": {
     "factor": 2.5,
     "min_db": 1.0,
@@ -207,14 +199,6 @@
     "max_depth": 3,
     "min_return_hours": 2,
     "beside_min_fraction": 0.4
-  },
-  "wetterbezug": {
-    "min_r": 0.5,
-    "min_hours": 48,
-    "rain_threshold_db": 3.0,
-    "min_rain_hours": 6,
-    "highpass_h": 24,
-    "max_q": 0.05
   },
   "breitband": {
     "start_khz": 1500.0,

@@ -133,7 +133,7 @@ def test_nicht_pruefbar_ist_kein_negatives_ergebnis(cfg):
     k = Kontext(cfg=cfg, tage=[TAG], raster_min=10, eingriffe=[funk])
     merkmale, gruende = erkenne(katalog, k), k.nicht_geprueft
     assert {f.kategorie for f in merkmale} == {"KEINE_MESSDATEN"} and {"BREITBAND_EREIGNIS", "PLATEAU_KANTEN", "RASTERSTOERER"} <= set(gruende)
-    assert {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG", "WETTERBEZUG", "EINGRIFF_WIRKUNG"} <= set(gruende)
+    assert {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG", "EINGRIFF_WIRKUNG"} <= set(gruende)
     ohne = {o["kategorie"] for o in ki_ohne_befund(katalog, merkmale, set(gruende))}
     assert ohne == {"STANDORT_UNBEKANNT"}                                     # needs no measurements
     liste = ki_nicht_geprueft(katalog, gruende)
@@ -155,16 +155,15 @@ def test_bericht_mit_gegenprobe(tmp_path, cfg, ohne_diagramme):
                         rohdaten_zip=False, pdf=False, ki=False, gegenprobe=probe))
     assert {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG"} <= {f.kategorie for f in e.merkmale}
     p = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
-    assert {"WETTERBEZUG", "EINGRIFF_WIRKUNG"} <= set(p["nicht_geprueft"])
+    assert "EINGRIFF_WIRKUNG" in p["nicht_geprueft"]
     assert not {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG"} & set(p["nicht_geprueft"])
 
 
 @pytest.mark.parametrize("tage, erwartet", [
     (1, {"SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER", "ERHOEHTE_STREUUNG", "PEGELSPRUNG_DAUERHAFT",
-         "SYSTEMATISCHE_LUECKE", "WOCHENMUSTER", "WETTERBEZUG"}),
-    (2, {"SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER", "ERHOEHTE_STREUUNG", "SYSTEMATISCHE_LUECKE",
-         "WOCHENMUSTER"}),
-    (3, {"SYSTEMATISCHE_LUECKE", "WOCHENMUSTER"}), (7, {"WOCHENMUSTER"}), (14, set())])
+         "SYSTEMATISCHE_LUECKE"}),
+    (2, {"SOLAR_WECHSELRICHTER", "DAEMMERUNGSSTOERER", "WIEDERKEHRENDER_STOERER", "ERHOEHTE_STREUUNG", "SYSTEMATISCHE_LUECKE"}),
+    (3, {"SYSTEMATISCHE_LUECKE"}), (7, set())])
 def test_zu_kurzer_zeitraum_ist_nicht_pruefbar(cfg, tage, erwartet):
     """Je Prüfung die Mindestdauer: darunter nicht prüfbar, ab ihr geprüft (Montag, 2026-11-23, als erster Tag)."""
     from types import SimpleNamespace

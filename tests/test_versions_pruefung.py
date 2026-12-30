@@ -109,9 +109,10 @@ def test_changelog_nennt_jede_aktuelle_version():
     neueste, titel = {}, None
     for zeile in (WURZEL / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
         if zeile.startswith("#"):
-            titel = zeile
+            titel = None if zeile.endswith(" (gestrichen)") else zeile          # history of a removed helper
         elif m := re.match(r"\*\*([\d.]+)\*\* \(\d{4}-\d\d-\d\d\): \S", zeile):
             neueste.setdefault(titel, m.group(1))
+    neueste.pop(None, None)
     assert neueste == aktuell
 
 
