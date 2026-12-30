@@ -258,10 +258,20 @@ def test_zeitunsicherheit_und_eintrag_mit_ende(cfg):
     assert [(x["wechsel"], x["paar"]) for x in _bezug(mit_ende, f, cfg)["a"]] == [("endet", "a"), ("beginnt", "a")]
 
 
-def test_tabelle_und_ki_eingabe_nennen_zeitgleiche_merkmale(cfg):
+def test_tabelle_und_ki_eingabe_nennen_zeitgleiche_stoerbilder(cfg):
+    """One entry per pattern, however many of its findings change. A pattern below the threshold for the report has no letter
+    there, but the switching pair still points to the device; the language model does not get it."""
     from enams.bericht.erzeugen import _eingriff_zeilen
+    from enams.bericht.ki import _zeitgleiche_stoerbilder
+    from enams.stoerbilder import Stoerbild
     e = _schalten()
-    r = _bezug(e, [_raster_merkmal([(_t(0), _t(9)), (_t(10), _t(24))])], cfg)
-    zeilen = _eingriff_zeilen(e, [], ZEITEN, cfg, r)
-    assert [[(x["nr"], x["wechsel"]) for x in z["zeitgleich"]] for z in zeilen] == [[(1, "endet")], [(1, "beginnt")]]
+    m = [_raster_merkmal([(_t(0), _t(9)), (_t(10), _t(24))]) for _ in range(3)]
+    r = _bezug(e, m, cfg)
+    assert [x["nr"] for x in r["a₁"]] == [1, 2, 3]
+    bilder = [Stoerbild("A", m[:2], im_bericht=True), Stoerbild("B", m[2:])]
+    zeilen = _eingriff_zeilen(e, [], ZEITEN, cfg, r, bilder)
+    assert [[(x["stoerbild"], x["typ"], x["wechsel"], x["paar"]) for x in z["zeitgleich"]] for z in zeilen] == [
+        [(name, m[0].typ, wechsel, "a₁–a₂") for name in ("A", "")] for wechsel in ("endet", "beginnt")]
+    assert [_zeitgleiche_stoerbilder(z) for z in zeilen] == [
+        [{"stoerbild": "A", "wechsel": wechsel, "schaltpaar": "a₁–a₂"}] for wechsel in ("endet", "beginnt")]
     assert _eingriff_zeilen(e, [], ZEITEN, cfg)[0]["zeitgleich"] == []

@@ -87,7 +87,8 @@ def aufruf(tmp_path, monkeypatch):
 
     def erzeuge(auftrag, fortschritt):
         auftraege.append(auftrag)
-        kz = types.SimpleNamespace(merkmale_je_schwere={"fehler": 0, "warnung": 0, "info": 0}, abdeckung=1.0)
+        kz = types.SimpleNamespace(merkmale_je_schwere={"fehler": 0, "warnung": 0, "info": 0}, abdeckung=1.0, stoerbilder=5,
+                                   stoerbilder_im_bericht=3)
         return types.SimpleNamespace(bericht_id=uuid.uuid4(), version=auftrag.version, merkmale=[], kennzahlen=kz, dateien={})
     monkeypatch.setattr(cli, "erzeuge", erzeuge)
     monkeypatch.setattr(cli, "_heute", lambda: HEUTE)
@@ -107,6 +108,7 @@ def test_je_einsatz_ein_bericht(aufruf, capsys):
     aus = capsys.readouterr()
     assert "14.11.–15.11.2026: kein Einsatz im Gerätebuch – nicht ausgewertet" in aus.out
     assert "Der 30.11.2026 gehört zu den Berichten Bayreuth und Kassel" in aus.err
+    assert aus.out.count("): 3 Störbilder, 2 weitere nur im Protokoll; insgesamt 0 Merkmale (") == 2
 
 
 def test_ein_einsatz_wie_bisher(aufruf):

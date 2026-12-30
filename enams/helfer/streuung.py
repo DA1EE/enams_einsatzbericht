@@ -20,9 +20,9 @@ Tages ohne Messungen war. Für Abschnitte der Teil, in dem die großen Differenz
 über dem geometrischen Mittel aus typischer und gemessener Streuung. Beginn und Ende sind damit Schätzwerte.
 Nächtliche Unruhe (ab 0.3.0): Auf Bändern bis 10 MHz kommt bei Dunkelheit auch Rauschen aus großer Entfernung an, etwa von
 fernen Gewittern. Unruhe, die dort fast nur bei Dunkelheit auftritt, zählt deshalb nicht als Störer (Feld relevant =
-False): eigenes Merkmal, kein Störbild, im Bericht nur im Anhang. Bedingung: Höchstens ein Viertel der Differenzen stammt
-aus der Zeit mit der Sonne über dem Horizont, oder dort überwiegen die kleinen. Das zweite trifft einen ganzen Wintertag,
-der allein wegen seiner Nachtstunden auffällt. Eine Quelle vor Ort, die nur nachts läuft, ist davon nicht zu unterscheiden.
+False): eigenes Merkmal, kein Störbild, nur im Protokoll. Bedingung: Höchstens ein Viertel der Differenzen stammt aus der
+Zeit mit der Sonne über dem Horizont, oder dort überwiegen die kleinen. Das zweite trifft einen ganzen Wintertag, der
+allein wegen seiner Nachtstunden auffällt. Eine Quelle vor Ort, die nur nachts läuft, ist davon nicht zu unterscheiden.
 """
 from __future__ import annotations
 import datetime as dt
@@ -196,7 +196,7 @@ def _merkmal(beginn: dt.datetime, ende: dt.datetime, baender: list[dict], nachts
                       **texte.streuung(beginn, ende, baender, nachts, tag))
 
 
-@helfer("streuung", "0.3.4", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
+@helfer("streuung", "0.3.5", "Kurzzeitstreuung des Pegels je Band, ganze Tage und Tagesabschnitte, gegen den Median derselben "
         "Uhrzeiten im Zeitraum", ("ERHOEHTE_STREUUNG",), STANDARD)
 def pruefe(k, p):
     je_tag: dict[tuple[dt.date, bool], list[tuple[dict, Zeitwert]]] = {}         # je Tag: auffällige Bänder (nur nachts: eigens)

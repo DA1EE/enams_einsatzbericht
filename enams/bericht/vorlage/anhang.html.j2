@@ -40,7 +40,7 @@
     <h2>Inhalt</h2>
     <ol>
       <li><a href="#anhang">Anhang A: Parameter der Auswertung</a></li>
-      <li><a href="#merkmalsverzeichnis">Anhang B: Verzeichnis aller Merkmale</a>
+      <li><a href="#merkmalsverzeichnis">Anhang B: Verzeichnis der Merkmale</a>
         <ol><li><a href="#stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</a></li></ol></li>
       <li><a href="#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
       <li><a href="#wochen-spektren">Anhang D: Wochen-Spektren</a>{% if bilder.baender %}
@@ -66,12 +66,11 @@
 
 {# ======================= Anhang B: Merkmale ======================= #}
 <section class="kapitel" id="merkmalsverzeichnis">
-  <h1>Anhang B: Verzeichnis aller Merkmale</h1>
-  <p class="klein grau" data-herkunft="system">Alle Merkmale, chronologisch nach erstem Auftreten nummeriert. Dieselben Nummern stehen in allen Diagrammen;
-    Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Spalte Störbild), Kämme ohne messbare Erhöhung
-    gemeinsam unter {{ stoerbild_verfahren.sammelkennung }} (Abschnitt 3.{{ bilder.baender | length + 2 }}). Schwankt der Pegel
-    auf 160 bis 40 m fast nur bei Dunkelheit stark, gilt dieses Merkmal nicht als Störer; seine Nummer steht nur in den Wochen-Spektren
-    (Anhang D).</p>
+  <h1>Anhang B: Verzeichnis der Merkmale</h1>
+  <p class="klein grau" data-herkunft="system">Die Merkmale, auf denen der Bericht beruht, nummeriert nach erstem Auftreten. Dieselben Nummern
+    stehen in den Diagrammen; Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Abschnitt 3.{{ bilder.baender | length + 2 }}).
+    {% if merkmale_nur_im_protokoll %}{{ merkmale_nur_im_protokoll }} {{ "weiteres Merkmal steht" if merkmale_nur_im_protokoll == 1 else "weitere Merkmale stehen" }} nur im
+    Protokoll, deshalb fehlen Nummern: Störer, die für den Bericht zu schwach oder zu selten sind, und Nutzsignale.{% endif %}</p>
   {% if merkmale %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Störbild</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
@@ -79,7 +78,7 @@
       <td>{% if f.stoerbild %}{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}{% endif %}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
   {% else %}
-  <p data-herkunft="system">Die automatischen Prüfungen haben keine Merkmale ergeben.</p>
+  <p data-herkunft="system">Die automatischen Prüfungen haben keine Merkmale für den Bericht ergeben.</p>
   {% endif %}
 
   <h2 id="stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</h2>
@@ -91,7 +90,7 @@
       <td>{{ kategorie(f.kategorie_titel, f.kategorie_farbe) }}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td></tr>{% endfor %}
   </table>
   {% else %}
-  <p data-herkunft="messung">Keine Störer-Merkmale.</p>
+  <p data-herkunft="messung">Keine Störer-Merkmale im Bericht.</p>
   {% endif %}
 </section>
 
@@ -124,8 +123,7 @@
   {% if bilder.baender %}
   <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
     {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
-    Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}) und
-    {{ stoerbild_verfahren.sammelkennung }} = Kämme ohne messbare Erhöhung, die zu einem der gezeigten
+    Nummern = Merkmale (Anhang B) und Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}), die zu einem der gezeigten
     Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
     Der Wochenvergleich desselben Bands steht in Abschnitt 3 des Berichts.</p>
   {% for b in bilder.baender %}

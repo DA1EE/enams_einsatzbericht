@@ -1,8 +1,8 @@
 """KI-Interpretation des Berichts (Architektur 7d, 7g, 7h): Kernaussagen für die Executive Summary und Interpretation für
 Abschnitt 4 (Bewertung), formuliert von einem Sprachmodell (Claude in der Cloud oder ein lokales Modell über Ollama).
 
-- Eingabe: nur Kennzahlen, Merkmale, Störbilder (je mit den Schaltfenstern der Eingriffe, in die sie fallen), Eingriffe
-  (ohne Personen und Notizen), der planetare Kp-Index (falls abgerufen) und das Wissen aus dem Katalog mit Historie
+- Eingabe: nur Kennzahlen, Störbilder und Merkmale des Berichts (je mit den Schaltfenstern der Eingriffe, in die sie fallen),
+  Eingriffe (ohne Personen und Notizen), der planetare Kp-Index (falls abgerufen) und das Wissen aus dem Katalog mit Historie
   (wissen.ki_eintraege); keine Rohdaten, keine Bericht-ID, keine Formularangaben.
 - Prüfung: Jede Zahl im Text muss in der Eingabe stehen (gerundet erlaubt), jeder Verweis auf ein vorhandenes Merkmal,
   Störbild oder einen Abschnitt zeigen. Sonst wird der Text verworfen und neu erzeugt (language_model.attempts).
@@ -77,19 +77,18 @@ Datum als TT.MM.
 Rural“, nicht „−0,4 dB über Rural“); positive Werte bleiben „… dB über Rural“.
 - Jeder Eintrag nennt in den Feldern merkmale, stoerbilder und abschnitte, worauf er sich stützt; jede Kernaussage hat \
 mindestens einen Verweis. Erlaubt sind nur Merkmalsnummern, Störbild-Kennungen und Abschnitte aus den Eingaben. Das \
-Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzlich in den Text. Eine Kategorie mit \
-anzahl_merkmale statt vorkommen hat ihre Merkmale nur in Anhang B; nenne sie höchstens zusammenfassend mit Verweis auf \
-Anhang B.
+Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzlich in den Text.
+- Beschreibe Störer als Störbilder und verweise auf deren Kennung, nicht auf ihre einzelnen Merkmale; diese liefern die Einzelheiten.
+- Die Eingaben enthalten nur Störbilder, die den Rauschboden messbar anheben oder oft aktiv sind; ab welcher Erhöhung oder \
+welchem Anteil der Messungen, steht in kennzahlen.schwelle_fuer_stoerbilder. kennzahlen.stoerbilder_nur_im_protokoll zählt die \
+übrigen, schwächeren und selteneren. Nenne höchstens diese Anzahl, und behaupte nicht, es gebe keine weiteren Störer.
 - Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Unter denen mit Priorität ist das mit der höchsten das \
 wichtigste. Viele Merkmale machen ein Störbild nicht bedeutend.
 - Doppelmeldung (im Text eines Merkmals): Ein zweites Verfahren hat vermutlich denselben Störer gefunden wie das genannte Merkmal. \
-Beschreibe ihn nur einmal, nicht als zwei Störer. kennzahlen.stoerer_merkmale zählt Doppelmeldungen nicht mit; ihre Anzahl steht \
-in kennzahlen.doppelmeldungen.
-- ohne_messbare_erhoehung = true: Das Störbild hebt den Rauschboden nicht messbar an und hat deshalb keine Priorität. Zähle es \
-nicht zu den wichtigsten. Nenne es höchstens wegen einer großen hoehe_db: Hohe Linien können einzelne Frequenzen stören.
-- Kämme (Linien in regelmäßigem Abstand) ohne messbare Erhöhung fasst der Bericht zusammen; ihre Anzahl steht in \
-kennzahlen.kaemme_ohne_messbare_erhoehung. Behandle sie ebenso zusammen, höchstens den mit der größten hoehe_db einzeln. \
-Bei gleichem, doppeltem oder halbem Abstand wie ein anderes Störbild (hinweise, grundlage) kann es dieselbe Quelle sein; belegt ist das nicht.
+Beschreibe ihn nur einmal, nicht als zwei Störer.
+- ohne_messbare_erhoehung = true: Das Störbild ist oft aktiv (aktiv_prozent = Anteil der Messungen), hebt den Rauschboden aber \
+nicht messbar an und hat deshalb keine Priorität. Zähle es nicht zu den wichtigsten. Nenne es höchstens wegen einer großen \
+hoehe_db: Hohe Linien können einzelne Frequenzen stören.
 - lange_aktiv = true: Das Störbild ist dauernd oder viele Stunden am Stück aktiv (aktiv_prozent = Anteil der Messungen). Für \
 den größten Teil dieser Zeit fehlen vergleichbare Messungen ohne das Störbild, deshalb bleiben erhoehung_db und prioritaet_dbh \
 leer. Es steht damit außerhalb der Rangfolge und ist nicht unwichtig: Nenne die auffälligsten davon in den Kernaussagen neben \
@@ -118,10 +117,10 @@ Bei vielen Eingriffen und Bändern kommen einzelne solche Änderungen auch zufä
 höchstens als Hinweis; ein starker Hinweis auf das Gerät ist sie erst, wenn sie sich beim Gegenvorgang desselben Geräts im \
 selben Band umkehrt oder bei einem weiteren Versuch wiederholt. Ist wirkung leer und messbar = true, schreibst du „keine \
 auffällige Änderung des Rauschpegels“, nicht „keine Wirkung“; bei messbar = false gibt es kein Ergebnis.
-- zeitgleiche_merkmale (bei einem Eingriff): Störer-Merkmale, die mit dem Schaltvorgang beginnen oder enden. Mit \
-schaltpaar wechselt das Merkmal beim Aus- und beim Einschalten und dazwischen nicht: ein starker Hinweis, dass das \
-geschaltete Gerät samt Kabel und Versorgung die Quelle ist, auch wenn wirkung leer ist (wirkung misst nur den \
-Rauschpegel des ganzen Bandes, nicht einzelne Linien). Ohne schaltpaar ist es nur ein zeitliches Zusammentreffen.
+- zeitgleiche_stoerbilder (bei einem Eingriff): Störbilder, von denen ein Merkmal mit dem Schaltvorgang beginnt oder endet. \
+Mit schaltpaar wechselt es beim Aus- und beim Einschalten und dazwischen nicht: ein starker Hinweis, dass das geschaltete \
+Gerät samt Kabel und Versorgung die Quelle ist, auch wenn wirkung leer ist (wirkung misst nur den Rauschpegel des ganzen \
+Bandes, nicht einzelne Linien). Ohne schaltpaar ist es nur ein zeitliches Zusammentreffen.
 - Eingriffe mit funkbetrieb = true sind eigener Sendebetrieb am Standort, keine Störquelle. Die Zeit zwischen Ein- und \
 Ausschalten steht unter kennzahlen.ungueltige_messungen mit dem Grund Funkbetrieb. Dort hat die Auswertung keine Merkmale \
 gesucht und keine Kennzahlen gebildet, weil das eigene Signal die Messung überdeckt. Leite aus diesen Zeiten nichts über \
@@ -220,7 +219,7 @@ def abschnitte(stoerbilder_abschnitt: str) -> dict[str, tuple[str, str]]:
             "6": ("Messbedingungen und Durchführung", "abschnitt-6"), "6.1": ("Antennenprüfung mit DCF77", "dcf77"),
             "6.2": ("Eingriffe vor Ort", "eingriffe"), "7": ("Daten und Auswertung", "abschnitt-7"),
             "7.1": ("Merkmale der Plausibilitätsprüfung", "merkmale"), "7.2": ("Ungültige Messungen", "verworfen"),
-            "Anhang B": ("Verzeichnis aller Merkmale", "merkmalsverzeichnis")}
+            "Anhang B": ("Verzeichnis der Merkmale", "merkmalsverzeichnis")}
 
 
 def _prozent(x):
@@ -228,30 +227,31 @@ def _prozent(x):
 
 
 def _stoerbild(s: dict) -> dict:
-    """Row of the pattern table for the language model; combs of the collective row only with duration, height and hints."""
-    if s["sammelzeile"]:
-        return {"kennung": s["kennung"], "merkmale": s["merkmale"], "ohne_messbare_erhoehung": True, "dauer_h": s["dauer_h"],
-                "hoehe_db": s["hoehe_db"], **({"hinweise": s["kamm"]["hinweise"]} if s["kamm"]["hinweise"] else {})}
+    """Row of the pattern table for the language model."""
     return {"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
             "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
             "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"],
-            **({"lange_aktiv": True, "aktiv_prozent": s["aktiv_prozent"], "hoehe_db": s["hoehe_db"]} if s["lange_aktiv"] else {}),
-            **({"ohne_messbare_erhoehung": True, "hoehe_db": s["hoehe_db"]} if s["ohne_messbare_erhoehung"] else {}),
+            **{k: True for k in ("lange_aktiv", "ohne_messbare_erhoehung") if s[k]},
+            **({"aktiv_prozent": s["aktiv_prozent"], "hoehe_db": s["hoehe_db"]} if s["prioritaet_dbh"] is None else {}),
             **({"im_schaltfenster": s["schaltfenster"]} if s["schaltfenster"] else {})}
 
 
+def _zeitgleiche_stoerbilder(e: dict) -> list[dict]:
+    """Patterns of the report that begin or end with an intervention (row of the table in 6.2)."""
+    return [{"stoerbild": m["stoerbild"], "wechsel": m["wechsel"], **({"schaltpaar": m["paar"]} if m["paar"] else {})}
+            for m in e["zeitgleich"] if m["stoerbild"]]
+
+
 def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list[dict], stoerbilder: list[dict],
-            eingriffe: list[dict], standort_ist_default: bool, umfeld: list[dict], dcf_cfg: dict, kategorien_rural: dict,
-            wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None,
+            eingriffe: list[dict], standort_ist_default: bool, umfeld: list[dict], dcf_cfg: dict, stoerbilder_cfg: dict,
+            kategorien_rural: dict, wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None,
             kp_index: dict | None = None, nicht_geprueft: list[dict] | None = None) -> dict:
     """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen.
-    merkmale: Zeilen der Merkmalstabelle (erzeugen._merkmal_zeilen). Je Kategorie nur das Katalogwissen, die Historie und
-    die Nummern der Merkmale; deren Text und Zeit stehen einmal in „merkmale“ (hält die Eingabe für lokale Modelle klein).
+    merkmale, stoerbilder: was der Bericht zeigt (erzeugen._merkmal_zeilen, _stoerbild_zeilen); alles unter der Schwelle fehlt.
+    Je Kategorie nur das Katalogwissen, die Historie und die Nummern der Merkmale; deren Text und Zeit stehen einmal in
+    „merkmale“ (hält die Eingabe für lokale Modelle klein).
     ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können.
     nicht_geprueft: Prüfungen, denen Daten fehlten oder der Zeitraum zu kurz war, mit Grund (wissen.ki_nicht_geprueft); kein negatives Ergebnis.
-    Merkmale mit nur_anhang (z. B. Funkdienst im Kanalraster) fehlen in „merkmale“; ihre Kategorie nennt nur die Anzahl und
-    Anhang B, Verweise auf ihre Nummern sind daher nicht möglich.
-    stoerbilder: Zeilen der Störbild-Tabelle (erzeugen._stoerbild_zeilen).
     kp_index: alle 3-Stunden-Werte des Kp und Ap je Tag (quellen.kp_index.ki_eingabe); None = nicht abgerufen, fehlt dann."""
     ref = dcf_cfg.get("reference_bandwidth")
     dcf = None
@@ -262,7 +262,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                "je_bandbreite": {bw: {"median_dbuvm": w.get("median"), "anteil_gueltig_prozent": _prozent(w.get("anteil_gueltig"))}
                                  for bw, w in kz.dcf.items() if isinstance(w, dict)}}
     umfeld_text = {z["label"]: z["text"] for z in umfeld if z["schluessel"] != "classification"}   # Einordnung: kennzahlen
-    nur_anhang = {f["kategorie"] for f in merkmale if f.get("nur_anhang")}    # Merkmale nur in Anhang B (erzeugen.NUR_IM_ANHANG)
+    daten_geraet = [f["schwere"] for f in merkmale if f["art"] not in ("stoerer", "eingriff")]
     return {
         "methode": METHODE,
         "bericht": {"zeitraum": zeitraum["lesbar"], "erster_tag": zeitraum["von"].isoformat(), "letzter_tag": zeitraum["bis"].isoformat(),
@@ -273,31 +273,28 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
         "abschnitte": {nr: titel for nr, (titel, _) in abschnitte_liste.items()},
         "kennzahlen": {
             "datenabdeckung_prozent": _prozent(kz.abdeckung), "messungen": kz.messungen, "messungen_erwartet": kz.erwartet,
-            "merkmale_je_schwere": kz.merkmale_je_schwere, "dcf77": dcf,
+            "merkmale_zu_daten_und_geraet": {x: daten_geraet.count(x) for x in ("fehler", "warnung", "info")}, "dcf77": dcf,
             "einordnung_laut_geraetebuch": kz.einordnung_geraetebuch, "kategorie_gemessen": kz.kategorie_gemessen,
             "median_aller_baender_db_ueber_rural": kz.kategorie_median,
             "rauschkategorien_db_ueber_rural": kategorien_rural,
             "baender_db_ueber_rural": [{"band": b.band, "median_tag": b.median_tag, "median_nacht": b.median_nacht,
                                          "median_gesamt": b.median_gesamt} for b in kz.baender],
-            "stoerer_merkmale": kz.stoerer, "doppelmeldungen": kz.doppelmeldungen, "stoerbilder": kz.stoerbilder,
-            "kaemme_ohne_messbare_erhoehung": sum(s["sammelzeile"] for s in stoerbilder),
+            "stoerbilder": kz.stoerbilder_im_bericht, "stoerbilder_nur_im_protokoll": kz.stoerbilder - kz.stoerbilder_im_bericht,
+            "schwelle_fuer_stoerbilder": {"erhoehung_db": stoerbilder_cfg["measurable_db"],
+                                          "anteil_der_messungen_prozent": _prozent(stoerbilder_cfg["report_min_active_fraction"])},
             "ungueltige_messungen": kz.ungueltig},
         "merkmale": [{"nr": f["nr"], "kategorie": f["kategorie"], "titel": f["kategorie_titel"], "schwere": f["schwere"],
                       "tage": f["tage"], "zeit_utc": f["zeit"], "text": f["text"], **({"stoerbild": f["stoerbild"]} if f["stoerbild"] else {}),
                       **({"im_schaltfenster": f["schaltfenster"]} if f.get("schaltfenster") else {})}
-                     for f in merkmale if not f.get("nur_anhang")],
+                     for f in merkmale],
         "stoerbilder": [_stoerbild(s) for s in stoerbilder],
         "eingriffe": [{"buchstabe": e["buchstabe"], "zeit_utc": e["beginn_utc"].astimezone(dt.timezone.utc).isoformat(),
                        "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
                        **({"funkbetrieb": True} if e.get("funkbetrieb") else {}),
                        "wirkung": [{"band": w["band"], "differenz_db": w["differenz_db"], "merkmal": w["nr"]} for w in e["wirkung"]],
-                       **({"zeitgleiche_merkmale": [{"merkmal": m["nr"], "wechsel": m["wechsel"],
-                                                     **({"schaltpaar": m["paar"]} if m["paar"] else {})} for m in e["zeitgleich"]]}
-                          if e.get("zeitgleich") else {})}
+                       **({"zeitgleiche_stoerbilder": x} if (x := _zeitgleiche_stoerbilder(e)) else {})}
                       for e in eingriffe],
-        "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"},
-                        **({"anzahl_merkmale": len(e["aktuell"]), "einzeln_in": "Anhang B"} if e["kategorie"] in nur_anhang
-                           else {"vorkommen": [a["merkmal"] for a in e["aktuell"]]})}
+        "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"}, "vorkommen": [a["merkmal"] for a in e["aktuell"]]}
                        for e in wissen_eintraege],
         "ohne_befund": ohne_befund or [], "nicht_geprueft": nicht_geprueft or [],
         **({"kp_index": kp_index} if kp_index else {}),

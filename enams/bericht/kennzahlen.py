@@ -41,7 +41,8 @@ class Kennzahlen:
     einordnung_geraetebuch: str | None
     stoerer: int
     ungueltig: list[dict] = field(default_factory=list)   # Grund, Merkmalsnummern, Anzahl Messungen
-    stoerbilder: int = 0                              # Störbilder aus den Störer-Merkmalen (stoerbilder.py)
+    stoerbilder: int = 0                              # Störbilder aus den Störer-Merkmalen (stoerbilder.py) …
+    stoerbilder_im_bericht: int = 0                   # … davon über der Schwelle für den Bericht
     doppelmeldungen: int = 0                          # Störer-Merkmale, die einen Störer noch einmal melden; nicht in stoerer
     unvollstaendige_tage: list[dict] = field(default_factory=list)   # siehe unvollstaendige_tage(); im Bericht erzeugt
 

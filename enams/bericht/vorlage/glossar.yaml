@@ -80,8 +80,8 @@
     Ergebnis einer automatischen Prüfung: eine beobachtete Eigenschaft eines Signals (z. B. Frequenzraster, geschaltete
     Oberwellen, Breitband-Anstieg) oder eine Aussage zur Datenqualität (z. B. Lücke, Gerätefehler). Jedes Merkmal hat
     Nummer, Kategorie, Schweregrad, Zeitbereich und Beschreibung. Die Nummern sind chronologisch vergeben und stehen
-    auch in den Diagrammen; das vollständige Verzeichnis enthält Anhang B. Eine einzelne Störquelle kann sich in
-    mehreren Merkmalen zeigen.
+    auch in den Diagrammen. Anhang B führt die Merkmale auf, auf denen der Bericht beruht, das Protokoll alle. Eine
+    einzelne Störquelle kann sich in mehreren Merkmalen zeigen.
 
 - begriff: FT8-Bereich
   erklaerung: >-
@@ -151,8 +151,8 @@
 
 - begriff: Protokoll
   erklaerung: >-
-    Maschinenlesbare Datei (JSON) zum Bericht mit Merkmalen, Kennzahlen, Parametern, Versionen und den Prüfsummen der
-    Eingabedateien.
+    Maschinenlesbare Datei (JSON) zum Bericht mit allen Merkmalen und Störbildern, auch denen, die der Bericht nicht
+    zeigt, mit Kennzahlen, Parametern, Versionen und den Prüfsummen der Eingabedateien.
 
 - begriff: Prüfsumme (SHA-256)
   formen: [Prüfsumme, Prüfsummen, SHA-256]
@@ -197,7 +197,8 @@
     nur bei gleichem Abstand der Linien), und Doppelmeldungen. Ein Störbild ist eine Hypothese, keine bestätigte Störquelle.
     Störbilder sind mit Großbuchstaben gekennzeichnet (A, B …
     Z, dann AA, AB …), chronologisch nach erstem Auftreten, und tragen in Tabellen und Diagrammen die Farbe ihrer
-    Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich (Abschnitt 3).
+    Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich. Der Bericht zeigt nur Störbilder, die den
+    Rauschboden messbar anheben oder oft aktiv sind (Abschnitt 3).
 
 - begriff: Priorität
   erklaerung: >-
@@ -238,6 +239,7 @@
 - begriff: Wochen-Spektrum
   formen: [Wochen-Spektren]
   erklaerung: >-
-    Diagramm eines Bands mit den Spektren der Woche zu festen Uhrzeiten (00, 06, 12 und 18 UTC). Nummern über den
-    Kurven verweisen auf Merkmale, die zu einem der gezeigten Zeitpunkte im jeweiligen Frequenzbereich aktiv sind.
+    Diagramm eines Bands mit den Spektren der Woche zu festen Uhrzeiten (00, 06, 12 und 18 UTC). Nummern und
+    Großbuchstaben über den Kurven verweisen auf Merkmale und Störbilder, die zu einem der gezeigten Zeitpunkte im
+    jeweiligen Frequenzbereich aktiv sind.
     Die Wochen-Spektren aller Bänder stehen in Anhang D.

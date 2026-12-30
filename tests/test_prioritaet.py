@@ -222,14 +222,17 @@ def test_tagesgang_nennt_nicht_ausgewertete_tage_und_naechte(cfg):
 
 # ---------- report and language model ----------
 
-def test_lange_aktive_je_kategorie_eine_zeile():
-    """Single carriers would otherwise fill the Executive Summary and push the comb down."""
-    from enams.bericht.erzeugen import _lange_aktive
-    zeilen = [{"kennung": k, "hauptkategorie": kat, "lange_aktiv": lange, "hoehe_db": h} for k, kat, lange, h in (
-        ("A", "Wetterbezug", True, None), ("B", "Träger", True, 9.0), ("C", "Kamm", True, 8.0), ("D", "Träger", True, 14.0),
-        ("E", "Kamm", False, 30.0), ("F", "Träger", True, 12.0))]
-    assert [(z["kennung"], z["auch"]) for z in _lange_aktive(zeilen)] == [("D", ["F", "B"]), ("C", []), ("A", [])]
-    assert _lange_aktive(zeilen[4:5]) == []
+def test_ohne_prioritaet_je_kategorie_eine_zeile():
+    """Single carriers would otherwise fill the Executive Summary and push the comb down. An open priority comes before an elevation
+    that is not measurable, even if its lines are lower (comb C before G, both before the lines H)."""
+    from enams.bericht.erzeugen import _ohne_prioritaet
+    zeilen = [{"kennung": k, "hauptkategorie": kat, "prioritaet_dbh": prioritaet, "lange_aktiv": offen, "hoehe_db": h}
+              for k, kat, prioritaet, offen, h in (
+        ("A", "Wetterbezug", None, True, None), ("B", "Träger", None, True, 9.0), ("C", "Kamm", None, True, 8.0),
+        ("D", "Träger", None, True, 14.0), ("E", "Kamm", 0, False, 30.0), ("F", "Träger", None, True, 12.0),
+        ("G", "Kamm", None, False, 11.0), ("H", "Linien", None, False, 20.0))]
+    assert [(z["kennung"], z["auch"]) for z in _ohne_prioritaet(zeilen)] == [("D", ["F", "B"]), ("C", ["G"]), ("A", []), ("H", [])]
+    assert _ohne_prioritaet(zeilen[4:5]) == []
 
 
 def _tagesdatei(ordner, stuecke, rauschen_db, aendere):
@@ -260,8 +263,9 @@ def _bericht(tmp_path, monkeypatch, cfg, band):
     c["language_model"]["enabled"], c["cache"]["directory"] = True, str(tmp_path / "cache")
 
     def anfrage(p, system, nutzer):
-        anfragen.append((system, json.loads(nutzer.split("\n", 1)[1])))
-        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": ["A"], "abschnitte": ["3.1"]}       # A: valid in every report here
+        daten = json.loads(nutzer.split("\n", 1)[1])
+        anfragen.append((system, daten))
+        e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [s["kennung"] for s in daten["stoerbilder"][:1]], "abschnitte": ["3.1"]}
         return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
     monkeypatch.setattr(ki, "anfrage", anfrage)
     e = erzeuge(Auftrag(tageszips=tmp_path, von=T0.date(), bis=T0.date(), ausgabe=tmp_path / "aus", cfg=c, baender=[band],
@@ -298,19 +302,20 @@ def test_bericht_zeigt_dauernd_aktive_als_eigene_gruppe(tmp_path, monkeypatch, c
     schalter = "C" if traeger else "A"
 
     # Executive Summary: ranked patterns first, below them one row for both carriers; no group without patterns
-    ohne_wert = "Dauernd oder lange aktiv, Priorität offen"
+    ohne_wert = "Ohne Priorität, aber oft aktiv"
     assert _tabelle(summary, "Priorität") == (
         [[schalter, "■ Geschalteter Breitbandstörer", "3,5–3,8", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]] if geschaltet else None)
     assert _tabelle(summary, ohne_wert) == (
         [["A", "■ Schmalbandiger Dauerträger auch B", "3,715–3,719", "100 %", "18,0 dB"]] if traeger else None)
-    assert ("Geordnet nach Priorität" in _text(summary)) == geschaltet and ("Offen: Es fehlen" in _text(summary)) == traeger
-    assert "ließ sich eine Priorität bestimmen" not in _text(summary)
+    assert ("Geordnet nach Priorität" in _text(summary)) == geschaltet
+    assert ("oder es fehlen Messungen ohne das Störbild" in _text(summary)) == traeger
 
     # table of all patterns
     erwartet = {**({"A": "offen 24,0 h Höhe 18,0 dB", "B": "offen 24,0 h Höhe 14,0 dB"} if traeger else {}),
                 **({schalter: "12 2,0 h 6,0 dB"} if geschaltet else {})}
     assert {z[0].split()[0]: z[-1] for z in _tabelle(abschnitt, "Störbild, Kategorie und Beschreibung")} == erwartet
-    assert ("„offen“ : Das Störbild ist dauernd oder viele Stunden am Stück aktiv" in _text(abschnitt)) == traeger
+    assert ("dauernd oder viele Stunden am Stück aktiv sind, sodass ein Ruhepegel zum Vergleich fehlt („offen“)"
+            in _text(abschnitt)) == traeger
 
     # language model: height instead of rise, and the rule how to read it
     werte = {s["kennung"]: {k: s.get(k) for k in ("lange_aktiv", "aktiv_prozent", "hoehe_db", "erhoehung_db", "prioritaet_dbh")}
@@ -324,35 +329,34 @@ def test_bericht_zeigt_dauernd_aktive_als_eigene_gruppe(tmp_path, monkeypatch, c
 
 @pytest.mark.parametrize("geschaltet", [True, False])
 def test_bericht_ohne_prioritaet_bei_nicht_messbarer_erhoehung(tmp_path, monkeypatch, cfg, ohne_diagramme, geschaltet):
-    """Long-wave range and 80 m: four lines of a switching power supply 16:00–19:00, 20 dB high, that do not raise the noise floor
-    between them, and a broadband source 12:00–14:00. The lines are not ranked; the report shows their height."""
+    """Long-wave range and 80 m: four lines of a switching power supply 16:00–20:00 (17 % of the day), 20 dB high, that do not raise
+    the noise floor between them, and a broadband source 12:00–14:00. The lines are not ranked; the report shows their height."""
     def stoerer(f, werte):
-        _linien(f, werte, 0.0234 * np.arange(4, 8), 30, slice(96, 114))
+        _linien(f, werte, 0.0234 * np.arange(4, 8), 30, slice(96, 120))
         if geschaltet:
             werte[f > 1e6, 72:84] += 6
     _tagesdatei(tmp_path, ((66.0e3, 440), (3.499e6, 990)), 1.5, stoerer)
     summary, abschnitt, system, eingabe = _bericht(tmp_path, monkeypatch, cfg, "80 m")
     linien = "B" if geschaltet else "A"
 
-    # Executive Summary: only the broadband source is ranked; without it there is no table and no note on its columns
-    ohne = f"Keine Priorität haben Störbilder ohne messbare Erhöhung (unter 1,0 dB): {linien}."
+    # Executive Summary: only the broadband source is ranked, the lines are in the table below
     assert _tabelle(summary, "Priorität") == (
         [["A", "■ Geschalteter Breitbandstörer", "3,5–3,8", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]] if geschaltet else None)
-    assert ohne in _text(summary) and ("(n×) = n getrennte Bereiche" in _text(summary)) == geschaltet
-    assert ("Für keines der Störbilder ließ sich eine Priorität bestimmen." in _text(summary)) != geschaltet
+    (kennung, _, _, *werte), = _tabelle(summary, "Ohne Priorität, aber oft aktiv")
+    assert (kennung, werte) == (linien, ["17 %", "20,0 dB"]) and "Die Erhöhung liegt unter 1,0 dB, oder es fehlen" in _text(summary)
 
     # table of all patterns: row of its own, the height tells that the lines are strong
     zeilen = {z[0].split()[0]: z[-1] for z in _tabelle(abschnitt, "Störbild, Kategorie und Beschreibung")}
-    assert zeilen == {**({"A": "12 2,0 h 6,0 dB"} if geschaltet else {}), linien: "– 3,0 h 0,0 dB Höhe 20,0 dB"}
-    assert "Ohne messbare Erhöhung , das heißt unter 1,0 dB, hat ein Störbild keine Priorität" in _text(abschnitt)
-    assert "Kämme ohne messbare Erhöhung" not in _text(abschnitt) and ("Beispiel Störbild A: 2,0 h" in _text(abschnitt)) == geschaltet
+    assert zeilen == {**({"A": "12 2,0 h 6,0 dB"} if geschaltet else {}), linien: "– 4,0 h 0,0 dB Höhe 20,0 dB"}
+    assert "Ohne Priorität sind Störbilder mit einer Erhöhung unter 1,0 dB („–“)" in _text(abschnitt)
+    assert ("Beispiel Störbild A: 2,0 h" in _text(abschnitt)) == geschaltet
 
-    # language model: full entry, unlike the combs of the collective row
-    assert eingabe["stoerbilder"][-1].keys() == {"kennung", "kategorien", "merkmale", "zeitbereiche_utc", "frequenz_mhz", "grundlage",
-                                                 "dauer_h", "erhoehung_db", "prioritaet_dbh", "ohne_messbare_erhoehung", "hoehe_db"}
-    werte = {s["kennung"]: {k: s.get(k) for k in ("ohne_messbare_erhoehung", "hoehe_db", "erhoehung_db", "prioritaet_dbh")}
+    # language model
+    felder = ("ohne_messbare_erhoehung", "aktiv_prozent", "hoehe_db", "erhoehung_db", "prioritaet_dbh")
+    werte = {s["kennung"]: {k: s.get(k) for k in felder}
              for s in eingabe["stoerbilder"]}
-    assert werte.pop(linien) == {"ohne_messbare_erhoehung": True, "hoehe_db": 20.0, "erhoehung_db": 0.0, "prioritaet_dbh": None}
-    assert list(werte.values()) == [{"ohne_messbare_erhoehung": None, "hoehe_db": None, "erhoehung_db": 6.0, "prioritaet_dbh": 12}] * geschaltet
-    assert "- ohne_messbare_erhoehung = true: Das Störbild hebt den Rauschboden nicht messbar an" in system
-    assert eingabe["kennzahlen"]["kaemme_ohne_messbare_erhoehung"] == 0
+    assert werte.pop(linien) == {"ohne_messbare_erhoehung": True, "aktiv_prozent": 17, "hoehe_db": 20.0, "erhoehung_db": 0.0,
+                                 "prioritaet_dbh": None}
+    assert list(werte.values()) == [{"ohne_messbare_erhoehung": None, "aktiv_prozent": None, "hoehe_db": None, "erhoehung_db": 6.0,
+                                     "prioritaet_dbh": 12}] * geschaltet
+    assert "- ohne_messbare_erhoehung = true: Das Störbild ist oft aktiv" in system

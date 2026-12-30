@@ -11,8 +11,8 @@ beschreibung: >-
   die Differenzen aufeinanderfolgender Messungen betrachtet werden. Nachts tragen die Bänder von 160 bis 40 m auch
   Störungen aus großer Entfernung, etwa von fernen Gewittern; dann ist der Pegel zur selben Zeit auch an anderen
   Stationen unruhig. Tritt die Unruhe dort fast nur bei Dunkelheit auf, zählt sie deshalb nicht als Störer und steht nur
-  im Anhang des Berichts. Unruhe von weniger als etwa 5 Stunden fällt oft nicht auf, ebenso eine Quelle, die an den
-  meisten Tagen zur selben Zeit läuft.
+  im Protokoll. Unruhe von weniger als etwa 5 Stunden fällt oft nicht auf, ebenso eine Quelle, die an den meisten Tagen
+  zur selben Zeit läuft.
 merkmale:
   - Kurzzeitstreuung eines Tages mindestens 2,5-mal so hoch wie der Median des Zeitraums zu denselben Uhrzeiten
   - oder Kurzzeitstreuung in 8 Stunden mindestens 3-mal so hoch
@@ -40,5 +40,5 @@ erkennung:
   parameter: [streuung.factor, streuung.min_db, streuung.min_days, streuung.min_pairs, streuung.section_hours, streuung.section_factor]
   liefert: [Zeitbereich, Bänder mit Streuung und typischem Wert in dB]
 beispiele: []
-version: 3
-geaendert: 2026-12-25
+version: 4
+geaendert: 2026-12-30

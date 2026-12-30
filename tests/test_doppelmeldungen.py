@@ -120,13 +120,14 @@ def test_doppelmeldung_im_stoerbild_der_ersten(katalog, wiederkehr):  # noqa: F8
 
 
 def test_hauptkategorie_ist_die_der_ersten_meldung(katalog):  # noqa: F811
-    """Two events for one switched finding, two symptoms at 77.5 kHz for a comb and its lines: neither names the pattern."""
+    """Two events for one switched finding, two symptoms at 77.5 kHz for a comb and its lines: neither names the pattern. The lines
+    are active in 23 % of the measurements, so their pattern is in the report and comes first."""
     from enams.stoerbilder import verknuepfe_doppelmeldungen
     m = [_merkmal(1, SCHALTER, (100, 130)), _merkmal(2, EREIGNIS, (100, 112)), _merkmal(3, EREIGNIS, (114, 130)),
          _linien(4, 16.0, (200, 300)), _kamm(5, 16.0, (220, 230)), *[_merkmal(nr, "DCF77_BANDBREITENABWEICHUNG", (220, 230)) for nr in (6, 7)]]
     verknuepfe_doppelmeldungen(m, katalog)
     assert [(x.nummern, x.hauptkategorie, x.farbe) for x in _bilder(katalog, m, None, 432)] == [
-        ([1, 2, 3], SCHALTER, katalog[SCHALTER].farbe), ([4, 5, 6, 7], "RASTERSTOERER", katalog["RASTERSTOERER"].farbe)]
+        ([4, 5, 6, 7], "RASTERSTOERER", katalog["RASTERSTOERER"].farbe), ([1, 2, 3], SCHALTER, katalog[SCHALTER].farbe)]
 
 
 def _abende():
@@ -155,17 +156,7 @@ def test_ereignis_und_linien_zaehlen_mit_ihrer_ganzen_zeit(katalog):  # noqa: F8
     """Their time ranges are measured, unlike those of a window."""
     m = [_merkmal(1, SCHALTER, (100, 120)), _merkmal(2, EREIGNIS, (96, 116)), _linien(3, 16.0, (200, 300)), _kamm(4, 16.0, (220, 230))]
     assert _zweite(katalog, *m) == {2: [1], 3: [4]}
-    assert [x.aktive_messungen for x in _bilder(katalog, m, None, 432)] == [24, 100]
-
-
-def test_hinweis_auch_zwischen_linien_und_kamm(katalog):  # noqa: F811
-    """The same or half spacing at different times: only a hint, as between two combs."""
-    from enams.stoerbilder import begruendung
-    m = [_linien(1, 40.006, (10, 20)), _kamm(2, 40.003, (100, 110)), _kamm(3, 80.01, (200, 210), von_mhz=7.0, bis_mhz=7.2)]
-    assert _zweite(katalog, *m) == {}
-    assert [begruendung(x)[1:] for x in _bilder(katalog, m, None, 432)] == [
-        ["gleicher Abstand wie B", "halber Abstand von C"], ["gleicher Abstand wie A", "halber Abstand von C"],
-        ["doppelter Abstand von A, B"]]
+    assert {tuple(x.nummern): x.aktive_messungen for x in _bilder(katalog, m, None, 432)} == {(1, 2): 24, (3, 4): 100}
 
 
 # ---------- report ----------

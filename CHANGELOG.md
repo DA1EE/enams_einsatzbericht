@@ -10,6 +10,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.55.0** (2026-12-30): Der Bericht zeigt nur noch Störbilder, die den Rauschboden messbar anheben (mindestens 1 dB) oder in mindestens 15 % der Messungen aktiv sind (neuer Wert `interference_patterns.report_min_active_fraction`). In acht Wochen der Stationen 331 und 332 sind das 95 von 191 Störbildern und 288 von 571 Merkmalen. Alle übrigen stehen weiter im Protokoll (`im_bericht` = false) und in der Prüfansicht, auch nächtliche Unruhe und Funkdienste im Kanalraster, die bisher im Anhang standen. Diagramme und Sprachmodell erhalten nur, was der Bericht zeigt. Die Sammelzeile Σ und die Hinweise auf gleichen, doppelten oder halben Abstand entfallen. Schwache Kämme, die zwar an vielen Tagen, aber jeweils nur kurz auftreten, nennt der Bericht damit nicht mehr. Erkennung, Gruppen und Prioritäten sind unverändert (Verfahren `stoerbilder` 0.8.0, Template-Version 0.38.0, 7k).
+
 **0.54.4** (2026-12-27): Bricht die Verbindung zur Gerätedatenbank während des Abgleichs ab, endet er nach `database.timeout_s` (120 s) mit einer Fehlermeldung, statt unbegrenzt zu warten (4a). Fertig geholte Tage bleiben gespeichert. Die Ergebnisse sind unverändert.
 
 **0.54.3** (2026-12-27): Läuft ein geschalteter Breitbandstörer schon zu Beginn der Daten und schaltet innerhalb eines Tages noch einmal ein und aus, fehlt sein erstes Ereignis nicht mehr (aenderung 0.4.7, 7i). In den vorhandenen Wochenberichten ändert sich dadurch kein Merkmal.
@@ -144,6 +146,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Berichtsvorlage
 
+**0.38.0** (2026-12-30): Nur noch Störbilder über der Schwelle (Programm 0.55.0); die Zahl der übrigen steht in der Executive Summary und in Abschnitt 3. Die Executive Summary zählt Störbilder statt Merkmale und fasst alle ohne Priorität in der Gruppe „Ohne Priorität, aber oft aktiv“ zusammen, je Kategorie eine Zeile, zuerst die mit offener Priorität. „Einschränkungen und Auffälligkeiten“ führt nur noch Merkmale zu Daten und Gerät auf, die Tabelle der Eingriffe nennt Störbilder statt einzelner Merkmale. Anhang B enthält die Merkmale, auf denen der Bericht beruht. Sammelzeile Σ entfallen, Erklärungen zu den Störbildern gekürzt.
+
 **0.37.0** (2026-12-27): Abschnitt 5 nennt unter Software die Version der Grundlagen.
 
 **0.36.1** (2026-12-27): Der Satz zum Rohdaten-ZIP nennt die Frequenzliste.
@@ -240,6 +244,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Störbild-Verfahren
 
+**0.8.0** (2026-12-30): Schwelle für den Bericht (Feld `im_bericht`, Schritt 9; Programm 0.55.0). Die Großbuchstaben beginnen mit den Störbildern des Berichts, die übrigen schließen daran an. Die Felder `sammelzeile` und `verwandt` entfallen. Gruppen, Dauer, Erhöhung und Priorität unverändert.
+
 **0.7.3** (2026-12-27): Bekommt seine Parameter fertig gemischt; acht Grenzwerte sind einstellbar (Programm 0.53.0). Störbilder unverändert.
 
 **0.7.2** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Störbilder unverändert.
@@ -287,6 +293,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-05): Erste Version: Störer-Merkmale werden nach Gleichzeitigkeit und Wiederkehr zu Störbildern zusammengefasst (Programm 0.7.0).
 
 ## Grundlagen
+
+**0.2.0** (2026-12-30): Neue Kennzahl `stoerbilder_im_bericht` (Programm 0.55.0). Merkmale unverändert.
 
 **0.1.3** (2026-12-27): Zeitgrenze für ausbleibende Antworten der Gerätedatenbank in `datenbank.py` (Programm 0.54.4). Ergebnisse unverändert.
 
@@ -576,6 +584,8 @@ Ergebnis 16.11.–07.12.2026: Die geschlossenen Ereignisse sind unverändert (38
 **0.1.0** (2026-12-05): Erste Version (Programm 0.4.0).
 
 ### streuung
+
+**0.3.5** (2026-12-30): Beschreibung angepasst: Nächtliche Unruhe steht nur noch im Protokoll (Programm 0.55.0). Merkmale unverändert.
 
 **0.3.4** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 

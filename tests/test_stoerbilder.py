@@ -78,6 +78,7 @@ def test_diagramme_zeigen_stoerbild_statt_stoerer_merkmalen():
     m = [_m(1, "RASTER", (10, 20), (160, 170), bis_mhz=3.8), _m(2, "BREIT", (10, 20), (160, 170), bis_mhz=7.2),
          _m(3, "LUECKE", (30, 40))]
     sb = bilde(m, KATALOG, ZEITEN)
+    sb[0].im_bericht = True
     eintraege = fuer_diagramme(m, sb)
     assert [getattr(e, "kennung", None) or e.nr for e in eintraege] == [3, "A"]
     im_80m = _marken(eintraege, 3.5e6, 3.8e6)
@@ -188,5 +189,8 @@ def test_dcf77_ohne_stoerbilder():
     from enams.bericht.diagramme import dcf77_kennzeichen
     m = [_m(1, "RASTER", (10, 20), (160, 170), bis_mhz=3.8), _m(2, "BREIT", (10, 20), (160, 170), bis_mhz=7.2),
          _m(3, "LUECKE", (30, 40))]
-    eintraege = fuer_diagramme(m, bilde(m, KATALOG, ZEITEN))
+    sb = bilde(m, KATALOG, ZEITEN)
+    sb[0].im_bericht = True
+    eintraege = fuer_diagramme(m, sb)
+    assert len(eintraege) == 2
     assert [e.nr for e in dcf77_kennzeichen(eintraege)] == [3]           # nur das Merkmal mit Nummer, kein Störbild A

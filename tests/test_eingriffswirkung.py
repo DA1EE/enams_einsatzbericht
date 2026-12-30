@@ -224,7 +224,7 @@ def test_bericht_nennt_wirkung_als_hinweis_und_nicht_als_stoerer(tmp_path, monke
     kz = protokoll["kennzahlen"]
     assert kz["stoerer"] + kz["doppelmeldungen"] == sum(len(s["merkmale"]) for s in protokoll["stoerbilder"]["liste"])
     pruefung = _text(bericht.split('id="merkmale"')[1].split('id="verworfen"')[0])
-    assert "Rauschpegel 80 m sinkt" not in pruefung and "die Wirkung von Eingriffen in Abschnitt 6.2" in pruefung
+    assert "Rauschpegel 80 m sinkt" not in pruefung and "in Abschnitt 6.2 die Wirkung von Eingriffen" in pruefung
     anhang = e.dateien["anhang_html"].read_text(encoding="utf-8")
     assert "Rauschpegel 80 m sinkt um 4,0 dB; ohne Eingriff" in _text(anhang.split(f'<tr id="merkmal-{nr}">')[1].split("</tr>")[0])
 

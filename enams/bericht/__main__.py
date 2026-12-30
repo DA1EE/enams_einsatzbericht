@@ -234,9 +234,10 @@ def main(argv=None) -> int:
             print(f"Fehler ({_tage_text(x['tage'])}): {fehler}", file=sys.stderr)
             rc = 1
             continue
-        s = e.kennzahlen.merkmale_je_schwere
-        print(f"Bericht {e.bericht_id} v{e.version} ({_tage_text(x['tage'])}): {len(e.merkmale)} Merkmale ({s['fehler']} Fehler, "
-              f"{s['warnung']} Warnungen, {s['info']} Hinweise), Datenabdeckung {e.kennzahlen.abdeckung * 100:.1f} %, "
+        kz, s = e.kennzahlen, e.kennzahlen.merkmale_je_schwere
+        print(f"Bericht {e.bericht_id} v{e.version} ({_tage_text(x['tage'])}): {kz.stoerbilder_im_bericht} Störbilder, "
+              f"{kz.stoerbilder - kz.stoerbilder_im_bericht} weitere nur im Protokoll; insgesamt {len(e.merkmale)} Merkmale "
+              f"({s['fehler']} Fehler, {s['warnung']} Warnungen, {s['info']} Hinweise), Datenabdeckung {kz.abdeckung * 100:.1f} %, "
               f"{time.time() - start:.0f} s")
         for art, pfad in e.dateien.items():
             print(f"  {art:<12} {pfad}")

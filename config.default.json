@@ -273,7 +273,8 @@
     "quiet_min_in_window": 3,
     "quiet_min_same_time": 2,
     "comparable_min_fraction": 0.5,
-    "measurable_db": 1.0
+    "measurable_db": 1.0,
+    "report_min_active_fraction": 0.15
   },
   "review": {
     "time_margin_h": 2.0,

@@ -20,7 +20,7 @@ abgrenzung:
   - kategorie: RASTERSTOERER
     unterschied: Abstand oder Versatz passen auf kein bekanntes Kanalraster
 massnahmen:
-  - keine; im Bericht als Nutzsignal nennen
+  - keine; Nutzsignale stehen nur im Protokoll
 erkennung:
   status: umgesetzt
   parameter: [knowledge.frequency_list]
@@ -29,5 +29,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-30 nachts, 0,531–1,638 MHz
     notiz: Raster 9,000 kHz, Versatz 0, rund 80 Sender; mittags kein Raster
-version: 4
-geaendert: 2026-12-26
+version: 5
+geaendert: 2026-12-30

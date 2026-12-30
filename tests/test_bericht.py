@@ -611,8 +611,10 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         anhang = e.dateien["anhang_html"].read_text(encoding="utf-8")          # Anhänge A–E, eigenes Dokument
         anhang_b = anhang.split('id="merkmalsverzeichnis"')[1].split('id="tages-wasserfaelle"')[0]
         assert "Frequenzraster" not in teil51 and "Keine Messdaten" in teil51 and "Frequenzraster" in anhang_b
-        assert anhang_b.count('<td class="zahl"><b>') == len(e.merkmale)
         protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
+        im_bericht = [f["nr"] for f in protokoll["merkmale"] if f["im_bericht"]]
+        assert [int(x) for x in re.findall(r'<tr id="merkmal-(\d+)">', anhang_b)] == im_bericht
+        assert len(im_bericht) < len(e.merkmale) / 2                           # Schwelle für den Bericht
         assert (protokoll["standort"]["lat"], protokoll["standort"]["lon"]) == (49.9, 11.6)
         # Störbilder (7k): jedes Störer-Merkmal in genau einem Störbild; der geschaltete Breitbandstörer in 80 m kehrt an
         # mehreren Tagen wieder (ein Störbild), das Breitband-Ereignis 29.11. tritt gleichzeitig mit ihm auf und ist wie das
@@ -630,14 +632,16 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert 'id="stoerbilder"' in html and "<th>Störbild</th>" in anhang_b
         assert 'id="stoerer-merkmale"' in anhang_b and 'class="sb-marke" style="background: #' in anhang_b
         zusammenfassung = html.split('id="zusammenfassung"')[1].split('id="inhalt"')[0]
-        assert "<h3>Störbilder</h3>" in zusammenfassung and zusammenfassung.count('class="sb-marke"') == 8   # 5 ranked, 3 with open priority
+        ohne_prioritaet = {x["hauptkategorie"] for x in sb if x["im_bericht"] and x["prioritaet_dbh"] is None}     # je Kategorie eine Zeile
+        assert "<h3>Störbilder</h3>" in zusammenfassung
+        assert zusammenfassung.count('class="sb-marke"') == 5 + len(ohne_prioritaet) == 8
         teil52 = html.split('id="verworfen"')[1].split("</table>")[0]
         assert "27.11. 07:10–07:40" in teil52                                   # Zeitbereich mit Datum
         schalter_zeile = next(x for x in sb if x in schalter)
         assert schalter_zeile["prioritaet_dbh"] > 0 and schalter_zeile["farbe"] == "#0667b8"
         marken = lambda teil: re.findall(r'class="sb-marke"[^>]*>([A-Z]+)<', teil)   # noqa: E731
         teil6 = html.split('class="klein stoerbilder"')[1].split("</table>")[0]   # Störbild-Tabelle, nicht die Übersicht
-        eigene, kaemme = ([x["kennung"] for x in sb if x["sammelzeile"] is gesammelt] for gesammelt in (False, True))
-        assert len(kaemme) > 10 and marken(teil6) == eigene + kaemme           # A, D, E …, zuletzt die Kämme der Sammelzeile
+        gezeigt = [x["kennung"] for x in sb if x["im_bericht"]]                  # Schwelle für den Bericht: A bis N von 33
+        assert marken(teil6) == gezeigt == [chr(65 + i) for i in range(kz.stoerbilder_im_bericht)] and len(gezeigt) < len(sb) / 2
         beste = max((x for x in sb if x["prioritaet_dbh"] is not None), key=lambda x: x["prioritaet_dbh"])
         assert marken(zusammenfassung)[0] == beste["kennung"] == schalter_zeile["kennung"]    # Zusammenfassung nach Priorität

@@ -36,6 +36,7 @@
     "stoerer": 46,
     "ungueltig": [{"grund": "Gerätefehler", "merkmale": ["GERAETEFEHLER_PEGELEINBRUCH 2026-11-27 07:10"], "messungen": 3, "zeitbereiche": ["2026-11-27 07:10–07:40"]}],
     "stoerbilder": 33,
+    "stoerbilder_im_bericht": 14,
     "doppelmeldungen": 3,
     "unvollstaendige_tage": []
   },
@@ -774,7 +775,6 @@
       "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-24 18:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 19:10 7,000–7,200 MHz"]],
       "wiederkehrend": [{"kategorie": "GESCHALTETER_BREITBANDSTOERER", "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 18:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 19:10 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:20 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 18:10 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 10:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 19:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 20:30 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-28 22:30 7,000–7,200 MHz"], "tage": 5}],
       "doppelt_gemeldet": ["WIEDERKEHRENDER_STOERER 2026-11-23 18:20 3,500–3,800 MHz"],
-      "verwandt": {},
       "aktive_messungen": 164,
       "dauer_h": 27.33,
       "aktiv_prozent": 18,
@@ -784,7 +784,7 @@
       "erhoehung_roh_db": 3.7,
       "prioritaet_dbh": 101,
       "hoehe_db": null,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-25 00:00 5,352–5,366 MHz": {
       "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-25 00:00 5,352–5,366 MHz"],
@@ -793,7 +793,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 40,
       "dauer_h": 6.67,
       "aktiv_prozent": 4,
@@ -803,7 +802,7 @@
       "erhoehung_roh_db": 1.6,
       "prioritaet_dbh": 11,
       "hoehe_db": null,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-29 14:50 1,810–21,450 MHz": {
       "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-29 14:50 1,810–21,450 MHz", "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz"],
@@ -812,7 +811,6 @@
       "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-29 14:50 1,810–21,450 MHz", "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz"]],
       "wiederkehrend": [],
       "doppelt_gemeldet": ["BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz"],
-      "verwandt": {},
       "aktive_messungen": 10,
       "dauer_h": 1.67,
       "aktiv_prozent": 1,
@@ -822,7 +820,7 @@
       "erhoehung_roh_db": 19.6,
       "prioritaet_dbh": 33,
       "hoehe_db": null,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:20 0,090–0,120 MHz": {
       "merkmale": ["OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:20 0,090–0,120 MHz"],
@@ -831,7 +829,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 42,
       "dauer_h": 7.0,
       "aktiv_prozent": 5,
@@ -841,7 +838,7 @@
       "erhoehung_roh_db": 1.6,
       "prioritaet_dbh": 11,
       "hoehe_db": 22.4,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:40 0,085–0,197 MHz": {
       "merkmale": ["OBERWELLEN_TAKTFREQUENZ 2026-11-23 08:40 0,085–0,197 MHz"],
@@ -850,7 +847,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 11,
       "dauer_h": 1.83,
       "aktiv_prozent": 1,
@@ -860,7 +856,7 @@
       "erhoehung_roh_db": 1.5,
       "prioritaet_dbh": 3,
       "hoehe_db": 11.8,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz": {
       "merkmale": ["OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz", "RASTERSTOERER 2026-11-26 13:40 1,810–2,000 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz"],
@@ -869,7 +865,6 @@
       "gleichzeitig": [["RASTERSTOERER 2026-11-26 13:40 1,810–2,000 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz"]],
       "wiederkehrend": [{"kategorie": "DCF77_BANDBREITENABWEICHUNG", "merkmale": ["DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz"], "tage": 2}],
       "doppelt_gemeldet": ["OBERWELLEN_TAKTFREQUENZ 2026-11-25 15:50 0,080–2,000 MHz"],
-      "verwandt": {},
       "aktive_messungen": 57,
       "dauer_h": 9.5,
       "aktiv_prozent": 6,
@@ -879,7 +874,7 @@
       "erhoehung_roh_db": 2.6,
       "prioritaet_dbh": 25,
       "hoehe_db": 16.2,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz": {
       "merkmale": ["PLATEAU_KANTEN 2026-11-23 00:00 20,800–29,700 MHz"],
@@ -888,7 +883,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 893,
       "dauer_h": 148.33,
       "aktiv_prozent": 100,
@@ -898,7 +892,7 @@
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
       "hoehe_db": 4.8,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "RASTERSTOERER 2026-11-23 00:00 0,472–3,800 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 00:00 0,472–3,800 MHz"],
@@ -907,7 +901,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 168,
       "dauer_h": 28.0,
       "aktiv_prozent": 19,
@@ -917,7 +910,7 @@
       "erhoehung_roh_db": 0.2,
       "prioritaet_dbh": null,
       "hoehe_db": 11.1,
-      "sammelzeile": true
+      "im_bericht": true
     },
     "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz"],
@@ -926,7 +919,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 431,
       "dauer_h": 71.83,
       "aktiv_prozent": 48,
@@ -936,7 +928,7 @@
       "erhoehung_roh_db": 0.5,
       "prioritaet_dbh": null,
       "hoehe_db": 4.3,
-      "sammelzeile": true
+      "im_bericht": true
     },
     "RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)": {
       "merkmale": ["RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)"],
@@ -945,7 +937,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-24 19:10 14,000–14,350 MHz"]},
       "aktive_messungen": 815,
       "dauer_h": 135.33,
       "aktiv_prozent": 91,
@@ -955,7 +946,7 @@
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
       "hoehe_db": 8.6,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "RASTERSTOERER 2026-11-23 00:10 29,143–29,700 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 00:10 29,143–29,700 MHz"],
@@ -964,7 +955,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 19,
       "dauer_h": 3.17,
       "aktiv_prozent": 2,
@@ -974,7 +964,7 @@
       "erhoehung_roh_db": -0.5,
       "prioritaet_dbh": null,
       "hoehe_db": 4.8,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-23 00:30 28,000–29,700 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 00:30 28,000–29,700 MHz"],
@@ -983,7 +973,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 324,
       "dauer_h": 54.0,
       "aktiv_prozent": 36,
@@ -993,7 +982,7 @@
       "erhoehung_roh_db": -0.2,
       "prioritaet_dbh": null,
       "hoehe_db": 6.2,
-      "sammelzeile": true
+      "im_bericht": true
     },
     "RASTERSTOERER 2026-11-23 06:00 21,000–21,450 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 06:00 21,000–21,450 MHz"],
@@ -1002,7 +991,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-25 03:50 7,074–7,200 MHz"]},
       "aktive_messungen": 16,
       "dauer_h": 2.67,
       "aktiv_prozent": 2,
@@ -1012,7 +1000,7 @@
       "erhoehung_roh_db": -0.3,
       "prioritaet_dbh": null,
       "hoehe_db": 4.0,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-23 06:50 28,000–29,700 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 06:50 28,000–29,700 MHz"],
@@ -1021,7 +1009,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-25 03:50 7,074–7,200 MHz"]},
       "aktive_messungen": 114,
       "dauer_h": 19.0,
       "aktiv_prozent": 13,
@@ -1031,7 +1018,7 @@
       "erhoehung_roh_db": -0.1,
       "prioritaet_dbh": null,
       "hoehe_db": 4.3,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-23 07:10 28,000–29,700 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 07:10 28,000–29,700 MHz"],
@@ -1040,7 +1027,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"halb": ["RASTERSTOERER 2026-11-23 19:00 18,068–21,450 MHz"]},
       "aktive_messungen": 13,
       "dauer_h": 2.17,
       "aktiv_prozent": 1,
@@ -1050,7 +1036,7 @@
       "erhoehung_roh_db": 0.3,
       "prioritaet_dbh": null,
       "hoehe_db": 8.5,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-23 08:00 14,000–29,700 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 08:00 14,000–29,700 MHz"],
@@ -1059,7 +1045,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 68,
       "dauer_h": 11.33,
       "aktiv_prozent": 8,
@@ -1069,7 +1054,7 @@
       "erhoehung_roh_db": 0.3,
       "prioritaet_dbh": null,
       "hoehe_db": 8.4,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-23 19:00 18,068–21,450 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-23 19:00 18,068–21,450 MHz"],
@@ -1078,7 +1063,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"doppelt": ["RASTERSTOERER 2026-11-23 07:10 28,000–29,700 MHz"]},
       "aktive_messungen": 22,
       "dauer_h": 3.67,
       "aktiv_prozent": 2,
@@ -1088,7 +1072,7 @@
       "erhoehung_roh_db": -0.2,
       "prioritaet_dbh": null,
       "hoehe_db": 9.4,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-24 00:20 24,890–24,990 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-24 00:20 24,890–24,990 MHz"],
@@ -1097,7 +1081,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 43,
       "dauer_h": 7.17,
       "aktiv_prozent": 5,
@@ -1107,7 +1090,7 @@
       "erhoehung_roh_db": 0.0,
       "prioritaet_dbh": null,
       "hoehe_db": 3.5,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-24 09:20 24,890–24,990 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-24 09:20 24,890–24,990 MHz"],
@@ -1116,7 +1099,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 112,
       "dauer_h": 18.67,
       "aktiv_prozent": 13,
@@ -1126,7 +1108,7 @@
       "erhoehung_roh_db": 0.1,
       "prioritaet_dbh": null,
       "hoehe_db": 7.5,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-24 11:40 3,500–3,800 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-24 11:40 3,500–3,800 MHz"],
@@ -1135,7 +1117,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 5,
       "dauer_h": 0.83,
       "aktiv_prozent": 1,
@@ -1145,7 +1126,7 @@
       "erhoehung_roh_db": 0.2,
       "prioritaet_dbh": null,
       "hoehe_db": 12.2,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-24 19:10 14,000–14,350 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-24 19:10 14,000–14,350 MHz"],
@@ -1154,7 +1135,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-23 00:00 21,000–29,700 MHz (2)"]},
       "aktive_messungen": 89,
       "dauer_h": 14.33,
       "aktiv_prozent": 10,
@@ -1164,7 +1144,7 @@
       "erhoehung_roh_db": 0.1,
       "prioritaet_dbh": null,
       "hoehe_db": 7.7,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-25 03:50 7,074–7,200 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-25 03:50 7,074–7,200 MHz"],
@@ -1173,7 +1153,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-23 06:00 21,000–21,450 MHz", "RASTERSTOERER 2026-11-23 06:50 28,000–29,700 MHz"]},
       "aktive_messungen": 4,
       "dauer_h": 0.67,
       "aktiv_prozent": 0,
@@ -1183,7 +1162,7 @@
       "erhoehung_roh_db": -0.2,
       "prioritaet_dbh": null,
       "hoehe_db": 11.8,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-25 07:10 1,810–2,000 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-25 07:10 1,810–2,000 MHz"],
@@ -1192,7 +1171,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 3,
       "dauer_h": 0.5,
       "aktiv_prozent": 0,
@@ -1202,7 +1180,7 @@
       "erhoehung_roh_db": 1.5,
       "prioritaet_dbh": 1,
       "hoehe_db": 11.5,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "RASTERSTOERER 2026-11-26 09:40 1,810–3,800 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-26 09:40 1,810–3,800 MHz"],
@@ -1211,7 +1189,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 58,
       "dauer_h": 9.67,
       "aktiv_prozent": 7,
@@ -1221,7 +1198,7 @@
       "erhoehung_roh_db": 0.4,
       "prioritaet_dbh": null,
       "hoehe_db": 18.1,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz", "RASTERSTOERER 2026-11-26 19:10 18,068–21,450 MHz", "RASTERSTOERER 2026-11-26 19:10 24,895–29,044 MHz"],
@@ -1230,7 +1207,6 @@
       "gleichzeitig": [["RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz", "RASTERSTOERER 2026-11-26 19:10 18,068–21,450 MHz", "RASTERSTOERER 2026-11-26 19:10 24,895–29,044 MHz"]],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-26 21:00 18,068–18,168 MHz"]},
       "aktive_messungen": 59,
       "dauer_h": 9.83,
       "aktiv_prozent": 7,
@@ -1240,7 +1216,7 @@
       "erhoehung_roh_db": 0.9,
       "prioritaet_dbh": null,
       "hoehe_db": 8.7,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-26 19:20 18,068–18,168 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-26 19:20 18,068–18,168 MHz"],
@@ -1249,7 +1225,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 28,
       "dauer_h": 4.67,
       "aktiv_prozent": 3,
@@ -1259,7 +1234,7 @@
       "erhoehung_roh_db": 0.1,
       "prioritaet_dbh": null,
       "hoehe_db": 6.9,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-26 21:00 18,068–18,168 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-26 21:00 18,068–18,168 MHz"],
@@ -1268,7 +1243,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-26 14:20 24,890–29,700 MHz"]},
       "aktive_messungen": 24,
       "dauer_h": 4.0,
       "aktiv_prozent": 3,
@@ -1278,7 +1252,7 @@
       "erhoehung_roh_db": -0.1,
       "prioritaet_dbh": null,
       "hoehe_db": 7.2,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-26 21:20 14,000–14,350 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-26 21:20 14,000–14,350 MHz"],
@@ -1287,7 +1261,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-28 18:50 18,068–18,168 MHz"]},
       "aktive_messungen": 16,
       "dauer_h": 2.67,
       "aktiv_prozent": 2,
@@ -1297,7 +1270,7 @@
       "erhoehung_roh_db": -0.2,
       "prioritaet_dbh": null,
       "hoehe_db": 6.8,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-27 20:50 21,000–21,052 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-27 20:50 21,000–21,052 MHz"],
@@ -1306,7 +1279,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 8,
       "dauer_h": 1.33,
       "aktiv_prozent": 1,
@@ -1316,7 +1288,7 @@
       "erhoehung_roh_db": 0.0,
       "prioritaet_dbh": null,
       "hoehe_db": 11.2,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-28 18:50 18,068–18,168 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-28 18:50 18,068–18,168 MHz"],
@@ -1325,7 +1297,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {"gleich": ["RASTERSTOERER 2026-11-26 21:20 14,000–14,350 MHz"]},
       "aktive_messungen": 4,
       "dauer_h": 0.67,
       "aktiv_prozent": 0,
@@ -1335,7 +1306,7 @@
       "erhoehung_roh_db": 0.1,
       "prioritaet_dbh": null,
       "hoehe_db": 6.5,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "RASTERSTOERER 2026-11-29 00:20 18,068–21,450 MHz": {
       "merkmale": ["RASTERSTOERER 2026-11-29 00:20 18,068–21,450 MHz"],
@@ -1344,7 +1315,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 37,
       "dauer_h": 6.17,
       "aktiv_prozent": 4,
@@ -1354,7 +1324,7 @@
       "erhoehung_roh_db": -0.1,
       "prioritaet_dbh": null,
       "hoehe_db": 3.6,
-      "sammelzeile": true
+      "im_bericht": false
     },
     "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 1,911–1,915 MHz": {
       "merkmale": ["SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 1,911–1,915 MHz"],
@@ -1363,7 +1333,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 893,
       "dauer_h": 148.33,
       "aktiv_prozent": 100,
@@ -1373,7 +1342,7 @@
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
       "hoehe_db": 13.2,
-      "sammelzeile": false
+      "im_bericht": true
     },
     "SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 7,170–7,174 MHz": {
       "merkmale": ["SCHMALBANDIGER_DAUERTRAEGER 2026-11-23 00:00 7,170–7,174 MHz"],
@@ -1382,7 +1351,6 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "verwandt": {},
       "aktive_messungen": 893,
       "dauer_h": 148.33,
       "aktiv_prozent": 100,
@@ -1392,7 +1360,7 @@
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
       "hoehe_db": 13.0,
-      "sammelzeile": false
+      "im_bericht": true
     }
   }
 }

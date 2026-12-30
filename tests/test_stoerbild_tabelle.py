@@ -1,5 +1,5 @@
-"""Störbild-Tabelle und Bewertung (Template-Version 0.25.0): Zeitbereiche je Zeile, Frequenzen gerundet, Gliederung der
-Beschreibung, Merkmale ohne Amateurfunkband (grau) und Dauerträger außerhalb der Bänder ohne Störbild (dauertraeger 0.3.0)."""
+"""Störbild-Tabelle (Template-Version 0.25.0): Zeitbereiche je Zeile, Frequenzen gerundet, Gliederung der Beschreibung.
+Dauerträger außerhalb der Amateurfunkbänder ohne Störbild (dauertraeger 0.3.0)."""
 import datetime as dt
 import numpy as np
 from conftest import WURZEL
@@ -38,24 +38,6 @@ def test_frequenzen_auf_zwei_stellen_je_bereich():
     assert _frequenzen_tabelle([[7.170, 7.174]]) == ["7,17"]                   # Grenzen gerundet gleich: ein Wert
     assert _frequenzen_tabelle([[3.5, 3.8], [3.501, 3.799]]) == ["3,5–3,8"]    # gleiche Einträge entfallen
     assert _frequenzen_tabelle([]) == []                                       # ohne Frequenzbezug
-
-
-# ---------- Bewertung: Merkmale ohne Amateurfunkband ----------
-
-def test_amateurfunk_bezug_fuer_die_bewertung(cfg):
-    from enams.bericht.erzeugen import amateurfunk
-    from enams.merkmale import Merkmal
-    b = cfg["bands_khz"]
-
-    def m(**kz):
-        return Merkmal("Test", "warnung", **kz)
-    assert amateurfunk(m(von_mhz=3.6, bis_mhz=3.7), b) is True
-    assert amateurfunk(m(von_mhz=3.79, bis_mhz=3.9), b) is True                # berührt 80 m
-    assert amateurfunk(m(von_mhz=0.09, bis_mhz=0.12), b) is False              # Oberwellen unter 2200 m
-    assert amateurfunk(m(von_mhz=0.073, bis_mhz=0.082), b) is False            # DCF77-Fenster
-    assert amateurfunk(m(bereiche=[{"von_mhz": 5.0, "bis_mhz": 5.1}, {"von_mhz": 7.1, "bis_mhz": 7.15}]), b) is True
-    assert amateurfunk(m(von_mhz=3.6, bis_mhz=3.7, relevant=False), b) is False  # Helfer: nicht relevant
-    assert amateurfunk(m(), b) is None                                         # ohne Frequenzbezug (Lücke, Gerätefehler)
 
 
 # ---------- Gliederung der Beschreibung ----------
@@ -106,7 +88,6 @@ def _dauertraeger(cfg, **parameter):
 
 def test_dauertraeger_ausserhalb_der_baender_nicht_relevant(cfg):
     from enams import stoerbilder as sb
-    from enams.bericht.erzeugen import amateurfunk
     from enams.wissen import lade_katalog
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
     m = _dauertraeger(cfg, max_per_band=1)
@@ -121,9 +102,9 @@ def test_dauertraeger_ausserhalb_der_baender_nicht_relevant(cfg):
     assert [round(x["frequenz_khz"]) for x in aussen[0].kennzahlen["linien"]] == [8012, 7600]   # stärkste zuerst
     assert aussen[0].text.startswith("2 Dauerträger außerhalb der Amateurfunk- und Rundfunkbänder")
     assert aussen[0].text.endswith("; nicht relevant") and aussen[0].schwere == "info"
-    # kein Störer, also kein Störbild; in der Bewertung grau
+    # kein Störer, also kein Störbild und nur im Protokoll
     assert [sb.ist_stoerer(x, katalog) for x in (einzeln[0], weitere[0], aussen[0])] == [True, True, False]
-    assert amateurfunk(aussen[0], cfg["bands_khz"]) is False and amateurfunk(einzeln[0], cfg["bands_khz"]) is True
+    assert sb.fuer_bericht(aussen, [], katalog) == []
 
 
 def test_dauertraeger_gliederung(cfg):

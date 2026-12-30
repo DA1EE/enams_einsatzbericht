@@ -52,13 +52,11 @@ KP_NICHT_VERFUEGBAR = "Der Kp-Index konnte nicht automatisch bestimmt werden."
 GEWITTER_NICHT_VERFUEGBAR = "Ob es in der Umgebung Gewitter gab, konnte nicht automatisch geprüft werden."
 SB_BESCHREIBUNG = ("Fasst Störer-Merkmale zu Störbildern zusammen: gleichzeitig (stark korrelierte Aktivität), "
                    "wiederkehrend (gleiche Kategorie, gleicher Frequenzbereich, bei Kämmen auch gleicher Abstand der Linien) und "
-                   "doppelt gemeldet (von zwei Verfahren gefunden); "
-                   "Großbuchstaben A, B …, Hypothese gleicher Ursache")
+                   "doppelt gemeldet (von zwei Verfahren gefunden); Großbuchstaben A, B …, Hypothese gleicher Ursache. "
+                   "Wählt nach Erhöhung und Dauer aus, welche im Bericht stehen")
 GRUNDLAGEN_BESCHREIBUNG = ("Gemeinsamer Teil aller Analyse-Helfer: Messdaten, Wetter- und Gewitterdaten einlesen, Pegel und "
                            "Zeitbereiche berechnen, Regeln für DCF77 und Datenqualität, Texte der Merkmale")
 FORMULAR_FELDER = ("titel", "messaufbau", "ablauf", "durchfuehrung", "abweichungen", "aenderungsnotiz")
-# Kategorien, deren Merkmale nur in Anhang B einzeln stehen; Abschnitt 7.1 und die KI-Eingabe nennen nur ihre Zahl
-NUR_IM_ANHANG = frozenset({"RUNDFUNK_RASTER"})
 
 
 @dataclass
@@ -218,17 +216,6 @@ def _kategorie(katalog, schluessel: str) -> dict:
     return {"titel": k.titel if k else schluessel, "farbe": farbe}
 
 
-def amateurfunk(f, baender_khz: dict) -> bool | None:
-    """Betrifft das Merkmal ein Amateurfunkband (baender_khz, Konfiguration bands_khz)? None = ohne Frequenzbezug
-    (Lücken, Gerätefehler); False auch bei relevant = False (Helfer raster, dauertraeger)."""
-    if f.relevant is False:
-        return False
-    bereiche = f.frequenzbereiche_hz()
-    if bereiche is None:
-        return None
-    return any(a <= hi * 1e3 and b >= lo * 1e3 for a, b in bereiche for lo, hi in baender_khz.values())
-
-
 def _tage(spans) -> list[dt.date]:
     """Alle UTC-Tage, die die Zeitbereiche [Beginn, Ende) berühren; ein Ende um Mitternacht zählt nicht als eigener Tag
     (14.12. 00:00–21.12. 00:00 sind 7 Tage)."""
@@ -266,8 +253,7 @@ def _im_schaltfenster(spans, fenster: list[dict], raster_min: int) -> list[dict]
     return out
 
 
-def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None = None, fenster: list[dict] = (),
-                    raster_min: int = 10) -> list[dict]:
+def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), fenster: list[dict] = (), raster_min: int = 10) -> list[dict]:
     """Zeilen der Merkmalstabellen (7.1, Anhang B) und der KI-Eingabe. fenster: Schaltfenster der Eingriffe
     (protokoll.schaltfenster); je Merkmal außer der Wirkung eines Eingriffs (Art eingriff) die Fenster, in die es fällt."""
     zu_sb = {f.nr: x for x in stoerbilder for f in x.merkmale}
@@ -285,9 +271,7 @@ def _merkmal_zeilen(merkmale, katalog, stoerbilder=(), baender_khz: dict | None 
                        "stoerbild": sb.kennung if sb else "", "stoerbild_farbe": sb.farbe if sb else "",
                        "stoerbild_schrift": sb_mod.schriftfarbe(sb.farbe) if sb else "",
                        "stoerbild_rang": (rang[sb.kennung] if sb else len(rang), f.nr),
-                       "nur_anhang": f.kategorie in NUR_IM_ANHANG,
-                       "schaltfenster": [] if k and k.art == "eingriff" else _im_schaltfenster(f.spans, fenster, raster_min),
-                       "amateurfunk": amateurfunk(f, baender_khz) if baender_khz else None})
+                       "schaltfenster": [] if k and k.art == "eingriff" else _im_schaltfenster(f.spans, fenster, raster_min)})
     return zeilen
 
 
@@ -297,15 +281,6 @@ def _nicht_geprueft_zeilen(katalog: dict, gruende: dict[str, str]) -> list[dict]
     for x in ki_nicht_geprueft(katalog, gruende):
         je_grund.setdefault(x["grund"], []).append(x["titel"])
     return [{"grund": grund, "titel": sorted(titel)} for grund, titel in sorted(je_grund.items(), key=lambda x: sorted(x[1]))]
-
-
-def _nur_im_anhang(merkmal_zeilen: list[dict]) -> list[dict]:
-    """Je Kategorie aus NUR_IM_ANHANG mit Merkmalen: Titel und Zahl der Merkmale (Reihenfolge des ersten Merkmals)."""
-    out: dict[str, dict] = {}
-    for m in merkmal_zeilen:
-        if m["nur_anhang"]:
-            out.setdefault(m["kategorie"], {"kategorie": m["kategorie"], "titel": m["kategorie_titel"], "anzahl": 0})["anzahl"] += 1
-    return list(out.values())
 
 
 ZONENKUERZEL = {"CET": "MEZ", "CEST": "MESZ"}
@@ -321,11 +296,24 @@ def _ortszeit(t: dt.datetime | None, zone: str) -> str:
     return f"{o:%d.%m.} {o:%H:%M} {kuerzel}" if o.date() != t.astimezone(UTC).date() else f"{o:%H:%M} {kuerzel}"
 
 
-def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: dict, zeitgleich: dict | None = None) -> list[dict]:
+def _zeitgleich(eintraege: list[dict], stoerbilder) -> list[dict]:
+    """Interferers that begin or end with an intervention (helfer.eingriffe.zeitbezug, strongest first), one entry per pattern and
+    change. A pattern that is not in the report has no letter here: a switching pair points to the device all the same."""
+    zu_sb = {f.nr: x for x in stoerbilder for f in x.merkmale if x.im_bericht}
+    out: dict[tuple, dict] = {}
+    for m in eintraege:
+        sb = zu_sb.get(m["nr"])
+        name = {"stoerbild": sb.kennung, "farbe": sb.farbe, "schrift": sb_mod.schriftfarbe(sb.farbe)} if sb else {"stoerbild": ""}
+        out.setdefault((name["stoerbild"], m["typ"], m["wechsel"]), {**name, **{k: m[k] for k in ("typ", "wechsel", "paar")}})
+    return list(out.values())
+
+
+def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: dict, zeitgleich: dict | None = None,
+                     stoerbilder=()) -> list[dict]:
     """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
     aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine auffällige Änderung, oder nicht
     messbar. messbar: Kennungen der Eingriffe, für die der Pegelvergleich möglich war (helfer.eingriffe.Pegelvergleich).
-    zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug)."""
+    zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug), hier je Störbild."""
     zone = cfg["intervention_log"]["entry_timezone"]
     zeilen = []
     for e in eingriffe:
@@ -335,7 +323,7 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: di
                    for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG" and f.kennzahlen.get("eingriff") == e.buchstabe]
         zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
                        "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "wirkung": wirkung,
-                       "zeitgleich": (zeitgleich or {}).get(e.buchstabe, []),
+                       "zeitgleich": _zeitgleich((zeitgleich or {}).get(e.buchstabe, []), stoerbilder),
                        "funkbetrieb": bool(getattr(e, "funkbetrieb", False)),
                        "messbar": e.buchstabe in messbar})
     return zeilen
@@ -384,20 +372,11 @@ def _zeiten_tabelle(spans) -> list[dict]:
     return out
 
 
-def _kamm_zeile(x) -> dict:
-    """Pattern of the collective row of the table: one line with spacing, bands, days and hints."""
-    baender = {b["band"]: b["von_mhz"] for f in x.merkmale for b in f.bereiche}
-    quellen = sorted({f"passt zu {f.kennzahlen['quelle']['name']}" for f in x.merkmale if f.kennzahlen.get("quelle")})
-    return {"abstand": " / ".join(z(a, 2) for a in sorted({round(a, 2) for a in sb_mod.abstaende(x)})),
-            "baender": sorted(baender, key=baender.get), "tage": len({a.date() for a, _ in x.spans}),
-            "hinweise": quellen + sb_mod.abstand_hinweise(x)}
-
-
 def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min: int = 10) -> list[dict]:
     """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Kennung sortiert: Kategorien mit Farbe und Beschreibung (Fließtext
     und, wo der Helfer sie liefert, Gliederung; Doppelmeldungen zuletzt), Merkmale mit Grundlage, Zeit- und Frequenzbereiche
-    je einzeln, Dauer, Erhöhung, für die Sammelzeile die Angaben zum Kamm. Für die KI-Eingabe die Schaltfenster der
-    Eingriffe (protokoll.schaltfenster), in die das Störbild fällt."""
+    je einzeln, Dauer, Erhöhung. Für die KI-Eingabe die Schaltfenster der Eingriffe (protokoll.schaltfenster), in die das
+    Störbild fällt."""
     zeilen = []
     for x in stoerbilder:
         spans = x.spans
@@ -424,26 +403,27 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
                        "prioritaet_dbh": x.prioritaet_dbh, "aktiv_prozent": x.aktiv_prozent, "lange_aktiv": x.lange_aktiv,
                        "hoehe_db": x.hoehe_db, "ohne_messbare_erhoehung": x.ohne_messbare_erhoehung,
-                       "sammelzeile": x.sammelzeile, "kamm": _kamm_zeile(x) if x.sammelzeile else None,
                        "schaltfenster": _im_schaltfenster(spans, fenster, raster_min)})
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
 
-def _lange_aktive(stoerbild_zeilen: list[dict]) -> list[dict]:
-    """Patterns whose priority stays open because they are active all the time or for many hours, for the Executive Summary:
-    one row per main category with its highest pattern, highest first; of the others only the letters (auch). A row for each
-    pattern would mostly list single carriers and push the main comb far down."""
+def _ohne_prioritaet(stoerbild_zeilen: list[dict]) -> list[dict]:
+    """Patterns in the report without a priority, for the Executive Summary: one row per main category, of its other patterns only
+    the letters (auch). A row for each pattern would mostly list single carriers and push the main comb far down. Patterns whose
+    priority stays open come first, because their effect on the noise floor is unknown; the others do not raise it measurably.
+    Within both, the highest first."""
     je_kategorie: dict[str, list[dict]] = {}
-    for z in sorted((z for z in stoerbild_zeilen if z["lange_aktiv"]), key=lambda z: -(z["hoehe_db"] or 0)):
+    ohne = [z for z in stoerbild_zeilen if z["prioritaet_dbh"] is None]
+    for z in sorted(ohne, key=lambda z: (not z["lange_aktiv"], -(z["hoehe_db"] or 0))):
         je_kategorie.setdefault(z["hauptkategorie"], []).append(z)
-    return [{**hoechstes, "auch": [z["kennung"] for z in weitere]} for hoechstes, *weitere in je_kategorie.values()]
+    return [{**erstes, "auch": [z["kennung"] for z in weitere]} for erstes, *weitere in je_kategorie.values()]
 
 
 def _stoerbild_uebersicht(stoerbilder, katalog, baender: dict[str, tuple[float, float]]) -> dict:
-    """Overview at the start of section 6.x: one row per interference category, one column per report band.
-    Each cell counts the interference patterns with a feature of this category touching the band and the features
-    themselves (band membership as in diagramme.betrifft, i.e. as in the timeline figure). Rows in the order of the
-    category's first occurrence; categories that touch none of the report bands are left out."""
+    """Overview at the start of section 3.x: one row per interference category, one column per report band.
+    Each cell counts the interference patterns with a feature of this category touching the band (band membership as in
+    diagramme.betrifft, i.e. as in the timeline figure). Rows in the order of the category's first occurrence; categories
+    that touch none of the report bands are left out."""
     erstes: dict[str, dt.datetime] = {}
     for sb in stoerbilder:
         for f in sb.merkmale:
@@ -451,12 +431,9 @@ def _stoerbild_uebersicht(stoerbilder, katalog, baender: dict[str, tuple[float, 
             erstes[f.kategorie] = min(erstes.get(f.kategorie, beginn), beginn)
     zeilen = []
     for kat in sorted(erstes, key=lambda k: (erstes[k], k)):
-        zellen = []
-        for lo, hi in baender.values():
-            treffer = [(sb, f) for sb in stoerbilder for f in sb.merkmale
-                       if f.kategorie == kat and diagramme.betrifft(f, lo, hi)]
-            zellen.append({"stoerbilder": len({sb.kennung for sb, _ in treffer}), "merkmale": len(treffer)})
-        if any(z["merkmale"] for z in zellen):
+        zellen = [sum(any(f.kategorie == kat and diagramme.betrifft(f, lo, hi) for f in sb.merkmale) for sb in stoerbilder)
+                  for lo, hi in baender.values()]
+        if any(zellen):
             zeilen.append({**_kategorie(katalog, kat), "zellen": zellen})
     return {"baender": list(baender), "zeilen": zeilen}
 
@@ -522,7 +499,8 @@ class Analyse:
     katalog: dict
     merkmale: list
     kz: object                                   # kennzahlen.Kennzahlen
-    stoerbilder: list
+    stoerbilder: list                            # alle; im Bericht nur die mit im_bericht (stoerbilder, Schritt 9)
+    im_bericht: list                             # Merkmale, die der Bericht zeigt (stoerbilder.fuer_bericht)
     kennzeichen: list                            # Merkmale und Störbilder für die Diagramme (stoerbilder.fuer_diagramme)
     nicht_geprueft: dict = field(default_factory=dict)   # Kategorie → Grund, von den Helfern gemeldet (helfer.NichtPruefbar)
     verworfen: dict = field(default_factory=dict)        # Kategorie → von den Helfern verworfene Änderungen mit Grund
@@ -546,10 +524,11 @@ def analysiere(k: Kontext) -> Analyse:
         return pegel_cache[lo_mhz, hi_mhz]
     ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden, d.funkbetrieb)
     sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
-    kz.stoerbilder = len(stoerbilder)
+    kz.stoerbilder, kz.stoerbilder_im_bericht = len(stoerbilder), sum(sb.im_bericht for sb in stoerbilder)
+    im_bericht = sb_mod.fuer_bericht(merkmale, stoerbilder, katalog)
     zeitgleich = zeitbezug(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, d.raster_min, cfg,
                            lambda f: sb_mod.ist_stoerer(f, katalog))
-    return Analyse(katalog, merkmale, kz, stoerbilder, sb_mod.fuer_diagramme(merkmale, stoerbilder),
+    return Analyse(katalog, merkmale, kz, stoerbilder, im_bericht, sb_mod.fuer_diagramme(im_bericht, stoerbilder),
                    *(dict(sorted(x.items())) for x in (k.nicht_geprueft, k.verworfen)), zeitgleich, pegelvergleich(k))
 
 
@@ -650,12 +629,13 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                {(h.name, h.version) for h in helfer.values()
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
-    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, an.pegelvergleich.messbar, cfg, an.zeitbezug)
+    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, an.pegelvergleich.messbar, cfg, an.zeitbezug, stoerbilder)
     fenster = schaltfenster(d.eingriffe)
-    stoerbild_zeilen = _stoerbild_zeilen(stoerbilder, katalog, fenster, d.raster_min)
-    merkmal_zeilen = _merkmal_zeilen(merkmale, katalog, stoerbilder, cfg.get("bands_khz"), fenster, d.raster_min)
-    ki = _ki_interpretation(a, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
-                            ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt, kp, an.nicht_geprueft)
+    gezeigt = [x for x in stoerbilder if x.im_bericht]            # die übrigen stehen nur im Protokoll
+    stoerbild_zeilen = _stoerbild_zeilen(gezeigt, katalog, fenster, d.raster_min)
+    merkmal_zeilen = _merkmal_zeilen(an.im_bericht, katalog, gezeigt, fenster, d.raster_min)
+    ki = _ki_interpretation(a, d, an, merkmal_zeilen, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
+                            ist_default, f"3.{len(bilder['baender']) + 2}", fortschritt, kp)
 
     glossar = lade_glossar()
     kontext = {
@@ -675,19 +655,16 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                            "erwartet": sum(e["erwartet"] for e in kz.unvollstaendige_tage),
                            "laufend": any(e["laufend"] for e in kz.unvollstaendige_tage)},
         "raster_min": d.raster_min, "baender": baender,
-        "kz": kz, "merkmale": merkmal_zeilen, "nur_im_anhang": _nur_im_anhang(merkmal_zeilen),
+        "kz": kz, "merkmale": merkmal_zeilen, "merkmale_nur_im_protokoll": len(merkmale) - len(merkmal_zeilen),
         "nicht_geprueft": _nicht_geprueft_zeilen(katalog, an.nicht_geprueft), "bilder": bilder, "glossar": glossar,
-        "stoerbilder": stoerbild_zeilen, "lange_aktive": _lange_aktive(stoerbild_zeilen),
-        "stoerbild_uebersicht": _stoerbild_uebersicht(stoerbilder, katalog, d.baender),
+        "stoerbilder": stoerbild_zeilen, "ohne_prioritaet": _ohne_prioritaet(stoerbild_zeilen),
+        "stoerbild_uebersicht": _stoerbild_uebersicht(gezeigt, katalog, d.baender),
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": sb_cfg,
         "spektren_bandbreite": bc["spectra_bandwidth"],
         "uebersicht_block_khz": bc["overview_block_khz"],
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "grundlagen": {"version": GRUNDLAGEN_VERSION, "beschreibung": GRUNDLAGEN_BESCHREIBUNG},
-        "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG,
-                                "messbar_db": sb_cfg["measurable_db"], "hinweis_toleranz": sb_cfg["related_spacing_tolerance"],
-                                "doppelt_ueberdeckung_min": sb_cfg["duplicate_overlap_min"],
-                                "sammelkennung": sb_mod.SAMMELKENNUNG},
+        "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
         "eingriffe": eingriff_zeilen, "pegelvergleich": an.pegelvergleich, "protokollstand": d.protokollstand,
         "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
@@ -756,7 +733,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         dateien["pdf"] = a.ausgabe / namen["pdf"]
         HTML(string=html_pdf, base_url=None).write_pdf(dateien["pdf"])            # ohne base_url bleiben Links relativ
 
-    zu_sb = sb_mod.zuordnung(stoerbilder)
+    zu_sb, im_bericht = sb_mod.zuordnung(stoerbilder), {f.nr for f in an.im_bericht}
     protokoll = {
         "programm": f"ENAMS-Auswertung {__version__}", "vorlage": f"{VORLAGE_NAME} {VORLAGE_VERSION}",
         "grundlagen": GRUNDLAGEN_VERSION,
@@ -785,7 +762,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "merkmale": [{"nr": f.nr, "kategorie": f.kategorie, "typ": f.typ, "schwere": f.schwere, "text": f.text,
                       "zeitbereiche": [[x.isoformat(), y.isoformat()] for x, y in f.spans],
                       "helfer": f.helfer, "helfer_version": f.helfer_version, "kennzahlen": f.alle_kennzahlen(),
-                      "stoerbild": zu_sb.get(f.nr)} for f in merkmale],
+                      "stoerbild": zu_sb.get(f.nr), "im_bericht": f.nr in im_bericht} for f in merkmale],
         "stoerbilder": {"verfahren": f"stoerbilder {sb_mod.VERSION}", **sb_cfg,
                         "liste": [{"kennung": x.kennung, **x.kennzahlen,
                                    "zeitbereiche": [[a.isoformat(), b.isoformat()] for a, b in x.spans]} for x in stoerbilder]},
@@ -826,36 +803,34 @@ def _gewitter_angaben(g: gewitter_mod.Gewitter, tage: list[dt.date]) -> dict:
             "abruf": g.abruf, "quelle": gewitter_mod.QUELLE, "lizenz": gewitter_mod.LIZENZ}
 
 
-def _ki_interpretation(a: Auftrag, d, kz, merkmale, merkmal_zeilen, katalog, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
-                       ist_default, stoerbilder_abschnitt, fortschritt, kp=None, nicht_geprueft=None) -> ki_mod.Interpretation:
-    """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen und Merkmale); bei Ausfall ohne KI-Texte.
-    Nächtliche Unruhe erhält es nicht, weil sie nur im Anhang steht; die Prüfung gilt trotzdem nicht als ohne Befund."""
+def _ki_interpretation(a: Auftrag, d, an: Analyse, merkmal_zeilen, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
+                       ist_default, stoerbilder_abschnitt, fortschritt, kp=None) -> ki_mod.Interpretation:
+    """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen, Störbilder und Merkmale des Berichts); bei Ausfall
+    ohne KI-Texte. Eine Prüfung, deren Merkmale nur im Protokoll stehen, gilt nicht als ohne Befund."""
     if not a.ki:
         return ki_mod.Interpretation(False, "ohne KI-Interpretation erzeugt (--no-ai)",
                                      protokoll={"verfuegbar": False, "grund": "ohne KI-Interpretation erzeugt (--no-ai)"})
     cfg = a.cfg
     if not ki_mod.aktiv(cfg):
         return ki_mod.interpretiere({}, cfg, {})
-    im_bericht = [f for f in merkmale if not diagramme.naechtliche_unruhe(f)]
-    nummern = {f.nr for f in im_bericht}
     conn = None
     try:
         conn = oeffne_lesend(WURZEL / cfg["knowledge"]["database"]) if cfg.get("knowledge", {}).get("database") else None
-        wissen = ki_eintraege(katalog, im_bericht, conn, d.station)
+        wissen = ki_eintraege(an.katalog, an.im_bericht, conn, d.station)
     except Exception as e:                                   # Historie ist eine Ergänzung, kein Grund zum Abbruch
         fortschritt(f"Historie der Wissensdatenbank nicht lesbar: {e}")
-        wissen = ki_eintraege(katalog, im_bericht, None, d.station)
+        wissen = ki_eintraege(an.katalog, an.im_bericht, None, d.station)
     finally:
         if conn is not None:
             conn.close()
     liste = ki_mod.abschnitte(stoerbilder_abschnitt)
     daten = ki_mod.eingabe(
-        zeitraum=zeitraum, raster_min=d.raster_min, baender=[b.band for b in kz.baender], kz=kz,
-        merkmale=[m for m in merkmal_zeilen if m["nr"] in nummern],
+        zeitraum=zeitraum, raster_min=d.raster_min, baender=[b.band for b in an.kz.baender], kz=an.kz, merkmale=merkmal_zeilen,
         stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
-        umfeld=d.umfeld, dcf_cfg=cfg["dcf77"], kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
-        ohne_befund=ki_ohne_befund(katalog, merkmale, set(nicht_geprueft or {})),
-        nicht_geprueft=ki_nicht_geprueft(katalog, nicht_geprueft or {}),
+        umfeld=d.umfeld, dcf_cfg=cfg["dcf77"], stoerbilder_cfg=sb_mod.parameter(cfg),
+        kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
+        ohne_befund=ki_ohne_befund(an.katalog, an.merkmale, set(an.nicht_geprueft)),
+        nicht_geprueft=ki_nicht_geprueft(an.katalog, an.nicht_geprueft),
         abschnitte_liste=liste, kp_index=kp_mod.ki_eingabe(kp, tage[0], tage[-1]) if kp is not None else None)
     ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt, a.ki_modell)
     if not ki.verfuegbar:

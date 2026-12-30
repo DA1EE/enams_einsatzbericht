@@ -5,14 +5,17 @@
 {#- Verweise der KI-Texte; Sprungmarken aus anhang_anker liegen im Anhang-Dokument (anhang_href = dessen Datei im selben Format) -#}
 {% macro ki_verweise(e) %}{% if e.verweise %} <span class="ki-verweis">(siehe {% for v in e.verweise %}<a href="{% if v.href.startswith(anhang_anker) %}{{ anhang_href }}{% endif %}{{ v.href }}">{{ v.text }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}{% endmacro %}
 {% set ref_bw = dcf_cfg.reference_bandwidth %}
-{#- Störbilder ohne messbare Erhöhung haben keine Priorität (stoerbilder.py, Schritt 7); Kämme darunter stehen gesammelt in der
-    letzten Zeile der Störbild-Tabelle (Schritt 9). ohne_erhoehung nennt sie kurz, z. B. „22 Kämme und S“ -#}
-{% set kaemme = stoerbilder | selectattr("sammelzeile") | list %}
-{% set eigene = stoerbilder | rejectattr("sammelzeile") | list %}
-{% set kaemme_zahl = kaemme | length ~ (" Kamm" if kaemme | length == 1 else " Kämme") %}
-{% set einzelne = eigene | selectattr("ohne_messbare_erhoehung") | map(attribute="kennung") | join(", ") %}
-{% set ohne_erhoehung = [kaemme_zahl if kaemme else "", einzelne] | select | join(" und ") %}
+{#- Störbilder unter der Schwelle (stoerbilder.py, Schritt 9) stehen nur im Protokoll; der Bericht nennt nur ihre Zahl -#}
+{% set schwelle_db = stoerbilder_cfg.measurable_db | zahl(1, "dB") %}
+{% set schwelle_anteil = stoerbilder_cfg.report_min_active_fraction | prozent(0) %}
+{% set nur_protokoll = kz.stoerbilder - stoerbilder | length %}
+{% set schwaechere = nur_protokoll ~ (" schwächeres oder selteneres" if nur_protokoll == 1 else " schwächere oder seltenere") %}
+{% set keine_stoerbilder = "Die automatischen Prüfungen haben im Berichtszeitraum " ~ ("nur Störer erkannt, die zu schwach oder zu selten für den Bericht sind (" ~ nur_protokoll ~ (" Störbild" if nur_protokoll == 1 else " Störbilder") ~ " im Protokoll)." if nur_protokoll else "keine Störer erkannt.") %}
 {% set nach_prioritaet = stoerbilder | rejectattr("prioritaet_dbh", "none") | sort(attribute="prioritaet_dbh", reverse=true) | list %}
+{#- Merkmale zu Datenqualität, Gerät, Referenz und Konfiguration (7.1); Störer stehen in 3.x, Eingriffe in 6.2 -#}
+{% set daten_geraet = merkmale | rejectattr("art", "in", ["stoerer", "eingriff"]) | list %}
+{% set je_schwere = daten_geraet | map(attribute="schwere") | list %}
+{% macro anzahl(schwere, einzahl, mehrzahl) %}{{ je_schwere.count(schwere) }} {{ einzahl if je_schwere.count(schwere) == 1 else mehrzahl }}{% endmacro %}
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -78,8 +81,8 @@
     <tr><th>Berichtszeitraum und Einsatz</th><td>{{ zeitraum.lesbar }}, Station {{ station.id }}{% if einsatz %}, Einsatz {{ einsatz.standort or "" }} seit {{ einsatz.von | einsatz_zeit }}{% endif %}</td></tr>
     <tr><th>Datenabdeckung</th><td>{{ kz.abdeckung | prozent }} · {{ kz.messungen }} von {{ kz.erwartet }} Messungen ({{ raster_min }} min) · {{ zeitraum.tage_mit_daten }} von {{ zeitraum.tage }} Tagen{% if kz.unvollstaendige_tage %} · <span class="vermerk">{{ kz.unvollstaendige_tage | length }} {{ "Tag" if kz.unvollstaendige_tage | length == 1 else "Tage" }} unvollständig</span>{% endif %}</td></tr>
     <tr><th>Einordnung</th><td>Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }} · gemessen: {{ kz.kategorie_gemessen or "–" }} ({{ kz.kategorie_median | rural }})</td></tr>
-    <tr><th>Merkmale</th><td><span class="schwere-fehler">{{ kz.merkmale_je_schwere.fehler }} Fehler</span>, <span class="schwere-warnung">{{ kz.merkmale_je_schwere.warnung }} Warnungen</span>, <span class="schwere-info">{{ kz.merkmale_je_schwere.info }} Hinweise</span> (<a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>)</td></tr>
-    <tr><th>Erkannte Störer</th><td>{{ kz.stoerer }} Merkmale{% if kz.doppelmeldungen %} (ohne {{ kz.doppelmeldungen }} {{ "Doppelmeldung" if kz.doppelmeldungen == 1 else "Doppelmeldungen" }}){% endif %} in {{ kz.stoerbilder }} Störbildern{% if kaemme %}, davon {{ kaemme_zahl }} ohne messbare Erhöhung mit Linien bis {{ kaemme | map(attribute="hoehe_db") | max | zahl(1, "dB") }} über dem Rauschboden{% endif %} (<a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>)</td></tr>
+    <tr><th>Daten und Gerät</th><td><span class="schwere-fehler">{{ anzahl("fehler", "Fehler", "Fehler") }}</span>, <span class="schwere-warnung">{{ anzahl("warnung", "Warnung", "Warnungen") }}</span>, <span class="schwere-info">{{ anzahl("info", "Hinweis", "Hinweise") }}</span> (<a href="#merkmale">Abschnitt 7.1</a>)</td></tr>
+    <tr><th>Störbilder</th><td>{{ stoerbilder | length }} im Bericht{% if nur_protokoll %}, {{ schwaechere }} nur im Protokoll{% endif %} (<a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>)</td></tr>
   </table>
   {% if kz.unvollstaendige_tage %}
   <div class="hinweis" data-herkunft="system"><div class="kopf">Unvollständige Tage: {{ kz.unvollstaendige_tage | length }} von {{ zeitraum.tage }}</div>
@@ -95,27 +98,24 @@
     <colgroup><col class="sp-marke"><col class="sp-kategorie"><col class="sp-frequenz"><col class="sp-zeit"><col class="sp-prio"></colgroup>
     <tr><th></th><th>Kategorie</th><th>Frequenz (MHz)</th><th>Zeitbereich (UTC)</th><th class="zahl">Priorität</th></tr>
     {% for s in nach_prioritaet[:5] %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ hauptkategorie(s) }}</td>
-      <td>{{ s.frequenz_kurz }}</td><td>{{ s.zeit_kurz }}</td><td class="zahl"><b>{{ s.prioritaet_dbh | zahl(0) }}</b> <span class="grau">({{ s.dauer_h | zahl(0, "h") }} × {{ s.erhoehung_db | zahl(1, "dB") }})</span></td></tr>{% endfor %}
+      <td>{{ s.frequenz_kurz }}</td><td>{{ s.zeit_kurz }}</td><td class="zahl"><b>{{ s.prioritaet_dbh | zahl(0) }}</b> <span class="grau">({{ s.dauer_h | zahl(0 if s.dauer_h >= 1 else 1, "h") }} × {{ s.erhoehung_db | zahl(1, "dB") }})</span></td></tr>{% endfor %}
   </table>
   {% endif %}
-  {% if lange_aktive %}
+  {% if ohne_prioritaet %}
   <table class="summary-stoerbilder" data-herkunft="messung">
     <colgroup><col class="sp-marke"><col><col class="sp-frequenz"><col class="sp-aktiv"><col class="sp-hoehe"></colgroup>
-    <tr><th></th><th>Dauernd oder lange aktiv, Priorität offen</th><th>Frequenz (MHz)</th><th class="zahl">Aktiv</th><th class="zahl">Höhe</th></tr>
-    {% for s in lange_aktive %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ hauptkategorie(s) }}{% if s.auch %} <span class="grau">auch {{ s.auch | join(", ") }}</span>{% endif %}</td>
+    <tr><th></th><th>Ohne Priorität, aber oft aktiv</th><th>Frequenz (MHz)</th><th class="zahl">Aktiv</th><th class="zahl">Höhe</th></tr>
+    {% for s in ohne_prioritaet %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ hauptkategorie(s) }}{% if s.auch %} <span class="grau">auch {{ s.auch | join(", ") }}</span>{% endif %}</td>
       <td>{{ s.frequenz_kurz }}</td><td class="zahl">{{ s.aktiv_prozent | zahl(0, "%") }}</td><td class="zahl"><b>{{ s.hoehe_db | zahl(1, "dB") }}</b></td></tr>{% endfor %}
   </table>
   {% endif %}
-  {% if not (nach_prioritaet or lange_aktive) %}
-  <p data-herkunft="messung">Für keines der Störbilder ließ sich eine Priorität bestimmen.</p>
-  {% endif %}
   <p class="klein grau">{% if nach_prioritaet %}Geordnet nach Priorität (Dauer in h × Erhöhung in dB), höchstens fünf Störbilder. {% endif %}
-    {% if ohne_erhoehung %}Keine Priorität haben Störbilder ohne messbare Erhöhung (unter {{ stoerbild_verfahren.messbar_db | zahl(1, "dB") }}): {{ ohne_erhoehung }}. {% endif %}
-    {% if lange_aktive %}Offen: Es fehlen Messungen ohne das Störbild zum Vergleich. Aktiv = Anteil der Messungen; Höhe = Linien über dem
-    Rauschboden, bei Kanten die Stufe darin; je Kategorie das höchste Störbild, weitere nach „auch“. {% endif %}
-    {% if nach_prioritaet or lange_aktive %}(n×) = n getrennte Bereiche; alle{% else %}Alle{% endif %} Störbilder in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>.</p>
+    {% if ohne_prioritaet %}Ohne Priorität: Die Erhöhung liegt unter {{ schwelle_db }}, oder es fehlen Messungen ohne das Störbild zum Vergleich.
+    Aktiv = Anteil der Messungen; Höhe = Linien über dem Rauschboden, bei Kanten die Stufe darin; je Kategorie eine Zeile,
+    weitere Störbilder nach „auch“. {% endif %}
+    (n×) = n getrennte Bereiche; alle Störbilder in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>.</p>
   {% else %}
-  <p data-herkunft="messung">Die automatischen Prüfungen haben im Berichtszeitraum keine Störer erkannt.</p>
+  <p data-herkunft="messung">{{ keine_stoerbilder }}</p>
   {% endif %}
   <h3>Median je Band in dB über Rural</h3>
   <table class="summary-median" data-herkunft="messung">
@@ -160,7 +160,7 @@
   <p class="anhang-verweis">Anhänge A–E im eigenen Dokument <a class="extern mono" href="{{ anhang_href }}">{{ anhang_href }}</a>:</p>
   <ol class="anhang-liste">
     <li><a class="extern" href="{{ anhang_href }}#anhang">Anhang A: Parameter der Auswertung</a></li>
-    <li><a class="extern" href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B: Verzeichnis aller Merkmale</a></li>
+    <li><a class="extern" href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B: Verzeichnis der Merkmale</a></li>
     <li><a class="extern" href="{{ anhang_href }}#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
     <li><a class="extern" href="{{ anhang_href }}#wochen-spektren">Anhang D: Wochen-Spektren</a></li>
     <li><a class="extern" href="{{ anhang_href }}#glossar">Anhang E: Glossar</a></li>
@@ -197,7 +197,7 @@
     <img src="{{ b.wasserfall }}" alt="Wochenvergleich {{ b.band }}">
     <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural (feste Skala −5 bis 40 dB);
       grau = keine Daten{% if zeitraum.grenze %} oder außerhalb des Einsatzes{% endif %}; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).
-      Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}),{% if kaemme %} {{ stoerbild_verfahren.sammelkennung }} = Kämme ohne messbare Erhöhung (nur rechts),{% endif %} Kleinbuchstaben = Eingriffe (6.2).
+      Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 2 }}), Kleinbuchstaben = Eingriffe (6.2).
       Rechts als zweite Frequenzachse je Tag die an diesem Tag aktiven Störbilder mit Frequenzbezug, je Störbild eine Spalte:
       Striche an ihren Linien (z. B. jede Linie eines Kammspektrums), Klammern über Frequenzbereichen ohne einzelne Linien.
       Die Wochen-Spektren dieses Bands stehen in <a href="{{ anhang_href }}#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
@@ -206,62 +206,43 @@
 
   <h2 id="stoerbilder" class="kapitel">3.{{ bilder.baender | length + 2 }} Störbilder</h2>
   {% if stoerbilder %}
+  <p data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben; es ist eine Hypothese,
+    keine bestätigte Störquelle. Hier stehen die Störbilder, die den Rauschboden um mindestens {{ schwelle_db }} anheben oder in mindestens
+    {{ schwelle_anteil }} der Messungen aktiv sind.{% if nur_protokoll %} {{ schwaechere }} {{ "steht" if nur_protokoll == 1 else "stehen" }} nur im Protokoll.{% endif %}</p>
   {% set ueb = stoerbild_uebersicht %}
   {% if ueb.zeilen %}
   <table class="klein stoerbild-uebersicht" data-herkunft="messung">
     <colgroup><col class="sp-kategorie">{% for b in ueb.baender %}<col>{% endfor %}</colgroup>
     <tr><th>Kategorie</th>{% for b in ueb.baender %}<th class="zahl">{{ b }}</th>{% endfor %}</tr>
     {% for z in ueb.zeilen %}<tr><td>{{ kategorie(z.titel, z.farbe) }}</td>
-      {% for c in z.zellen %}<td class="zahl">{% if c.merkmale %}<b>{{ c.stoerbilder }}</b><br><span class="grau">{{ c.merkmale }} M.</span>{% else %}<span class="grau">–</span>{% endif %}</td>{% endfor %}</tr>
+      {% for n in z.zellen %}<td class="zahl">{% if n %}<b>{{ n }}</b>{% else %}<span class="grau">–</span>{% endif %}</td>{% endfor %}</tr>
     {% endfor %}
   </table>
-  <p class="klein grau" data-herkunft="system">Übersicht: je Störer-Kategorie und Band oben fett die Zahl der Störbilder, darunter
-    grau die Zahl der Störer-Merkmale (M.) dieser Kategorie{% if kz.doppelmeldungen %} einschließlich Doppelmeldungen{% endif %}, deren
-    Frequenzbereich das Band berührt (Merkmale ohne Frequenzbezug in allen Bändern, wie in der Abbildung unten). Ein Störbild,
-    das in mehreren Bändern auftritt, zählt in jedem davon; ein Störbild mit Merkmalen verschiedener Kategorien in jeder davon.
-    Kategorien, die keines der Bänder berühren, fehlen; „–“ = nicht im Band.</p>
+  <p class="klein grau" data-herkunft="system">Zahl der Störbilder je Störer-Kategorie und Band. Ein Störbild zählt in jeder Kategorie seiner
+    Merkmale und in jedem Band, das sie berühren (ohne Frequenzbezug in allen). Kategorien, die keines der Bänder berühren, fehlen.</p>
   {% endif %}
   {% set bsp = nach_prioritaet | first | default(none) %}
-  <p data-herkunft="system"><b>Priorität</b> = Dauer in Stunden × Erhöhung in dB (Einheit dB h, in den Tabellen ohne Einheit;
-    Dauer und Erhöhung stehen klein darunter). Die Dauer zählt alle gültigen Messungen, in denen mindestens ein Merkmal des Störbilds aktiv
-    ist, mit je {{ raster_min }} min. Die Erhöhung ist der Median über diese Messungen, um wie viel der Rauschboden im Frequenzbereich
-    des Störbilds über dem Ruhepegel liegt (Messungen ohne das Störbild kurz vor dem Einschalten und nach dem Ausschalten, sonst zur selben
-    Uhrzeit an anderen Tagen); ein Absinken zählt als 0.{% if bsp %} Beispiel Störbild {{ bsp.kennung }}: {{ bsp.dauer_h | zahl(1, "h") }}
-    × {{ bsp.erhoehung_db | zahl(1, "dB") }} = {{ bsp.prioritaet_dbh | zahl(0) }}.{% endif %} „–“: ohne messbare Erhöhung oder nicht
-    bestimmbar (ohne Frequenzbereich oder ohne Pegel). Die Tabelle ist nach Störbild sortiert, die wichtigsten stehen in der Executive Summary.</p>
-  {% if lange_aktive %}
-  <p data-herkunft="system"><b>„offen“</b>: Das Störbild ist dauernd oder viele Stunden am Stück aktiv; für mehr als die Hälfte dieser Zeit
-    fehlt ein solcher Ruhepegel. Es ist deshalb nicht unwichtig, nur seine Wirkung auf den Rauschboden lässt sich nicht messen. Statt der
-    Erhöhung steht dort die <b>Höhe</b>: wie weit die Linien im Mittel über den Rauschboden ragen, bei Kanten die Stufe im Rauschboden
-    („–“: weder Linien noch Kanten).</p>
+  <p data-herkunft="system"><b>Priorität</b> = Dauer in Stunden × Erhöhung in dB; beide stehen klein darunter. Die Erhöhung ist der Median
+    davon, wie weit der Rauschboden im Frequenzbereich des Störbilds über dem Ruhepegel liegt, also über Messungen ohne das Störbild kurz
+    davor und danach, sonst zur selben Uhrzeit an anderen Tagen.{% if bsp %} Beispiel Störbild {{ bsp.kennung }}: {{ bsp.dauer_h | zahl(1, "h") }}
+    × {{ bsp.erhoehung_db | zahl(1, "dB") }} = {{ bsp.prioritaet_dbh | zahl(0) }}.{% endif %}</p>
+  {% if ohne_prioritaet %}
+  <p data-herkunft="system"><b>Ohne Priorität</b> sind Störbilder mit einer Erhöhung unter {{ schwelle_db }} („–“) und solche, die dauernd oder viele
+    Stunden am Stück aktiv sind, sodass ein Ruhepegel zum Vergleich fehlt („offen“). Unwichtig sind sie deshalb nicht unbedingt: Auch
+    starke Linien heben den Rauschboden dazwischen kaum an. Die <b>Höhe</b> zeigt, wie weit die Linien im Mittel über den Rauschboden ragen,
+    bei Kanten die Stufe im Rauschboden.</p>
   {% endif %}
-  {% if ohne_erhoehung %}
-  <p data-herkunft="system"><b>Ohne messbare Erhöhung</b>, das heißt unter {{ stoerbild_verfahren.messbar_db | zahl(1, "dB") }}, hat ein
-    Störbild keine Priorität: So viel ergibt sich auch für Zeiten, die nichts mit dem Störer zu tun haben. Es ist aber nicht unbedingt
-    unwichtig: Auch starke Linien heben den Rauschboden dazwischen kaum an. Wie weit sie herausragen, zeigt die Höhe.{% if kaemme %}
-    Kämme ohne messbare Erhöhung stehen gesammelt in der letzten Zeile der Tabelle, in den Diagrammen unter dem gemeinsamen Zeichen
-    {{ sb_marke(stoerbild_verfahren.sammelkennung, kaemme[0].farbe, kaemme[0].schrift) }}.{% endif %}</p>
-  {% endif %}
-  <p class="klein grau" data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben:
-    Merkmale, deren Aktivität stark korreliert (gleichzeitig){% if stoerbilder_cfg.recurrence %}, Merkmale derselben Kategorie im
-    gleichen Frequenzbereich an verschiedenen Zeiten (wiederkehrend; Kämme nur bei gleichem Abstand der Linien){% endif %} und Merkmale,
-    mit denen ein zweites Verfahren denselben Störer noch einmal meldet (doppelt gemeldet). Eine solche Doppelmeldung nennt das Merkmal,
-    auf das sie sich bezieht, und zählt nicht als eigenes Störer-Merkmal. Die Spalte Grundlage nennt die Verbindung, Abschnitt 7 das
-    Verfahren. Steht bei einem Kamm oder bei Linien im Langwellenbereich „gleicher“, „doppelter“ oder „halber Abstand“, können sie zur
-    selben Quelle gehören wie das genannte Störbild, etwa wenn in einem Band nur jede zweite Linie sichtbar ist; belegt ist das nicht.
-    Ein Störbild ist eine Hypothese, keine bestätigte Störquelle. Die Farbe steht für die Kategorie und kennzeichnet das Störbild
-    auch in den Diagrammen. Die einzelnen Störer-Merkmale stehen in <a href="{{ anhang_href }}#stoerer-merkmale">Anhang B.1</a>.
-    Rasterstörer und schmalbandige Dauerträger außerhalb der Amateurfunkbänder sowie Dauerträger, die laut Frequenzliste einer
-    zulässigen Nutzung entsprechen (z. B. Bake oder Datenstation laut Bandplan), sind für den Amateurfunk keine Störer und bilden
-    kein Störbild; sie stehen nur in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>. Das gilt auch, wenn der Pegel auf
-    160 bis 40 m fast nur bei Dunkelheit stark schwankt: Dafür kommen natürliche Ursachen infrage, etwa ferne Gewitter; eine Quelle
-    vor Ort, die nur nachts läuft, lässt sich davon nicht unterscheiden. Zeitbereiche und Frequenzbereiche stehen in der Tabelle je
-    einzeln untereinander.</p>
+  <p class="klein grau" data-herkunft="system">Grundlage: gleichzeitig = die Merkmale sind fast immer zusammen aktiv{% if stoerbilder_cfg.recurrence %}; wiederkehrend =
+    gleiche Kategorie im gleichen Frequenzbereich an verschiedenen Zeiten{% endif %}; doppelt gemeldet = ein zweites Verfahren hat denselben Störer
+    noch einmal gefunden. Das Verfahren beschreibt Abschnitt 7, die einzelnen Störer-Merkmale stehen in <a href="{{ anhang_href }}#stoerer-merkmale">Anhang B.1</a>.
+    Die Farbe steht für die Kategorie, auch in den Diagrammen. Nicht als Störer gelten Raster und Dauerträger außerhalb der Amateurfunkbänder,
+    Dauerträger mit einer zulässigen Nutzung laut Frequenzliste (z. B. Baken) und Schwankungen des Pegels, die auf 160 bis 40 m fast nur bei
+    Dunkelheit auftreten und natürliche Ursachen haben können, etwa ferne Gewitter; auch sie stehen nur im Protokoll.</p>
   <table class="klein stoerbilder" data-herkunft="messung">
     <colgroup><col style="width: 39%"><col style="width: 13%"><col style="width: 27%"><col style="width: 12%"><col style="width: 9%"></colgroup>
     <tr><th>Störbild, Kategorie und Beschreibung</th><th>Merkmal-Nr. und Grundlage</th><th>Zeitbereiche (UTC)</th><th>Frequenz (MHz)</th>
       <th class="zahl">Prio&shy;rität</th></tr>
-    {% for s in eigene %}<tr><td>
+    {% for s in stoerbilder %}<tr><td>
       {% for k in s.kategorien %}<div class="sb-kategorie">{% if loop.first %}{{ sb_marke(s.kennung, s.farbe, s.schrift) }} {% endif %}<b>{{ kategorie(k.titel, k.farbe) }}</b>
         {% if k.gliederung %}<ul class="gliederung">{% for g in k.gliederung %}<li>{{ g.text }}{% if g.unter %}<ul>{% for u in g.unter %}<li>{{ u }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
         {% else %}<div>{{ k.text }}</div>{% endif %}
@@ -271,25 +252,19 @@
       <td>{% for z in s.zeiten %}<div class="einzeilig"><span class="datum{% if z.wiederholt %} wiederholt{% endif %}">{{ z.datum }}</span> {{ z.von }}–{{ z.bis }}</div>{% endfor %}</td>
       <td>{% for f in s.frequenzen %}<div class="einzeilig">{{ f }}</div>{% else %}<span class="grau">ohne Frequenzbezug</span>{% endfor %}</td>
       <td class="zahl">{{ prioritaet(s) }}</td></tr>{% endfor %}
-    {% if kaemme %}<tr class="sammelzeile"><td colspan="5">{{ sb_marke(stoerbild_verfahren.sammelkennung, kaemme[0].farbe, kaemme[0].schrift) }} <b>{{ kategorie(kaemme_zahl ~ " ohne messbare Erhöhung", kaemme[0].farbe) }}</b>
-      <table class="kaemme">
-        <tr><th>Störbild</th><th class="zahl">Abstand (kHz)</th><th>Bänder</th><th class="zahl">Dauer</th><th class="zahl">Tage</th><th class="zahl">Höhe</th><th>Merkmal-Nr.</th><th>Hinweis</th></tr>
-        {% for s in kaemme %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td class="zahl">{{ s.kamm.abstand }}</td><td>{{ s.kamm.baender | join(", ") }}</td>
-          <td class="zahl">{{ s.dauer_h | zahl(1, "h") }}</td><td class="zahl">{{ s.kamm.tage }}</td><td class="zahl">{{ s.hoehe_db | zahl(1, "dB") }}</td><td>{{ s.merkmale }}</td><td>{{ s.kamm.hinweise | join("; ") }}</td></tr>{% endfor %}
-      </table></td></tr>{% endif %}
   </table>
   {% if bilder.stoerbild_verlauf %}
   <figure id="stoerbild-verlauf">
     <img src="{{ bilder.stoerbild_verlauf }}" alt="Störbild-Kategorien im Zeitverlauf je Band">
     <figcaption><b>Störbild-Kategorien im Zeitverlauf je Band, {{ zeitraum.lesbar }}.</b> Je Band eine Zeile je Störer-Kategorie;
       Balken = Zeiten, in denen ein Störer-Merkmal dieser Kategorie aktiv ist, dessen Frequenzbereich das Band berührt (Merkmale ohne
-      Frequenzbezug in allen Bändern), in der Farbe der Kategorie. Großbuchstaben = Störbild, zu dem das Merkmal gehört (Tabelle oben){% if kaemme %}, {{ stoerbild_verfahren.sammelkennung }} = Kämme ohne messbare Erhöhung{% endif %};
+      Frequenzbezug in allen Bändern), in der Farbe der Kategorie. Großbuchstaben = Störbild, zu dem das Merkmal gehört (Tabelle oben);
       ein Störbild mit Merkmalen verschiedener Kategorien erscheint in mehreren Zeilen. Hellgrau = Nacht ({{ standort.name }}{% if standort_ist_default %},
       Ersatzstandort{% endif %}), schraffiert = keine Messung{% if zeitraum.grenze %} oder außerhalb des Einsatzes{% endif %}, gelb mit Kleinbuchstaben = Eingriffe (6.2). Zeit in UTC.</figcaption>
   </figure>
   {% endif %}
   {% else %}
-  <p data-herkunft="messung">Die automatischen Prüfungen haben im Berichtszeitraum keine Störer erkannt.</p>
+  <p data-herkunft="messung">{{ keine_stoerbilder }}</p>
   {% endif %}
   <p class="klein grau">Tagesspektren für einzelne Zeitpunkte (Anhang nach Abschnitt 8) sind in dieser Version der Vorlage noch nicht enthalten.</p>
 </section>
@@ -299,7 +274,7 @@
   <h1>4. Bewertung</h1>
   <h2>Plausibilitätsprüfung</h2>
   <ul data-herkunft="messung">
-    <li>Datenabdeckung {{ kz.abdeckung | prozent }}; {{ kz.merkmale_je_schwere.fehler }} Merkmale mit Schweregrad „fehler“, {{ kz.merkmale_je_schwere.warnung }} Warnungen.</li>
+    <li>Datenabdeckung {{ kz.abdeckung | prozent }}; {{ anzahl("fehler", "Fehler", "Fehler") }} und {{ anzahl("warnung", "Warnung", "Warnungen") }} zu Daten und Gerät.</li>
     {% if kz.dcf %}<li>DCF77 bei {{ ref_bw | replace(".", ",") }}: Median {{ kz.dcf[ref_bw].median | zahl(1, "dB(µV/m)") }}, Erwartung {{ dcf_cfg.expected_dbuvm | zahl(0) }} ± {{ dcf_cfg.tolerance_db | zahl(0) }} dB(µV/m);
       {{ kz.dcf[ref_bw].anteil_gueltig | prozent }} der Messungen im gültigen Bereich → Antennenaufbau {% if kz.dcf_plausibel %}plausibel{% else %}auffällig{% endif %}.</li>{% endif %}
   </ul>
@@ -307,13 +282,11 @@
   <p data-herkunft="messung">Einordnung laut Gerätebuch: {{ wert(kz.einordnung_geraetebuch) }}. Gemessen (Median aller Bänder): {{ kz.kategorie_median | rural }}
     → {{ kz.kategorie_gemessen or "–" }}{% if kz.einordnung_geraetebuch and kz.kategorie_gemessen %}{% if kz.einordnung_geraetebuch | lower == kz.kategorie_gemessen %} – stimmt mit dem Gerätebuch überein{% else %} – weicht vom Gerätebuch ab{% endif %}{% endif %}.</p>
   <h2>Einschränkungen und Auffälligkeiten</h2>
-  <p class="klein grau" data-herkunft="system">Aufgeführt sind die Merkmale mit Schweregrad „fehler“ und „warnung“. Merkmale mit
-    Schweregrad „info“{% if nur_im_anhang %} und die Merkmale der Kategorie{{ "n" if nur_im_anhang | length > 1 else "" }}
-    {% for k in nur_im_anhang %}„{{ k.titel }}“{% if not loop.last %}, {% endif %}{% endfor %}{% endif %} fehlen hier, damit die Liste
-    überschaubar bleibt; alle Merkmale stehen in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>. Grau: Merkmale, deren
-    Frequenzbereich kein Amateurfunkband berührt; sie sind für den Amateurfunk ohne Bedeutung.</p>
+  <p class="klein grau" data-herkunft="system">Merkmale zu Daten und Gerät mit Schweregrad „fehler“ und „warnung“; die übrigen stehen in
+    <a href="#merkmale">Abschnitt 7.1</a>.</p>
   <ul data-herkunft="messung">
-    {% for f in merkmale if f.schwere in ("fehler", "warnung") and not f.nur_anhang %}<li{% if f.amateurfunk == false %} class="grau"{% endif %}>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
+    {% for f in daten_geraet if f.schwere in ("fehler", "warnung") %}<li>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
+    <li>Störeinflüsse: {% if stoerbilder %}{{ stoerbilder | length }} {{ "Störbild" if stoerbilder | length == 1 else "Störbilder" }}, beschrieben in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>{% if nach_prioritaet %}; die höchste Priorität hat Störbild {{ nach_prioritaet[0].kennung }}{% endif %}.{% else %}{{ keine_stoerbilder }}{% endif %}</li>
     {% if geraet.status != "ok" %}<li data-herkunft="system">Umgebungsdaten, Kalibrierstatus und Gerätesoftware: {{ geraet.grund }}.</li>{% endif %}
     {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
     {% if nicht_geprueft %}<li data-herkunft="system">Nicht geprüft, weil die Daten dafür nicht reichen: {{ nicht_geprueft | sum(attribute="titel", start=[]) | sort | join(", ") }}
@@ -495,14 +468,14 @@
     in der Reihenfolge seines ersten Eingriffs; mehrere Eingriffe am selben Gerät unterscheidet eine tiefgestellte Nummer (a₁, a₂ …).
     Dieselben Kennungen stehen in den Diagrammen; dort verbindet eine dünne gestrichelte Linie zusammengehörige Schaltvorgänge
     eines Geräts (vom ersten Vorgang zum Gegenvorgang, z. B. Ein bis Aus), wenn beide am selben UTC-Tag liegen und der
-    Schaltzustand bekannt ist. Merkmale tragen Zahlen.</p>
+    Schaltzustand bekannt ist. Störbilder tragen Großbuchstaben, Merkmale Zahlen.</p>
   <table class="eingriffe">
     <tr><th></th><th>Zeitpunkt</th><th>Art</th><th>Gerät</th><th>Notiz</th><th>Gemessene Änderung</th></tr>
     {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td>
       <td class="nowrap">{{ e.beginn_utc.strftime("%d.%m.%Y %H:%M") }} UTC<br><span class="grau">{{ e.beginn_ort }}</span></td>
       <td>{{ e.art }}</td><td>{{ e.geraet }}{% if e.funkbetrieb %}<br><span class="grau">Funkbetrieb</span>{% endif %}</td><td>{{ e.notiz or "–" }}</td>
       <td{% if not e.zeitgleich %} class="nowrap"{% endif %}>{% if e.funkbetrieb %}<span class="grau">nicht bewertet (Funkbetrieb)</span>{% else %}{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">Rauschpegel: {{ "keine auffällige" if e.messbar else "nicht messbar" }}</span>{% endfor %}
-      {%- for m in e.zeitgleich %}<br>Merkmal {{ m.nr }} ({{ m.typ }}) {{ m.wechsel }}{% if m.paar %}, <b>Schaltpaar {{ m.paar }}</b>{% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}
+      {%- for m in e.zeitgleich %}<br>{% if m.stoerbild %}{{ sb_marke(m.stoerbild, m.farbe, m.schrift) }} {% endif %}{{ m.typ }}{% if not m.stoerbild %} (nur im Protokoll){% endif %} {{ m.wechsel }}{% if m.paar %}, <b>Schaltpaar {{ m.paar }}</b>{% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}
   </table>
   <p class="klein grau">Zeitpunkt in UTC, darunter die Ortszeit. Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort.
     Protokollstand: {{ protokollstand or "–" }}</p>
@@ -523,10 +496,11 @@
   </table>
   <p class="klein grau">Werte für genau bekannte Uhrzeiten; bei unsicheren liegen sie meist höher.</p>
   {% endif %}
-  <p class="klein grau"><b>Merkmale:</b> Störer-Merkmale, die höchstens eine Messung neben dem Zeitpunkt (zuzüglich seiner Unsicherheit) beginnen
-    oder enden; das zeigt auch Störer aus einzelnen Linien, die den Rauschpegel kaum ändern. „Schaltpaar“: Das Merkmal wechselt
-    bei beiden Vorgängen und dazwischen nicht, ein starker Hinweis auf das Gerät. Ohne diesen Zusatz ist es ein zeitliches
-    Zusammentreffen, das ein zweiter Versuch bestätigen sollte.</p>
+  <p class="klein grau"><b>Störbilder:</b> Genannt ist ein Störbild, wenn eines seiner Merkmale höchstens eine Messung neben dem Zeitpunkt
+    (zuzüglich seiner Unsicherheit) beginnt oder endet; das zeigt auch Störer aus einzelnen Linien, die den Rauschpegel kaum ändern.
+    „Schaltpaar“: Das Merkmal wechselt bei beiden Vorgängen und dazwischen nicht, ein starker Hinweis auf das Gerät. Ohne diesen
+    Zusatz ist es ein zeitliches Zusammentreffen, das ein zweiter Versuch bestätigen sollte. „nur im Protokoll“: Der Störer ist zu
+    schwach oder zu selten für Abschnitt 3.{{ bilder.baender | length + 2 }}.</p>
   {% else %}
   <p data-herkunft="system">Für den Berichtszeitraum sind keine Eingriffe vor Ort protokolliert.</p>
   {% endif %}
@@ -586,14 +560,12 @@
       unterscheiden (Drift); passt nur einer der beiden zu einer bekannten, quarzgenauen Quelle, bleiben sie getrennt.{% endif %}
       ({{ 3 if stoerbilder_cfg.recurrence else 2 }}) doppelt gemeldet: Ein breitbandiges Ereignis, ein Breitbandimpuls oder ein tägliches
       Zeitfenster meldet einen geschalteten Breitbandstörer im selben Frequenzbereich noch einmal, wenn sich mindestens die Hälfte seiner
-      Zeitbereiche zu mindestens {{ (stoerbild_verfahren.doppelt_ueberdeckung_min * 100) | zahl(0) }} % mit dessen Zeitbereichen deckt (Schnitt
+      Zeitbereiche zu mindestens {{ (stoerbilder_cfg.duplicate_overlap_min * 100) | zahl(0) }} % mit dessen Zeitbereichen deckt (Schnitt
       durch Vereinigung). Ein Zeitfenster nennt jeden Tag dieselben Stunden, auch wenn der Störer früher aus war; an Tagen, an denen es
       sich so deckt, gelten im Störbild deshalb die gemessenen Schaltzeiten. Gemeinsam schaltende Linien im Langwellenbereich melden einen
-      Kamm noch einmal, wenn ihre Grundfrequenz auf {{ (stoerbild_verfahren.hinweis_toleranz * 100) | zahl }} % mit seinem Abstand übereinstimmt und
+      Kamm noch einmal, wenn ihre Grundfrequenz auf {{ (stoerbilder_cfg.related_spacing_tolerance * 100) | zahl }} % mit seinem Abstand übereinstimmt und
       beide zeitweise gleichzeitig aktiv sind. Doppelmeldungen gehören zum Störbild des ersten Merkmals und zählen nicht als eigene
       Störer-Merkmale.
-      Gleicher, doppelter oder halber Abstand (auf {{ (stoerbild_verfahren.hinweis_toleranz * 100) | zahl }} % genau) in verschiedenen
-      Störbildern ist nur ein Hinweis.
       Merkmale ohne solche Verbindung bilden ein Störbild für sich. Farbe = Kategorie mit den meisten Merkmalen im Störbild; eine
       Doppelmeldung zählt für die Kategorie des ersten Merkmals.</li>
     <li><b>Priorität der Störbilder</b> in dB h = Dauer × Erhöhung. Dauer = Messungen, in denen ein Merkmal des Störbilds aktiv ist,
@@ -602,33 +574,29 @@
       Ruhepegel = Median der Messungen ohne das Störbild innerhalb ±2 h (vor dem Einschalten, nach dem Ausschalten), sonst zur selben
       Uhrzeit an anderen Tagen. Hat weniger als die Hälfte der aktiven Messungen einen Ruhepegel, bleibt die Priorität offen: Messungen
       zu anderen Tageszeiten sind kein Vergleich, weil sich der Rauschboden im Tagesgang auch ohne Störer ändert. Ungültige Messungen
-      (7.2) zählen nicht. Unter {{ stoerbild_verfahren.messbar_db | zahl(1, "dB") }} gilt die Erhöhung als nicht messbar, weil das Verfahren so viel
-      auch für zufällig gewählte Zeiten ergibt; das Störbild hat dann keine Priorität. Schmale Linien und Kämme heben den Rauschboden
-      kaum und haben deshalb oft eine niedrige oder keine; Kämme ohne Priorität stehen in der Sammelzeile
-      (3.{{ bilder.baender | length + 2 }}).</li>
+      (7.2) zählen nicht. Unter {{ schwelle_db }} gilt die Erhöhung als nicht messbar, weil das Verfahren so viel auch für zufällig
+      gewählte Zeiten ergibt; das Störbild hat dann keine Priorität. Schmale Linien und Kämme heben den Rauschboden kaum und haben
+      deshalb oft eine niedrige oder keine.</li>
     <li><b>Höhe der Störbilder</b> in dB: je aktiver Messung die mittlere Höhe der Linien über dem Rauschboden (bei mehreren Merkmalen die
       größte), davon der Median; bei Kanten und Notches die Stufe im Rauschboden. Sie vergleicht mit den Nachbarfrequenzen und braucht
       keine Messungen in Ruhe, sagt aber nichts über die Erhöhung des Rauschbodens.</li>
+    <li><b>Schwelle für den Bericht:</b> Aufgenommen sind Störbilder mit Priorität und solche, die in mindestens {{ schwelle_anteil }} der gültigen
+      Messungen aktiv sind. Alle übrigen stehen mit ihren Merkmalen nur im Protokoll, ebenso Merkmale von Nutzsignalen, z. B. eines
+      Funkdienstes im Kanalraster. Die Großbuchstaben sind im Bericht fortlaufend, die übrigen Störbilder im Protokoll schließen daran an.</li>
   </ul>
 
   <h2 id="merkmale">7.1 Merkmale der Plausibilitätsprüfung</h2>
-  {% set pruefung = merkmale | rejectattr("art", "in", ["stoerer", "eingriff"]) | rejectattr("nur_anhang") | list %}
-  <p class="klein grau" data-herkunft="system">Hier stehen die Merkmale zu Datenqualität, Gerät, Referenz und Konfiguration.
-    Störer stehen, zu Störbildern zusammengefasst, in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a>, die Wirkung von Eingriffen in
-    <a href="#eingriffe">Abschnitt 6.2</a>, alle Merkmale in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>.</p>
-  {% if pruefung %}
+  <p class="klein grau" data-herkunft="system">Hier stehen die Merkmale zu Datenqualität, Gerät, Referenz und Konfiguration, in
+    <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 2 }}</a> die Störbilder und in <a href="#eingriffe">Abschnitt 6.2</a> die Wirkung von Eingriffen.
+    Alle Merkmale des Berichts listet <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a> auf.</p>
+  {% if daten_geraet %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
-    {% for f in pruefung %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
+    {% for f in daten_geraet %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
       <td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
-  {% elif not nur_im_anhang %}
+  {% else %}
   <p data-herkunft="system">Die Plausibilitätsprüfung hat keine solchen Merkmale ergeben.</p>
-  {% endif %}
-  {% if nur_im_anhang %}
-  <p data-herkunft="messung">{% for k in nur_im_anhang %}{{ k.anzahl }} {{ "Merkmal" if k.anzahl == 1 else "Merkmale" }} der Kategorie
-    „{{ k.titel }}“{% if not loop.last %}, {% endif %}{% endfor %} {{ "ist" if nur_im_anhang | length == 1 and nur_im_anhang[0].anzahl == 1 else "sind" }}
-    hier nicht einzeln aufgeführt; sie stehen in <a href="{{ anhang_href }}#merkmalsverzeichnis">Anhang B</a>.</p>
   {% endif %}
 
   {% if nicht_geprueft %}
