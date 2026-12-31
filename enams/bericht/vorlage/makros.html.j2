@@ -3,6 +3,6 @@
 {% macro sb_marke(kennung, farbe, schrift) %}<span class="sb-marke" style="background: {{ farbe }}; color: {{ schrift }}">{{ kennung }}</span>{% endmacro %}
 {% macro kategorie(titel, farbe) %}{% if farbe %}<span class="kat-farbe" style="color: {{ farbe }}">■</span> {% endif %}{{ titel }}{% endmacro %}
 {% macro hauptkategorie(s) %}{{ kategorie(s.hauptkategorie, s.farbe) }}{% if s.kategorien | length > 1 %} <span class="grau">+{{ s.kategorien | length - 1 }}</span>{% endif %}{% endmacro %}
-{% macro prioritaet(s) %}<b>{{ "offen" if s.lange_aktiv else s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}{% if not s.lange_aktiv %}<br>{{ s.erhoehung_db | zahl(1, "dB") }}{% endif %}{% if s.lange_aktiv or s.ohne_messbare_erhoehung and s.hoehe_db is not none %}<br>Höhe<br>{{ s.hoehe_db | zahl(1, "dB") }}{% endif %}</span>{% endmacro %}
+{% macro prioritaet(s) %}<b>{{ "offen" if s.lange_aktiv else s.prioritaet_dbh | zahl(0) }}</b><br><span class="klein grau">{{ s.dauer_h | zahl(1, "h") }}{% if not (s.lange_aktiv or s.fern) %}<br>{{ s.erhoehung_db | zahl(1, "dB") }}{% endif %}{% if s.lange_aktiv or s.fern or s.ohne_messbare_erhoehung and s.hoehe_db is not none %}<br>Höhe<br>{{ s.hoehe_db | zahl(1, "dB") }}{% endif %}</span>{% endmacro %}
 {% macro css_text(x) %}{{ x | replace('\\', '') | replace('"', "'") }}{% endmacro %}
 {% macro kp_stunden() %}Erdmagnetfeld unruhig (orange, Kp 4) oder Sturm (rot, ab Kp 5){% endmacro %}

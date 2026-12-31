@@ -1,0 +1,48 @@
+schluessel: RAUSCHBUCKEL
+titel: Rauschbuckel
+art: stoerer
+farbe: "#5e38a8"
+schwere_default: info
+beschreibung: >-
+  In einem festen, 30 bis 250 kHz breiten Frequenzbereich liegt der Rauschboden fast immer einige dB höher als daneben. Im
+  Wasserfall ist das ein schwaches waagerechtes Band, am besten zu ruhigen Zeiten zu sehen, auf den unteren Bändern
+  also tagsüber. Nachts verdeckt es oft das stärkere atmosphärische Rauschen. Die Quelle liegt vermutlich in der Nähe:
+  Der Buckel in Kronach fehlt zur selben Zeit in Bayreuth, und bei DR4W verschwanden die Buckel auf 80 und 10 m am 27.12.2026,
+  während vor Ort Geräte abgeschaltet waren.
+merkmale:
+  - Rauschboden mindestens 1,5 dB höher als in den 500 kHz darum
+  - 30 bis 250 kHz breit, immer an derselben Stelle
+  - in mindestens 70 % der Messungen vorhanden, die ruhig genug sind
+ursachen:
+  - breite Oberwellen eines Schaltnetzteils oder Spannungswandlers
+  - Datenübertragung auf Leitungen
+abgrenzung:
+  - kategorie: PLATEAU_KANTEN
+    unterschied: Stufe über mindestens 1 MHz oder Einsenkung genau an den Grenzen eines Amateurfunkbands
+  - kategorie: RASTERSTOERER
+    unterschied: einzelne Linien in gleichem Abstand, dazwischen übliches Rauschen
+  - kategorie: BREITBANDIGE_AUSSENDUNG
+    unterschied: nur Minuten bis Stunden vorhanden, mindestens 10 dB hoch und an wechselnden Frequenzen
+massnahmen:
+  - Geräte und Netzteile nacheinander abschalten, die Schaltzeiten in der App protokollieren und den Zeitbereich vergleichen
+  - bei ruhigem Band testen (untere Bänder tagsüber), sonst verdeckt das übrige Rauschen den Buckel
+erkennung:
+  status: umgesetzt
+  verfahren: >-
+    Rauschboden in Zellen von 4,9 kHz (unteres Quartil der 16 Bins) in jedem Band und 400 kHz daneben. Der Median je Zelle über
+    das ruhigste Drittel der Messungen ergibt das Profil. Ein Buckel liegt mindestens 1,5 dB über dem gleitenden Median der 500 kHz
+    darum, ist 30 bis 250 kHz breit und berührt das Band. Je Messung wird sein Pegel mit dem Rauschen 10 bis 110 kHz daneben
+    verglichen. Ist er dort nicht mindestens 1 dB zu erwarten, gilt er als verdeckt; sonst ist er da, wenn mindestens der halbe
+    Unterschied bleibt. Er zählt, wenn er in mindestens 70 % der beurteilbaren Messungen da ist. Zeiten, in denen er mindestens eine Stunde
+    fehlt, gehören nicht zum Zeitbereich. Nötig sind Messungen aus mindestens 12 Stunden.
+  parameter: [bloecke.hump_db, bloecke.hump_min_width_khz, bloecke.hump_max_width_khz, bloecke.hump_min_presence]
+  liefert: [Zeitbereiche, Frequenzbereich, Höhe über dem Rauschen daneben, Anteil der Messungen, in denen er verdeckt ist]
+beispiele:
+  - station: 332
+    zeitraum: 2026-12-14 bis 2026-12-27
+    notiz: 80 m, 3,68 bis 3,74 MHz, +2,5 dB, fehlt am 27.12. mittags; 10 m, 28,06 bis 28,10 MHz, +4,4 dB
+  - station: 331
+    zeitraum: 2026-11-16 bis 2026-11-22
+    notiz: 80 m, etwa 3,70 bis 3,85 MHz, +3 dB
+version: 1
+geaendert: 2026-12-31

@@ -6,7 +6,7 @@
     "merkmale_je_schwere": {
       "fehler": 1,
       "warnung": 13,
-      "info": 6
+      "info": 8
     },
     "dcf": {
       "gueltig_von": 57.0,
@@ -33,10 +33,10 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 24.05091,
     "einordnung_geraetebuch": null,
-    "stoerer": 14,
+    "stoerer": 16,
     "ungueltig": [{"grund": "Kalibrierung", "merkmale": ["KALIBRIERABWEICHUNG 2026-11-28 00:00"], "messungen": 144, "zeitbereiche": ["2026-11-28 00:00–2026-11-29 00:00"]}],
-    "stoerbilder": 10,
-    "stoerbilder_im_bericht": 9,
+    "stoerbilder": 12,
+    "stoerbilder_im_bericht": 11,
     "doppelmeldungen": 0,
     "unvollstaendige_tage": []
   },
@@ -69,6 +69,15 @@
     }
   },
   "merkmale": {
+    "BREITBANDIGE_AUSSENDUNG 2026-11-23 10:00 20,977–21,006 MHz": {
+      "text": "Breite, gleichmäßige Blöcke (21,00–21,01 MHz: in 1,4 % der Messungen, etwa 29 kHz breit, 20,4 dB über dem üblichen Pegel) – vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort",
+      "spans": ["2026-11-23 10:00–13:20"],
+      "kennzahlen": {"von_mhz": 20.977, "bis_mhz": 21.006, "bereiche": [{"von_mhz": 20.977, "bis_mhz": 21.006}], "band": "21,00–21,01 MHz", "hub_db": 20.4, "breite_khz": 29, "anteil_prozent": 1.4},
+      "typ": "Breitbandige Aussendung",
+      "schwere": "info",
+      "helfer": "bloecke",
+      "gliederung": [{"text": "Breite, gleichmäßige Blöcke:", "unter": ["21,00–21,01 MHz: in 1,4 % der Messungen, etwa 29 kHz breit, 20,4 dB über dem üblichen Pegel"]}, {"text": "vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort", "unter": []}]
+    },
     "BREITBAND_NEIGUNG 2026-11-20 00:00 1,500–30,970 MHz": {
       "text": "Rauschboden 20.11.–29.11. 7,4 dB über Rural und fällt zu hohen Frequenzen um 10,0 dB je Dekade stärker ab als die Rural-Kurve (Schaltnetzteile, LED, Stromleitung?)",
       "spans": ["2026-11-20 00:00–2026-11-30 00:00"],
@@ -186,6 +195,15 @@
       "helfer": "sprung",
       "gliederung": [{"text": "14,00–14,01 MHz: Pegel steigt um 5,0 dB", "unter": []}, {"text": "ab 22.11. 12:00 UTC, bleibt so bis zum Ende des Zeitraums", "unter": []}, {"text": "an 100 % der 2 Tage", "unter": []}, {"text": "neues Gerät, Defekt oder Änderung am Messaufbau?", "unter": []}]
     },
+    "RAUSCHBUCKEL 2026-11-20 00:00 24,881–24,930 MHz": {
+      "text": "24,89–24,90 MHz: Rauschboden zwischen 24,881 und 24,930 MHz dauerhaft um 3,0 dB höher als daneben – vermutlich eine örtliche Quelle",
+      "spans": ["2026-11-20 00:00–2026-11-27 10:00", "2026-11-27 13:00–2026-11-30 00:00"],
+      "kennzahlen": {"von_mhz": 24.881, "bis_mhz": 24.93, "band": "24,89–24,90 MHz", "hub_db": 3.0, "verdeckt_prozent": 0},
+      "typ": "Rauschbuckel",
+      "schwere": "info",
+      "helfer": "bloecke",
+      "gliederung": [{"text": "24,89–24,90 MHz: Rauschboden zwischen 24,881 und 24,930 MHz dauerhaft um 3,0 dB höher als daneben", "unter": []}, {"text": "vermutlich eine örtliche Quelle", "unter": []}]
+    },
     "REFERENZSENDER_AUS 2026-11-22 04:00": {
       "text": "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet (04:00–05:00 UTC)",
       "spans": ["2026-11-22 04:00–05:00"],
@@ -251,6 +269,24 @@
     }
   },
   "stoerbilder": {
+    "BREITBANDIGE_AUSSENDUNG 2026-11-23 10:00 20,977–21,006 MHz": {
+      "merkmale": ["BREITBANDIGE_AUSSENDUNG 2026-11-23 10:00 20,977–21,006 MHz"],
+      "hauptkategorie": "BREITBANDIGE_AUSSENDUNG",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "doppelt_gemeldet": [],
+      "aktive_messungen": 20,
+      "dauer_h": 3.33,
+      "aktiv_prozent": 2,
+      "vergleichbar_prozent": 100,
+      "lange_aktiv": false,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null,
+      "hoehe_db": 20.4,
+      "im_bericht": true
+    },
     "BREITBAND_NEIGUNG 2026-11-20 00:00 1,500–30,970 MHz": {
       "merkmale": ["BREITBAND_NEIGUNG 2026-11-20 00:00 1,500–30,970 MHz"],
       "hauptkategorie": "BREITBAND_NEIGUNG",
@@ -375,6 +411,24 @@
       "erhoehung_roh_db": 8.0,
       "prioritaet_dbh": 1,
       "hoehe_db": null,
+      "im_bericht": true
+    },
+    "RAUSCHBUCKEL 2026-11-20 00:00 24,881–24,930 MHz": {
+      "merkmale": ["RAUSCHBUCKEL 2026-11-20 00:00 24,881–24,930 MHz"],
+      "hauptkategorie": "RAUSCHBUCKEL",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "doppelt_gemeldet": [],
+      "aktive_messungen": 1422,
+      "dauer_h": 213.0,
+      "aktiv_prozent": 99,
+      "vergleichbar_prozent": 1,
+      "lange_aktiv": true,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null,
+      "hoehe_db": 3.0,
       "im_bericht": true
     },
     "SOLAR_WECHSELRICHTER 2026-11-20 06:33 3,500–3,509 MHz": {

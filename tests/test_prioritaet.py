@@ -148,14 +148,17 @@ def test_korrelation_ueber_die_gemeinsam_beurteilten_zeiten():
 # ---------- height ----------
 
 def test_hoehe_aus_den_kennzahlen_der_helfer():
-    """Every comb, carrier and edge finding of KW 48 has a height; the names of the key figures are those of the helpers."""
-    from enams.stoerbilder import LINIENHOEHE, hoehe
-    referenz = json.loads((WURZEL / "tests" / "referenz" / "kw48.json").read_text(encoding="utf-8"))["merkmale"]
+    """Every comb, carrier, edge and distant emission of KW 48 and every hump of the synthetic data has a height; the names of the key
+    figures are those of the helpers."""
+    from enams.stoerbilder import FERN, HOEHE, hoehe
     hoehen = {}
-    for name, f in referenz.items():
-        if (kategorie := name.split()[0]) in {*LINIENHOEHE, "PLATEAU_KANTEN"}:
-            hoehen.setdefault(kategorie, []).append(hoehe(_merkmal(1, kategorie, **f["kennzahlen"])))
-    assert hoehen.keys() == {*LINIENHOEHE, "PLATEAU_KANTEN"} and all(3 < h < 40 for x in hoehen.values() for h in x)
+    for datei in ("kw48", "muster"):
+        for name, f in json.loads((WURZEL / "tests" / "referenz" / f"{datei}.json").read_text(encoding="utf-8"))["merkmale"].items():
+            if (kategorie := name.split()[0]) in {*HOEHE, "PLATEAU_KANTEN"}:
+                hoehen.setdefault(kategorie, []).append(hoehe(_merkmal(1, kategorie, **f["kennzahlen"])))
+    buckel = hoehen.pop("RAUSCHBUCKEL")
+    assert {*hoehen, "RAUSCHBUCKEL"} == {*HOEHE, "PLATEAU_KANTEN"} and FERN in hoehen
+    assert all(1.5 <= h < 10 for h in buckel) and all(3 < h < 40 for x in hoehen.values() for h in x)
 
     assert hoehe(_merkmal(1, "OBERWELLEN_TAKTFREQUENZ", linien=[{"anhebung_db": x} for x in (5.0, 9.0, 22.0)])) == 9.0
     assert hoehe(_merkmal(1, "PLATEAU_KANTEN", kanten=[{"db": -6.6}, {"db": 5.0}], notches=[{"tiefe_db": 8.0}])) == 6.6
@@ -238,14 +241,14 @@ def test_tagesgang_nennt_nicht_ausgewertete_tage_und_naechte(cfg):
 
 def test_ohne_prioritaet_je_kategorie_eine_zeile():
     """Single carriers would otherwise fill the Executive Summary and push the comb down. An open priority comes before an elevation
-    that is not measurable, even if its lines are lower (comb C before G, both before the lines H)."""
+    that is not measurable, even if its lines are lower (comb C before G, both before the lines H). Distant emissions come last."""
     from enams.bericht.erzeugen import _ohne_prioritaet
-    zeilen = [{"kennung": k, "hauptkategorie": kat, "prioritaet_dbh": prioritaet, "lange_aktiv": offen, "hoehe_db": h}
+    zeilen = [{"kennung": k, "hauptkategorie": kat, "prioritaet_dbh": prioritaet, "lange_aktiv": offen, "hoehe_db": h, "fern": kat == "Radar"}
               for k, kat, prioritaet, offen, h in (
         ("A", "Streuung", None, True, None), ("B", "Träger", None, True, 9.0), ("C", "Kamm", None, True, 8.0),
         ("D", "Träger", None, True, 14.0), ("E", "Kamm", 0, False, 30.0), ("F", "Träger", None, True, 12.0),
-        ("G", "Kamm", None, False, 11.0), ("H", "Linien", None, False, 20.0))]
-    assert [(z["kennung"], z["auch"]) for z in _ohne_prioritaet(zeilen)] == [("D", ["F", "B"]), ("C", ["G"]), ("A", []), ("H", [])]
+        ("G", "Kamm", None, False, 11.0), ("H", "Linien", None, False, 20.0), ("I", "Radar", None, False, 28.0))]
+    assert [(z["kennung"], z["auch"]) for z in _ohne_prioritaet(zeilen)] == [("D", ["F", "B"]), ("C", ["G"]), ("A", []), ("H", []), ("I", [])]
     assert _ohne_prioritaet(zeilen[4:5]) == []
 
 
@@ -316,13 +319,13 @@ def test_bericht_zeigt_dauernd_aktive_als_eigene_gruppe(tmp_path, monkeypatch, c
     schalter = "C" if traeger else "A"
 
     # Executive Summary: ranked patterns first, below them one row for both carriers; no group without patterns
-    ohne_wert = "Ohne Priorität, aber oft aktiv"
+    ohne_wert = "Ohne Priorität"
     assert _tabelle(summary, "Priorität") == (
         [[schalter, "■ Geschalteter Breitbandstörer", "3,5–3,8", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]] if geschaltet else None)
     assert _tabelle(summary, ohne_wert) == (
         [["A", "■ Schmalbandiger Dauerträger auch B", "3,715–3,719", "100 %", "18,0 dB"]] if traeger else None)
     assert ("Geordnet nach Priorität" in _text(summary)) == geschaltet
-    assert ("oder es fehlen Messungen ohne das Störbild" in _text(summary)) == traeger
+    assert ("es fehlen Messungen ohne das Störbild" in _text(summary)) == traeger
 
     # table of all patterns
     erwartet = {**({"A": "offen 24,0 h Höhe 18,0 dB", "B": "offen 24,0 h Höhe 14,0 dB"} if traeger else {}),
@@ -356,8 +359,8 @@ def test_bericht_ohne_prioritaet_bei_nicht_messbarer_erhoehung(tmp_path, monkeyp
     # Executive Summary: only the broadband source is ranked, the lines are in the table below
     assert _tabelle(summary, "Priorität") == (
         [["A", "■ Geschalteter Breitbandstörer", "3,5–3,8", "23.11. 12:00–14:00", "12 (2 h × 6,0 dB)"]] if geschaltet else None)
-    (kennung, _, _, *werte), = _tabelle(summary, "Ohne Priorität, aber oft aktiv")
-    assert (kennung, werte) == (linien, ["17 %", "20,0 dB"]) and "Die Erhöhung liegt unter 1,0 dB, oder es fehlen" in _text(summary)
+    (kennung, _, _, *werte), = _tabelle(summary, "Ohne Priorität")
+    assert (kennung, werte) == (linien, ["17 %", "20,0 dB"]) and "Die Erhöhung liegt unter 1,0 dB, es fehlen" in _text(summary)
 
     # table of all patterns: row of its own, the height tells that the lines are strong
     zeilen = {z[0].split()[0]: z[-1] for z in _tabelle(abschnitt, "Störbild, Kategorie und Beschreibung")}

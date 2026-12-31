@@ -329,6 +329,25 @@ def breitband_neigung(tage: list[dt.date], neigung_db: float, niveau_db: float) 
         Punkt("mögliche Quellen: Schaltnetzteile, LED, Stromleitung", satz="(Schaltnetzteile, LED, Stromleitung?)", mit=" "))
 
 
+# ---------- bloecke ----------
+
+def breitbandige_aussendung(baender: list[dict]) -> dict:
+    """baender: key figures of the findings of this category, one per band. The helper passes one of them, the report all of a
+    pattern: one description for all bands."""
+    je_band = tuple(f"{b['band']}: in {z(b['anteil_prozent'])} % der Messungen, etwa {b['breite_khz']} kHz breit, "
+                    f"{z(b['hub_db'])} dB über dem üblichen Pegel" for b in baender)
+    return beschreibung(Punkt("Breite, gleichmäßige Blöcke:", je_band, f"Breite, gleichmäßige Blöcke ({'; '.join(je_band)})"),
+                        Punkt("vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort", mit=" – "))
+
+
+def rauschbuckel(w: dict) -> dict:
+    von, bis = z(w["von_mhz"], 3), z(w["bis_mhz"], 3)
+    return beschreibung(
+        Punkt(f"{w['band']}: Rauschboden zwischen {von} und {bis} MHz dauerhaft um {z(w['hub_db'])} dB höher als daneben"),
+        Punkt(f"in {w['verdeckt_prozent']} % der Messungen von stärkerem Rauschen verdeckt") if w["verdeckt_prozent"] else None,
+        Punkt("vermutlich eine örtliche Quelle", mit=" – "))
+
+
 # ---------- kanten ----------
 
 def rauschboden_kanten(kanten: list[dict], plateaus: list[dict], notches: list[dict], viele_notches: bool) -> dict:

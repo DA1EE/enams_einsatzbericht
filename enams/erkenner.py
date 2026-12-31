@@ -20,11 +20,13 @@ class Kontext(Messzeitraum):
     meta: list = field(default_factory=list)             # je Messung aus der Datenbank (Versatz M_Start)
     standort: dict | None = None
     standort_ist_default: bool = False
-    spektren: list = field(default_factory=list)         # Spektren je Frequenzbereich (z. B. je Band)
+    spektren: list = field(default_factory=list)         # Spektren je Frequenzbereich (z. B. je Band), ohne ferne Aussendungen
     lf: list = field(default_factory=list)               # Spektren je Tag im LF-Bereich 66–200 kHz (Helfer linien)
     uebersicht: list = field(default_factory=list)       # je Tag gesamter Messbereich, verdichtet (breitband, kanten, eingriffe)
     traeger: list = field(default_factory=list)          # je Tag Kandidaten für Dauerträger (tagesauszug.tageslinien)
     nachbarn: list = field(default_factory=list)         # je Tag Rauschen neben jedem Bereich (tagesauszug.nachbarpegel)
+    aussendungen: dict = field(default_factory=dict)     # je Band ferne breitbandige Aussendungen (tagesauszug.aussendungen)
+    zellen: list = field(default_factory=list)           # je Tag Rauschboden in schmalen Zellen (tagesauszug.rauschzellen)
     wetter: object | None = None                         # Wetterdaten am Einsatzort (quellen.wetter.Wetter) oder None
     gewitter: object | None = None                       # Gewitter in der Umgebung (quellen.gewitter.Gewitter) oder None
     ausfall: dict[str, str] = field(default_factory=dict)             # wetter, gewitter -> Grund, warum die Angaben fehlen

@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import KW48, TESTDATEN, WURZEL, ohne_kanalraster
-from test_muster import BERLIN, STANDORT, UTC, _band, _uebersicht, _zeiten
+from test_bloecke import anheben, spektren as volle_spektren
+from test_muster import BERLIN, BIN, STANDORT, UTC, _band, _uebersicht, _zeiten
 from enams import merkmale as mm
 from enams.bericht import daten as daten_mod
 from enams.bericht.erzeugen import analysiere
@@ -24,6 +25,7 @@ from enams.bericht.kontext import aus_daten
 from enams.protokoll import Eingriff
 from enams.quellen.wetter import parse_brightsky
 from enams.referenz import sonnenhoehe
+from enams.tagesauszug import rauschzellen, tagesbloecke
 from enams.wissen import lade_katalog
 
 REFERENZ = WURZEL / "tests" / "referenz"
@@ -75,8 +77,24 @@ def muster(cfg):
     geraet = dict(zip(zeiten, pegel["10 m"]))
     uebersicht = _uebersicht(zeiten, lambda f, t: 13 - 10 * np.log10(f / 1.5e6) + 8 * (t == zeiten[200]) + geraet[t] * (f > 27.5e6))
 
+    # full spectrum around two bands: a distant emission on 15 m, a hump of the noise floor on 12 m that is off for three hours
+    def fern(f, w, t):
+        anheben(w, f, t, 20978, 21006, 20, zeiten[3 * 144 + 60], zeiten[3 * 144 + 80])
+
+    def buckel(f, w, t):
+        anheben(w, f, t, 24880, 24930, 3, zeiten[0], zeiten[7 * 144 + 60])
+        anheben(w, f, t, 24880, 24930, 3, zeiten[7 * 144 + 78], zeiten[-1])
+    breit = {b: volle_spektren((spektren[n][0].frequenzen_hz[0], spektren[n][0].frequenzen_hz[-1]), tage, inhalt, bin_hz=BIN)
+             for b, n, inhalt in (("15 m", 7, fern), ("12 m", 8, buckel))}
+    bloecke, zellen = {}, {}
+    for t, *je_band in zip(tage, *breit.values()):
+        grenzen = [(sp.frequenzen_hz[0], sp.frequenzen_hz[-1]) for sp in (spektren[7][0], spektren[8][0])]
+        bloecke[t] = [x for sp, g in zip(je_band, grenzen) for x in tagesbloecke(sp, [g], cfg)]
+        zellen[t] = {"zeiten": je_band[0].zeiten_utc, "bereiche": {
+            b: x for sp, g in zip(je_band, grenzen) for b, x in rauschzellen(sp, [g])["bereiche"].items()}}
+
     d = daten_mod.Berichtsdaten(
-        station=999, tage=tage, zips={}, baender=baender, raster_min=10, vorhanden=set(zeiten),
+        station=999, tage=tage, bloecke=bloecke, zellen=zellen, zips={}, baender=baender, raster_min=10, vorhanden=set(zeiten),
         rms={t: replace(s[0], frequenzen_hz=np.concatenate([x.frequenzen_hz for x in s]),
                         werte_dbuvm=np.vstack([x.werte_dbuvm for x in s])) for t, s in zip(tage, zip(*spektren))},
         dcf=pd.DataFrame({"zeit": zeiten, "traeger": np.where(stunde == 52, 20.0, 60.0),      # transmitter off for one hour

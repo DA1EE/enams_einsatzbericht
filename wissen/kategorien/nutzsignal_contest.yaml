@@ -14,6 +14,8 @@ ursachen:
 abgrenzung:
   - kategorie: GESCHALTETER_BREITBANDSTOERER
     unterschied: dort steigt der Pegel lückenlos über das ganze Band
+  - kategorie: BREITBANDIGE_AUSSENDUNG
+    unterschied: dort ist der Pegel auf einem Block gleichmäßig wie Rauschen, ohne einzelne Signale
 massnahmen:
   - Contest im Bericht nennen; Bewertung auf den Rauschboden stützen
 erkennung:

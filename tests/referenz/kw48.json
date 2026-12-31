@@ -6,7 +6,7 @@
     "merkmale_je_schwere": {
       "fehler": 1,
       "warnung": 49,
-      "info": 29
+      "info": 33
     },
     "dcf": {
       "gueltig_von": 57.0,
@@ -33,10 +33,10 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 10.54733,
     "einordnung_geraetebuch": null,
-    "stoerer": 46,
+    "stoerer": 50,
     "ungueltig": [{"grund": "Gerätefehler", "merkmale": ["GERAETEFEHLER_PEGELEINBRUCH 2026-11-27 07:10"], "messungen": 3, "zeitbereiche": ["2026-11-27 07:10–07:40"]}],
-    "stoerbilder": 33,
-    "stoerbilder_im_bericht": 14,
+    "stoerbilder": 34,
+    "stoerbilder_im_bericht": 15,
     "doppelmeldungen": 3,
     "unvollstaendige_tage": []
   },
@@ -49,6 +49,42 @@
   "zeitbezug": {},
   "umkehrtest": {},
   "merkmale": {
+    "BREITBANDIGE_AUSSENDUNG 2026-11-23 04:50 6,984–7,212 MHz": {
+      "text": "Breite, gleichmäßige Blöcke (40 m: in 12,3 % der Messungen, etwa 19 kHz breit, 25,7 dB über dem üblichen Pegel) – vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort",
+      "spans": ["2026-11-23 04:50–05:50", "2026-11-23 16:50–17:20", "2026-11-25 17:10–20:20", "2026-11-26 15:20–17:10", "2026-11-26 18:10–23:00", "2026-11-27 00:00–03:50", "2026-11-28 04:20–07:30", "2026-11-29 15:40–16:40"],
+      "kennzahlen": {"von_mhz": 6.984, "bis_mhz": 7.212, "bereiche": [{"von_mhz": 6.984, "bis_mhz": 7.031}, {"von_mhz": 7.053, "bis_mhz": 7.096}, {"von_mhz": 7.124, "bis_mhz": 7.149}, {"von_mhz": 7.173, "bis_mhz": 7.212}], "band": "40 m", "hub_db": 25.7, "breite_khz": 19, "anteil_prozent": 12.3},
+      "typ": "Breitbandige Aussendung",
+      "schwere": "info",
+      "helfer": "bloecke",
+      "gliederung": [{"text": "Breite, gleichmäßige Blöcke:", "unter": ["40 m: in 12,3 % der Messungen, etwa 19 kHz breit, 25,7 dB über dem üblichen Pegel"]}, {"text": "vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort", "unter": []}]
+    },
+    "BREITBANDIGE_AUSSENDUNG 2026-11-23 12:00 21,106–21,405 MHz": {
+      "text": "Breite, gleichmäßige Blöcke (15 m: in 3,1 % der Messungen, etwa 22 kHz breit, 19,4 dB über dem üblichen Pegel) – vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort",
+      "spans": ["2026-11-23 12:00–12:30", "2026-11-24 08:50–09:20", "2026-11-24 13:10–14:00", "2026-11-28 05:40–06:50", "2026-11-28 09:20–10:30", "2026-11-29 07:30–08:10"],
+      "kennzahlen": {"von_mhz": 21.106, "bis_mhz": 21.405, "bereiche": [{"von_mhz": 21.106, "bis_mhz": 21.135}, {"von_mhz": 21.159, "bis_mhz": 21.187}, {"von_mhz": 21.198, "bis_mhz": 21.22}, {"von_mhz": 21.232, "bis_mhz": 21.254}, {"von_mhz": 21.272, "bis_mhz": 21.295}, {"von_mhz": 21.312, "bis_mhz": 21.335}, {"von_mhz": 21.384, "bis_mhz": 21.405}], "band": "15 m", "hub_db": 19.4, "breite_khz": 22, "anteil_prozent": 3.1},
+      "typ": "Breitbandige Aussendung",
+      "schwere": "info",
+      "helfer": "bloecke",
+      "gliederung": [{"text": "Breite, gleichmäßige Blöcke:", "unter": ["15 m: in 3,1 % der Messungen, etwa 22 kHz breit, 19,4 dB über dem üblichen Pegel"]}, {"text": "vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort", "unter": []}]
+    },
+    "BREITBANDIGE_AUSSENDUNG 2026-11-24 11:00 18,167–18,190 MHz": {
+      "text": "Breite, gleichmäßige Blöcke (17 m: in 0,3 % der Messungen, etwa 21 kHz breit, 17,9 dB über dem üblichen Pegel) – vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort",
+      "spans": ["2026-11-24 11:00–11:30"],
+      "kennzahlen": {"von_mhz": 18.167, "bis_mhz": 18.19, "bereiche": [{"von_mhz": 18.167, "bis_mhz": 18.19}], "band": "17 m", "hub_db": 17.9, "breite_khz": 21, "anteil_prozent": 0.3},
+      "typ": "Breitbandige Aussendung",
+      "schwere": "info",
+      "helfer": "bloecke",
+      "gliederung": [{"text": "Breite, gleichmäßige Blöcke:", "unter": ["17 m: in 0,3 % der Messungen, etwa 21 kHz breit, 17,9 dB über dem üblichen Pegel"]}, {"text": "vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort", "unter": []}]
+    },
+    "BREITBANDIGE_AUSSENDUNG 2026-11-28 12:20 28,374–28,400 MHz": {
+      "text": "Breite, gleichmäßige Blöcke (10 m: in 0,4 % der Messungen, etwa 23 kHz breit, 27,1 dB über dem üblichen Pegel) – vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort",
+      "spans": ["2026-11-28 12:20–13:00"],
+      "kennzahlen": {"von_mhz": 28.374, "bis_mhz": 28.4, "bereiche": [{"von_mhz": 28.374, "bis_mhz": 28.4}], "band": "10 m", "hub_db": 27.1, "breite_khz": 23, "anteil_prozent": 0.4},
+      "typ": "Breitbandige Aussendung",
+      "schwere": "info",
+      "helfer": "bloecke",
+      "gliederung": [{"text": "Breite, gleichmäßige Blöcke:", "unter": ["10 m: in 0,4 % der Messungen, etwa 23 kHz breit, 27,1 dB über dem üblichen Pegel"]}, {"text": "vermutlich ein weit entferntes Überhorizontradar, kein Störer vor Ort", "unter": []}]
+    },
     "BREITBAND_EREIGNIS 2026-11-29 15:20 1,500–31,065 MHz": {
       "text": "Rauschboden 29.11. 15:20–16:30 UTC über bis zu 75 % des Messbereichs angehoben (Median +9,3 dB, 29,4 MHz breit), Ereignisform scharf – Schaltvorgang?, Neigung −15,8 dB/Dekade; Doppelmeldung: vermutlich derselbe Störer wie (Geschalteter Breitbandstörer)",
       "spans": ["2026-11-29 15:20–16:30"],
@@ -194,13 +230,13 @@
       "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 4,4 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["3,50–3,80 MHz +4,4 dB"]}]
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-26 20:30 7,000–7,200 MHz": {
-      "text": "Pegel steigt schlagartig um bis zu 5,0 dB und fällt wieder ab (Do 26.11. 20:30–21:00 UTC, 1 Bereich: 7,00–7,20 MHz +5,0 dB)",
+      "text": "Pegel steigt schlagartig um bis zu 5,1 dB und fällt wieder ab (Do 26.11. 20:30–21:00 UTC, 1 Bereich: 7,00–7,20 MHz +5,1 dB)",
       "spans": ["2026-11-26 20:30–21:00"],
-      "kennzahlen": {"bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2, "anstieg_db": 5.0, "daneben_db": 4.6}], "anstieg_max_db": 5.0, "von_mhz": 7.0, "bis_mhz": 7.2, "dauer_min": 30, "wochentag": "Do", "messungen": 3},
+      "kennzahlen": {"von_mhz": 7.0, "bis_mhz": 7.2, "bereiche": [{"von_mhz": 7.0, "bis_mhz": 7.2, "anstieg_db": 5.1, "daneben_db": 4.6}], "anstieg_max_db": 5.1, "dauer_min": 30, "wochentag": "Do", "messungen": 3},
       "typ": "Geschalteter Breitbandstörer",
       "schwere": "warnung",
       "helfer": "aenderung",
-      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 5,0 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["7,00–7,20 MHz +5,0 dB"]}]
+      "gliederung": [{"text": "Pegel steigt schlagartig um bis zu 5,1 dB und fällt wieder ab", "unter": []}, {"text": "1 Bereich:", "unter": ["7,00–7,20 MHz +5,1 dB"]}]
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-28 22:30 7,000–7,200 MHz": {
       "text": "Pegel steigt schlagartig um bis zu 5,5 dB, ein Abfall ist nicht beobachtet (Sa 28.11. 22:30 UTC bis mindestens 23:00 UTC, danach Datenlücke; 1 Bereich: 7,00–7,20 MHz +5,5 dB)",
@@ -762,6 +798,24 @@
     }
   },
   "stoerbilder": {
+    "BREITBANDIGE_AUSSENDUNG 2026-11-23 04:50 6,984–7,212 MHz": {
+      "merkmale": ["BREITBANDIGE_AUSSENDUNG 2026-11-23 04:50 6,984–7,212 MHz", "BREITBANDIGE_AUSSENDUNG 2026-11-23 12:00 21,106–21,405 MHz", "BREITBANDIGE_AUSSENDUNG 2026-11-24 11:00 18,167–18,190 MHz", "BREITBANDIGE_AUSSENDUNG 2026-11-28 12:20 28,374–28,400 MHz"],
+      "hauptkategorie": "BREITBANDIGE_AUSSENDUNG",
+      "korrelation_min": null,
+      "gleichzeitig": [],
+      "wiederkehrend": [],
+      "doppelt_gemeldet": [],
+      "aktive_messungen": 145,
+      "dauer_h": 24.17,
+      "aktiv_prozent": 16,
+      "vergleichbar_prozent": 100,
+      "lange_aktiv": false,
+      "erhoehung_db": null,
+      "erhoehung_roh_db": null,
+      "prioritaet_dbh": null,
+      "hoehe_db": 25.7,
+      "im_bericht": true
+    },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz": {
       "merkmale": ["GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz", "WIEDERKEHRENDER_STOERER 2026-11-23 18:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 18:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-24 19:10 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 16:20 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-25 18:10 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 10:20 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 19:00 3,500–3,800 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-26 20:30 7,000–7,200 MHz", "GESCHALTETER_BREITBANDSTOERER 2026-11-28 22:30 7,000–7,200 MHz"],
       "hauptkategorie": "GESCHALTETER_BREITBANDSTOERER",

@@ -1,0 +1,53 @@
+schluessel: BREITBANDIGE_AUSSENDUNG
+titel: Breitbandige Aussendung (vermutlich Überhorizontradar)
+art: stoerer
+farbe: "#a4b1fe"
+schwere_default: info
+beschreibung: >-
+  In einem Teil eines Kurzwellenbands liegt der Pegel für Minuten bis Stunden deutlich höher, auf einem 8 bis 100 kHz
+  breiten Block mit scharfen Rändern. Im Wasserfall ist er ein gleichmäßig helles Rechteck, das später auf einer anderen
+  Frequenz wieder auftauchen kann. Das passt zu einem Überhorizontradar. Die Quelle ist weit entfernt: Zwei Stationen in
+  Kronach und Bayreuth sahen 84 bis 98 % der Blöcke auf 40 und 15 m gleichzeitig auf denselben Frequenzen. Am Standort lässt
+  sich dagegen nichts tun. Sicher bestimmen lässt sich die Quelle hier nicht: Dafür müsste man die Wiederholrate der Impulse
+  messen, und die Daten enthalten nur einen Mittelwert je Messung.
+merkmale:
+  - Block von mindestens 8 kHz Breite, mindestens 10 dB über dem üblichen Pegel derselben Frequenzen an diesem Tag
+  - gleichmäßig wie Rauschen, keine einzelnen Signale darin
+  - scharfe Ränder in der Frequenz, plötzlicher Beginn und plötzliches Ende
+  - mindestens drei Messungen hintereinander, oft mehrere Stunden, danach manchmal auf einer Nachbarfrequenz
+ursachen:
+  - Überhorizontradar, meist militärisch
+  - andere breitbandige Aussendung, z. B. eine Datenübertragung mit vielen Trägern
+abgrenzung:
+  - kategorie: GESCHALTETER_BREITBANDSTOERER
+    unterschied: hebt das ganze Band und das Rauschen daneben an, nicht nur einen Block mit scharfen Rändern
+  - kategorie: RAUSCHBUCKEL
+    unterschied: liegt fast immer auf derselben Frequenz und ist nur wenige dB hoch
+  - kategorie: NUTZSIGNAL_CONTEST
+    unterschied: besteht aus vielen einzelnen Signalen, der Pegel schwankt von Bin zu Bin stark
+massnahmen:
+  - nichts am Standort zu ändern; bei der Suche nach örtlichen Störern diese Zeiten nicht verwenden
+  - auf exklusiven Amateurfunkfrequenzen der Bandwacht melden, am besten mit einer Tonaufnahme
+erkennung:
+  status: umgesetzt
+  verfahren: >-
+    Je Messung und Band ab 5 MHz (60 kHz darüber und darunter eingeschlossen) die Höhe jedes Bins über dem unteren Quartil,
+    minus der Höhe, die dieselbe Frequenz in 90 % des Tages überschreitet. Ein Block ist mindestens 8 kHz breit, an jedem Bin
+    mindestens 6 dB hoch und glatt (die Bins schwanken um ihr Mittel aus neun Bins um weniger als 3,5 dB, bei Funkbetrieb um
+    etwa 10 dB) und im Median mindestens 10 dB hoch. Funkbetrieb direkt daneben stört nicht. Es zählen Folgen von mindestens drei Messungen, dazwischen darf eine fehlen. Je
+    Band ein Merkmal; im Bericht stehen alle Bänder in einem Störbild ohne Priorität. In den Spektren der übrigen Helfer sind
+    die Blöcke ausgeblendet. Grenzen: Ein Block, der fast den ganzen Tag auf derselben Frequenz bleibt, gilt als üblicher
+    Pegel; ein örtlicher Störer mit derselben Form ist nicht zu unterscheiden; schmale Blöcke mit sehr steilen Rändern (unter
+    etwa 18 kHz) können fehlen.
+  parameter: [bloecke.start_khz, bloecke.min_width_khz, bloecke.edge_db, bloecke.min_height_db, bloecke.max_roughness_db,
+              bloecke.min_measurements]
+  liefert: [Zeitbereiche, Frequenzbereiche, Anteil der Messungen, Breite, Höhe über dem üblichen Pegel]
+beispiele:
+  - station: 332
+    zeitraum: 2026-12-14 21:00 bis 2026-12-15 05:30 UTC
+    notiz: 40 m, nacheinander bei 6,99 bis 7,01, 7,01 bis 7,03 und 7,04 bis 7,07 MHz
+  - station: 332
+    zeitraum: 2026-12-16 06:10–06:50 UTC
+    notiz: 17 m, 18,06 bis 18,09 MHz
+version: 1
+geaendert: 2026-12-31

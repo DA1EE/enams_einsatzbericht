@@ -12,7 +12,7 @@ def test_registry_und_versionen():
     from enams.helfer import alle, SEMVER
     h = alle()
     assert set(h) == {"luecken", "dcf77", "zeitversatz", "kalibrierung", "standort", "raster", "eingriffe",
-                      "aenderung", "linien", "tagesgang", "streuung", "sprung", "breitband", "kanten", "dauertraeger"}
+                      "aenderung", "linien", "tagesgang", "streuung", "sprung", "breitband", "bloecke", "kanten", "dauertraeger"}
     assert all(SEMVER.match(x.version) for x in h.values())
     assert h["raster"].kategorien == ("RASTERSTOERER", "RUNDFUNK_RASTER")
 
@@ -66,7 +66,7 @@ def test_jeder_helfer_laeuft_einmal(cfg, monkeypatch):
     monkeypatch.setattr(helfer, "HELFER", {n: replace(h, funktion=ersatz(n)) for n, h in helfer.alle().items()})
     monkeypatch.setattr(raster, "pruefe", ersatz("raster"))
     assert erkenne(lade_katalog(WURZEL / cfg["knowledge"]["catalog"]), Kontext(cfg=cfg, tage=[], raster_min=10)) == []
-    assert sorted(laeufe) == sorted(helfer.alle()) and len(laeufe) == 15
+    assert sorted(laeufe) == sorted(helfer.alle()) and len(laeufe) == 16
 
 
 def _kammspektrum(abstand_hz, versatz_hz, seed):
@@ -93,7 +93,7 @@ def test_raster_findet_unbekanntes_raster():
     assert len(f) == 1 and f[0].kategorie == "RASTERSTOERER"
     assert f[0].kennzahlen["abstand_khz"] == pytest.approx(20.0, abs=0.01)
     assert f[0].von_mhz == pytest.approx(3.507, abs=0.0005)                     # erste Linie 3 507 kHz
-    assert f[0].helfer == "raster" and f[0].helfer_version == "0.8.0"
+    assert f[0].helfer == "raster" and f[0].helfer_version == "0.8.1"
     assert f[0].spans == [(t0, t0 + dt.timedelta(minutes=30))]
 
 

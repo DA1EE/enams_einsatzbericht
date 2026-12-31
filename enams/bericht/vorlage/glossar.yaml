@@ -198,7 +198,7 @@
     Störbilder sind mit Großbuchstaben gekennzeichnet (A, B …
     Z, dann AA, AB …), chronologisch nach erstem Auftreten, und tragen in Tabellen und Diagrammen die Farbe ihrer
     Kategorie; ein Merkmal ohne solche Verbindung bildet ein Störbild für sich. Der Bericht zeigt nur Störbilder, die den
-    Rauschboden messbar anheben oder oft aktiv sind (Abschnitt 3).
+    Rauschboden messbar anheben oder oft aktiv sind, und breitbandige Aussendungen aus der Ferne (Abschnitt 3).
 
 - begriff: Priorität
   erklaerung: >-
@@ -206,8 +206,8 @@
     gegenüber Messungen ohne das Störbild kurz davor und danach, sonst zur selben Uhrzeit an anderen Tagen. Je größer
     der Wert, desto stärker und länger stört es. Offen bleibt sie bei Störbildern, die dauernd oder viele Stunden am
     Stück aktiv sind, weil ihnen dieser Vergleich fehlt. Keine Priorität hat ein Störbild, dessen Erhöhung zu klein ist,
-    um sie von zufälligen Schwankungen zu unterscheiden. In beiden Fällen nennt der Bericht die Höhe der Linien über
-    dem Rauschboden.
+    um sie von zufälligen Schwankungen zu unterscheiden, oder dessen Quelle weit entfernt ist. In diesen Fällen nennt der
+    Bericht die Höhe über dem Rauschboden.
 
 - begriff: Tag und Nacht
   formen: [Tag/Nacht]
@@ -219,6 +219,11 @@
   erklaerung: >-
     Version der Berichtsvorlage nach Semantic Versioning (MAJOR.MINOR.PATCH). Sie ist unabhängig von der Version des
     Auswerteprogramms und steht in der Fußzeile der ersten Seite.
+
+- begriff: Überhorizontradar
+  erklaerung: >-
+    Radar im Kurzwellenbereich, das über die Reflexion an der Ionosphäre Tausende Kilometer weit reicht. Im Wasserfall erscheint es
+    als gleichmäßig heller Block von etwa 10 bis 50 kHz Breite, oft mitten in einem Amateurfunkband.
 
 - begriff: UTC
   erklaerung: >-

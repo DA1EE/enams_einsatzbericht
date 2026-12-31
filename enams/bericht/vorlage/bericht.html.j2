@@ -105,15 +105,15 @@
   {% if ohne_prioritaet %}
   <table class="summary-stoerbilder" data-herkunft="messung">
     <colgroup><col class="sp-marke"><col><col class="sp-frequenz"><col class="sp-aktiv"><col class="sp-hoehe"></colgroup>
-    <tr><th></th><th>Ohne Priorität, aber oft aktiv</th><th>Frequenz (MHz)</th><th class="zahl">Aktiv</th><th class="zahl">Höhe</th></tr>
+    <tr><th></th><th>Ohne Priorität</th><th>Frequenz (MHz)</th><th class="zahl">Aktiv</th><th class="zahl">Höhe</th></tr>
     {% for s in ohne_prioritaet %}<tr><td>{{ sb_marke(s.kennung, s.farbe, s.schrift) }}</td><td>{{ hauptkategorie(s) }}{% if s.auch %} <span class="grau">auch {{ s.auch | join(", ") }}</span>{% endif %}</td>
       <td>{{ s.frequenz_kurz }}</td><td class="zahl">{{ s.aktiv_prozent | zahl(0, "%") }}</td><td class="zahl"><b>{{ s.hoehe_db | zahl(1, "dB") }}</b></td></tr>{% endfor %}
   </table>
   {% endif %}
   <p class="klein grau">{% if nach_prioritaet %}Geordnet nach Priorität (Dauer in h × Erhöhung in dB), höchstens fünf Störbilder. {% endif %}
-    {% if ohne_prioritaet %}Ohne Priorität: Die Erhöhung liegt unter {{ schwelle_db }}, oder es fehlen Messungen ohne das Störbild zum Vergleich.
-    Aktiv = Anteil der Messungen; Höhe = Linien über dem Rauschboden, bei Kanten die Stufe darin; je Kategorie eine Zeile,
-    weitere Störbilder nach „auch“. {% endif %}
+    {% if ohne_prioritaet %}Ohne Priorität: Die Erhöhung liegt unter {{ schwelle_db }}, es fehlen Messungen ohne das Störbild zum Vergleich, oder die
+    Quelle ist weit entfernt. Aktiv = Anteil der Messungen; Höhe über dem Rauschboden daneben, bei Kanten die Stufe darin; je Kategorie
+    eine Zeile, weitere Störbilder nach „auch“. {% endif %}
     (n×) = n getrennte Bereiche; alle Störbilder in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 1 }}</a>.</p>
   {% else %}
   <p data-herkunft="messung">{{ keine_stoerbilder }}</p>
@@ -211,7 +211,7 @@
   {% if stoerbilder %}
   <p data-herkunft="system">Ein Störbild fasst Störer-Merkmale zusammen, die vermutlich dieselbe Ursache haben; es ist eine Hypothese,
     keine bestätigte Störquelle. Hier stehen die Störbilder, die den Rauschboden um mindestens {{ schwelle_db }} anheben oder in mindestens
-    {{ schwelle_anteil }} der Messungen aktiv sind.{% if nur_protokoll %} {{ schwaechere }} {{ "steht" if nur_protokoll == 1 else "stehen" }} nur im Protokoll.{% endif %}</p>
+    {{ schwelle_anteil }} der Messungen aktiv sind, außerdem in einer Zeile alle breitbandigen Aussendungen aus der Ferne.{% if nur_protokoll %} {{ schwaechere }} {{ "steht" if nur_protokoll == 1 else "stehen" }} nur im Protokoll.{% endif %}</p>
   {% set ueb = stoerbild_uebersicht %}
   {% if ueb.zeilen %}
   <table class="klein stoerbild-uebersicht" data-herkunft="messung">
@@ -233,8 +233,9 @@
   {% if ohne_prioritaet %}
   <p data-herkunft="system"><b>Ohne Priorität</b> sind Störbilder mit einer Erhöhung unter {{ schwelle_db }} („–“) und solche, die dauernd oder viele
     Stunden am Stück aktiv sind, sodass ein Ruhepegel zum Vergleich fehlt („offen“). Unwichtig sind sie deshalb nicht unbedingt: Auch
-    starke Linien heben den Rauschboden dazwischen kaum an. Die <b>Höhe</b> zeigt, wie weit die Linien im Mittel über den Rauschboden ragen,
-    bei Kanten die Stufe im Rauschboden.</p>
+    starke Linien heben den Rauschboden dazwischen kaum an. Breitbandige Aussendungen aus der Ferne haben keine Priorität („–“), weil sich vor
+    Ort nichts gegen sie tun lässt. Die <b>Höhe</b> zeigt, wie weit die Linien im Mittel über den Rauschboden ragen, bei Kanten die Stufe im
+    Rauschboden, bei Rauschbuckeln und breitbandigen Aussendungen deren Pegel gegenüber dem Rauschen daneben.</p>
   {% endif %}
   <p class="klein grau" data-herkunft="system">Grundlage: gleichzeitig = die Merkmale sind fast immer zusammen aktiv{% if stoerbilder_cfg.recurrence %}; wiederkehrend =
     gleiche Kategorie im gleichen Frequenzbereich an verschiedenen Zeiten{% endif %}; doppelt gemeldet = ein zweites Verfahren hat denselben Störer
@@ -563,7 +564,13 @@
       beide zeitweise gleichzeitig aktiv sind. Doppelmeldungen gehören zum Störbild des ersten Merkmals und zählen nicht als eigene
       Störer-Merkmale.
       Merkmale ohne solche Verbindung bilden ein Störbild für sich. Farbe = Kategorie mit den meisten Merkmalen im Störbild; eine
-      Doppelmeldung zählt für die Kategorie des ersten Merkmals.</li>
+      Doppelmeldung zählt für die Kategorie des ersten Merkmals. Breitbandige Aussendungen aus der Ferne bilden für alle Bänder zusammen ein
+      eigenes Störbild ohne Priorität.</li>
+    <li><b>Breitbandige Aussendungen</b> sind Blöcke ab {{ bloecke_cfg.min_width_khz | zahl(0, "kHz") }} Breite in den Bändern ab
+      {{ (bloecke_cfg.start_khz / 1000) | zahl(0, "MHz") }}, mindestens {{ bloecke_cfg.min_height_db | zahl(0, "dB") }} über dem üblichen Pegel derselben
+      Frequenzen an diesem Tag, so gleichmäßig wie Rauschen und in mindestens {{ bloecke_cfg.min_measurements }} Messungen hintereinander. Sie passen zu
+      Überhorizontradar; sicher bestimmen lässt es sich aus den Mittelwerten nicht. Für alle anderen Prüfungen in den Bändern sind sie
+      ausgeblendet; Median je Band und Diagramme enthalten sie.</li>
     <li><b>Priorität der Störbilder</b> in dB h = Dauer × Erhöhung. Dauer = Messungen, in denen ein Merkmal des Störbilds aktiv und erkannt ist,
       × {{ raster_min }} min. Erhöhung = Median über diese Messungen: Rauschboden (Median über die Bins) im Frequenzbereich der aktiven
       Merkmale minus Ruhepegel desselben Bereichs; bei mehreren Bereichen zählt der größte Wert, ein Absinken zählt als 0.
@@ -574,10 +581,10 @@
       gewählte Zeiten ergibt; das Störbild hat dann keine Priorität. Schmale Linien und Kämme heben den Rauschboden kaum und haben
       deshalb oft eine niedrige oder keine.</li>
     <li><b>Höhe der Störbilder</b> in dB: je aktiver Messung die mittlere Höhe der Linien über dem Rauschboden (bei mehreren Merkmalen die
-      größte), davon der Median; bei Kanten und Notches die Stufe im Rauschboden. Sie vergleicht mit den Nachbarfrequenzen und braucht
+      größte), davon der Median; bei Kanten und Notches die Stufe im Rauschboden, bei Rauschbuckeln und breitbandigen Aussendungen deren Höhe. Sie vergleicht mit den Nachbarfrequenzen und braucht
       keine Messungen in Ruhe, sagt aber nichts über die Erhöhung des Rauschbodens.</li>
     <li><b>Schwelle für den Bericht:</b> Aufgenommen sind Störbilder mit Priorität und solche, die in mindestens {{ schwelle_anteil }} der gültigen
-      Messungen aktiv sind. Alle übrigen stehen mit ihren Merkmalen nur im Protokoll, ebenso Merkmale von Nutzsignalen, z. B. eines
+      Messungen aktiv sind, dazu die breitbandigen Aussendungen. Alle übrigen stehen mit ihren Merkmalen nur im Protokoll, ebenso Merkmale von Nutzsignalen, z. B. eines
       Funkdienstes im Kanalraster. Die Großbuchstaben sind im Bericht fortlaufend, die übrigen Störbilder im Protokoll schließen daran an.</li>
   </ul>
 

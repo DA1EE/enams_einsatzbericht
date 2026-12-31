@@ -226,6 +226,18 @@
     "notch_neighborhood_khz": 300.0,
     "min_notches": 2
   },
+  "bloecke": {
+    "start_khz": 5000.0,
+    "min_width_khz": 8.0,
+    "edge_db": 6.0,
+    "min_height_db": 10.0,
+    "max_roughness_db": 3.5,
+    "min_measurements": 3,
+    "hump_db": 1.5,
+    "hump_min_width_khz": 30.0,
+    "hump_max_width_khz": 250.0,
+    "hump_min_presence": 0.7
+  },
   "dauertraeger": {
     "threshold_db": 6.0,
     "block_bins": 64,

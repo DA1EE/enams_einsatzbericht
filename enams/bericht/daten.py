@@ -5,7 +5,8 @@ Jede Tagesdatei wird genau einmal vollständig gelesen (schneller als zeilenweis
 - eine Übersicht über den gesamten Messbereich, verdichtet auf Blöcke von report.overview_block_khz (Median je
   Block und Messung, also der Rauschboden; einzelne Träger fallen dabei heraus) für die Tages-Wasserfälle in Anhang C
   und die Helfer breitband und kanten,
-- je Tag die Kandidaten für Dauerträger (Helfer dauertraeger, braucht alle Bins und läuft deshalb beim Einlesen).
+- je Tag die Auszüge des Moduls tagesauszug (Kandidaten für Dauerträger, Rauschen neben den Bändern, glatte Blöcke, Rauschzellen):
+  Sie brauchen alle Bins und entstehen deshalb beim Einlesen.
 
 Beginnt oder endet der Einsatz laut Gerätebuch innerhalb des Zeitraums (Aufbau, Abbau, Umzug), entfallen beim Lesen alle
 Messungen davor bzw. danach (ab Programmversion 0.38.0). Helfer, Kennzahlen und Diagramme sehen sie deshalb nicht. Drei
@@ -15,8 +16,7 @@ ausserhalb, und Zeitbereiche der Merkmale enden an den Grenzen.
 
 Zeiten mit eigenem Funkbetrieb (Sperrzeiten aus dem Eingriffsprotokoll, protokoll.funkbetrieb_zeitraeume) stehen in
 funkbetrieb und gesperrt. Die Messdaten bleiben unverändert und in den Diagrammen sichtbar; die Helfer erhalten sie
-ohne die gesperrten Messungen (maskiert, kontext.aus_daten). Nur die Kandidaten für Dauerträger entstehen hier aus
-dem maskierten Spektrum, weil sie über den Tag zusammengefasst sind.
+ohne die gesperrten Messungen (maskiert, kontext.aus_daten). Nur die Auszüge je Tag entstehen hier aus dem maskierten Spektrum.
 """
 from __future__ import annotations
 import datetime as dt, re, warnings
@@ -28,7 +28,7 @@ from ..modell import Messzeitraum, Spektren
 from ..quellen.csv_dateien import ergaenzung_pfad, lese_tageszip, zeiten_aus_tageszip
 from ..quellen.geraetebuch import einsatz_fuer, einsatz_grenzen, lese_geraetebuch, umfeld
 from ..dcf77 import kennzahlen as dcf_kennzahlen
-from ..tagesauszug import nachbarpegel, tageslinien
+from ..tagesauszug import Block, nachbarpegel, rauschzellen, tagesbloecke, tageslinien
 
 DCF_FENSTER_HZ = (70e3, 85e3)
 LF_BEREICH_HZ = (66e3, 200e3)                       # LF-Oberwellen (Helfer linien), enthält das DCF77-Fenster
@@ -49,6 +49,8 @@ class Berichtsdaten(Messzeitraum):
     uebersicht: dict[dt.date, Spektren] = field(default_factory=dict)   # je Tag, gesamter Bereich, verdichtet
     traeger: dict[dt.date, dict] = field(default_factory=dict)          # je Tag Kandidaten für Dauerträger
     nachbarn: dict[dt.date, dict] = field(default_factory=dict)         # je Tag Rauschen neben den Bändern (aenderung)
+    bloecke: dict[dt.date, list[Block]] = field(default_factory=dict)   # je Tag breite, glatte Blöcke in den Bändern (bloecke)
+    zellen: dict[dt.date, dict] = field(default_factory=dict)           # je Tag Rauschboden in schmalen Zellen (bloecke)
     ergaenzungen: dict[dt.date, Path] = field(default_factory=dict)     # Ergänzungen aus der Gerätedatenbank (Gerätedatei + …)
     gesperrt: set[dt.datetime] = field(default_factory=set)             # Messzeitpunkte in einer Sperrzeit
     zeitversatz: list[dict] = field(default_factory=list)               # je Messung Versatz M_Start (Gerätedatenbank)
@@ -206,7 +208,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict
     if protokoll_pfad and Path(protokoll_pfad).exists():          # vor den Messdaten: Sperrzeiten für die Dauerträger
         eingriffe, sperren, protokollstand = lade_eingriffe(Path(protokoll_pfad), station_nr, von_utc or anfang, bis_utc or schluss,
                                                             cfg, einsatz)
-    rms, uebersicht, traeger, nachbarn, gesperrt, ausserhalb = {}, {}, {}, {}, set(), set()
+    rms, uebersicht, traeger, nachbarn, bloecke, zellen, gesperrt, ausserhalb = {}, {}, {}, {}, {}, {}, set(), set()
     stichproben, paare = (gegenprobe or {}).get("stichproben", {}), []
     for t, z in sorted(zips.items()):
         alle = lese_tageszip(z, "RMS")
@@ -224,6 +226,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict
             sichtbar = maskiert(voll, gesperrt)
             traeger[t] = tageslinien(sichtbar, cfg)
             nachbarn[t] = nachbarpegel(sichtbar, list(bd.values()), cfg)
+            bloecke[t], zellen[t] = tagesbloecke(sichtbar, list(bd.values()), cfg), rauschzellen(sichtbar, list(bd.values()))
             del sichtbar
         if t in stichproben and (paar := kalibrier_paar(voll, stichproben[t])):
             paare.append((t, *paar))
@@ -244,7 +247,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict
 
     return Berichtsdaten(station=next(iter(rms.values())).station, tage=tage, zips=zips, rms=rms, baender=bd,
                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger,
-                         nachbarn=nachbarn,
+                         nachbarn=nachbarn, bloecke=bloecke, zellen=zellen,
                          ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()},
                          eingriffe=eingriffe, protokollstand=protokollstand, funkbetrieb=sperren, gesperrt=gesperrt,
                          zeitversatz=(gegenprobe or {}).get("zeitversatz", []), kalibrier_paare=paare,

@@ -44,7 +44,8 @@ class Merkmal:
     doppelmeldung_zu: list[int] = field(default_factory=list)      # findings that report the same source (stoerbilder)
     # Time ranges the helper says nothing about, e.g. days with less than half of the measurements: neither active nor quiet
     nicht_ausgewertet: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
-    # Time ranges within spans in which the source was still visible but not recognised: active, but without duration and elevation
+    # Time ranges within spans in which the source was still visible but not recognised, or hidden by other noise: without duration and
+    # elevation
     nicht_erkannt: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
 
     def __post_init__(self):

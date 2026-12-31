@@ -25,7 +25,7 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, pass_context
 from markupsafe import Markup, escape
-from .. import GRUNDLAGEN_VERSION, __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod
+from .. import GRUNDLAGEN_VERSION, __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod, texte
 from ..bericht_id import PRUEFSUMMEN, belege_stamm, dateiname, sha256, uuid7
 from ..erkenner import Kontext
 from ..helfer import alle as alle_helfer, parameter as helfer_parameter
@@ -394,6 +394,9 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
                                            "weitere": 0}
             else:
                 kategorien[f.kategorie]["weitere"] += 1
+        if x.fern:                                                # one description for all bands, the most frequent first
+            kategorien[sb_mod.FERN].update(texte.breitbandige_aussendung(
+                sorted((f.kennzahlen for f in x.merkmale), key=lambda kz: -kz["anteil_prozent"])), weitere=0)
         zeilen.append({"kennung": x.kennung, "farbe": x.farbe, "schrift": sb_mod.schriftfarbe(x.farbe),
                        "merkmale": ", ".join(map(str, x.nummern)), "nummern": x.nummern, "anzahl": len(x.merkmale),
                        "kategorien": list(kategorien.values()),
@@ -410,7 +413,7 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
                        "grundlage": sb_mod.begruendung(x, lambda kat: katalog[kat].titel if kat in katalog else kat),
                        "messungen": x.aktive_messungen, "dauer_h": x.dauer_h, "erhoehung_db": x.erhoehung_db,
                        "prioritaet_dbh": x.prioritaet_dbh, "aktiv_prozent": x.aktiv_prozent, "lange_aktiv": x.lange_aktiv,
-                       "hoehe_db": x.hoehe_db, "ohne_messbare_erhoehung": x.ohne_messbare_erhoehung,
+                       "hoehe_db": x.hoehe_db, "ohne_messbare_erhoehung": x.ohne_messbare_erhoehung, "fern": x.fern,
                        "schaltfenster": _im_schaltfenster(spans, fenster, raster_min)})
     return sorted(zeilen, key=lambda z: (len(z["kennung"]), z["kennung"]))   # nach Störbild: A … Z, AA …
 
@@ -418,11 +421,11 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
 def _ohne_prioritaet(stoerbild_zeilen: list[dict]) -> list[dict]:
     """Patterns in the report without a priority, for the Executive Summary: one row per main category, of its other patterns only
     the letters (auch). A row for each pattern would mostly list single carriers and push the main comb far down. Patterns whose
-    priority stays open come first, because their effect on the noise floor is unknown; the others do not raise it measurably.
-    Within both, the highest first."""
+    priority stays open come first, because their effect on the noise floor is unknown; then those that do not raise it measurably,
+    last the distant emissions. Within each, the highest first."""
     je_kategorie: dict[str, list[dict]] = {}
     ohne = [z for z in stoerbild_zeilen if z["prioritaet_dbh"] is None]
-    for z in sorted(ohne, key=lambda z: (not z["lange_aktiv"], -(z["hoehe_db"] or 0))):
+    for z in sorted(ohne, key=lambda z: (z["fern"], not z["lange_aktiv"], -(z["hoehe_db"] or 0))):
         je_kategorie.setdefault(z["hauptkategorie"], []).append(z)
     return [{**erstes, "auch": [z["kennung"] for z in weitere]} for erstes, *weitere in je_kategorie.values()]
 
@@ -684,7 +687,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "nicht_geprueft": _nicht_geprueft_zeilen(katalog, an.nicht_geprueft), "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen, "ohne_prioritaet": _ohne_prioritaet(stoerbild_zeilen),
         "stoerbild_uebersicht": _stoerbild_uebersicht(gezeigt, katalog, d.baender),
-        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": sb_cfg,
+        "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": sb_cfg, "bloecke_cfg": helfer_parameter(cfg, "bloecke"),
         "spektren_bandbreite": bc["spectra_bandwidth"],
         "uebersicht_block_khz": bc["overview_block_khz"],
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],

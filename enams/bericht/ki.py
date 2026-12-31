@@ -79,7 +79,8 @@ Rural“, nicht „−0,4 dB über Rural“); positive Werte bleiben „… dB �
 mindestens einen Verweis. Erlaubt sind nur Merkmalsnummern, Störbild-Kennungen und Abschnitte aus den Eingaben. Das \
 Programm setzt die Verweise selbst hinter den Text; schreibe sie nicht zusätzlich in den Text.
 - Beschreibe Störer als Störbilder und verweise auf deren Kennung, nicht auf ihre einzelnen Merkmale; diese liefern die Einzelheiten.
-- Die Eingaben enthalten nur Störbilder, die den Rauschboden messbar anheben oder oft aktiv sind; ab welcher Erhöhung oder \
+- Die Eingaben enthalten nur Störbilder, die den Rauschboden messbar anheben oder oft aktiv sind, und breitbandige Aussendungen aus der \
+Ferne; ab welcher Erhöhung oder \
 welchem Anteil der Messungen, steht in kennzahlen.schwelle_fuer_stoerbilder. kennzahlen.stoerbilder_nur_im_protokoll zählt die \
 übrigen, schwächeren und selteneren. Nenne höchstens diese Anzahl, und behaupte nicht, es gebe keine weiteren Störer.
 - Gewichte Störbilder nach prioritaet_dbh (Dauer mal Erhöhung): Unter denen mit Priorität ist das mit der höchsten das \
@@ -89,6 +90,9 @@ Beschreibe ihn nur einmal, nicht als zwei Störer.
 - ohne_messbare_erhoehung = true: Das Störbild ist oft aktiv (aktiv_prozent = Anteil der Messungen, in denen es erkannt ist), hebt den \
 Rauschboden aber nicht messbar an und hat deshalb keine Priorität. Zähle es nicht zu den wichtigsten. Nenne es höchstens wegen \
 einer großen hoehe_db: Hohe Linien können einzelne Frequenzen stören.
+- fern = true: breitbandige Aussendungen aus großer Entfernung, vermutlich Überhorizontradar, für alle Bänder in einem Störbild. Sie sind \
+kein Störer am Standort, haben deshalb keine Priorität und lassen sich vor Ort nicht beheben; schlage dafür keine Suche vor Ort vor. \
+Dass es ein Radar ist, bleibt eine Vermutung. Wie oft sie auf welchem Band auftreten, steht im Text der Merkmale.
 - lange_aktiv = true: Das Störbild ist dauernd oder viele Stunden am Stück aktiv (aktiv_prozent = Anteil der Messungen). Für \
 den größten Teil dieser Zeit fehlen vergleichbare Messungen ohne das Störbild, deshalb bleiben erhoehung_db und prioritaet_dbh \
 leer. Es steht damit außerhalb der Rangfolge und ist nicht unwichtig: Nenne die auffälligsten davon in den Kernaussagen neben \
@@ -232,7 +236,7 @@ def _stoerbild(s: dict) -> dict:
     return {"kennung": s["kennung"], "kategorien": [k["titel"] for k in s["kategorien"]], "merkmale": s["merkmale"],
             "zeitbereiche_utc": s["zeit"], "frequenz_mhz": s["frequenz"], "grundlage": s["grundlage"],
             "dauer_h": s["dauer_h"], "erhoehung_db": s["erhoehung_db"], "prioritaet_dbh": s["prioritaet_dbh"],
-            **{k: True for k in ("lange_aktiv", "ohne_messbare_erhoehung") if s[k]},
+            **{k: True for k in ("lange_aktiv", "ohne_messbare_erhoehung", "fern") if s[k]},
             **({"aktiv_prozent": s["aktiv_prozent"], "hoehe_db": s["hoehe_db"]} if s["prioritaet_dbh"] is None else {}),
             **({"im_schaltfenster": s["schaltfenster"]} if s["schaltfenster"] else {})}
 

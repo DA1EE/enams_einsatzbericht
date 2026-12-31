@@ -10,6 +10,14 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.60.0** (2026-12-31): Der Bericht erkennt breitbandige Aussendungen aus der Ferne, vermutlich Überhorizontradar, und dauerhafte Rauschbuckel (neuer Helfer bloecke 0.1.0, Verfahren `stoerbilder` 0.9.0, Grundlagen 0.4.0, Template-Version 0.41.0).
+
+- Aussendungen: 20 bis 30 kHz breite Blöcke, die für Minuten bis Stunden erscheinen, auf 40 m bei DR4W in 24 % der Messungen. Bisher nannte sie kein Helfer, oder der Bericht verwarf sie als Funkbetrieb. Sie stehen für alle Bänder zusammen in einer Zeile ohne Priorität, weil sich vor Ort nichts gegen sie tun lässt.
+- Übrige Helfer: Sie sehen die Bänder ohne diese Blöcke (7i, bloecke). In sieben Zeiträumen der Stationen 331 und 332 tauchen dadurch vier Pegelanstiege und ein Pegelsprung, die nur daraus bestanden, nicht mehr als verworfen auf. Ein Merkmal entfällt: ein Tagesmuster auf 40 m in Kronach (KW 48, +3,1 dB), das nur knapp über der Schwelle lag. Bei vier weiteren ändern sich nur einzelne Werte, alle übrigen bleiben gleich.
+- Rauschbuckel: Bereiche von 30 bis 250 kHz Breite, in denen der Rauschboden fast immer um einige dB höher liegt, bei DR4W auf 80 und 10 m.
+- Konfiguration: neuer Abschnitt `bloecke`. Protokoll: neue Kategorien BREITBANDIGE_AUSSENDUNG und RAUSCHBUCKEL.
+- Der erste Lauf je Zeitraum rechnet die Kammsuche neu, weil sich der Helfer raster geändert hat.
+
 **0.59.0** (2026-12-31): Die Diagramme zeigen nur noch, was zu sehen ist, und Eingriffe vor Ort gelten erst als wirksam, wenn sich die Änderung umkehrt (raster 0.8.0, eingriffe 0.6.0, Verfahren `stoerbilder` 0.8.1, Grundlagen 0.3.0, Template-Version 0.40.0).
 
 - Anzeige (7b, 7f): Striche an den Frequenzen eines Störbilds stehen nur noch an Linien, die an diesem Tag mindestens 6 dB über ihrer Umgebung liegen, höchstens acht je Band. Beim Hauptkamm bei DR4W sind es am 14.12.2026 noch 21 statt 93. Klammern gibt es jetzt auch für Störbilder, die länger als einen Tag laufen. Stunden mit unruhigem Erdmagnetfeld sind in den Wasserfällen farbig hinterlegt, Merkmalsnummern führen zu ihrer Beschreibung in Anhang B.
@@ -160,6 +168,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Berichtsvorlage
 
+**0.41.0** (2026-12-31): Breitbandige Aussendungen stehen als eine Zeile unter „Ohne Priorität“, in der Störbild-Tabelle mit „–“ statt einer Priorität, je Band mit Anteil der Messungen, Breite und Höhe. Die Überschrift „Ohne Priorität, aber oft aktiv“ heißt nur noch „Ohne Priorität“, weil diese Zeile auch bei seltenen Aussendungen erscheint. Abschnitt 7 beschreibt die Regel, das Glossar den Begriff Überhorizontradar. Das Sprachmodell erfährt, dass eine Aussendung kein Störer vor Ort ist (Programm 0.60.0).
+
 **0.40.0** (2026-12-31): Die Legende der Wochenvergleiche steht einmal am Anfang von Abschnitt 3 statt unter jedem Diagramm; Abschnitt 3 beginnt dafür direkt nach Abschnitt 2 und jedes Band auf einer eigenen Seite. Merkmalsnummern sind Links nach Anhang B. Die Störbild-Tabelle nennt in Grau die Zeiten mit eigenem Funkbetrieb. Die Legende erklärt, dass ein Störbild in einer Lücke seiner Klammer nicht erkannt wurde, und der Absatz zur Priorität, dass nur erkannte Messungen als Dauer zählen. In Abschnitt 6.2 stehen das Ergebnis des Umkehrtests und seine Regel statt der Änderungen und Nachweisgrenzen je Band. Die Hinweise zu den Tages-Wasserfällen in Anhang C erklären die farbig hinterlegten Uhrzeiten (Programm 0.59.0).
 
 **0.39.0** (2026-12-30): Abschnitt 3.1 „Kennzahlen je Band“ entfällt; die Bänder beginnen bei 3.1, die Störbilder folgen direkt nach dem letzten Band. Die Tabelle der Eingabedateien in Abschnitt 7 hat die Spalte „Messungen“; Dateinamen und Prüfsummen darin sind kleiner gesetzt, damit die Tabelle auf die Seite passt (Programm 0.58.0).
@@ -264,6 +274,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Störbild-Verfahren
 
+**0.9.0** (2026-12-31): Ferne breitbandige Aussendungen aller Bänder bilden ein eigenes Störbild (Programm 0.60.0). Es verbindet sich nie mit einem örtlichen Störer, auch wenn beide gleichzeitig auftreten, hat nie eine Priorität und steht immer im Bericht. Rauschbuckel und Aussendungen haben eine Höhe. Gruppen, Dauer, Erhöhung und Priorität der übrigen Störbilder ändert das Verfahren nicht.
+
 **0.8.1** (2026-12-31): Zeiten im neuen Feld `nicht_erkannt` eines Merkmals zählen nicht als aktiv (raster 0.8.0, Programm 0.59.0). Gruppen, Dauer, Erhöhung und Priorität bleiben dadurch gleich, obwohl ein schwacher Kamm jetzt durchgehende Zeitbereiche hat.
 
 **0.8.0** (2026-12-30): Schwelle für den Bericht (Feld `im_bericht`, Schritt 9; Programm 0.55.0). Die Großbuchstaben beginnen mit den Störbildern des Berichts, die übrigen schließen daran an. Die Felder `sammelzeile` und `verwandt` entfallen. Gruppen, Dauer, Erhöhung und Priorität unverändert.
@@ -315,6 +327,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-05): Erste Version: Störer-Merkmale werden nach Gleichzeitigkeit und Wiederkehr zu Störbildern zusammengefasst (Programm 0.7.0).
 
 ## Grundlagen
+
+**0.4.0** (2026-12-31): `tagesauszug.py` bestimmt je Tag die glatten Blöcke in den Bändern und den Rauschboden in schmalen Zellen. Der Kontext blendet die Blöcke aus, die mindestens drei Messungen dauern; alle Helfer rechnen in den Bändern ohne sie. Neue Texte für Aussendungen und Rauschbuckel (Programm 0.60.0).
 
 **0.3.0** (2026-12-31): Neues Modul `linienhoehe.py`: Höhe einer Linie über ihrer Umgebung, gemeinsam für die Pausen eines Kamms (raster) und die Striche in den Diagrammen. Schaltpaare verbinden auch verschieden benannte Geräte, die ein Wort ab vier Buchstaben teilen (`protokoll.py`, 7j). Neues festes Feld `nicht_erkannt` in `merkmale.py`: Zeiten, in denen ein Störer noch zu sehen war, aber nicht erkannt wurde (raster). Neuer Text für die Wirkung eines Eingriffs (Programm 0.59.0).
 
@@ -423,6 +437,8 @@ Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen He
 **1.0.0** (2026-12-04): Erste Version.
 
 ### raster
+
+**0.8.1** (2026-12-31): Verdeckt eine breitbandige Aussendung einen Teil der Linien eines Kamms, entscheiden die übrigen, ob er noch an ist (Schritt 5a, Programm 0.60.0). Ohne diese Korrektur zerfiele sein Zeitbereich während der Aussendung. Die Rasterstörer sind in sieben Zeiträumen gleich; bei einem Kamm in KW 49, der nur im Protokoll steht, ändern sich die Zeitbereiche.
 
 **0.8.0** (2026-12-31): Unterscheidet, ob ein Kamm in einer Lücke aus war oder nur nicht erkannt wurde, an der Höhe seiner Linien (Schritt 5a). Die Zahl der Rasterstörer ist in allen sieben geprüften Zeiträumen gleich.
 
@@ -537,6 +553,8 @@ Ergebnis 16.11.–07.12.2026: Die geschlossenen Ereignisse sind unverändert (38
 **0.1.0** (2026-12-05): Erste Version.
 
 ### linien
+
+**0.3.6** (2026-12-31): Die Suche nach dem Kamm in einem Band (Schritt 6) verträgt Bereiche, in denen eine breitbandige Aussendung ausgeblendet ist (Programm 0.60.0). Merkmale unverändert.
 
 **0.3.5** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
 
@@ -774,6 +792,14 @@ Mit Programm 0.57.0 entfernt.
 **0.1.1** (2026-12-13): Parameter mit englischen Namen. Ergebnisse unverändert.
 
 **0.1.0** (2026-12-05): Erste Version (Programm 0.4.0).
+
+### bloecke
+
+**0.1.0** (2026-12-31): Neuer Helfer für breitbandige Aussendungen aus der Ferne und dauerhafte Rauschbuckel (7i, Programm 0.60.0).
+
+- Aussendungen vom 14. bis 27.12.2026 bei DR4W: 40 m in 24,5 % der Messungen, 17 m 4,5 %, 30 m 3,9 %, 15 m 3,6 %, 12 m 0,3 %. Auf irgendeinem Band waren es 36 %, in den Wochen davor 10 bis 21 %.
+- Rauschbuckel: bei DR4W 3,681–3,730 MHz (+2,3 dB) und 28,064–28,098 MHz (+4,4 dB), in Kronach (KW 47) 3,696–3,852 MHz (+2,9 dB), sonst keine.
+- Verworfene Fassungen der Regel für Blöcke: Mit dem Tagesmedian als üblichem Pegel fehlte eine Aussendung, die am 20.12.2026 auf 40 m 13,5 Stunden lang dieselbe Frequenz belegte. War die Glattheit im Mittel über den ganzen erhöhten Bereich verlangt, fehlten Blöcke mit Funkbetrieb direkt daneben, und eine driftende örtliche Linie auf 10 m galt als Aussendung.
 
 ### dauertraeger
 

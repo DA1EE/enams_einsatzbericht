@@ -15,12 +15,12 @@ def katalog():
 
 def test_katalog_konsistent(katalog):
     from enams.wissen import pruefe_katalog
-    assert len(katalog) == 25
+    assert len(katalog) == 27
     assert pruefe_katalog(katalog) == []
     assert {k.status for k in katalog.values()} == {"umgesetzt", "geplant"}
     assert all(len(k.beschreibung) > 150 for k in katalog.values())   # genug Text für die KI-Interpretation
     stoerer = [k for k in katalog.values() if k.art == "stoerer"]
-    assert len({k.farbe for k in stoerer}) == len(stoerer) == 14         # je Störer-Kategorie eine eigene Farbe (7k)
+    assert len({k.farbe for k in stoerer}) == len(stoerer) == 16         # je Störer-Kategorie eine eigene Farbe (7k)
 
 
 def test_katalog_und_helfer_muessen_zusammenpassen(katalog):

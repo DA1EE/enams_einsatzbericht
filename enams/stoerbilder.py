@@ -39,6 +39,8 @@ Verfahren (deterministisch, ohne KI):
    die eine Wiederholung verbindet, werden zusammengeführt (transitiv). Merkmale ohne Frequenzbereich werden so nicht
    verbunden. Merkmale ohne Partner bilden ein Störbild mit nur einem Merkmal.
    Ab 0.7.0 kommen auch Doppelmeldungen aus Schritt 0 in das Störbild der ersten Meldung (unabhängig von recurrence).
+   Ab 0.9.0 bilden die fernen breitbandigen Aussendungen (FERN) aller Bänder zusammen ein eigenes Störbild, unabhängig von
+   Korrelation und recurrence: Sie wechseln Band und Frequenz, und mit einem örtlichen Störer haben sie nichts zu tun.
    Kämme mit doppeltem oder halbem Abstand werden nicht verbunden, auch wenn es dieselbe Quelle sein kann (etwa wenn in
    einem Band nur jede zweite Linie sichtbar ist): Es ergäbe Ketten aus fremden Kämmen.
 5. Kennzeichnung mit Großbuchstaben A … Z, AA, AB …, chronologisch nach erstem Auftreten; ab 0.8.0 zuerst die Störbilder,
@@ -57,13 +59,15 @@ Verfahren (deterministisch, ohne KI):
    das verschiedene Tageszeiten, und wenige Ruhemessungen ergaben die höchste Priorität.
    Ab 0.6.0 gibt es auch keine Priorität, wenn die Erhöhung unter measurable_db liegt. So viel misst das Verfahren
    auch für Zeiten, die nichts mit dem Störbild zu tun haben; bei langer Dauer ergäbe das hohe Prioritäten aus Zufall.
+   Ferne Aussendungen haben nie eine (ab 0.9.0): Die Priorität ordnet, was sich vor Ort zu suchen lohnt.
 8. Höhe in dB (hoehe, ab 0.4.0): Maß für Störbilder ohne Priorität, weil sie dauernd oder lange aktiv sind. Sie braucht
    keine Ruhemessungen, denn sie vergleicht mit dem Rauschen auf den Nachbarfrequenzen: mittlere Höhe der Linien über
-   dem Rauschboden, bei Kanten die Stufe im Rauschboden. Je aktivem Messzeitpunkt zählt das höchste Merkmal, für das
+   dem Rauschboden, bei Kanten die Stufe im Rauschboden, bei Rauschbuckeln und fernen Aussendungen deren Höhe. Je aktivem Messzeitpunkt zählt das höchste Merkmal, für das
    Störbild der Median. Sie ist keine Erhöhung des Bandpegels und geht nicht in die Priorität ein.
 9. Schwelle für den Bericht (Stoerbild.im_bericht, ab 0.8.0): Ein Störbild steht nur dann im Bericht, wenn es eine Priorität hat,
    den Rauschboden also messbar anhebt, oder in mindestens report_min_active_fraction der gültigen Messungen aktiv ist. Das
-   zweite erfasst Störbilder, deren Priorität offen bleibt, und schwache, die lange anhalten. Alle übrigen stehen nur im
+   zweite erfasst Störbilder, deren Priorität offen bleibt, und schwache, die lange anhalten. Ferne Aussendungen stehen immer
+   darin, als eine Zeile: Im Wasserfall fallen sie auf und sähen sonst wie ein übersehener Störer aus. Alle übrigen stehen nur im
    Protokoll, ebenso Merkmale von Störern und Nutzsignalen ohne Störbild (fuer_bericht).
 
 Ein Störbild ist eine Hypothese (gleiche Ursache), keine bestätigte Störquelle.
@@ -78,7 +82,7 @@ from .merkmale import Merkmal
 from .texte import beschreibung, doppelmeldung, kamm_abstand, merkmal_nummern
 from .zeitreihen import vereinigen, z
 
-VERSION = "0.8.1"
+VERSION = "0.9.0"
 # Defaults of the configuration section interference_patterns
 STANDARD = {"correlation_min": 0.8, "recurrence": True, "frequency_overlap_min": 0.5,
             "comb_spacing_tolerance": 0.03,        # gleicher Abstand zweier Kämme bei der Wiederkehr (lässt eine Drift zu)
@@ -92,11 +96,12 @@ STANDARD = {"correlation_min": 0.8, "recurrence": True, "frequency_overlap_min":
             "measurable_db": 1.0,                  # 93 bis 95 % der Werte für zufällig verschobene Zeiten liegen darunter
             "report_min_active_fraction": 0.15}    # ohne Priorität nur im Bericht, wenn so oft aktiv (Schritt 9)
 KAMM, LINIEN, GESCHALTET = "RASTERSTOERER", "OBERWELLEN_TAKTFREQUENZ", "GESCHALTETER_BREITBANDSTOERER"
+FERN = "BREITBANDIGE_AUSSENDUNG"           # source far away: one pattern for all bands, never a priority, always in the report
 ZEITFENSTER = ("WIEDERKEHRENDER_STOERER", "DAEMMERUNGSSTOERER", "SOLAR_WECHSELRICHTER")            # jeden aktiven Tag dieselben Stunden
 DOPPELMELDUNG = {**dict.fromkeys(("BREITBAND_EREIGNIS", "KURZER_BREITBANDIMPULS", *ZEITFENSTER), GESCHALTET),
                  LINIEN: KAMM}             # Kategorie der zweiten Meldung -> Kategorie der ersten
-LINIENHOEHE = {KAMM: "anhebung_db", LINIEN: "anhebung_db",                                       # Kennzahl mit der Höhe der Linien
-               "SCHMALBANDIGER_DAUERTRAEGER": "hub_db"}                                        # (des Merkmals oder je Linie)
+HOEHE = {KAMM: "anhebung_db", LINIEN: "anhebung_db",                                             # Kennzahl mit der Höhe (des Merkmals
+         **dict.fromkeys(("SCHMALBANDIGER_DAUERTRAEGER", "RAUSCHBUCKEL", FERN), "hub_db")}       # oder je Linie)
 FARBE_OHNE_KATALOG = "#283593"
 
 
@@ -122,8 +127,8 @@ class Stoerbild:
     erhoehung_roh_db: float | None = None  # gemessen, auch negativ (Protokoll)
     vergleichbar_prozent: int | None = None   # Anteil der aktiven Messungen, zu denen es vergleichbare Ruhemessungen gibt
     lange_aktiv: bool = False              # … bei weniger als der Hälfte: Störbild dauernd oder viele Stunden aktiv
-    prioritaet_dbh: float | None = None    # None: lange_aktiv, ohne_messbare_erhoehung oder ohne Pegel (z. B. ohne Frequenzbereich)
-    hoehe_db: float | None = None          # None: weder Linien noch Kanten
+    prioritaet_dbh: float | None = None    # None: fern, lange_aktiv, ohne_messbare_erhoehung oder ohne Pegel (z. B. ohne Frequenzbereich)
+    hoehe_db: float | None = None          # None: weder Linien noch Kanten, Rauschbuckel oder ferne Aussendungen
     im_bericht: bool = False               # über der Schwelle (Schritt 9); sonst nur im Protokoll
     kennzahlen: dict = field(default_factory=dict)
     p: dict = field(default_factory=parameter, repr=False)         # Parameter des Verfahrens
@@ -131,6 +136,11 @@ class Stoerbild:
     @property
     def nummern(self) -> list[int]:
         return [f.nr for f in self.merkmale]
+
+    @property
+    def fern(self) -> bool:
+        """Distant emissions, no interferer at the location (step 4)."""
+        return self.hauptkategorie == FERN
 
     @property
     def ohne_messbare_erhoehung(self) -> bool:
@@ -339,7 +349,8 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
     if not stoerer:
         return []
     x = aktivitaet(stoerer, list(vorhanden))
-    r = korrelation(x, beurteilt(stoerer, list(vorhanden)))
+    r, fern = korrelation(x, beurteilt(stoerer, list(vorhanden))), [i for i, f in enumerate(stoerer) if f.kategorie == FERN]
+    r[fern, :] = r[:, fern] = np.nan                                               # never with a local interferer
     gleichzeitig = [sorted(g) for g in _gruppen(r, p["correlation_min"])]          # Indizes; Reihenfolge = Nummern
 
     # Schritt 4: Gruppen über Wiederholungen und Doppelmeldungen verbinden (Union-Find über die Gruppen)
@@ -359,6 +370,8 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
     for i, f in enumerate(stoerer):
         for nr in f.doppelmeldung_zu:
             verbinde(i, index[nr])
+    for i in fern:
+        verbinde(fern[0], i)
     verbunden: set[int] = set()
     if p["recurrence"]:
         for i in range(len(stoerer)):
@@ -428,8 +441,9 @@ def _ruhepegel(reihe: dict, ruhe: list[dt.datetime], p: dict):
 
 def hoehe(f: Merkmal) -> float | None:
     """How far a finding stands out from the noise on the frequencies beside it: median height of its lines over the noise
-    floor, for edges and notches in the noise floor the median step. None for findings without either."""
-    kz, name = f.kennzahlen, LINIENHOEHE.get(f.kategorie)
+    floor, for edges and notches in the noise floor the median step, for humps and distant emissions their height. None for
+    findings without any of them."""
+    kz, name = f.kennzahlen, HOEHE.get(f.kategorie)
     werte = [x[name] for x in kz.get("linien", [kz])] if name else \
         [abs(x["db"]) for x in kz.get("kanten", [])] + [x["tiefe_db"] for x in kz.get("notches", [])]
     return float(np.median(werte)) if werte else None
@@ -459,7 +473,7 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
         ruhe = [t for t, r in zip(z, ~aktiv & beurteilt(sb.merkmale, z).all(axis=0)) if r]
         erhoehung: dict[dt.datetime, float] = {}
         for f, akt in zip(sb.merkmale, x):
-            for lo, hi in f.frequenzbereiche() or []:
+            for lo, hi in (f.frequenzbereiche() or []) if not sb.fern else []:
                 reihe = pegel(lo, hi) or {}
                 basis = _ruhepegel(reihe, ruhe, sb.p)
                 for t, a in zip(z, akt):
@@ -471,14 +485,14 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
         sb.dauer_h = round(anzahl * raster_min / 60, 2)
         sb.aktiv_prozent = round(100 * anzahl / len(z)) if z else None
         sb.vergleichbar_prozent = round(100 * vergleichbar / anzahl) if anzahl else None
-        sb.lange_aktiv = bool(vergleichbar < mindestens)
+        sb.lange_aktiv = bool(vergleichbar < mindestens) and not sb.fern
         sb.erhoehung_roh_db = round(float(np.median(list(erhoehung.values()))), 1) \
             if erhoehung and len(erhoehung) >= mindestens else None
         sb.erhoehung_db = None if sb.erhoehung_roh_db is None else max(0.0, sb.erhoehung_roh_db)
         sb.prioritaet_dbh = None if sb.erhoehung_db is None or sb.ohne_messbare_erhoehung else round(sb.dauer_h * sb.erhoehung_db)
         sb.hoehe_db = _hoehe(sb.merkmale, x)
         haeufig = bool(anzahl) and anzahl >= sb.p["report_min_active_fraction"] * len(z)      # ungerundet, anders als aktiv_prozent
-        sb.im_bericht = sb.prioritaet_dbh is not None or haeufig
+        sb.im_bericht = sb.prioritaet_dbh is not None or haeufig or sb.fern
         sb.kennzahlen.update({name: getattr(sb, name) for name in (
             "dauer_h", "aktiv_prozent", "vergleichbar_prozent", "lange_aktiv", "erhoehung_db", "erhoehung_roh_db",
             "prioritaet_dbh", "hoehe_db", "im_bericht")})
@@ -489,6 +503,8 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
 
 def begruendung(sb: Stoerbild, titel=lambda kategorie: kategorie) -> list[str]:
     """Lesbare Grundlage eines Störbilds für den Bericht."""
+    if sb.fern:
+        return ["ferne Aussendungen auf allen Bändern zusammen"]
     out = []
     if len(sb.gleichzeitig) == 1:
         out.append(f"gleichzeitig: {merkmal_nummern(sb.gleichzeitig[0])} (r ≥ {z(sb.korrelation_min, 2)})")

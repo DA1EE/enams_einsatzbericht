@@ -48,7 +48,7 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 from scipy.stats import binom
 from .. import frequenzliste as fl, merkmale as mm, texte
-from ..zeitreihen import bandmedian, bereiche_zusammenfuehren, kanten, laeufe, mittel_db
+from ..zeitreihen import bandmedian, bereiche_zusammenfuehren, kanten, laeufe, mittel_db, nanmedian
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"floor_khz": 10.0, "threshold_db": 10.0, "min_measurements": 3, "max_fraction": 0.8, "min_sync": 0.6,
@@ -226,6 +226,7 @@ def linien_der_quelle(quelle: list[dict], f0: float | None, bw: float) -> list[d
 def _periodizitaet(d: np.ndarray, bw: float, f0: float) -> float | None:
     """Autokorrelation des Differenzspektrums bei f0 minus beim Tal (f0/3, f0/2 und 1,5·f0). Echte Kämme zeigen dort einen
     deutlichen Unterschied, zufällige Strukturen nicht. None = Bereich zu schmal."""
+    d = np.where(np.isfinite(d), d, nanmedian(d))                     # bins without a value: distant emission masked (bloecke)
     x = d - median_filter(d, size=min(301, (d.size // 2) * 2 - 1), mode="nearest")
     x = np.clip(np.nan_to_num(x), -3, 3); x = x - x.mean()
     lag = f0 / bw
@@ -296,7 +297,7 @@ def _status(f0s: list[float], zufall: float, belegt: bool, p: dict) -> str:
     return "gesichert" if belegt else "möglich"
 
 
-@helfer("linien", "0.3.5", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
+@helfer("linien", "0.3.6", "Gemeinsam schaltende Linien im Langwellenbereich (66–200 kHz), ihre Grundfrequenz, soweit belegt, und "
         "ihr Nachweis in den Bändern über Kamm oder gleichzeitig schaltenden Rauschboden",
         ("OBERWELLEN_TAKTFREQUENZ",), STANDARD)
 def pruefe(k, p):

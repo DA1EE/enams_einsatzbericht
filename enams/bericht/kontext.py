@@ -4,7 +4,7 @@
 - aus_daten: aus schon geladenen Berichtsdaten.
 
 Alle drei bekommen damit dieselben Eingaben und dieselben Merkmale. Der Kontext verweist auf die geladenen Daten
-(Kontext.daten); eigene Daten hat er nur dort, wo eigener Funkbetrieb ausgeblendet ist.
+(Kontext.daten); eigene Daten hat er nur dort, wo eigener Funkbetrieb oder eine ferne Aussendung ausgeblendet ist.
 """
 from __future__ import annotations
 import datetime as dt
@@ -16,6 +16,7 @@ from ..erkenner import Kontext
 from ..konfig import standort as standort_bestimmen
 from ..modell import Messzeitraum
 from ..quellen import geraetebuch as gb_mod, gewitter as gewitter_mod, wetter as wetter_mod
+from ..tagesauszug import aussendungen, ohne_aussendungen
 from . import daten as daten_mod
 
 NICHT_ABGERUFEN = "nicht abgerufen"
@@ -25,7 +26,8 @@ def aus_daten(daten: daten_mod.Berichtsdaten, cfg: dict, standort: dict | None =
               gewitter=None) -> Kontext:
     """Eingaben der Helfer. Ohne standort gilt der des Einsatzes, sonst der Ersatzstandort. Messungen mit eigenem Funkbetrieb
     (daten.gesperrt) sind maskiert: Pegel NaN, die Messzeitpunkte bleiben in vorhanden, damit keine scheinbaren Lücken
-    entstehen. Messungen außerhalb des Einsatzes fehlen schon in daten; in gesperrt stehen sie für Helfer, die Tagesdateien
+    entstehen. In den Spektren der Bänder fehlen außerdem die Bins ferner breitbandiger Aussendungen (tagesauszug.aussendungen,
+    gemeldet vom Helfer bloecke): Sie ändern den Pegel des Bands, ohne dass vor Ort etwas geschaltet hat. Messungen außerhalb des Einsatzes fehlen schon in daten; in gesperrt stehen sie für Helfer, die Tagesdateien
     selbst lesen."""
     if standort is None:
         standort, ist_default = standort_bestimmen(daten.einsatz, cfg)
@@ -36,14 +38,16 @@ def aus_daten(daten: daten_mod.Berichtsdaten, cfg: dict, standort: dict | None =
 
     def ausschnitt(lo: float, hi: float) -> list:
         return [daten_mod.maskiert(sp, g) for sp in daten.ausschnitt(lo, hi) if sp.frequenzen_hz.size]
+    fern = aussendungen((b for t in sorted(daten.bloecke) for b in daten.bloecke[t]), daten.raster_min, cfg)
     return Kontext(**{f.name: getattr(daten, f.name) for f in fields(Messzeitraum)}, cfg=cfg, daten=daten,
                    standort=standort, standort_ist_default=ist_default, wetter=wetter, gewitter=gewitter,
                    gesperrt=g | daten.ausserhalb, dcf=dcf, tageszips=daten.zips, meta=daten.zeitversatz,
-                   spektren=[sp for bereich in daten.baender.values() for sp in ausschnitt(*bereich)],
+                   spektren=[ohne_aussendungen(sp, fern) for bereich in daten.baender.values() for sp in ausschnitt(*bereich)],
                    lf=ausschnitt(*daten_mod.LF_BEREICH_HZ),
                    uebersicht=[daten_mod.maskiert(daten.uebersicht[t], g) for t in sorted(daten.uebersicht)],
                    traeger=[daten.traeger[t] for t in sorted(daten.traeger)],
-                   nachbarn=[daten.nachbarn[t] for t in sorted(daten.nachbarn)])
+                   nachbarn=[daten.nachbarn[t] for t in sorted(daten.nachbarn)],
+                   aussendungen=fern, zellen=[daten.zellen[t] for t in sorted(daten.zellen)])
 
 
 def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict[str, tuple[float, float]] | None = None, *,

@@ -56,6 +56,7 @@ Verfahren je Messzeitpunkt und Suchfenster:
 5a. Pausen (ab 0.8.0): Ob der Störer in einer Lücke aus war oder die Suche ihn nur nicht erkannt hat, zeigt die Höhe seiner
    bekannten Linien (enams.linienhoehe): je Amateurfunkband mit mindestens drei sichtbaren Linien der Median, über drei
    Messungen geglättet, im Verhältnis zum üblichen Wert (Median über die Treffer).
+   Linien unter einer ausgeblendeten breitbandigen Aussendung (bloecke) zählen dabei nicht mit (ab 0.8.1).
    Noch da: In jedem dieser Bänder mindestens die Hälfte. Zwei Zeitbereiche, zwischen denen das für alle bis auf höchstens
    zwei Messungen gilt, werden einer. Schwache Kämme erkennt die Suche oft nur in 10 bis 60 % der Messungen; bis 0.7.9
    ergab das bis zu 48 Zeitbereiche je Woche für einen Kamm, der durchgehend lief. Die Zeiten dazwischen stehen im Feld
@@ -104,7 +105,7 @@ from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.stats import binom
 from .. import frequenzliste as fl, merkmale as mm, texte
 from ..linienhoehe import SICHTBAR_DB, linienhoehen
-from ..zeitreihen import bereiche_zusammenfuehren, folgen, laeufe, zeitbereiche
+from ..zeitreihen import bereiche_zusammenfuehren, folgen, laeufe, nanmedian, zeitbereiche
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db": 6.0, "min_teeth": 8,
@@ -614,12 +615,12 @@ def _linienhoehen(g: list[tuple[dt.datetime, dict, Fraction]], k, p: dict) -> li
         if linien.size < PAUSE_LINIEN:
             continue
         h = linienhoehen(b["f"], b["werte"], linien)
-        da = np.isfinite(h).all(axis=0)                         # own radio operation is masked
-        zeiten, h = [t for t, x in zip(b["zeiten"], da) if x], h[:, da]
+        h = h[nanmedian(h[:, np.array([t in treffer for t in b["zeiten"]], bool)], 1) >= SICHTBAR_DB]
+        da = np.isfinite(h).sum(axis=0) >= PAUSE_LINIEN         # own radio operation and distant emissions are masked
+        zeiten = [t for t, x in zip(b["zeiten"], da) if x]
         mit = np.array([t in treffer for t in zeiten], bool)
-        h = h[np.median(h[:, mit], axis=1) >= SICHTBAR_DB] if mit.any() else h[:0]
-        if len(h) >= PAUSE_LINIEN:
-            hoehe = median_filter(np.median(h, axis=0), 3, mode="nearest")
+        if mit.any():
+            hoehe = median_filter(nanmedian(h[:, da], 0), 3, mode="nearest")
             out.append(dict(zip(zeiten, hoehe / np.median(hoehe[mit]))))
     return out
 
@@ -733,7 +734,7 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.8.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.8.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"), STANDARD)
 def pruefe(k, p):
     bekannte = list(fl.aus_konfig(k.cfg).kanalraster)
