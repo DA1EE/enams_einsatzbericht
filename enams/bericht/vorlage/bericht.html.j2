@@ -1,7 +1,7 @@
 {#- Vorlage „Einsatzbericht ENAMS“ (Architektur 7d/7g). Jeder Textblock trägt data-herkunft:
     formular | messung | system (schwarz) oder ki (blau, Randbalken, Kürzel „KI“).
     Die Anhänge A–E stehen in einem eigenen Dokument (anhang.html.j2); Verweise dorthin beginnen mit anhang_href. -#}
-{% from "makros.html.j2" import wert, sb_marke, kategorie, hauptkategorie, prioritaet, css_text %}
+{% from "makros.html.j2" import wert, sb_marke, kategorie, hauptkategorie, prioritaet, css_text, kp_stunden %}
 {#- Verweise der KI-Texte; Sprungmarken aus anhang_anker liegen im Anhang-Dokument (anhang_href = dessen Datei im selben Format) -#}
 {% macro ki_verweise(e) %}{% if e.verweise %} <span class="ki-verweis">(siehe {% for v in e.verweise %}<a href="{% if v.href.startswith(anhang_anker) %}{{ anhang_href }}{% endif %}{{ v.href }}">{{ v.text }}</a>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}{% endmacro %}
 {% set ref_bw = dcf_cfg.reference_bandwidth %}
@@ -15,6 +15,7 @@
 {#- Merkmale zu Datenqualität, Gerät, Referenz und Konfiguration (7.1); Störer stehen in 3.x, Eingriffe in 6.2 -#}
 {% set daten_geraet = merkmale | rejectattr("art", "in", ["stoerer", "eingriff"]) | list %}
 {% set je_schwere = daten_geraet | map(attribute="schwere") | list %}
+{% macro zeitbereich(z) %}<div class="einzeilig"><span class="datum{% if z.wiederholt %} wiederholt{% endif %}">{{ z.datum }}</span> {{ z.von }}–{{ z.bis }}</div>{% endmacro %}
 {% macro anzahl(schwere, einzahl, mehrzahl) %}{{ je_schwere.count(schwere) }} {{ einzahl if je_schwere.count(schwere) == 1 else mehrzahl }}{% endmacro %}
 <!DOCTYPE html>
 <html lang="de">
@@ -180,18 +181,29 @@
 </section>
 
 {# ======================= 3. Ergebnisse ======================= #}
-<section class="kapitel" id="abschnitt-3">
+<section id="abschnitt-3">
   <h1>3. Ergebnisse</h1>
+  {% if bilder.baender %}
+  <p class="klein" id="legende" data-herkunft="system">Legende der Wochenvergleiche:</p>
+  <ul class="klein" data-herkunft="system">
+    <li><b>Farben:</b> Pegel in dB über Rural (feste Skala −5 bis 40 dB); grau = keine Daten{% if zeitraum.grenze %} oder außerhalb des Einsatzes{% endif %}; senkrecht
+      gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).</li>
+    <li><b>Klammern oben:</b> Zeiten, in denen ein Störbild (Großbuchstabe, 3.{{ bilder.baender | length + 1 }}) oder ein Merkmal (Nummer, Anhang B) aktiv ist;
+      gestrichelt = nicht bewertet, weil eigener Funkbetrieb die Messung überdeckt. In einer Lücke wurde es nicht erkannt; ein schwacher
+      Störer kann dort trotzdem aktiv sein.</li>
+    <li><b>Striche rechts:</b> Frequenzen der Störbilder dieses Tages, je Störbild eine Spalte. Einen Strich haben nur Linien, die an diesem Tag
+      mindestens {{ striche.sichtbar_db | zahl(0) }} dB über ihre Umgebung ragen, höchstens {{ striche.hoechstens }} je Störbild und Band, die höchsten zuerst; „+3“ = drei weitere.
+      Klammern stehen an Frequenzbereichen ohne einzelne Linien.</li>
+    <li><b>Kleinbuchstaben unten:</b> Eingriffe vor Ort (6.2).</li>
+    {% if kp %}<li><b>Hinterlegte Uhrzeiten:</b> {{ kp_stunden() }}.</li>{% endif %}
+  </ul>
+  {% endif %}
   {% for b in bilder.baender %}
-  <h2 id="band-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>3.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>
+  <h2 id="band-{{ loop.index }}" class="kapitel">3.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>
   <figure>
     <img src="{{ b.wasserfall }}" alt="Wochenvergleich {{ b.band }}">
-    <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural (feste Skala −5 bis 40 dB);
-      grau = keine Daten{% if zeitraum.grenze %} oder außerhalb des Einsatzes{% endif %}; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %}).
-      Nummern = Merkmale (Anhang B), Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 1 }}), Kleinbuchstaben = Eingriffe (6.2).
-      Rechts als zweite Frequenzachse je Tag die an diesem Tag aktiven Störbilder mit Frequenzbezug, je Störbild eine Spalte:
-      Striche an ihren Linien (z. B. jede Linie eines Kammspektrums), Klammern über Frequenzbereichen ohne einzelne Linien.
-      Die Wochen-Spektren dieses Bands stehen in <a href="{{ anhang_href }}#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
+    <figcaption><b>Wochenvergleich {{ b.band }}, {{ b.woche }}.</b> Tages-Wasserfälle Mo–So in dB über Rural; <a href="#legende">Legende</a> am Anfang
+      von Abschnitt 3. Die Wochen-Spektren dieses Bands stehen in <a href="{{ anhang_href }}#spektren-{{ loop.index }}">Anhang D.{{ loop.index }}</a>.</figcaption>
   </figure>
   {% endfor %}
 
@@ -213,7 +225,8 @@
     Merkmale und in jedem Band, das sie berühren (ohne Frequenzbezug in allen). Kategorien, die keines der Bänder berühren, fehlen.</p>
   {% endif %}
   {% set bsp = nach_prioritaet | first | default(none) %}
-  <p data-herkunft="system"><b>Priorität</b> = Dauer in Stunden × Erhöhung in dB; beide stehen klein darunter. Die Erhöhung ist der Median
+  <p data-herkunft="system"><b>Priorität</b> = Dauer in Stunden × Erhöhung in dB; beide stehen klein darunter. Als Dauer zählen nur die
+    Messungen, in denen das Störbild erkannt wurde. Die Erhöhung ist der Median
     davon, wie weit der Rauschboden im Frequenzbereich des Störbilds über dem Ruhepegel liegt, also über Messungen ohne das Störbild kurz
     davor und danach, sonst zur selben Uhrzeit an anderen Tagen.{% if bsp %} Beispiel Störbild {{ bsp.kennung }}: {{ bsp.dauer_h | zahl(1, "h") }}
     × {{ bsp.erhoehung_db | zahl(1, "dB") }} = {{ bsp.prioritaet_dbh | zahl(0) }}.{% endif %}</p>
@@ -235,12 +248,13 @@
       <th class="zahl">Prio&shy;rität</th></tr>
     {% for s in stoerbilder %}<tr><td>
       {% for k in s.kategorien %}<div class="sb-kategorie">{% if loop.first %}{{ sb_marke(s.kennung, s.farbe, s.schrift) }} {% endif %}<b>{{ kategorie(k.titel, k.farbe) }}</b>
-        {% if k.gliederung %}<ul class="gliederung">{% for g in k.gliederung %}<li>{{ g.text }}{% if g.unter %}<ul>{% for u in g.unter %}<li>{{ u }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
-        {% else %}<div>{{ k.text }}</div>{% endif %}
+        {% if k.gliederung %}<ul class="gliederung">{% for g in k.gliederung %}<li>{{ g.text | merkmal_links }}{% if g.unter %}<ul>{% for u in g.unter %}<li>{{ u | merkmal_links }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
+        {% else %}<div>{{ k.text | merkmal_links }}</div>{% endif %}
         {% if k.weitere %}<div class="grau">und {{ k.weitere }} weitere {{ "Merkmal" if k.weitere == 1 else "Merkmale" }} dieser Kategorie</div>{% endif %}</div>
       {% endfor %}</td>
-      <td>{{ s.merkmale }}<br><span class="grau">{{ s.grundlage | join("; ") }}</span></td>
-      <td>{% for z in s.zeiten %}<div class="einzeilig"><span class="datum{% if z.wiederholt %} wiederholt{% endif %}">{{ z.datum }}</span> {{ z.von }}–{{ z.bis }}</div>{% endfor %}</td>
+      <td>{{ s.nummern | merkmal_links }}<br><span class="grau">{{ s.grundlage | join("; ") | merkmal_links }}</span></td>
+      <td>{% for z in s.zeiten %}{{ zeitbereich(z) }}{% endfor %}
+        {% if s.nicht_bewertet %}<div class="grau nicht-bewertet"><div>nicht bewertet, eigener Funkbetrieb:</div>{% for z in s.nicht_bewertet %}{{ zeitbereich(z) }}{% endfor %}</div>{% endif %}</td>
       <td>{% for f in s.frequenzen %}<div class="einzeilig">{{ f }}</div>{% else %}<span class="grau">ohne Frequenzbezug</span>{% endfor %}</td>
       <td class="zahl">{{ prioritaet(s) }}</td></tr>{% endfor %}
   </table>
@@ -276,7 +290,7 @@
   <p class="klein grau" data-herkunft="system">Merkmale zu Daten und Gerät mit Schweregrad „fehler“ und „warnung“; die übrigen stehen in
     <a href="#merkmale">Abschnitt 7.1</a>.</p>
   <ul data-herkunft="messung">
-    {% for f in daten_geraet if f.schwere in ("fehler", "warnung") %}<li>Merkmal {{ f.nr }} ({{ f.kategorie_titel }}): {{ f.text }}</li>{% endfor %}
+    {% for f in daten_geraet if f.schwere in ("fehler", "warnung") %}<li>Merkmal {{ [f.nr] | merkmal_links }} ({{ f.kategorie_titel }}): {{ f.text | merkmal_links }}</li>{% endfor %}
     <li>Störeinflüsse: {% if stoerbilder %}{{ stoerbilder | length }} {{ "Störbild" if stoerbilder | length == 1 else "Störbilder" }}, beschrieben in <a href="#stoerbilder">Abschnitt 3.{{ bilder.baender | length + 1 }}</a>{% if nach_prioritaet %}; die höchste Priorität hat Störbild {{ nach_prioritaet[0].kennung }}{% endif %}.{% else %}{{ keine_stoerbilder }}{% endif %}</li>
     {% if geraet.status != "ok" %}<li data-herkunft="system">Umgebungsdaten, Kalibrierstatus und Gerätesoftware: {{ geraet.grund }}.</li>{% endif %}
     {% if standort_ist_default %}<li data-herkunft="system">Sonnenstand bezogen auf den Ersatzstandort {{ standort.name }}.</li>{% endif %}
@@ -457,36 +471,27 @@
   {% if eingriffe %}
   <p class="klein grau" data-herkunft="system">Eingriffe sind mit Kleinbuchstaben (a, b, c …) gekennzeichnet, je Gerät ein Buchstabe
     in der Reihenfolge seines ersten Eingriffs; mehrere Eingriffe am selben Gerät unterscheidet eine tiefgestellte Nummer (a₁, a₂ …).
-    Dieselben Kennungen stehen in den Diagrammen; dort verbindet eine dünne gestrichelte Linie zusammengehörige Schaltvorgänge
-    eines Geräts (vom ersten Vorgang zum Gegenvorgang, z. B. Ein bis Aus), wenn beide am selben UTC-Tag liegen und der
-    Schaltzustand bekannt ist. Störbilder tragen Großbuchstaben, Merkmale Zahlen.</p>
+    Dieselben Kennungen stehen in den Diagrammen; dort verbindet eine dünne gestrichelte Linie einen Vorgang mit seinem Gegenvorgang
+    (z. B. Aus und Ein), wenn beide am selben UTC-Tag liegen und der Schaltzustand bekannt ist. Verschiedene Gerätenamen passen dabei
+    zusammen, wenn sie ein Wort teilen. Störbilder tragen Großbuchstaben, Merkmale Zahlen.</p>
   <table class="eingriffe">
     <tr><th></th><th>Zeitpunkt</th><th>Art</th><th>Gerät</th><th>Notiz</th><th>Gemessene Änderung</th></tr>
     {% for e in eingriffe %}<tr><td><b>{{ e.buchstabe }}</b></td>
       <td class="nowrap">{{ e.beginn_utc.strftime("%d.%m.%Y %H:%M") }} UTC<br><span class="grau">{{ e.beginn_ort }}</span></td>
       <td>{{ e.art }}</td><td>{{ e.geraet }}{% if e.funkbetrieb %}<br><span class="grau">Funkbetrieb</span>{% endif %}</td><td>{{ e.notiz or "–" }}</td>
-      <td{% if not e.zeitgleich %} class="nowrap"{% endif %}>{% if e.funkbetrieb %}<span class="grau">nicht bewertet (Funkbetrieb)</span>{% else %}{% for w in e.wirkung %}{{ w.band }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB{% if w.rueckschalten %} (Rückschalten){% endif %} <span class="grau">({{ w.nr }})</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="grau">Rauschpegel: {{ "keine auffällige" if e.messbar else "nicht messbar" }}</span>{% endfor %}
-      {%- for m in e.zeitgleich %}<br>{% if m.stoerbild %}{{ sb_marke(m.stoerbild, m.farbe, m.schrift) }} {% endif %}{{ m.typ }}{% if not m.stoerbild %} (nur im Protokoll){% endif %} {{ m.wechsel }}{% if m.paar %}, <b>Schaltpaar {{ m.paar }}</b>{% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}
+      <td>{% if e.wirkung %}Rauschpegel {{ "sinkt" if e.wirkung[0].differenz_db < 0 else "steigt" }}{% if e.gegenvorgang %}, Umkehr mit {{ e.gegenvorgang }}{% endif %} ({{ [e.nr] | merkmal_links }}):{% for w in e.wirkung %}<br><span class="nowrap">{{ w.bereich }} {{ "+" if w.differenz_db > 0 }}{{ w.differenz_db | zahl(1) }} dB</span>{% endfor %}
+      {%- else %}<span class="grau">{{ e.umkehrtest if e.funkbetrieb else "Rauschpegel: " ~ e.umkehrtest }}</span>{% endif %}
+      {%- for m in e.zeitgleich %}<br>{% if m.stoerbild %}{{ sb_marke(m.stoerbild, m.farbe, m.schrift) }} {% endif %}{{ m.typ }}{% if not m.stoerbild %} (nur im Protokoll){% endif %} {{ m.wechsel }}{% if m.paar %}, <b>Schaltpaar {{ m.paar }}</b>{% endif %}{% endfor %}</td></tr>{% endfor %}
   </table>
   <p class="klein grau">Zeitpunkt in UTC, darunter die Ortszeit. Zeitpunkt, Art, Gerät und Notiz sind Angaben der Person vor Ort.
     Protokollstand: {{ protokollstand or "–" }}</p>
-  {% set pv = pegelvergleich %}
-  <p class="klein grau"><b>Rauschpegel:</b> Median je Band in den {{ pv.parameter.window_min }} Minuten nach gegen die {{ pv.parameter.window_min }} Minuten vor
-    dem Zeitpunkt; ist die Uhrzeit unsicher, bleibt ihre Unsicherheit davor und danach ausgespart. Aufgeführt sind auffällige
-    Änderungen, in Klammern die Nummer des Merkmals. Auffällig ist eine Änderung ab {{ pv.parameter.threshold_db | zahl }} dB, die ohne Eingriff an
-    höchstens {{ pv.parameter.max_chance_single | prozent }} der Zeitpunkte so groß ausfällt.
-    {% if pv.zufall %}Weil jeder Eingriff in allen Bändern geprüft wird, ist trotzdem an {{ pv.zufall | prozent(0) }} der Zeitpunkte ohne Eingriff
-    mindestens ein Band auffällig.{% endif %} Eine einzelne Änderung ist deshalb nur ein Hinweis auf das Gerät. Deutlich wird er, wenn
-    sie sich beim Zurückschalten umkehrt oder beim Wiederholen bestätigt.
-    „nicht messbar“: zu wenige auswertbare Messungen vor oder nach dem Zeitpunkt, z. B. wegen Funkbetrieb oder weil dasselbe
-    Gerät kurz davor oder danach geschaltet wurde.</p>
-  {% if pv.nachweisgrenze_db %}
-  <table class="klein" data-herkunft="messung">
-    <tr><th>Band</th>{% for band in pv.nachweisgrenze_db %}<th class="zahl">{{ band }}</th>{% endfor %}</tr>
-    <tr><td>Auffällig ab (dB)</td>{% for db in pv.nachweisgrenze_db.values() %}<td class="zahl">{{ db | zahl }}</td>{% endfor %}</tr>
-  </table>
-  <p class="klein grau">Werte für genau bekannte Uhrzeiten; bei unsicheren liegen sie meist höher.</p>
-  {% endif %}
+  {% set ec = eingriffe_cfg %}
+  <p class="klein grau"><b>Rauschpegel:</b> Der Umkehrtest prüft jeden Eingriff zusammen mit seinem Gegenvorgang am selben UTC-Tag, im ganzen Messbereich
+    in Blöcken zu {{ uebersicht_block_khz | zahl(0) }} kHz. Ein Block zählt, wenn sein Pegel beim Ausschalten um mindestens {{ ec.threshold_db | zahl }} dB sinkt und beim Einschalten
+    ebenso steigt; verglichen werden bis zu {{ ec.max_measurements }} Messungen davor und danach. Die Wirkung gilt als nachgewiesen ab {{ ec.min_blocks }} Blöcken, wenn es außerdem
+    mindestens {{ ec.min_ratio | zahl }}-mal so viele sind wie an jedem anderen Tag des Zeitraums zur selben Uhrzeit. Ohne jede Wirkung gelingt das 2 bis 3 von
+    100 Paaren zufällig. Genannt sind der Frequenzbereich mit den meisten dieser Blöcke und die Bänder, in denen welche liegen, in Klammern die
+    Nummer des Merkmals. „Keine Umkehr nachweisbar“ schließt eine schwache oder schmalbandige Wirkung nicht aus.</p>
   <p class="klein grau"><b>Störbilder:</b> Genannt ist ein Störbild, wenn eines seiner Merkmale höchstens eine Messung neben dem Zeitpunkt
     (zuzüglich seiner Unsicherheit) beginnt oder endet; das zeigt auch Störer aus einzelnen Linien, die den Rauschpegel kaum ändern.
     „Schaltpaar“: Das Merkmal wechselt bei beiden Vorgängen und dazwischen nicht, ein starker Hinweis auf das Gerät. Ohne diesen
@@ -559,7 +564,7 @@
       Störer-Merkmale.
       Merkmale ohne solche Verbindung bilden ein Störbild für sich. Farbe = Kategorie mit den meisten Merkmalen im Störbild; eine
       Doppelmeldung zählt für die Kategorie des ersten Merkmals.</li>
-    <li><b>Priorität der Störbilder</b> in dB h = Dauer × Erhöhung. Dauer = Messungen, in denen ein Merkmal des Störbilds aktiv ist,
+    <li><b>Priorität der Störbilder</b> in dB h = Dauer × Erhöhung. Dauer = Messungen, in denen ein Merkmal des Störbilds aktiv und erkannt ist,
       × {{ raster_min }} min. Erhöhung = Median über diese Messungen: Rauschboden (Median über die Bins) im Frequenzbereich der aktiven
       Merkmale minus Ruhepegel desselben Bereichs; bei mehreren Bereichen zählt der größte Wert, ein Absinken zählt als 0.
       Ruhepegel = Median der Messungen ohne das Störbild innerhalb ±2 h (vor dem Einschalten, nach dem Ausschalten), sonst zur selben
@@ -583,8 +588,8 @@
   {% if daten_geraet %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
-    {% for f in daten_geraet %}<tr><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
-      <td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
+    {% for f in daten_geraet %}<tr><td class="zahl"><b>{{ [f.nr] | merkmal_links }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
+      <td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text | merkmal_links }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
   {% else %}
   <p data-herkunft="system">Die Plausibilitätsprüfung hat keine solchen Merkmale ergeben.</p>
@@ -607,7 +612,7 @@
   {% if kz.ungueltig %}
   <table data-herkunft="messung">
     <tr><th>Grund</th><th>Merkmale</th><th>Zeitbereich (UTC)</th><th class="zahl">Messungen</th></tr>
-    {% for u in kz.ungueltig %}<tr><td>{{ u.grund }}</td><td>{{ u.merkmale | join(", ") }}</td><td>{{ u.zeitbereiche | zeitbereiche }}</td><td class="zahl">{{ u.messungen }}</td></tr>{% endfor %}
+    {% for u in kz.ungueltig %}<tr><td>{{ u.grund }}</td><td>{{ u.merkmale | merkmal_links }}</td><td>{{ u.zeitbereiche | zeitbereiche }}</td><td class="zahl">{{ u.messungen }}</td></tr>{% endfor %}
   </table>
   {% else %}
   <p data-herkunft="messung">Keine Messungen als ungültig markiert.</p>

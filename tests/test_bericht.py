@@ -150,24 +150,38 @@ def test_marker_nur_bei_passendem_frequenzbereich():
     assert betrifft(luecke, 3.5e6, 3.8e6)
 
 
-def test_eingriff_zeilen_ortszeit_und_wirkung(cfg):
+def test_eingriff_zeilen_ortszeit_und_umkehrtest(cfg):
+    """Each operation with its own change, in the frequency range with most of the blocks and in the bands; the other results in words."""
     from enams.bericht.erzeugen import _eingriff_zeilen, _ortszeit
+    from enams.helfer.eingriffe import Umkehr
     from enams.merkmale import Merkmal
     from enams.protokoll import Eingriff
-    t0 = dt.datetime(2026, 12, 6, 14, 7, tzinfo=UTC)
-    c = Eingriff(332, t0, "eingeschaltet", "Powerstation", notiz="Ecoflow angesteckt", person="DA1EE", buchstabe="c")
-    d = Eingriff(332, t0 + dt.timedelta(days=1), "ausgeschaltet", "Powerstation", buchstabe="d")
-    e = Eingriff(332, t0 + dt.timedelta(minutes=5), "ausgeschaltet", "Lampe", buchstabe="e")
-    wirkung = [Merkmal("Wirkung", "info", "", nr=54, kategorie="EINGRIFF_WIRKUNG",
-                       kennzahlen={"eingriff": "c", "schaltvorgang": "Schalten", "differenz_db": 16.4}, von_mhz=1.81, bis_mhz=2.0),
-               Merkmal("Wirkung", "info", "", nr=55, kategorie="EINGRIFF_WIRKUNG",
-                       kennzahlen={"eingriff": "c", "schaltvorgang": "Rückschalten", "differenz_db": -7.6}, von_mhz=3.5, bis_mhz=3.8)]
-    z = {r["buchstabe"]: r for r in _eingriff_zeilen([c, d, e], wirkung, {"c", "e"}, cfg)}
-    assert z["c"]["beginn_ort"] == "15:07 MEZ" and z["c"]["notiz"] == "Ecoflow angesteckt"
-    assert [(w["band"], w["differenz_db"], w["nr"], w["rueckschalten"]) for w in z["c"]["wirkung"]] == \
-        [("160 m", 16.4, 54, False), ("80 m", -7.6, 55, True)]
-    assert z["d"]["wirkung"] == [] and not z["d"]["messbar"]
-    assert z["e"]["wirkung"] == [] and z["e"]["messbar"]          # gemessen, aber nicht auffällig
+
+    def e(stunden, art, geraet, buchstabe, **kw):
+        return Eingriff(332, dt.datetime(2026, 12, 6, 14, 7, tzinfo=UTC) + dt.timedelta(hours=stunden), art, geraet, buchstabe=buchstabe, **kw)
+
+    def bereich(von, bis, bloecke, *db):
+        return {"von_mhz": von, "bis_mhz": bis, "bloecke": bloecke, "differenz_db": list(db)}
+    a1 = e(0, "eingeschaltet", "Powerstation", "a₁", notiz="Ecoflow angesteckt", person="DA1EE")
+    a2 = e(2, "ausgeschaltet", "Powerstation", "a₂")
+    b, c1, c2 = e(3, "ausgeschaltet", "Lampe", "b"), e(4, "ausgeschaltet", "Drucker", "c₁"), e(5, "eingeschaltet", "Drucker", "c₂")
+    d = e(6, "umgesteckt", "Router", "d", ende_utc=dt.datetime(2026, 12, 6, 21, tzinfo=UTC))
+    funk = e(8, "eingeschaltet", "Sender", "e", funkbetrieb=True)
+    ergebnisse = [
+        Umkehr(a1, a2, "", 40, [3, 5, 0], [bereich(0.8, 0.86, 2, 9.0, -9.0), bereich(1.2, 2.34, 38, 16.4, -7.6)],
+               [{"band": "160 m", "differenz_db": [12.0, -6.5]}], 30.0),
+        Umkehr(b, b, "kein Gegenvorgang am selben Tag"), Umkehr(c1, c2, "", 3, [4, 0, 1]),
+        Umkehr(d, d, "", 20, [0, 0, 0], [bereich(7.0, 7.6, 20, -4.0, 5.0)], [], 30.0)]
+    merkmale = [Merkmal("Wirkung", "info", nr=nr, kategorie="EINGRIFF_WIRKUNG", kennzahlen={"eingriff": x}) for nr, x in ((54, "a₁"), (55, "d"))]
+    z = {r["buchstabe"]: r for r in _eingriff_zeilen([a1, a2, b, c1, c2, d, funk], merkmale, ergebnisse, cfg)}
+    assert z["a₁"]["beginn_ort"] == "15:07 MEZ" and z["a₁"]["notiz"] == "Ecoflow angesteckt" and "person" not in z["a₁"]
+    assert {x: (r["umkehrtest"], r.get("nr"), r.get("gegenvorgang"), [(w["bereich"], w["differenz_db"]) for w in r["wirkung"]])
+            for x, r in z.items()} == {
+        "a₁": ("nachgewiesen", 54, "a₂", [("1,2–2,34 MHz", 16.4), ("160 m", 12.0)]),
+        "a₂": ("nachgewiesen", 54, "a₁", [("1,2–2,34 MHz", -7.6), ("160 m", -6.5)]),
+        "b": ("nicht prüfbar (kein Gegenvorgang am selben Tag)", None, None, []), "c₁": ("keine Umkehr nachweisbar", None, None, []),
+        "c₂": ("keine Umkehr nachweisbar", None, None, []), "d": ("nachgewiesen", 55, "", [("7–7,6 MHz", -4.0)]),
+        "e": ("nicht bewertet (Funkbetrieb)", None, None, [])}
     assert _ortszeit(dt.datetime(2026, 7, 1, 23, 30, tzinfo=UTC), "Europe/Berlin") == "02.07. 01:30 MESZ"
 
 

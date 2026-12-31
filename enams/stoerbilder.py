@@ -20,7 +20,10 @@ Verfahren (deterministisch, ohne KI):
    schon gemeldeten Störer beschreiben, z. B. Dauerträger auf den Linien eines Kamms) eine Aktivitätsreihe auf den vorhandenen Messzeitpunkten:
    1 = Messzeitpunkt liegt in einem Zeitbereich des Merkmals, sonst 0. Zeitpunkte ohne Messung zählen nicht, ab 0.4.0
    auch nicht die, über die der Helfer nichts aussagt (Feld nicht_ausgewertet, z. B. Tage mit weniger als der Hälfte
-   der Messungen beim Helfer kanten): Dort gilt das Merkmal weder als aktiv noch als ruhig.
+   der Messungen beim Helfer kanten): Dort gilt das Merkmal weder als aktiv noch als ruhig. Zeiten, in denen ein Kamm nur
+   an der Höhe seiner Linien zu sehen ist (Feld nicht_erkannt, ab 0.8.1), zählen hier und in Schritt 7 als nicht aktiv.
+   Aktiv wären schwache Kämme sonst durchgehend. Ihr Ruhepegel käme dann von anderen Tagen, und jede fremde Änderung des
+   Rauschbodens zwischen den Tagen ergäbe eine hohe Priorität.
 2. Paarweise Korrelation dieser Reihen (Pearson; bei 0/1-Reihen der Phi-Koeffizient) über die Messzeitpunkte, über die
    beide Helfer etwas aussagen.
 3. Gruppierung mit vollständiger Verknüpfung (complete linkage): Merkmale bilden nur dann ein gemeinsames Störbild,
@@ -75,7 +78,7 @@ from .merkmale import Merkmal
 from .texte import beschreibung, doppelmeldung, kamm_abstand, merkmal_nummern
 from .zeitreihen import vereinigen, z
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 # Defaults of the configuration section interference_patterns
 STANDARD = {"correlation_min": 0.8, "recurrence": True, "frequency_overlap_min": 0.5,
             "comb_spacing_tolerance": 0.03,        # gleicher Abstand zweier Kämme bei der Wiederkehr (lässt eine Drift zu)
@@ -110,7 +113,7 @@ class Stoerbild:
     gleichzeitig: list[list[int]] = field(default_factory=list)    # Gruppen aus Schritt 3 mit mehr als einem Merkmal
     wiederkehrend: list[dict] = field(default_factory=list)        # je Kategorie: Merkmale, Tage (Schritt 4)
     doppelt_gemeldet: list[int] = field(default_factory=list)      # Merkmale, die einen Störer des Störbilds noch einmal melden
-    aktive_messungen: int = 0              # Messzeitpunkte in den Zeitbereichen des Störbilds (spans)
+    aktive_messungen: int = 0              # Messzeitpunkte, in denen das Störbild erkannt ist
     hauptkategorie: str = ""
     farbe: str = FARBE_OHNE_KATALOG
     dauer_h: float | None = None           # aus bewerte()
@@ -146,6 +149,10 @@ class Stoerbild:
     def spans(self) -> list[tuple[dt.datetime, dt.datetime]]:
         """Vereinigung der Zeitbereiche aller Merkmale (überlappende und aneinanderstoßende Bereiche verbunden)."""
         return vereinigen(s for f in self.merkmale for s in self.zeitbereiche(f))
+
+    def aktivitaet(self, zeiten: list[dt.datetime]) -> np.ndarray:
+        """Like the function of the same name, with the time ranges as they count for the pattern."""
+        return _erkannt([self.zeitbereiche(f) for f in self.merkmale], self.merkmale, zeiten)
 
 
 def schriftfarbe(farbe: str) -> str:
@@ -183,8 +190,17 @@ def ist_doppelmeldung(f: Merkmal) -> bool:
 
 
 def aktivitaet(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
-    """Matrix Merkmale × Messzeitpunkte (bool): Messzeitpunkt t liegt in einem Zeitbereich [a, b) des Merkmals."""
-    return _in_bereichen([f.spans for f in merkmale], zeiten)
+    """Matrix Merkmale × Messzeitpunkte (bool): Messzeitpunkt t liegt in einem Zeitbereich [a, b) des Merkmals, und es ist dort erkannt."""
+    return _erkannt([f.spans for f in merkmale], merkmale, zeiten)
+
+
+def _anfaenge(f: Merkmal) -> list[dt.datetime]:
+    """When the finding is recognised anew: at the beginning of its time ranges and after times without recognition."""
+    return [a for a, _ in f.spans] + [b for _, b in f.nicht_erkannt]
+
+
+def _erkannt(bereiche: list[list[tuple[dt.datetime, dt.datetime]]], merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
+    return _in_bereichen(bereiche, zeiten) & ~_in_bereichen([f.nicht_erkannt for f in merkmale], zeiten)
 
 
 def beurteilt(merkmale: list[Merkmal], zeiten: list[dt.datetime]) -> np.ndarray:
@@ -375,10 +391,10 @@ def bilde(merkmale: list[Merkmal], katalog: dict, vorhanden: set[dt.datetime] | 
                        korrelation_min=round(float(min(r_min)), 3) if r_min else None,
                        gleichzeitig=[[stoerer[i].nr for i in g] for g in mehrere],
                        wiederkehrend=[{"kategorie": kat, "merkmale": [stoerer[i].nr for i in idx],
-                                       "tage": len({a.date() for i in idx for a, _ in stoerer[i].spans})}
+                                       "tage": len({t.date() for f in (stoerer[i] for i in idx) for t in _anfaenge(f)})}
                                       for kat, idx in wieder.items()],
                        doppelt_gemeldet=[stoerer[i].nr for i in doppelt], p=p)
-        sb.aktive_messungen = int(_in_bereichen([sb.spans], list(vorhanden)).sum())
+        sb.aktive_messungen = int(sb.aktivitaet(list(vorhanden)).any(axis=0).sum())
         sb.kennzahlen = {"merkmale": sb.nummern, "hauptkategorie": haupt, "farbe": farbe,
                          "korrelation_min": sb.korrelation_min, "gleichzeitig": sb.gleichzeitig,
                          "wiederkehrend": sb.wiederkehrend, "doppelt_gemeldet": sb.doppelt_gemeldet,
@@ -438,7 +454,7 @@ def bewerte(stoerbilder: list[Stoerbild], pegel, zeiten, raster_min: int) -> Non
     gekennzeichnet (Schritt 5)."""
     z = sorted(zeiten)
     for sb in stoerbilder:
-        x = _in_bereichen([sb.zeitbereiche(f) for f in sb.merkmale], z)
+        x = sb.aktivitaet(z)
         aktiv = x.any(axis=0)
         ruhe = [t for t, r in zip(z, ~aktiv & beurteilt(sb.merkmale, z).all(axis=0)) if r]
         erhoehung: dict[dt.datetime, float] = {}

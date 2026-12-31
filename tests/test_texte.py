@@ -22,11 +22,12 @@ def _merkmal(**felder):
 def test_feste_felder_stehen_im_protokoll_bei_den_kennzahlen():
     """Same names and values as before 0.51.2, so older protocols and the entries of the knowledge database stay readable."""
     f = _merkmal(kennzahlen={"abstand_khz": 20.0}, von_mhz=7.0, bis_mhz=7.2, bereiche=[{"band": "40 m", "von_mhz": 7.0, "bis_mhz": 7.2}],
-                 relevant=False, eigenstaendig=False, kaemme=[{"abstand_khz": 20.0}], doppelmeldung_zu=[3], nicht_ausgewertet=[(T0, T0 + TAG)])
+                 relevant=False, eigenstaendig=False, kaemme=[{"abstand_khz": 20.0}], doppelmeldung_zu=[3], nicht_ausgewertet=[(T0, T0 + TAG)],
+                 nicht_erkannt=[(T0, T0 + TAG)])
     alle = f.alle_kennzahlen()
     assert alle == {"abstand_khz": 20.0, "von_mhz": 7.0, "bis_mhz": 7.2, "bereiche": [{"band": "40 m", "von_mhz": 7.0, "bis_mhz": 7.2}],
                     "relevant": False, "eigenstaendig": False, "kaemme": [{"abstand_khz": 20.0}], "doppelmeldung_zu": [3],
-                    "nicht_ausgewertet": [["2026-11-23T00:00:00+00:00", "2026-11-24T00:00:00+00:00"]]}
+                    **dict.fromkeys(("nicht_ausgewertet", "nicht_erkannt"), [["2026-11-23T00:00:00+00:00", "2026-11-24T00:00:00+00:00"]])}
     assert set(mm.FESTE_FELDER) == alle.keys() - {"abstand_khz"}                      # a new field needs a line here
     gelesen = mm.Merkmal.aus_kennzahlen(json.loads(json.dumps(alle)), typ="x", schwere="info", spans=f.spans, kategorie="TEST")
     assert gelesen == f

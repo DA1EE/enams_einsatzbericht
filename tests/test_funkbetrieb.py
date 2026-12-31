@@ -169,19 +169,12 @@ def test_ungueltige_messungen_mit_funkbetrieb():
     assert gruende == [{"grund": "Funkbetrieb", "merkmale": [], "messungen": 3, "zeitbereiche": [(t(14, 10, 5), t(14, 10, 35))]}]
 
 
-def test_helfer_eingriffe_bewertet_funkbetrieb_nicht():
-    """Ein Funkbetrieb ist keine Störquelle: keine Merkmale Wirkung Eingriff, auch bei deutlicher Pegeländerung."""
-    from enams.erkenner import Kontext
+def test_helfer_eingriffe_bewertet_funkbetrieb_nicht(cfg):
+    """Ein Funkbetrieb ist keine Störquelle: kein Merkmal Wirkung Eingriff, auch bei deutlicher Pegeländerung."""
     from enams.helfer import eingriffe
-    from enams.modell import Spektren
-    zeiten = [t(14, 9) + dt.timedelta(minutes=10 * i) for i in range(12)]
-    werte = np.array([[10.0] * 6 + [30.0] * 6])
-    sp = Spektren(332, "RMS", np.array([7.1e6]), zeiten, werte, 305.0, "csv")
-
-    k = Kontext(cfg={}, tage=[t(14, 9).date()], raster_min=10, spektren=[sp], eingriffe=[_e(t(14, 10), "eingeschaltet", buchstabe="a")])
-    assert eingriffe.pruefe(k) == []
-    k.eingriffe = [_e(t(14, 10), "eingeschaltet", geraet="Wallbox", funk=False, buchstabe="a")]
-    assert len(eingriffe.pruefe(k)) == 1
+    from test_eingriffswirkung import AUS, EIN, _kontext, _paar, _pegel
+    werte = _pegel((20, 40, -20, AUS, EIN))
+    assert [len(eingriffe.pruefe(_kontext(cfg, werte, *_paar(funkbetrieb=funk)))) for funk in (True, False)] == [0, 1]
 
 
 def test_schaltfenster_ohne_funkbetrieb():
@@ -242,21 +235,6 @@ def test_aenderung_nennt_funkbetrieb_statt_datenluecke(stufe, seite, text):
                                  gesperrt=gesperrt))
     assert [x.kennzahlen[f"{seite}_grund"] for x in f] == ["funkbetrieb"]
     assert text in f[0].text and "Datenlücke" not in f[0].text
-
-
-def test_eingriff_im_funkbetrieb_nicht_messbar_und_name_unveraendert(cfg):
-    """Gesperrte Messungen zählen nicht zu min_measurements; Punkte im Gerätenamen bleiben stehen."""
-    from enams.bericht.daten import maskiert
-    from enams.erkenner import Kontext
-    from enams.helfer import eingriffe
-    sp = _band([10] * 25 + [20] * 25)
-    e = _e(sp.zeiten_utc[25], "ausgeschaltet", geraet="Fa. Meier 2.0", funk=False, buchstabe="b")
-    kontext = lambda s: Kontext(cfg=cfg, tage=[t(1, 0).date()], raster_min=10, spektren=[s], eingriffe=[e])  # noqa: E731
-    f = eingriffe.pruefe(kontext(sp))
-    assert len(f) == 1 and "Fa. Meier 2.0 ausgeschaltet" in f[0].text and "um 10,0 dB" in f[0].text
-    gesperrt = set(sp.zeiten_utc[24:40])                                         # davor 2 Messungen, danach keine
-    assert eingriffe.pruefe(kontext(maskiert(sp, gesperrt))) == []
-    assert [eingriffe.pegelvergleich(kontext(s)).messbar for s in (sp, maskiert(sp, gesperrt))] == [{"b"}, set()]
 
 
 def test_ungueltige_messungen_ueberlappend_nur_einmal():

@@ -730,18 +730,12 @@ def test_sprung_ende_nach_mehrheit():
     assert (anhaltend(hoch, 143), anhaltend(hoch, 144)) == (150, 693)                               # 24 h low end the time
 
 
-def test_sprung_in_diagrammen_an_stufe_und_rueckkehr(cfg):
-    """The weekly comparison marks where the level changes; ranges of a day or more would get no mark there."""
+def test_sprung_in_diagrammen_von_stufe_bis_rueckkehr(cfg):
+    """The weekly comparison shows the whole time with the higher level, the same as the table (until 0.58.0 only step and return)."""
     from enams.bericht.diagramme import _marken
-    zeiten = _zeiten(dt.date(2026, 11, 23), 6)
     t0, t1 = dt.datetime(2026, 11, 26, 12, tzinfo=UTC), dt.datetime(2026, 11, 28, 18, tzinfo=UTC)
-    (f,), (bild,) = _stufen(cfg, zeiten, lambda t: 6 * (t0 <= t < t1))
-    m = dt.timedelta(minutes=10)
-    wechsel = [(t0, t0 + m), (t1 - m, t1)]
-    assert f.spans == [(t0, t1)]
-    assert [x[:2] for x in _marken([f, bild], 3.4e6, 3.6e6)] == [("1", wechsel), ("A", wechsel)]
-    del f.kennzahlen["zeitpunkt"]
-    assert _marken([f], 3.4e6, 3.6e6)[0][1] == f.spans
+    (f,), (bild,) = _stufen(cfg, _zeiten(dt.date(2026, 11, 23), 6), lambda t: 6 * (t0 <= t < t1))
+    assert f.spans == [(t0, t1)] and [x[:2] for x in _marken([f, bild], 3.4e6, 3.6e6)] == [("1", f.spans), ("A", f.spans)]
 
 
 def _neben_dem_band(spektren, unter, ueber=None):

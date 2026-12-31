@@ -82,10 +82,14 @@ def test_diagramme_ohne_die_uebrigen(katalog, monkeypatch):  # noqa: F811
     their marks would only cover the waterfall."""
     import matplotlib.axes
     from enams.bericht import diagramme
+    from enams.modell import Spektren
     from enams.stoerbilder import fuer_bericht, fuer_diagramme
     m, sb = _alle_arten(katalog)
     marken, tage = fuer_diagramme(fuer_bericht(m, sb, katalog), sb), [T0.date() + dt.timedelta(days=i) for i in range(7)]
-    d = SimpleNamespace(baender={"80 m": (3.5e6, 3.8e6)}, tage=tage, rms={}, raster_min=10, eingriffe=[], station=999,
+    zeiten, f = [T0 + i * SCHRITT for i in range(144)], np.arange(3.5e6, 3.8e6, 305.173)
+    werte = 20.0 * (np.abs(np.subtract.outer(f, [3.51e6, 3.6e6])).min(axis=1) < 153)                # the lines of the weak comb stand out
+    rms = {tage[0]: Spektren(999, "RMS", f, zeiten, np.tile(werte[:, None], (1, 144)), 305.173, "test")}
+    d = SimpleNamespace(baender={"80 m": (3.5e6, 3.8e6)}, tage=tage, rms=rms, raster_min=10, eingriffe=[], station=999,
                         vorhanden={T0 + i * SCHRITT for i in range(7 * 144)})
     texte, text = [], matplotlib.axes.Axes.text
     monkeypatch.setattr(matplotlib.axes.Axes, "text", lambda self, x, y, s, **kw: texte.append(s) or text(self, x, y, s, **kw))

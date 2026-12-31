@@ -48,9 +48,9 @@ class Kennzahlen:
 
 
 def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext, nur: str | None = None) -> list[Merkmal]:
-    """Alle umgesetzten Kategorien des Katalogs prüfen, mit nur die des Helfers dieses Namens (Kommandozeile). Der Helfer eingriffe untersucht nur die ausgewählten Bänder
-    des Berichts, der Helfer raster ab 0.4.0 den ganzen Messbereich der Tagesdateien. Maskierte Messungen (eigener
-    Funkbetrieb) ergeben Spalten nur aus NaN; die Warnungen von numpy dazu sind erwartet und werden nicht ausgegeben.
+    """Alle umgesetzten Kategorien des Katalogs prüfen, mit nur die des Helfers dieses Namens (Kommandozeile). Maskierte
+    Messungen (eigener Funkbetrieb) ergeben Spalten nur aus NaN; die Warnungen von numpy dazu sind erwartet und werden nicht
+    ausgegeben.
     Zeitbereiche enden an den Grenzen des Einsatzes, auch wenn ein Helfer ganze Tage oder feste Uhrzeiten meldet.
     Melden zwei Helfer denselben Störer, verweist die zweite Meldung auf die erste (stoerbilder, Schritt 0)."""
     with warnings.catch_warnings():

@@ -71,8 +71,9 @@ def muster(cfg):
     # noise beside the bands: only the device and the two steps, otherwise the helper aenderung reports all other patterns as well
     daneben = {(round(s[0].frequenzen_hz[0]), round(s[0].frequenzen_hz[-1])): np.tile(p * (b in ("20 m", "17 m", "10 m")), (2, 1))
                for s, (b, p) in zip(spektren, pegel.items())}
-    # whole range on three days: falls to high frequencies, one impulse
-    uebersicht = _uebersicht(zeiten[:3 * 144], lambda f, t: 13 - 10 * np.log10(f / 1.5e6) + 8 * (t == zeiten[200]))
+    # whole range: falls to high frequencies, one impulse, the device on 10 m and beside it
+    geraet = dict(zip(zeiten, pegel["10 m"]))
+    uebersicht = _uebersicht(zeiten, lambda f, t: 13 - 10 * np.log10(f / 1.5e6) + 8 * (t == zeiten[200]) + geraet[t] * (f > 27.5e6))
 
     d = daten_mod.Berichtsdaten(
         station=999, tage=tage, zips={}, baender=baender, raster_min=10, vorhanden=set(zeiten),
@@ -127,10 +128,11 @@ def ergebnis(an) -> dict:
                               **{k: v for k, v in vars(f).items() if k not in ("nr", "kategorie", "helfer_version", "kennzahlen", *mm.FESTE_FELDER)}}
                 for f in an.merkmale}
     stoerbilder = {namen[s.merkmale[0].nr]: {k: v for k, v in s.kennzahlen.items() if k != "farbe"} for s in an.stoerbilder}
-    pv = an.pegelvergleich
+    umkehr = {f"{r.a.buchstabe}–{r.b.buchstabe}": {"belegt": r.belegt, "grund": r.grund, "bloecke": r.bloecke, "andere_tage": r.andere_tage}
+              for r in an.umkehrtest}
     return _einfach({"kennzahlen": {**vars(an.kz), "baender": {b.band: vars(b) for b in an.kz.baender}},
                      "nicht_geprueft": an.nicht_geprueft, "verworfen": an.verworfen, "zeitbezug": an.zeitbezug,
-                     "pegelvergleich": {"messbar": sorted(pv.messbar), "nachweisgrenze_db": pv.nachweisgrenze_db, "zufall": pv.zufall},
+                     "umkehrtest": umkehr,
                      "merkmale": dict(sorted(merkmale.items())), "stoerbilder": dict(sorted(stoerbilder.items()))}, namen)
 
 
@@ -227,8 +229,7 @@ def test_vergleich_nennt_nur_echte_aenderungen():
         f[-1].doppelmeldung_zu = [f[-2].nr]
         sb = SimpleNamespace(merkmale=f[-1:], kennzahlen={"merkmale": [f[-1].nr], "doppelt_gemeldet": [f[-1].nr]})
         return ergebnis(SimpleNamespace(merkmale=f, kz=SimpleNamespace(stoerer=len(f), baender=[]), nicht_geprueft={}, verworfen={}, zeitbezug={},
-                                        pegelvergleich=SimpleNamespace(messbar=set(), nachweisgrenze_db={}, zufall=0.0),
-                                        stoerbilder=[sb]))
+                                        umkehrtest=[], stoerbilder=[sb]))
     alt = lauf(None, 5.0, 6.0, None, 8.0)
     assert unterschiede(alt, lauf(None, 5.0, 6.0, None, 8.0)) == []
     assert alt["merkmale"]["TEST 2026-11-23 04:00"].items() >= {

@@ -11,8 +11,9 @@ mit vektor=True als SVG (Linien als Vektoren, ab Programmversion 0.14.0).
 Merkmale erscheinen als nummerierte Marker oben (über der Zeit bzw. über ihrem Frequenzbereich), Störer-Merkmale
 zusammengefasst als Störbild mit Großbuchstaben (7k), Eingriffe als Kleinbuchstaben unten (7f, 7j). In den
 Wochenvergleichen je Band stehen rechts als zweite Frequenzachse die Störbilder mit
-Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren Linien (Kamm, Dauerträger, Kanten),
+Frequenzbezug, die am jeweiligen Tag aktiv sind: Striche an ihren sichtbaren Linien (Kamm, Dauerträger) und Kanten,
 Klammern über Frequenzbereichen ohne einzelne Linien, je Störbild eine Spalte mit seinem Großbuchstaben.
+Stunden mit unruhigem Erdmagnetfeld sind in den Wasserfällen an der Zeitachse hinterlegt, in den Farben des Kp-Diagramms.
 Die Diagrammfunktionen erhalten dazu die Kennzeichen aus stoerbilder.fuer_diagramme(), also nur, was der Bericht zeigt.
 """
 from __future__ import annotations
@@ -26,13 +27,16 @@ import matplotlib.transforms as mtrans          # noqa: E402
 import matplotlib.patheffects as patheffects    # noqa: E402
 from matplotlib.patches import Patch            # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
-from ..merkmale import Merkmal, anzeigebereiche        # noqa: E402
+from ..linienhoehe import SICHTBAR_DB, linienhoehen    # noqa: E402
+from ..merkmale import Merkmal                         # noqa: E402
 from ..protokoll import schaltpaare                    # noqa: E402
-from ..stoerbilder import Stoerbild, ist_doppelmeldung, schriftfarbe      # noqa: E402
+from ..stoerbilder import Stoerbild, schriftfarbe      # noqa: E402
+from ..modell import Spektren                          # noqa: E402
 from ..quellen.csv_dateien import auf_tagesraster      # noqa: E402
+from ..quellen.kp_index import INTERVALL_H, STURM_AB, UNRUHIG_AB       # noqa: E402
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_utc  # noqa: E402
 from ..spektrum import BANDBREITEN_BINS, db_ueber_rural_bandbreite  # noqa: E402
-from ..zeitreihen import z, zeitbereiche               # noqa: E402
+from ..zeitreihen import vereinigen, z, zeitbereiche   # noqa: E402
 from .daten import Berichtsdaten, DCF_FENSTER_HZ                       # noqa: E402
 
 UTC = dt.timezone.utc
@@ -111,8 +115,9 @@ def betrifft(f: Merkmal, lo_hz: float, hi_hz: float) -> bool:
 def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list, list | None, str, str | None]]:
     """Kennzeichen für einen Frequenzausschnitt: (Text, Zeitbereiche, Frequenzbereiche in Hz oder None, Schwere,
     Farbe des Störbilds bzw. None bei einem Merkmal). Ein Störbild trägt nur die Zeit- und Frequenzbereiche seiner
-    Merkmale, die den Ausschnitt betreffen, ein dauerhafter Pegelsprung nur Stufe und Rückkehr (anzeigebereiche), eine
-    Doppelmeldung dieselben Zeiten wie in der Störbild-Tabelle (Stoerbild.zeitbereiche)."""
+    Merkmale, die den Ausschnitt betreffen, mit denselben Zeiten wie in der Störbild-Tabelle (Stoerbild.zeitbereiche).
+    Merkmale ohne Frequenzbezug von einem Tag oder länger (z. B. Standort unbekannt) betreffen jede Messung und erhalten
+    keine Klammer."""
     out = []
     for e in eintraege:
         ist_sb = isinstance(e, Stoerbild)
@@ -120,28 +125,45 @@ def _marken(eintraege: list, lo_hz: float, hi_hz: float) -> list[tuple[str, list
         if not teile:
             continue
         bereiche = [f.frequenzbereiche_hz() for f in teile]
-        spans = [s for f in teile for s in (e.zeitbereiche(f) if ist_sb and ist_doppelmeldung(f) else anzeigebereiche(f))]
-        out.append((e.kennung if ist_sb else str(e.nr), sorted(spans),
-                    None if any(b is None for b in bereiche) else [x for b in bereiche for x in b],
+        spans = [s for f in teile for s in (e.zeitbereiche(f) if ist_sb else f.spans)]
+        ohne_bezug = any(b is None for b in bereiche)
+        if ohne_bezug and not ist_sb:
+            spans = [(a, b) for a, b in spans if b - a < dt.timedelta(days=1)]
+        out.append((e.kennung if ist_sb else str(e.nr), sorted(spans), None if ohne_bezug else [x for b in bereiche for x in b],
                     "fehler" if any(f.schwere == "fehler" for f in teile) else teile[0].schwere,
                     e.farbe if ist_sb else None))
     return out
 
 
-def _zeichne_marker(ax, positionen: list, min_abstand: float):
+def _stuecke(x0: float, x1: float, gestrichelt: list[tuple[float, float]]) -> list[tuple[float, float, object]]:
+    """Pieces of a bracket over [x0, x1] with their line style: dashed within the given ranges (ascending, disjoint)."""
+    out, x = [], x0
+    for a, b in gestrichelt:
+        if b > x and a < x1:
+            out += [(x, a, "-")] if a > x else []
+            out.append((max(a, x), min(b, x1), (0, (2, 2))))
+            x = min(b, x1)
+    return out + ([(x, x1, "-")] if x < x1 or not out else [])
+
+
+def _zeichne_marker(ax, positionen: list, min_abstand: float, gestrichelt: list[tuple[float, float]] = ()):
     """positionen: (x-Mitte, (Text, x0, x1, Linienfarbe, Kennfarbe, Schwere)); Klammer über [x0, x1] mit Kennzeichen,
-    gestaffelt. Merkmale: Zahl im Kreis (rot bei fehler, sonst grau); Störbilder: Großbuchstabe im abgerundeten
-    Quadrat in der Farbe ihrer Kategorie (7k), bei fehler mit rotem Rand. Klammern mit Kontur, damit sie auf dem
-    Wasserfall sichtbar bleiben."""
+    überlappende untereinander, Störbilder oben. Merkmale: Zahl im Kreis (rot bei fehler, sonst grau); Störbilder:
+    Großbuchstabe im abgerundeten Quadrat in der Farbe ihrer Kategorie (7k), bei fehler mit rotem Rand. Klammern mit
+    Kontur, damit sie auf dem Wasserfall sichtbar bleiben. gestrichelt: Bereiche der x-Achse ohne Auswertung (eigener
+    Funkbetrieb)."""
     trans = mtrans.blended_transform_factory(ax.transData, ax.transAxes)
-    for x, ebene, (text, x0, x1, linie, kennfarbe, schwere) in ebenen(positionen, min_abstand):
-        y = 0.93 - 0.13 * ebene
+    gestaffelt = ebenen(sorted(positionen, key=lambda m: m[1][4] is None), min_abstand, klammer=lambda m: m[1:3])
+    abstand = min(0.13, 0.8 / (1 + max((e for _, e, _ in gestaffelt), default=0)))            # so that all levels fit
+    for x, ebene, (text, x0, x1, linie, kennfarbe, schwere) in gestaffelt:
+        y = 0.93 - abstand * ebene
         ist_sb = kennfarbe is not None
         box = kennfarbe if ist_sb else (FARBE_FEHLER if schwere == "fehler" else FARBE_MARKER)
         schrift = schriftfarbe(box)
         kontur = "#000000" if schrift == "#000000" else "#ffffff"
-        ax.plot([x0, x0, x1, x1], [y - 0.04, y, y, y - 0.04], transform=trans, color=linie, lw=1, clip_on=False,
-                path_effects=[patheffects.withStroke(linewidth=2.2, foreground=kontur, alpha=0.7)] if ist_sb else None)
+        kontur = [patheffects.withStroke(linewidth=2.2, foreground=kontur, alpha=0.7)] if ist_sb else None
+        for a, b, stil in [(x0, x0, "-"), (x1, x1, "-"), *_stuecke(x0, x1, gestrichelt)]:            # both ends, then the line
+            ax.plot([a, b], [y - 0.04 if a == b else y, y], transform=trans, color=linie, lw=1, ls=stil, clip_on=False, path_effects=kontur)
         ax.text(x, y, text, transform=trans, ha="center", va="center", fontsize=6.5, color=schrift, fontweight="bold",
                 bbox=dict(boxstyle="round,pad=0.3" if ist_sb else "circle,pad=0.25", fc=box,
                           ec=FARBE_FEHLER if ist_sb and schwere == "fehler" else "none", lw=1.5),
@@ -152,16 +174,20 @@ def _linienfarbe(schwere: str, kennfarbe: str | None) -> str:
     return kennfarbe or (FARBE_FEHLER if schwere == "fehler" else FARBE_MARKER)
 
 
+def _ausschnitt(spans: list, von: dt.datetime, bis: dt.datetime, nach_x) -> list[tuple[float, float]]:
+    """The parts of the time ranges within [von, bis) on the x axis."""
+    return [(nach_x(max(a, von)), nach_x(min(b, bis))) for a, b in spans if a < bis and b > von]
+
+
 def _marker_merkmale(ax, eintraege: list, von: dt.datetime, bis: dt.datetime, nach_x, min_abstand: float,
-                     frequenz: tuple[float, float]):
-    """Marker für Merkmale (Nummer) und Störbilder (Großbuchstabe), deren Zeitbereiche [von, bis) berühren. Bereiche
-    über einen ganzen Tag oder länger (z. B. Standort unbekannt) betreffen jede Messung und erhalten keinen Marker."""
+                     frequenz: tuple[float, float], sperren: list = ()):
+    """Marker für Merkmale (Nummer) und Störbilder (Großbuchstabe), deren Zeitbereiche [von, bis) berühren; in Sperrzeiten
+    mit eigenem Funkbetrieb gestrichelt."""
     positionen = []
     for text, spans, _, schwere, kennfarbe in _marken(eintraege, *frequenz):
-        spans = [(max(a, von), min(b, bis)) for a, b in spans if a < bis and b > von and b - a < dt.timedelta(days=1)]
-        for x0, x1 in zusammenfassen([(nach_x(a), nach_x(b)) for a, b in spans], min_abstand):
+        for x0, x1 in zusammenfassen(_ausschnitt(spans, von, bis, nach_x), min_abstand):
             positionen.append(((x0 + x1) / 2, (text, x0, x1, _linienfarbe(schwere, kennfarbe), kennfarbe, schwere)))
-    _zeichne_marker(ax, positionen, min_abstand)
+    _zeichne_marker(ax, positionen, min_abstand, vereinigen(_ausschnitt([(s.von, s.bis) for s in sperren], von, bis, nach_x)))
 
 
 def _marker_frequenz(ax, eintraege: list, zeitpunkte: list[dt.datetime], lo_hz: float, hi_hz: float):
@@ -171,7 +197,7 @@ def _marker_frequenz(ax, eintraege: list, zeitpunkte: list[dt.datetime], lo_hz: 
     Störbilds behält immer die Farbe seiner Kategorie."""
     positionen = []
     for text, spans, bereiche, schwere, kennfarbe in _marken(eintraege, lo_hz, hi_hz):
-        aktiv = [t for t in zeitpunkte for a, b in spans if a <= t < b and b - a < dt.timedelta(days=1)]
+        aktiv = [t for t in zeitpunkte for a, b in spans if a <= t < b]
         if not aktiv:
             continue
         linie = FARBE_FEHLER if schwere == "fehler" else (
@@ -188,11 +214,8 @@ FUNK_SCHRAFFUR = "#555555"                       # Sperrzeiten mit eigenem Funkb
 def _marker_funkbetrieb(ax, sperren: list, von: dt.datetime, bis: dt.datetime, nach_x):
     """Sperrzeiten mit eigenem Funkbetrieb (protokoll.Sperrzeit) schraffiert über die ganze Höhe; die Messdaten
     darunter bleiben sichtbar, werden aber nicht ausgewertet."""
-    for s in sperren:
-        if s.von >= bis or s.bis <= von:
-            continue
-        ax.axvspan(nach_x(max(s.von, von)), nach_x(min(s.bis, bis)), facecolor="none", edgecolor=FUNK_SCHRAFFUR,
-                   hatch="////", lw=0, alpha=0.55, zorder=3)
+    for x0, x1 in _ausschnitt([(s.von, s.bis) for s in sperren], von, bis, nach_x):
+        ax.axvspan(x0, x1, facecolor="none", edgecolor=FUNK_SCHRAFFUR, hatch="////", lw=0, alpha=0.55, zorder=3)
 
 
 def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, nach_x, sperren: list = ()):
@@ -221,6 +244,7 @@ def _marker_eingriffe(ax, eingriffe: list, von: dt.datetime, bis: dt.datetime, n
 # ---------- Störbilder rechts an der Frequenzachse ----------
 
 RECHTS_SPALTE = 0.034                             # Breite einer Störbild-Spalte rechts der Achse (Anteil der Achsenbreite)
+STRICHE_MAX = 8                                   # Striche je Störbild und Teildiagramm: die höchsten Linien, die übrigen als Zahl
 
 
 def frequenzlinien(f: Merkmal) -> list[float] | None:
@@ -236,15 +260,28 @@ def frequenzlinien(f: Merkmal) -> list[float] | None:
     return None
 
 
-def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetime, bis: dt.datetime) -> list[dict]:
+def _sichtbar(f: Merkmal, linien: list[float], sp: Spektren, gesperrt: set[dt.datetime]) -> dict[float, float]:
+    """Those of the lines that are visible in the spectra of a day, with their height in dB: in the median over the measurements
+    in which the finding is active, without own radio operation. Edges are steps and no lines, they always count."""
+    if f.kennzahlen.get("linien_mhz") is None and f.kennzahlen.get("frequenz_khz") is None:
+        return dict.fromkeys(linien, math.inf)
+    aktiv = [j for j, t in enumerate(sp.zeiten_utc) if t not in gesperrt and any(a <= t < b for a, b in f.spans)]
+    if not linien or not aktiv:
+        return {}
+    hoehen = linienhoehen(sp.frequenzen_hz, np.median(sp.werte_dbuvm[:, aktiv], axis=1, keepdims=True), np.array(linien))[:, 0]
+    return {x: float(h) for x, h in zip(linien, hoehen) if h >= SICHTBAR_DB}
+
+
+def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetime, bis: dt.datetime, sp: Spektren,
+                    gesperrt: set[dt.datetime] = frozenset()) -> list[dict]:
     """Störbilder mit Frequenzbezug im Ausschnitt [lo_hz, hi_hz], von denen ein Merkmal in [von, bis) aktiv ist:
-    je Störbild Kennung, Farbe, Schwere, Linien in Hz (nur der aktiven Merkmale) und Bereiche in Hz (Merkmale ohne
-    einzelne Linien)."""
+    je Störbild Kennung, Farbe, Schwere, Linien in Hz (die höchsten sichtbaren der aktiven Merkmale, höchstens STRICHE_MAX),
+    Zahl der weiteren sichtbaren Linien und Bereiche in Hz (Merkmale ohne einzelne Linien). sp: Spektren dieses Ausschnitts."""
     out = []
     for e in eintraege:
         if not isinstance(e, Stoerbild):
             continue
-        linien, bereiche, fehler = [], [], False
+        linien, bereiche, fehler = {}, [], False
         for f in e.merkmale:
             fb = f.frequenzbereiche_hz()
             if fb is None or not betrifft(f, lo_hz, hi_hz) or not any(a < bis and b > von for a, b in f.spans):
@@ -254,10 +291,12 @@ def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetim
             if fl is None:
                 bereiche += [(max(a, lo_hz), min(b, hi_hz)) for a, b in fb if a <= hi_hz and b >= lo_hz]
             else:
-                linien += [x for x in fl if lo_hz <= x <= hi_hz]
+                linien |= _sichtbar(f, [x for x in fl if lo_hz <= x <= hi_hz], sp, gesperrt)
         if linien or bereiche:
+            hoechste = sorted(linien, key=lambda x: -linien[x])[:STRICHE_MAX]
             out.append({"kennung": e.kennung, "farbe": e.farbe, "schwere": "fehler" if fehler else "warnung",
-                        "linien": sorted(set(linien)), "bereiche": [tuple(b) for b in zusammenfassen(bereiche, 0.0)]})
+                        "linien": sorted(hoechste), "weitere": len(linien) - len(hoechste),
+                        "bereiche": [tuple(b) for b in zusammenfassen(bereiche, 0.0)]})
     return out
 
 
@@ -270,7 +309,7 @@ def rechts_spalten(je_achse: list[list[dict]]) -> dict[str, int]:
 def _marker_rechts(ax, marken: list[dict], spalte: dict[str, int]):
     """Zweite Frequenzachse rechts: je Störbild eine Spalte (fest je Abbildung) mit kurzen Strichen an seinen Linien
     bzw. einer Klammer über seinen Bereichen, in der Farbe des Störbilds, daneben sein Großbuchstabe (bei fehler mit
-    rotem Rand)."""
+    rotem Rand), darunter die Zahl der sichtbaren Linien ohne Strich."""
     trans = mtrans.blended_transform_factory(ax.transAxes, ax.transData)
     kontur = [patheffects.withStroke(linewidth=1.8, foreground="#ffffff", alpha=0.8)]
     for m in marken:
@@ -283,9 +322,13 @@ def _marker_rechts(ax, marken: list[dict], spalte: dict[str, int]):
             ax.plot([x0 + 0.011, x0 + 0.004, x0 + 0.004, x0 + 0.011], [a / 1e6, a / 1e6, b / 1e6, b / 1e6], transform=trans,
                     color=farbe, lw=1.0, clip_on=False, path_effects=kontur)
         werte = m["linien"] + [x for b in m["bereiche"] for x in b]
-        ax.text(x0 + 0.021, (min(werte) + max(werte)) / 2e6, m["kennung"], transform=trans, ha="center", va="center",
+        mitte = (min(werte) + max(werte)) / 2e6
+        ax.text(x0 + 0.021, mitte, m["kennung"], transform=trans, ha="center", va="center",
                 fontsize=6, fontweight="bold", color=schriftfarbe(farbe), clip_on=False, zorder=6,
                 bbox=dict(boxstyle="round,pad=0.25", fc=farbe, ec=FARBE_FEHLER if m["schwere"] == "fehler" else "none", lw=1.2))
+        if m["weitere"]:
+            ax.annotate(f"+{m['weitere']}", (x0 + 0.021, mitte), xycoords=trans, xytext=(0, -7), textcoords="offset points",
+                        ha="center", va="top", fontsize=5.5, annotation_clip=False)
 
 
 # ---------- DCF77 ----------
@@ -323,9 +366,10 @@ def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
     ax.grid(axis="y", color="white", lw=0.6)
     ax.legend(loc="lower left", fontsize=7, ncol=3, title="Bandbreite", title_fontsize=7, framealpha=0.9)
     ax.set_title(f"DCF77 (77,5 kHz), gültig {z(lo, 0)}–{z(hi, 0)} dB(µV/m), Zeit in UTC", fontsize=9)
+    sperren = getattr(daten, "funkbetrieb", [])
     _marker_merkmale(ax, dcf77_kennzeichen(merkmale), von, bis, lambda t: mdates.date2num(t),
-                     min_abstand=len(daten.tage) * 0.04, frequenz=DCF_FENSTER_HZ)
-    _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t), getattr(daten, "funkbetrieb", []))
+                     min_abstand=len(daten.tage) * 0.04, frequenz=DCF_FENSTER_HZ, sperren=sperren)
+    _marker_eingriffe(ax, daten.eingriffe, von, bis, lambda t: mdates.date2num(t), sperren)
     return _png(fig)
 
 
@@ -334,17 +378,29 @@ def dcf77(daten: Berichtsdaten, merkmale: list, cfg: dict) -> bytes:
 FARBEN_KP = {"ruhig": "#66bb6a", "unruhig": "#ffa726", "sturm": "#e53935"}   # Kp < 4, 4 ≤ Kp < 5, Kp ≥ 5
 
 
+def _kp_stufe(kp: float) -> str:
+    return "sturm" if kp >= STURM_AB else "unruhig" if kp >= UNRUHIG_AB else "ruhig"
+
+
+def _kp_stunden(ax, kp, tag: dt.date):
+    """Hour labels (ticks at 0 … 24) of the hours with a disturbed geomagnetic field on a background in the colour of the Kp
+    diagram; kp None = no data, labels unchanged."""
+    stufen = {w["beginn"].hour + h: _kp_stufe(w["kp"]) for w in (kp.werte if kp else []) if w["beginn"].date() == tag
+              for h in range(INTERVALL_H)}
+    for stunde, text in zip(ax.get_xticks(), ax.get_xticklabels()):
+        if (stufe := stufen.get(int(stunde), "ruhig")) != "ruhig":
+            text.set(color=schriftfarbe(FARBEN_KP[stufe]), fontweight="bold", bbox=dict(boxstyle="square,pad=0.2", fc=FARBEN_KP[stufe], ec="none"))
+
+
 def kp_index(kp, tage: list[dt.date]) -> bytes:
     """Planetarer Kp-Index je 3 Stunden als Balken über den Berichtszeitraum; Farbe nach Aktivität, Linie bei Kp 5 (Sturm)."""
-    from ..quellen.kp_index import INTERVALL_H, STURM_AB, UNRUHIG_AB
     von = dt.datetime.combine(tage[0], dt.time(), UTC)
     bis = von + dt.timedelta(days=len(tage))
     werte = [w for w in kp.werte if von <= w["beginn"] < bis]
     breite = INTERVALL_H / 24
     fig, ax = plt.subplots(figsize=(11, 2.6))
-    farbe = lambda x: FARBEN_KP["sturm" if x >= STURM_AB else "unruhig" if x >= UNRUHIG_AB else "ruhig"]  # noqa: E731
     ax.bar([mdates.date2num(w["beginn"]) for w in werte], [w["kp"] for w in werte], width=breite * 0.9, align="edge",
-           color=[farbe(w["kp"]) for w in werte], edgecolor="none")
+           color=[FARBEN_KP[_kp_stufe(w["kp"])] for w in werte], edgecolor="none")
     ax.axhline(STURM_AB, color=FARBEN_KP["sturm"], lw=0.8, ls="--")
     ax.text(1.0, STURM_AB, " Sturm", transform=mtrans.blended_transform_factory(ax.transAxes, ax.transData),
             va="center", ha="left", fontsize=7, color=FARBEN_KP["sturm"])
@@ -386,13 +442,17 @@ def _stunden(tag: dt.date):
     return lambda t: (t - start).total_seconds() / 3600
 
 
-def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list, standort: dict) -> bytes:
+def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkmale: list, standort: dict, kp=None) -> bytes:
     lo, hi = daten.baender[band]
+    sperren = getattr(daten, "funkbetrieb", [])
     fig, achsen = plt.subplots(7, 1, figsize=(11, 13), sharex=True, sharey=True)
     bild, rechts = None, []
     for ax, tag in zip(achsen, woche):
         ax.set_facecolor("#eeeeee")
         ax.set_ylabel(f"{WOCHENTAGE[tag.weekday()]} {tag:%d.%m.}", fontsize=8)
+        start = dt.datetime.combine(tag, dt.time(), UTC)
+        ende = start + dt.timedelta(days=1)
+        marken = []
         sp = daten.rms.get(tag) if tag in daten.tage else None
         if sp is not None:
             sp = sp.band(lo, hi)
@@ -414,16 +474,17 @@ def wochenvergleich(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
                     ax.text(h, 0.03, f"{zeichen} {t:%H:%M}", transform=mtrans.blended_transform_factory(ax.transData, ax.transAxes),
                             fontsize=6, color="white", ha="center", va="bottom",
                             bbox=dict(boxstyle="round,pad=0.15", fc="black", alpha=0.4, ec="none"))
-        start = dt.datetime.combine(tag, dt.time(), UTC)
-        _marker_merkmale(ax, merkmale, start, start + dt.timedelta(days=1), _stunden(tag), min_abstand=0.9, frequenz=(lo, hi))
-        _marker_eingriffe(ax, daten.eingriffe, start, start + dt.timedelta(days=1), _stunden(tag), getattr(daten, "funkbetrieb", []))
-        rechts.append(frequenz_marken(merkmale, lo, hi, start, start + dt.timedelta(days=1)))
+            marken = frequenz_marken(merkmale, lo, hi, start, ende, sp, getattr(daten, "gesperrt", set()))
+        _marker_merkmale(ax, merkmale, start, ende, _stunden(tag), min_abstand=0.9, frequenz=(lo, hi), sperren=sperren)
+        _marker_eingriffe(ax, daten.eingriffe, start, ende, _stunden(tag), sperren)
+        rechts.append(marken)
         ax.set_xlim(0, 24)
         ax.set_ylim(lo / 1e6, hi / 1e6)
         ax.set_xticks(range(0, 25, 1))
         ax.set_xticks(np.arange(0, 24, daten.raster_min / 60), minor=True)
         ax.tick_params(labelbottom=True, labelsize=6.5)
         ax.tick_params(axis="x", which="minor", length=1.5)
+        _kp_stunden(ax, kp, tag)
     achsen[-1].set_xlabel("Uhrzeit (UTC)")
     fig.supylabel("Frequenz in MHz", fontsize=9)
     fig.suptitle(f"Wochenvergleich {band}, {wochen_titel(woche)}, Station {daten.station} – Pegel in dB über Rural", fontsize=10)
@@ -501,7 +562,7 @@ def wochen_spektren(daten: Berichtsdaten, band: str, woche: list[dt.date], merkm
 
 # ---------- Tages-Wasserfall gesamter Bereich (Anhang C) ----------
 
-def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
+def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict, kp=None) -> bytes:
     """Wasserfall eines Tages über den gesamten Messbereich in dB über Rural (verdichtet, siehe daten.verdichten);
     rechts die Bänder des Berichts, gestrichelt Sonnenauf- und -untergang."""
     fig, ax = plt.subplots(figsize=(11, 5.6))
@@ -540,6 +601,7 @@ def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict) -> byte
     ax.set_xticks(np.arange(0, 24, daten.raster_min / 60), minor=True)
     ax.tick_params(labelsize=7)
     ax.tick_params(axis="x", which="minor", length=1.5)
+    _kp_stunden(ax, kp, tag)
     ax.set_xlabel("Uhrzeit (UTC)", fontsize=8)
     ax.set_ylabel("Frequenz in MHz", fontsize=8)
     ax.set_title(f"Tages-Wasserfall {WOCHENTAGE[tag.weekday()]} {tag:%d.%m.%Y}, Station {daten.station} – "
@@ -552,7 +614,7 @@ def tages_wasserfall(daten: Berichtsdaten, tag: dt.date, standort: dict) -> byte
     return _png(fig)
 
 
-def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
+def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict, kp=None) -> bytes:
     """Wasserfall eines Tages je Band in voller Auflösung: je Band ein Teildiagramm mit eigener Frequenzachse,
     übereinander (höchstes Band oben) über der gemeinsamen Zeitachse 00–24 UTC; feste Skala in dB über Rural,
     gestrichelt Sonnenauf- und -untergang, Kleinbuchstaben = Eingriffe. Ohne Störbilder an einer zweiten Frequenzachse
@@ -598,6 +660,7 @@ def tages_baender(daten: Berichtsdaten, tag: dt.date, standort: dict) -> bytes:
     ax.set_xticks(np.arange(0, 24, daten.raster_min / 60), minor=True)
     ax.tick_params(axis="x", labelsize=7)
     ax.tick_params(axis="x", which="minor", length=1.5)
+    _kp_stunden(ax, kp, tag)
     ax.set_xlabel("Uhrzeit (UTC)", fontsize=8)
     fig.supylabel("Frequenz in MHz", fontsize=8)
     fig.suptitle(f"Bänder am {WOCHENTAGE[tag.weekday()]} {tag:%d.%m.%Y}, Station {daten.station} – "

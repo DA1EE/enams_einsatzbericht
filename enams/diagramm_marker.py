@@ -13,12 +13,13 @@ def zusammenfassen(spans: list[tuple[float, float]], min_abstand: float) -> list
     return out
 
 
-def ebenen(positionen: list[tuple[float, object]], min_abstand: float) -> list[tuple[float, int, object]]:
-    """Marker, die sich berühren würden, rücken eine Ebene nach oben. Rückgabe: (x, ebene, nutzlast)."""
-    gesetzt: list[tuple[float, int, object]] = []
-    for x, p in sorted(positionen, key=lambda t: t[0]):
-        e = 0
-        while any(abs(x - gx) < min_abstand and ge == e for gx, ge, _ in gesetzt):
-            e += 1
-        gesetzt.append((x, e, p))
-    return gesetzt
+def ebenen(positionen: list[tuple[float, object]], min_abstand: float, klammer=None) -> list[tuple[float, int, object]]:
+    """Marker, die sich berühren würden, rücken eine Ebene weiter. Rückgabe: (x, ebene, nutzlast). klammer: Nutzlast -> Bereich
+    der Klammer auf der x-Achse. Dann teilen sich auch überlappende Klammern keine Ebene, sonst verdeckte die eine die Pausen
+    der anderen; die zuerst genannten Marker bekommen die ersten Ebenen."""
+    gesetzt: list[tuple[float, int, object, tuple[float, float]]] = []
+    for x, p in positionen if klammer else sorted(positionen, key=lambda t: t[0]):
+        a, b = klammer(p) if klammer else (x, x)
+        belegt = {e for gx, e, _, (ga, gb) in gesetzt if abs(x - gx) < min_abstand or (a < gb and b > ga)}
+        gesetzt.append((x, next(e for e in range(len(gesetzt) + 1) if e not in belegt), p, (a, b)))
+    return [(x, e, p) for x, e, p, _ in gesetzt]

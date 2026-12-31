@@ -10,6 +10,14 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.59.0** (2026-12-31): Die Diagramme zeigen nur noch, was zu sehen ist, und Eingriffe vor Ort gelten erst als wirksam, wenn sich die Änderung umkehrt (raster 0.8.0, eingriffe 0.6.0, Verfahren `stoerbilder` 0.8.1, Grundlagen 0.3.0, Template-Version 0.40.0).
+
+- Anzeige (7b, 7f): Striche an den Frequenzen eines Störbilds stehen nur noch an Linien, die an diesem Tag mindestens 6 dB über ihrer Umgebung liegen, höchstens acht je Band. Beim Hauptkamm bei DR4W sind es am 14.12.2026 noch 21 statt 93. Klammern gibt es jetzt auch für Störbilder, die länger als einen Tag laufen. Stunden mit unruhigem Erdmagnetfeld sind in den Wasserfällen farbig hinterlegt, Merkmalsnummern führen zu ihrer Beschreibung in Anhang B.
+- Schwache Kämme (7i, raster): Ein Kamm, den die Suche nur zeitweise erkennt, zerfällt nicht mehr in viele Zeitbereiche, solange seine Linien zu sehen sind. In KW 47 bis 50 (Station 332) nennt der Bericht dadurch zusammen 252 statt 789 Zeitbereiche. Dauer und Priorität bleiben gleich.
+- Eigener Funkbetrieb (7b, 7k): Er sieht nicht mehr wie eine Pause des Störers aus. Die Klammer läuft gestrichelt weiter, und die Störbild-Tabelle nennt die nicht bewerteten Zeiten in Grau. Dauer und Priorität zählen sie wie bisher nicht mit.
+- Eingriffe (7j): Ein Umkehrtest über den ganzen Messbereich ersetzt den Pegelvergleich je Band. Vom 14. bis 27.12.2026 nennt der Bericht damit drei nachgewiesene Paare statt acht einzelner, großteils zweifelhafter Änderungen. Geräte mit verschiedenen Namen bilden ein Schaltpaar, wenn ihre Namen ein Wort teilen.
+- Konfiguration: Im Abschnitt `eingriffe` entfallen `window_min` und `min_measurements`; neu sind `max_measurements`, `min_blocks`, `min_ratio` und `min_days`, und `threshold_db` ist jetzt 2,5 statt 1. Im Protokoll heißt der Schlüssel `eingriffe_umkehrtest` statt `eingriffe_pegelvergleich`.
+
 **0.58.0** (2026-12-30): Der Abschnitt „Kennzahlen je Band“ des Berichts entfällt, weil die Mediane je Band schon in der Executive Summary stehen. Die Tabelle der Eingabedateien in Abschnitt 7 nennt dafür die Zahl der ausgewerteten Messungen je Datei, ebenso das Protokoll (`eingaben[].messungen`). Die Zahl je Band, getrennt nach Tag und Nacht, steht nur noch im Protokoll (`kennzahlen.baender`). Das Sprachmodell verweist für die Mediane auf „Median je Band“ statt auf Abschnitt 3.1. Die Ergebnisse sind unverändert (Template-Version 0.39.0).
 
 **0.57.0** (2026-12-30): Die Helfer wetterbezug und wochengang entfallen, mit ihnen die Kategorien WETTERBEZUG und WOCHENMUSTER und die gleichnamigen Abschnitte der Konfiguration. Ein Wochenmuster stand in keinem Bericht, ein Wetterbezug nur in drei Berichten vom Dezember 2026 vor der statistischen Absicherung (wetterbezug 0.1.1). Der Bericht nennt die beiden Prüfungen nicht mehr unter „ohne Befund“ und „nicht geprüft“. Die Wettertabelle und der Vergleich mit dem Sonnenschein (tagesgang) bleiben. Alle übrigen Merkmale sind unverändert. Ältere Protokolle bleiben lesbar; ihre Merkmale zum Wetterbezug zeigt die Prüfansicht mit `--all-kinds`.
@@ -152,6 +160,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Berichtsvorlage
 
+**0.40.0** (2026-12-31): Die Legende der Wochenvergleiche steht einmal am Anfang von Abschnitt 3 statt unter jedem Diagramm; Abschnitt 3 beginnt dafür direkt nach Abschnitt 2 und jedes Band auf einer eigenen Seite. Merkmalsnummern sind Links nach Anhang B. Die Störbild-Tabelle nennt in Grau die Zeiten mit eigenem Funkbetrieb. Die Legende erklärt, dass ein Störbild in einer Lücke seiner Klammer nicht erkannt wurde, und der Absatz zur Priorität, dass nur erkannte Messungen als Dauer zählen. In Abschnitt 6.2 stehen das Ergebnis des Umkehrtests und seine Regel statt der Änderungen und Nachweisgrenzen je Band. Die Hinweise zu den Tages-Wasserfällen in Anhang C erklären die farbig hinterlegten Uhrzeiten (Programm 0.59.0).
+
 **0.39.0** (2026-12-30): Abschnitt 3.1 „Kennzahlen je Band“ entfällt; die Bänder beginnen bei 3.1, die Störbilder folgen direkt nach dem letzten Band. Die Tabelle der Eingabedateien in Abschnitt 7 hat die Spalte „Messungen“; Dateinamen und Prüfsummen darin sind kleiner gesetzt, damit die Tabelle auf die Seite passt (Programm 0.58.0).
 
 **0.38.1** (2026-12-30): Glossar: Die Bericht-ID steht nicht mehr in jedem Dateinamen (Programm 0.56.0).
@@ -254,6 +264,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Störbild-Verfahren
 
+**0.8.1** (2026-12-31): Zeiten im neuen Feld `nicht_erkannt` eines Merkmals zählen nicht als aktiv (raster 0.8.0, Programm 0.59.0). Gruppen, Dauer, Erhöhung und Priorität bleiben dadurch gleich, obwohl ein schwacher Kamm jetzt durchgehende Zeitbereiche hat.
+
 **0.8.0** (2026-12-30): Schwelle für den Bericht (Feld `im_bericht`, Schritt 9; Programm 0.55.0). Die Großbuchstaben beginnen mit den Störbildern des Berichts, die übrigen schließen daran an. Die Felder `sammelzeile` und `verwandt` entfallen. Gruppen, Dauer, Erhöhung und Priorität unverändert.
 
 **0.7.3** (2026-12-27): Bekommt seine Parameter fertig gemischt; acht Grenzwerte sind einstellbar (Programm 0.53.0). Störbilder unverändert.
@@ -303,6 +315,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-05): Erste Version: Störer-Merkmale werden nach Gleichzeitigkeit und Wiederkehr zu Störbildern zusammengefasst (Programm 0.7.0).
 
 ## Grundlagen
+
+**0.3.0** (2026-12-31): Neues Modul `linienhoehe.py`: Höhe einer Linie über ihrer Umgebung, gemeinsam für die Pausen eines Kamms (raster) und die Striche in den Diagrammen. Schaltpaare verbinden auch verschieden benannte Geräte, die ein Wort ab vier Buchstaben teilen (`protokoll.py`, 7j). Neues festes Feld `nicht_erkannt` in `merkmale.py`: Zeiten, in denen ein Störer noch zu sehen war, aber nicht erkannt wurde (raster). Neuer Text für die Wirkung eines Eingriffs (Programm 0.59.0).
 
 **0.2.1** (2026-12-30): Die Texte der gestrichenen Helfer wetterbezug und wochengang entfallen (Programm 0.57.0). Merkmale der übrigen Helfer unverändert.
 
@@ -410,6 +424,12 @@ Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen He
 
 ### raster
 
+**0.8.0** (2026-12-31): Unterscheidet, ob ein Kamm in einer Lücke aus war oder nur nicht erkannt wurde, an der Höhe seiner Linien (Schritt 5a). Die Zahl der Rasterstörer ist in allen sieben geprüften Zeiträumen gleich.
+
+- Pausen: Ein zweites Gerät mit demselben Abstand, das währenddessen schwach weiterläuft, überbrückt sie nicht mehr. Die Pause des Hauptkamms bei DR4W am 27.12.2026 von 12:50 bis 14:30 UTC ist dadurch sichtbar. In sechs weiteren Wochen der Stationen 331 und 332 entfällt ein einziger Treffer.
+- Lücken: Sind die Linien noch da, bleibt der Zeitbereich eines schwachen Kamms durchgehend, z. B. in KW 47 bei 79,7 kHz einer statt 48. Die Zeiten dazwischen stehen im Feld `nicht_erkannt`, ihre Zahl in der Kennzahl `messungen_nicht_erkannt`.
+- Eigener Funkbetrieb unterbricht den Zeitbereich nicht mehr, er steht im Feld `nicht_ausgewertet`. Der Hauptkamm bei DR4W hat vom 14. bis 27.12.2026 drei statt zehn Zeitbereiche.
+
 **0.7.9** (2026-12-27): Die Beschreibung im Quelltext nennt die heutigen Parameternamen (Programm 0.54.2). Merkmale unverändert.
 
 **0.7.8** (2026-12-27): Ungenutzter Code entfallen: eine Funktion nur für Tests und das Merken der Treffer am Kontext, das seit 0.51.3 (ein Lauf je Bericht) keinen Zweck mehr hatte (Programm 0.54.1). Merkmale unverändert.
@@ -456,13 +476,15 @@ Mit der Suche über den ganzen Messbereich (Fenster, Zufallstest, Relevanz) erge
 
 ### eingriffe
 
+**0.6.0** (2026-12-31): Der Umkehrtest ersetzt den Pegelvergleich je Band: Eine Wirkung zählt erst, wenn sich der Pegel beim Schalten ändert und beim Gegenvorgang umkehrt, in mindestens 15 Blöcken zu 30 kHz und mindestens doppelt so vielen wie an jedem anderen Tag zur selben Uhrzeit. Ohne Eingriff gelingt das 2,4 % der Paare; beim Pegelvergleich war an 13 bis 21 % der Zeitpunkte ohne Eingriff mindestens ein Band auffällig. Je Paar entsteht ein Merkmal statt eines je Vorgang und Band. Wirkungen, die schmaler als 450 kHz sind, weist der Test nicht nach. Verfahren, Messwerte und verworfene Varianten stehen in 7j.
+
 **0.5.3** (2026-12-27): Bekommt seine Parameter fertig gemischt (Programm 0.53.0). Merkmale unverändert.
 
 **0.5.2** (2026-12-26): Texte aus `enams/texte.py`, steuernde Angaben in festen Feldern (Programm 0.51.2). Merkmale unverändert.
 
 **0.5.1** (2026-12-26): Meldet selbst, wenn die Daten für eine Prüfung nicht reichen (Programm 0.51.0). Merkmale unverändert.
 
-**0.5.0** (2026-12-26): Der Pegelvergleich läuft je Band über alle Tage statt je Tagesdatei, berücksichtigt die Unsicherheit der Uhrzeit und prüft jede Änderung gegen die Änderungen ohne Eingriff. Die Kategorie hat die eigene Art „eingriff“. Verfahren, Messwerte und verworfene Varianten stehen in 7j.
+**0.5.0** (2026-12-26): Der Pegelvergleich läuft je Band über alle Tage statt je Tagesdatei, berücksichtigt die Unsicherheit der Uhrzeit und prüft jede Änderung gegen die Änderungen ohne Eingriff. Die Kategorie hat die eigene Art „eingriff“. Verfahren, Messwerte und verworfene Varianten standen bis 0.5.3 in 7j.
 
 **0.4.0** (2026-12-24): Nennt Störer-Merkmale, die zeitgleich mit einem Schaltvorgang beginnen oder enden. Die Helfer nutzen Ergebnisse anderer Helfer, statt dieselbe Suche zu wiederholen. Einzelheiten in 7j.
 

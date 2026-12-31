@@ -16,6 +16,11 @@ merkmale:
   - Abstand d typisch 2–200 kHz, Versatz f0 nicht auf einem bekannten Kanalraster
   - häufig zeitlich begrenzt (Gerät an/aus) oder driftend mit der Temperatur
   - >-
+    Pause: Fallen die Linien eines länger aktiven Kamms in mindestens zwei Amateurfunkbändern zugleich für mindestens drei
+    Messungen unter die Hälfte ihrer üblichen Höhe, gilt er dort als aus. Einen schwachen Kamm erkennt das Verfahren oft nur in
+    einem Teil der Messungen; bleiben seine Linien dazwischen so hoch wie üblich, zählt er als durchgehend. Dasselbe gilt für
+    Zeiten mit eigenem Funkbetrieb, die nicht bewertet sind, wenn er davor und danach lief.
+  - >-
     100-Mbit-Ethernet: Linien auf ungeraden Vielfachen von 15,266 kHz (125 MHz / 2047 / 4), also Abstand 30,53 kHz;
     oft ist nur jede zweite davon sichtbar (61,07 kHz). Dauerhaft vorhanden, reicht über viele MHz.
   - >-
@@ -58,5 +63,5 @@ beispiele:
     notiz: >-
       WLAN-Adapter der Messstation stromlos: Ein schwacher Kamm mit eigener Taktabweichung (−64 ppm) verschwand
       und kehrte schlagartig zurück, der Hauptkamm blieb.
-version: 5
-geaendert: 2026-12-24
+version: 6
+geaendert: 2026-12-31

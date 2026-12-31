@@ -17,7 +17,7 @@
   Format enams-interventions/1 oder Gesamtexport enams-full/1, Schnittstellenspezifikation Anhang G); Kommandozeile: python -m enams.protokoll import <Datei> bzw. python -m enams.protokoll list.
 """
 from __future__ import annotations
-import argparse, csv, datetime as dt, json, sqlite3, sys
+import argparse, csv, datetime as dt, json, re, sqlite3, sys
 from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -203,15 +203,27 @@ def kennzeichnen(eingriffe: list[Eingriff]) -> None:
 SCHALTEN = ("eingeschaltet", "ausgeschaltet")
 
 
+def _namensteile(e: Eingriff) -> set[str]:
+    """Words of the device name with at least four letters; they can connect two different names."""
+    return {w for w in re.findall(r"[^\W\d_]+", geraet_schluessel(e)) if len(w) >= 4}
+
+
 def schaltpaare(eingriffe: list[Eingriff]) -> list[tuple[Eingriff, Eingriff]]:
-    """Zusammengehörige Schaltvorgänge je Gerät für die Verbindungslinie in den Diagrammen. Die Vorgänge eines Geräts
-    werden der Reihe nach zu Paaren verbunden: Beginnt das Gerät mit Einschalten, von Ein nach Aus, beginnt es mit
+    """Zusammengehörige Schaltvorgänge für Diagramme, Schaltfenster und Umkehrtest, nach Beginn sortiert. Die Vorgänge eines
+    Geräts werden der Reihe nach zu Paaren verbunden: Beginnt das Gerät mit Einschalten, von Ein nach Aus, beginnt es mit
     Ausschalten, von Aus nach Ein. Ein Vorgang mit unbekanntem Schaltzustand (sonstiges, umgesteckt, verlegt, oder ein
     Eintrag mit Ende, der schon als Bereich erscheint) gehört zu keinem Paar; danach beginnt die Paarbildung neu. Zwei
     gleiche Vorgänge hintereinander (ein, ein) bilden kein Paar; der zweite beginnt neu. Ein Paar zählt nur, wenn beide
-    Vorgänge am selben UTC-Tag liegen."""
+    Vorgänge am selben UTC-Tag liegen.
+
+    Danach verbindet sich jeder übrige Vorgang mit dem nächsten übrigen Gegenvorgang am selben UTC-Tag, dessen Gerätename ein
+    Wort ab vier Buchstaben mit seinem teilt, z. B. „ungeschirmtes Netzwerkkabel“ aus und „geschirmtes Netzwerkkabel“ ein. Das
+    gilt nicht für Funkbetrieb."""
+    def selber_tag(a: Eingriff, b: Eingriff) -> bool:
+        return a.beginn_utc.astimezone(dt.timezone.utc).date() == b.beginn_utc.astimezone(dt.timezone.utc).date()
+    eingriffe = sorted(eingriffe, key=lambda x: x.beginn_utc)
     paare, offen = [], {}
-    for e in sorted(eingriffe, key=lambda x: x.beginn_utc):
+    for e in eingriffe:
         g = geraet_schluessel(e)
         if e.art not in SCHALTEN or e.ende_utc is not None:
             offen.pop(g, None)
@@ -219,9 +231,18 @@ def schaltpaare(eingriffe: list[Eingriff]) -> list[tuple[Eingriff, Eingriff]]:
         a = offen.pop(g, None)
         if a is None or a.art == e.art:
             offen[g] = e
-        elif a.beginn_utc.astimezone(dt.timezone.utc).date() == e.beginn_utc.astimezone(dt.timezone.utc).date():
+        elif selber_tag(a, e):
             paare.append((a, e))
-    return paare
+    gepaart = {id(x) for paar in paare for x in paar}
+    uebrig = [e for e in eingriffe if e.art in SCHALTEN and e.ende_utc is None and not e.funkbetrieb and id(e) not in gepaart]
+    while uebrig:
+        a = uebrig.pop(0)
+        for b in uebrig:
+            if b.art != a.art and selber_tag(a, b) and geraet_schluessel(a) != geraet_schluessel(b) and _namensteile(a) & _namensteile(b):
+                uebrig.remove(b)
+                paare.append((a, b))
+                break
+    return sorted(paare, key=lambda x: x[0].beginn_utc)
 
 
 def schaltfenster(eingriffe: list[Eingriff]) -> list[dict]:

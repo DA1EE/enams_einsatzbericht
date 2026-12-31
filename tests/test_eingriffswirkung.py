@@ -1,6 +1,8 @@
-"""Effect of an intervention on the noise level (eingriffe 0.5.0): across midnight, with uncertain times, compared with the
-changes at times without an intervention. An effect is neither an interferer nor part of an interference pattern."""
+"""Reversal test of an intervention (eingriffe 0.6.0): its effect on the noise floor is proven if far more frequency blocks change with
+the switching and back with the counter-operation than at the same times on the other days. An effect is neither an interferer
+nor part of an interference pattern."""
 import copy, datetime as dt, html, json, re, statistics, zipfile
+from collections import Counter
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,167 +12,191 @@ from enams.modell import Spektren
 from enams.protokoll import Eingriff, erfasse, kennzeichnen, oeffne
 
 UTC = dt.timezone.utc
-MIN = dt.timedelta(minutes=1)
-ZEITEN = [dt.datetime(2026, 11, 23, tzinfo=UTC) + 10 * i * MIN for i in range(4 * 144)]
-
-
-def _t(tag, stunde=0, minute=0):
-    return dt.datetime(2026, 11, tag, stunde, minute, tzinfo=UTC)
+MIN, TAG = dt.timedelta(minutes=1), dt.timedelta(days=1)
+ZEITEN = [dt.datetime(2026, 11, 23, tzinfo=UTC) + 10 * i * MIN for i in range(5 * 144)]
+F_HZ = 1.515e6 + 30e3 * np.arange(100)                                   # blocks of the overview, 1.5 to 4.5 MHz with the 80-m band
+AUS, EIN = dt.datetime(2026, 11, 25, 12, tzinfo=UTC), dt.datetime(2026, 11, 25, 14, tzinfo=UTC)
+EINZELN, ZU_WENIGE = "kein Gegenvorgang am selben Tag", "zu wenige Messungen davor, dazwischen oder danach"
+KEIN_VERGLEICH = "weniger als 3 Vergleichstage"
 
 
 def _e(zeit, art="ausgeschaltet", geraet="Netzteil", **kw):
     return Eingriff(999, zeit, art, geraet, **kw)
 
 
-def _kontext(cfg, pegel, *liste, zeiten=ZEITEN):
-    """Level per band and measurement, one spectrum per day as from the day files. Interventions in chronological order."""
-    spektren = []
-    for band, werte in pegel.items():
-        for tag in sorted({z.date() for z in zeiten}):
-            ix = [i for i, z in enumerate(zeiten) if z.date() == tag]
-            spektren.append(Spektren(999, "RMS", np.array(cfg["bands_khz"][band]) * 1e3, [zeiten[i] for i in ix],
-                                     np.tile(np.asarray(werte, float)[ix], (2, 1)), 305.2, "test"))
+def _paar(aus=AUS, ein=EIN, geraet="Netzteil", **kw):
+    return [_e(aus, geraet=geraet, **kw), _e(ein, "eingeschaltet", geraet, **kw)]
+
+
+def _pegel(*aenderungen, zeiten=ZEITEN):
+    """Noise floor per block and measurement: 10 dB(µV/m), changed by (first block, number of blocks, dB, from, to)."""
+    werte = np.full((F_HZ.size, len(zeiten)), 10.0)
+    for erster, anzahl, db, von, bis in aenderungen:
+        werte[erster:erster + anzahl, [i for i, z in enumerate(zeiten) if von <= z < bis]] += db
+    return werte
+
+
+def _kontext(cfg, werte, *liste, zeiten=ZEITEN):
+    """One overview per day as from the day files; the report has the 80-m band."""
+    tage = sorted({z.date() for z in zeiten})
+    je_tag = [[i for i, z in enumerate(zeiten) if z.date() == tag] for tag in tage]
     kennzeichnen(liste)
-    return Kontext(cfg=cfg, tage=sorted({z.date() for z in zeiten}), raster_min=10, vorhanden=set(zeiten), spektren=spektren,
-                   eingriffe=list(liste))
+    return Kontext(cfg=cfg, tage=tage, raster_min=10, vorhanden=set(zeiten), eingriffe=list(liste),
+                   uebersicht=[Spektren(999, "RMS", F_HZ, [zeiten[i] for i in ix], werte[:, ix], 305.2, "test") for ix in je_tag],
+                   spektren=[Spektren(999, "RMS", np.array([3.5e6, 3.8e6]), [], np.zeros((2, 0)), 305.2, "test")])
 
 
-def _stufe(zeit, vorher, nachher):
-    return np.where([z < zeit for z in ZEITEN], float(vorher), float(nachher))
+# ---------- what is proven ----------
+
+def test_umkehr_ist_nachgewiesen(cfg):
+    """40 blocks fall by 5 dB with the switching and rise again, part of them in the 80-m band: one finding over both operations."""
+    f, = eingriffe.pruefe(_kontext(cfg, _pegel((40, 40, -5, AUS, EIN)), *_paar()))
+    assert f.spans == [(AUS, EIN)] and f.frequenzbereiche() == [(2.7, 3.9)]
+    assert f.bereiche == [{"von_mhz": 2.7, "bis_mhz": 3.9, "bloecke": 40, "differenz_db": [-5.0, 5.0]}]
+    assert f.kennzahlen == {"eingriff": "a₁", "gegenvorgang": "a₂", "bloecke": 40, "andere_tage_max": 0, "vergleichstage": 4,
+                            "baender": [{"band": "80 m", "differenz_db": [-5.0, 5.0]}]}
+    assert f.text == ("Eingriffe a₁ und a₂ (Netzteil ausgeschaltet und wieder eingeschaltet): Rauschpegel sinkt und steigt danach wieder, vor "
+                      "allem 2,70–3,90 MHz (−5,0 und +5,0 dB), 80 m (−5,0 und +5,0 dB); 40 Blöcke zu 30 kHz mit Umkehr, an 4 anderen Tagen zur "
+                      "selben Uhrzeit höchstens 0")
 
 
-# ---------- windows ----------
-
-@pytest.mark.parametrize("zeit", [(24, 23, 45), (24, 23, 55), (25, 0, 5)])
-def test_wirkung_um_mitternacht(cfg, zeit):
-    """Both windows reach across the boundary between two day files."""
-    aus = _t(*zeit)
-    f, = eingriffe.pruefe(_kontext(cfg, {"80 m": _stufe(aus, 20, 10)}, _e(aus)))
-    assert "Eingriff a (Netzteil ausgeschaltet, Schalten): Rauschpegel 80 m sinkt um 10,0 dB; ohne Eingriff ändert er sich an 0 von" in f.text
-    assert (f.kennzahlen["messungen_vorher"], f.kennzahlen["messungen_nachher"]) == (3, 3)
-    assert f.spans == [(aus - 30 * MIN, aus + 30 * MIN)] and f.kennzahlen["band"] == "80 m"
-
-
-def test_abstand_in_hoehe_der_unsicherheit(cfg):
-    """Noted 12:00, switched at 12:20. If the uncertainty is noted, the measurements in between belong to neither window."""
-    pegel = {"80 m": _stufe(_t(24, 12, 20), 10, 16)}
-    assert eingriffe.pruefe(_kontext(cfg, pegel, _e(_t(24, 12)))) == []
-    f, = eingriffe.pruefe(_kontext(cfg, pegel, _e(_t(24, 12), unsicherheit_min=30)))
-    assert f.kennzahlen["differenz_db"] == 6.0 and f.spans == [(_t(24, 11), _t(24, 13))]
+@pytest.mark.parametrize("aenderungen, bloecke, andere_tage, belegt", [
+    ([(20, 15, -2.5, AUS, EIN)], 15, [0] * 4, True), ([(20, 14, -9, AUS, EIN)], 14, [0] * 4, False),
+    ([(20, 40, -2.4, AUS, EIN)], 0, [0] * 4, False),                                                       # too small
+    ([(20, 40, -5, AUS, ZEITEN[-1])], 0, [0] * 4, False), ([(20, 40, 5, AUS, EIN)], 0, [0] * 4, False),    # no reversal, wrong direction
+    ([(20, 40, -5, AUS, EIN), (0, 20, -5, AUS - TAG, EIN - TAG)], 40, [0, 20, 0, 0], True),
+    ([(20, 40, -5, AUS, EIN), (0, 21, -5, AUS + TAG, EIN + TAG)], 40, [0, 0, 21, 0], False)])              # often without the device
+def test_wann_eine_umkehr_zaehlt(cfg, aenderungen, bloecke, andere_tage, belegt):
+    """At least 15 blocks with 2.5 dB each, and twice as many as at the same times on any other day."""
+    k = _kontext(cfg, _pegel(*aenderungen), *_paar())
+    r, = eingriffe.umkehrtest(k)
+    assert (r.bloecke, r.andere_tage, r.belegt, r.grund) == (bloecke, andere_tage, belegt, "")
+    assert len(eingriffe.pruefe(k)) == belegt and not k.nicht_geprueft                       # tested, whatever the result
 
 
-@pytest.mark.parametrize("minuten, differenzen", [(20, [8.0, -8.0]), (10, [])])
-def test_fenster_endet_am_gegenvorgang(cfg, minuten, differenzen):
-    """Switched on for 20 min: the window ends with the counter-operation of the device, not with that of another one. After
-    10 min there is only one measurement: no result, which is not the same as no change."""
-    ein, aus = _t(24, 12), _t(24, 12, minuten)
-    k = _kontext(cfg, {"80 m": _stufe(ein, 10, 18) - _stufe(aus, 0, 8)}, _e(ein, "eingeschaltet"), _e(ein + 5 * MIN, geraet="Lampe"),
-                 _e(aus, geraet=" netzteil"))
-    f = eingriffe.pruefe(k)
-    assert [x.kennzahlen["differenz_db"] for x in f if x.kennzahlen["eingriff"] != "b"] == differenzen
-    assert eingriffe.pegelvergleich(k).messbar == {"b", *(["a₁", "a₂"] if differenzen else [])}
+@pytest.mark.parametrize("hub, text", [(-5, "sinkt und steigt"), (5, "steigt und sinkt")])
+def test_eintrag_mit_ende_und_unbekannter_richtung(cfg, hub, text):
+    """An entry with an end is a pair of its own. Plugged in elsewhere: the level may fall or rise. A dot in the name stays a dot."""
+    f, = eingriffe.pruefe(_kontext(cfg, _pegel((0, 40, hub, AUS, EIN)), _e(AUS, "umgesteckt", "Fa. Meier 2.0", ende_utc=EIN)))
+    assert f.spans == [(AUS, EIN)] and f.kennzahlen["eingriff"] == f.kennzahlen["gegenvorgang"] == "a"
+    assert f.text.startswith(f"Eingriff a (Fa. Meier 2.0 umgesteckt): Rauschpegel {text} danach wieder, vor allem 1,50–2,70 MHz")
 
 
-def test_nicht_messbar_ist_nicht_geprueft(cfg):
-    """No finding is only a result if at least one intervention could be measured in at least one band."""
-    pegel = {"80 m": _stufe(_t(24), 10, 10)}
-    ausserhalb = _e(ZEITEN[-1] + 60 * MIN)
+def test_zwei_geraetenamen_ein_versuch(cfg):
+    """One cable removed, another one plugged in (DR4W, 2026-12-27): the text names both."""
+    f, = eingriffe.pruefe(_kontext(cfg, _pegel((20, 40, -5, AUS, EIN)), _e(AUS, geraet="ungeschirmtes Netzwerkkabel"),
+                                   _e(EIN, "eingeschaltet", "geschirmtes Netzwerkkabel")))
+    assert f.text.startswith("Eingriffe a und b (ungeschirmtes Netzwerkkabel ausgeschaltet, geschirmtes Netzwerkkabel eingeschaltet): ")
 
-    def grund(k):
+
+def test_frequenzbereiche_ueberbruecken_zwei_bloecke(cfg):
+    """Up to two blocks without reversal in between, e.g. with a strong transmitter, do not divide a frequency range, three do."""
+    werte = _pegel((20, 40, -5, AUS, EIN), (30, 2, 5, AUS, EIN), (50, 3, 5, AUS, EIN))
+    f, = eingriffe.pruefe(_kontext(cfg, werte, *_paar()))
+    assert [(x["von_mhz"], x["bis_mhz"], x["bloecke"]) for x in f.bereiche] == [(2.1, 3.0, 28), (3.09, 3.3, 7)]
+
+
+# ---------- which measurements count ----------
+
+def test_zeitunsicherheit_bleibt_frei(cfg):
+    """Noted 12:00, switched at 12:20. If the uncertainty is noted, the measurements in between count on neither side."""
+    werte = _pegel((20, 40, -5, AUS + 20 * MIN, EIN))
+    ergebnis = [eingriffe.umkehrtest(_kontext(cfg, werte, _e(AUS, unsicherheit_min=u), _e(EIN, "eingeschaltet")))[0] for u in (None, 30)]
+    assert [(r.bloecke, r.belegt) for r in ergebnis] == [(0, False), (40, True)]
+
+
+def test_vergleichstage(cfg):
+    """A day with another intervention at the same time is no comparison, and three comparisons are necessary."""
+    werte, lampe = _pegel((20, 40, -5, AUS, EIN)), [_e(AUS - TAG, geraet="Lampe"), _e(EIN + TAG + 20 * MIN, geraet="Lampe")]
+    for weitere, tage, grund in ((lampe[:0], 4, ""), (lampe[:1], 3, ""), (lampe, 0, KEIN_VERGLEICH)):
+        r = {x.a.geraet: x for x in eingriffe.umkehrtest(_kontext(cfg, werte, *_paar(), *weitere))}["Netzteil"]
+        assert (len(r.andere_tage), r.grund, r.belegt) == (tage, grund, not grund)
+
+
+def test_gesperrte_messungen_fehlen(cfg):
+    """Own radio operation is masked in the data. On another day that day drops out, on the day itself there is no result."""
+    for tag, tage, grund in ((-TAG, 3, ""), (0 * TAG, 0, ZU_WENIGE)):
+        werte = _pegel((20, 40, -5, AUS, EIN))
+        werte[:, [i for i, z in enumerate(ZEITEN) if AUS + tag - 30 * MIN <= z < AUS + tag]] = np.nan
+        r, = eingriffe.umkehrtest(_kontext(cfg, werte, *_paar()))
+        assert (len(r.andere_tage), r.grund, r.belegt) == (tage, grund, not grund)
+
+
+def test_nicht_geprueft(cfg):
+    """No finding is only a result if at least one pair could be tested; otherwise the report names every reason once."""
+    def grund(*liste, zeiten=ZEITEN):
+        k = _kontext(cfg, _pegel(zeiten=zeiten), *liste, zeiten=zeiten)
         assert eingriffe.pruefe(k) == []
         return k.nicht_geprueft.get("EINGRIFF_WIRKUNG")
-    zu_wenige = "zu wenige Messungen vor und nach den Eingriffen"
-    assert grund(_kontext(cfg, pegel, ausserhalb)) == zu_wenige
-    assert grund(_kontext(cfg, pegel, _e(_t(24, 12)), ausserhalb)) is None
-    kurz = slice(6)                                                                 # one hour: nothing left to compare with
-    assert grund(_kontext(cfg, {"80 m": np.zeros(6)}, _e(ZEITEN[3]), zeiten=ZEITEN[kurz])) == zu_wenige
-    ohne = "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
-    assert grund(_kontext(cfg, pegel)) == grund(_kontext(cfg, pegel, _e(_t(24, 12), funkbetrieb=True))) == ohne
-
-
-# ---------- chance ----------
-
-def test_was_ohne_eingriff_oft_vorkommt_zaehlt_nicht(cfg):
-    """The same step of 5 dB in both bands, but the level of 40 m changes that much every three hours anyway."""
-    aus, takt = _t(25, 13, 30), np.array([5.0 * (z.hour % 6 < 3) for z in ZEITEN])
-    k = _kontext(cfg, {"80 m": _stufe(aus, 5, 0), "40 m": _stufe(aus, 5, 0) + takt}, _e(aus))
-    assert [f.kennzahlen["band"] for f in eingriffe.pruefe(k)] == ["80 m"]
-    r = eingriffe.pegelvergleich(k)
-    assert [(v.reihe.name, v.nachher_db - v.vorher_db, v.auffaellig) for v in r.vergleiche] == [("80 m", -5, True), ("40 m", -5, False)]
-    assert r.nachweisgrenze_db == {"80 m": 1.0, "40 m": 5.1}                         # exactly 5 dB does not stand out
-    anteil = r.vergleiche[1].so_stark / r.vergleiche[1].zeitpunkte                    # the finding depends on exactly this share
-    assert [len(eingriffe.pruefe(k, max_chance_single=anteil + x)) for x in (1e-6, -1e-6)] == [2, 1]
-
-
-@pytest.mark.parametrize("hub, anzahl", [(0.8, 0), (1.2, 1)])
-def test_mindestaenderung(cfg, hub, anzahl):
-    """In a band without any other change every tenth of a dB would stand out."""
-    assert len(eingriffe.pruefe(_kontext(cfg, {"10 m": _stufe(_t(24, 12), hub, 0)}, _e(_t(24, 12))))) == anzahl
+    kurz = [_e(EIN + 2 * MIN, geraet="Lampe"), _e(EIN + 9 * MIN, "eingeschaltet", "Lampe")]             # no measurement in between
+    assert grund(_e(AUS), _e(EIN, geraet="Drucker")) == EINZELN and grund(_e(AUS), *kurz) == f"{EINZELN}; {ZU_WENIGE}"
+    assert grund(*_paar(), zeiten=ZEITEN[:3 * 144]) == KEIN_VERGLEICH
+    assert grund(_e(AUS), *kurz, *_paar(geraet="Drucker")) is None
+    assert grund() == grund(*_paar(funkbetrieb=True)) == "keine Eingriffe außer eigenem Funkbetrieb protokolliert"
 
 
 def test_nachgerechnet(cfg):
-    """Every comparison, the limits and the share of chance, recalculated from the definition with plain loops: uncertain
-    times, two devices, an entry with an end, a short radio operation, blocked and missing measurements."""
-    zeiten = [z for z in ZEITEN[:2 * 144] if not _t(23, 15) <= z < _t(23, 17)]
+    """Every result, recalculated from the definition with plain loops: uncertain times, short and long pairs, an entry with an end, a
+    gap, blocked measurements, pairs at the edge of the data, a device that is switched every morning. Only one has an effect."""
+    zeiten = [z for z in ZEITEN if not AUS - 21 * 60 * MIN <= z < AUS - 19 * 60 * MIN]                  # 24.11. 15:00 to 17:00
     zufall = np.random.default_rng(5)
-    pegel = {b: 10 + zufall.normal(0, s, len(zeiten)) for b, s in (("80 m", 1.0), ("20 m", 0.4))}
-    for werte in pegel.values():
-        werte[[i for i, z in enumerate(zeiten) if _t(24, 9) <= z < _t(24, 10) or z == _t(24, 6)]] = np.nan
-        werte[[i for i, z in enumerate(zeiten) if z >= _t(23, 23, 50)]] += 2.5
-    liste = [_e(_t(23, 11, 7), unsicherheit_min=5), _e(_t(23, 11, 41), "eingeschaltet", unsicherheit_min=10),
-             _e(_t(23, 14, 30), geraet="Lampe", unsicherheit_min=45), _e(_t(23, 23, 50), "eingeschaltet", ende_utc=_t(24, 3, 20)),
-             _e(_t(24, 6), "eingeschaltet", "Sender", funkbetrieb=True)]
-    k = _kontext(cfg, pegel, *liste, zeiten=zeiten)
-    vorgaenge = [(e, t, (e.unsicherheit_min or 0) * MIN) for e in liste if not e.funkbetrieb for t in (e.beginn_utc, e.ende_utc) if t]
+    werte = 10 + np.repeat(zufall.normal(0, 2, (10, len(zeiten))), 10, axis=0) + zufall.normal(0, 0.5, (100, len(zeiten)))
+    werte[:, [i for i, z in enumerate(zeiten) if AUS + TAG <= z < AUS + TAG + 60 * MIN]] = np.nan
+    werte += _pegel((30, 30, -8, AUS - 3 * 60 * MIN, EIN + 3 * 60 * MIN), zeiten=zeiten) - 10
+    liste = [_e(ZEITEN[1]), _e(ZEITEN[9], "eingeschaltet"), *_paar(AUS + 7 * MIN, AUS + 28 * MIN, unsicherheit_min=3),
+             *_paar(EIN - TAG, EIN - TAG + 60 * MIN, "Lampe", unsicherheit_min=10), *_paar(EIN, EIN + 45 * MIN, "Drucker"),
+             _e(EIN + 6 * 60 * MIN, "umgesteckt", "Router", ende_utc=EIN + 9 * 60 * MIN), *_paar(ZEITEN[-9], ZEITEN[-2], "Radio"),
+             *_paar(AUS - 3 * 60 * MIN, EIN + 3 * 60 * MIN, "Monitor", unsicherheit_min=20), *_paar(AUS, EIN, "Sender", funkbetrieb=True),
+             *(e for x in range(3) for e in _paar(ZEITEN[36] + x * (TAG + 10 * MIN), ZEITEN[42] + x * (TAG + 10 * MIN), "Kaffeemaschine"))]
+    k = _kontext(cfg, werte, *liste, zeiten=zeiten)
+    da = [(z, werte[:, i].tolist()) for i, z in enumerate(zeiten) if werte[0, i] == werte[0, i]]
+    paare = [(a, b) for a, b in zip(liste, liste[1:]) if a.geraet == b.geraet and a.art != b.art and a.beginn_utc.date() == b.beginn_utc.date()]
+    paare = [(a, a.beginn_utc, b, b.beginn_utc) for a, b in paare] + [(e, e.beginn_utc, e, e.ende_utc) for e in liste if e.ende_utc]
+    alle = [(e, t) for e in liste if not e.funkbetrieb for t in (e.beginn_utc, e.ende_utc) if t]
 
-    def differenz(reihe, bereiche):
-        werte = [[p for z, p in reihe if a <= z < b] for a, b in bereiche]
-        return statistics.median(werte[1]) - statistics.median(werte[0]) if min(map(len, werte)) >= 2 else None
+    def u(e):
+        return (e.unsicherheit_min or 0) * MIN
 
-    def ohne_eingriff(reihe, bereiche, t):
-        """Time -> change with the same windows, moved by whole measuring intervals, wherever no operation can lie between
-        their beginning and end."""
-        out = {}
-        for q in (z + (t - reihe[0][0]) % (10 * MIN) for z, _ in reihe):
-            (a, b), (c, d) = ((x + (q - t), y + (q - t)) for x, y in bereiche)
-            if all(x + ux <= a or x - ux >= d for _, x, ux in vorgaenge):
-                out[q] = differenz(reihe, [(a, b), (c, d)])
-        return {q: abs(x) for q, x in out.items() if x is not None}
+    def aenderung(e, t, n):
+        """Change of every block at an operation, None without enough measurements close to it."""
+        davor, danach = [x for x in da if x[0] < t - u(e)][-n:], [x for x in da if x[0] >= t + u(e)][:n]
+        if min(len(davor), len(danach)) < n or davor[0][0] < t - u(e) - n * 10 * MIN or danach[-1][0] > t + u(e) + n * 10 * MIN:
+            return None
+        return [statistics.median(w[i] for _, w in danach) - statistics.median(w[i] for _, w in davor) for i in range(F_HZ.size)]
 
-    erwartet, grenzen, geprueft, auffaellig = [], {}, set(), set()
-    for band, werte in pegel.items():
-        reihe = [(z, p) for z, p in zip(zeiten, werte.tolist()) if p == p]
-        for e, t, u in vorgaenge:
-            andere = [(x, ux) for f, x, ux in vorgaenge if f.geraet == e.geraet]
-            von = max([t - u - 30 * MIN] + [x + ux for x, ux in andere if x < t])
-            bis = min([t + u + 30 * MIN] + [x - ux for x, ux in andere if x > t])
-            d, vergleich = (x(reihe, [(von, t - u), (t + u, bis)], *y) for x, y in ((differenz, ()), (ohne_eingriff, (t,))))
-            if d is not None:
-                so_stark = sum(x >= abs(d) for x in vergleich.values())
-                erwartet.append((band, t, round(d, 9), so_stark, len(vergleich), abs(d) >= 1 and so_stark / len(vergleich) <= 0.025))
-        genau = ohne_eingriff(reihe, [(ZEITEN[0] - 30 * MIN, ZEITEN[0]), (ZEITEN[0], ZEITEN[0] + 30 * MIN)], ZEITEN[0])
-        selten = {q: abs(x) >= 1 and sum(y >= x for y in genau.values()) / len(genau) <= 0.025 for q, x in genau.items()}
-        grenzen[band] = next(x / 10 for x in range(10, 999) if sum(10 * y >= x for y in genau.values()) / len(genau) <= 0.025)
-        geprueft |= genau.keys()
-        auffaellig |= {q for q, ja in selten.items() if ja}
+    def anzahl(a, d1, d2):
+        richtungen = {"ausgeschaltet": [-1], "eingeschaltet": [1]}.get(a.art, [-1, 1])
+        return max(sum(r * x >= 2.5 and r * y <= -2.5 for x, y in zip(d1, d2)) for r in richtungen)
 
-    r = eingriffe.pegelvergleich(k)
-    assert [(v.reihe.name, v.vorgang.zeit, round(v.nachher_db - v.vorher_db, 9), v.so_stark, v.zeitpunkte, v.auffaellig)
-            for v in r.vergleiche] == erwartet
-    assert len(erwartet) == 2 * 4 and 1 <= sum(x[-1] for x in erwartet) < 8        # both kinds, one operation without result
-    assert r.nachweisgrenze_db == grenzen and grenzen["80 m"] > grenzen["20 m"] == 1.0
-    assert r.zufall == pytest.approx(len(auffaellig) / len(geprueft)) and r.zufall > 0
+    erwartet = []
+    for a, ta, b, tb in sorted((x for x in paare if not x[0].funkbetrieb), key=lambda x: x[1]):
+        n = min(3, (sum(ta + u(a) <= z < tb - u(b) for z, _ in da) + 1) // 2)
+        d = [aenderung(a, ta, n), aenderung(b, tb, n)] if n else [None]
+        if None in d:
+            erwartet.append((a.buchstabe, ZU_WENIGE, 0, [], False))
+            continue
+        andere = []
+        for x in range(-5, 6):
+            frei = all(abs(t + x * TAG - s) > n * 10 * MIN + u(e) + u(f) for e, t in ((a, ta), (b, tb)) for f, s in alle)
+            v = [aenderung(a, ta + x * TAG, n), aenderung(b, tb + x * TAG, n)]
+            if x and frei and None not in v:
+                andere.append(anzahl(a, *v))
+        bloecke = anzahl(a, *d)
+        erwartet.append((a.buchstabe, KEIN_VERGLEICH, 0, [], False) if len(andere) < 3 else
+                        (a.buchstabe, "", bloecke, andere, bloecke >= max(15, 2 * max(andere))))
+    assert [(r.a.buchstabe, r.grund, r.bloecke, r.andere_tage, r.belegt) for r in eingriffe.umkehrtest(k)] == erwartet
+    assert Counter(x[1] for x in erwartet) == {"": 4, ZU_WENIGE: 3, KEIN_VERGLEICH: 3} and [x[0] for x in erwartet if x[4]] == ["f₁"]
 
 
 # ---------- report ----------
 
 def _tagesdateien(ordner, tage, pegel):
-    """Day files in the format of the device: window of DCF77 and the 80 m band at the given level per measurement time."""
+    """Day files in the format of the device: window of DCF77 and 3.5 to 4.1 MHz (19 blocks) at the given level per measurement time."""
     zufall = np.random.default_rng(1)
-    f = np.concatenate([lo + 305.173 * np.arange(n) for lo, n in ((70066.0, 49), (3.499e6, 990))])
+    f = np.concatenate([lo + 305.173 * np.arange(n) for lo, n in ((70066.0, 49), (3.499e6, 1960))])
     for tag in tage:
         zeiten = [z for z in ZEITEN if z.date() == tag]
-        werte = zufall.normal(10, 1.5, (f.size, len(zeiten)))
+        werte = zufall.normal(10, 0.5, (f.size, len(zeiten)))
         werte[49:] += [pegel(z) for z in zeiten]
         werte[np.argmin(np.abs(f - 77.5e3))] = 60.0                       # DCF77
         tabelle = pd.DataFrame(werte, index=f, columns=[f"{z:%H:%M}" for z in zeiten])
@@ -195,10 +221,10 @@ def test_bericht_nennt_wirkung_als_hinweis_und_nicht_als_stoerer(tmp_path, monke
         e = {"text": "Aussage.", "merkmale": [], "stoerbilder": [], "abschnitte": ["Median je Band"]}
         return {"antwort": {"kernaussagen": [e] * 3, "interpretation": [e] * 2}, "modell": "test"}
     monkeypatch.setattr(ki, "anfrage", anfrage)
-    tage = [z.date() for z in ZEITEN[:2 * 144:144]]
-    _tagesdateien(tmp_path, tage, lambda z: 4 * (z < _t(23, 23, 50)))
+    tage = [z.date() for z in ZEITEN[:4 * 144:144]]
+    _tagesdateien(tmp_path, tage, lambda z: -4 * (AUS <= z < EIN))
     conn = oeffne(tmp_path / "protokoll.sqlite")
-    for e in (_e(_t(23, 12), geraet="Lampe"), _e(_t(23, 18), "eingeschaltet", "Drucker"), _e(_t(23, 18, 10), geraet="Drucker"), _e(_t(23, 23, 50))):
+    for e in (_e(AUS - 30 * 60 * MIN, geraet="Lampe"), *_paar(AUS - 18 * 60 * MIN, AUS - 17 * 60 * MIN, "Drucker"), *_paar(notiz="Versuch")):
         erfasse(conn, e)
     conn.close()
     e = erzeuge(Auftrag(tageszips=tmp_path, von=tage[0], bis=tage[-1], ausgabe=tmp_path / "aus", cfg=c, baender=["80 m"],
@@ -206,30 +232,39 @@ def test_bericht_nennt_wirkung_als_hinweis_und_nicht_als_stoerer(tmp_path, monke
     protokoll = json.loads(e.dateien["protokoll"].read_text(encoding="utf-8"))
     wirkung, = [m for m in protokoll["merkmale"] if m["kategorie"] == "EINGRIFF_WIRKUNG"]
     nr = wirkung["nr"]
-    assert wirkung["kennzahlen"]["eingriff"] == "c" and wirkung["kennzahlen"]["differenz_db"] == -4.0
+    assert wirkung["kennzahlen"]["baender"] == [{"band": "80 m", "differenz_db": [-4.0, 4.0]}]
+    assert protokoll["eingriffe_umkehrtest"] == [
+        {"eingriff": "a", "gegenvorgang": "a", "belegt": False, "grund": EINZELN},
+        {"eingriff": "b₁", "gegenvorgang": "b₂", "belegt": False, "bloecke": 0, "andere_tage": [0, 0, 0]},
+        {"eingriff": "c₁", "gegenvorgang": "c₂", "belegt": True, "bloecke": 19, "andere_tage": [0, 0, 0]}]
 
-    # table 6.2, its limits, and the note on chance
+    # table 6.2, how to read it, and how often it is wrong
     bericht = re.sub(r' data-erklaerung="[^"]*"', "", e.dateien["html"].read_text(encoding="utf-8"))
     abschnitt = bericht.split('id="eingriffe"')[1].split('id="abschnitt-7"')[0]
     zeilen = [[_text(z) for z in re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)] for r in re.findall(r"<tr>.*?</tr>", abschnitt, re.S)]
     zellen = {z[0]: z[-1] for z in zeilen if len(z) == 6}
-    assert zellen["c"].startswith(f"80 m −4,0 dB ({nr})")
-    assert zellen["a"] == "Rauschpegel: keine auffällige" and {zellen["b₁"], zellen["b₂"]} == {"Rauschpegel: nicht messbar"}
-    assert ["Auffällig ab (dB)", "1,0"] in zeilen and "ab 1,0 dB, die ohne Eingriff an höchstens 2,5 % der Zeitpunkte" in _text(abschnitt)
-    assert "nur ein Hinweis auf das Gerät" in _text(abschnitt)
-    assert protokoll["eingriffe_pegelvergleich"]["nachweisgrenze_db"] == {"80 m": 1.0}
+    assert zellen["c₁"].startswith(f"Rauschpegel sinkt, Umkehr mit c₂ ( {nr} ): 3,51–4,08 MHz −4,0 dB 80 m −4,0 dB")
+    assert zellen["c₂"].startswith(f"Rauschpegel steigt, Umkehr mit c₁ ( {nr} ): 3,51–4,08 MHz +4,0 dB 80 m +4,0 dB")
+    assert zellen["a"] == f"Rauschpegel: nicht prüfbar ({EINZELN})"
+    assert zellen["b₁"] == zellen["b₂"] == "Rauschpegel: keine Umkehr nachweisbar"
+    assert "Die Wirkung gilt als nachgewiesen ab 15 Blöcken" in _text(abschnitt) and "2 bis 3 von 100 Paaren zufällig" in _text(abschnitt)
 
     # own switching is no interferer: not counted, in no pattern, not among the findings of the plausibility check
     assert wirkung["stoerbild"] is None and all(nr not in s["merkmale"] for s in protokoll["stoerbilder"]["liste"])
     kz = protokoll["kennzahlen"]
     assert kz["stoerer"] + kz["doppelmeldungen"] == sum(len(s["merkmale"]) for s in protokoll["stoerbilder"]["liste"])
     pruefung = _text(bericht.split('id="merkmale"')[1].split('id="verworfen"')[0])
-    assert "Rauschpegel 80 m sinkt" not in pruefung and "in Abschnitt 6.2 die Wirkung von Eingriffen" in pruefung
+    assert "Rauschpegel sinkt und steigt" not in pruefung and "in Abschnitt 6.2 die Wirkung von Eingriffen" in pruefung
     anhang = e.dateien["anhang_html"].read_text(encoding="utf-8")
-    assert "Rauschpegel 80 m sinkt um 4,0 dB; ohne Eingriff" in _text(anhang.split(f'<tr id="merkmal-{nr}">')[1].split("</tr>")[0])
+    assert "Rauschpegel sinkt und steigt danach wieder" in _text(anhang.split(f'<tr id="merkmal-{nr}">')[1].split("</tr>")[0])
 
-    # language model: effect, "not measurable" and the rule how to read both
+    # language model: result of each test, the effect only where it is proven, and the rule how to read both
     (system, eingabe), = anfragen
-    je_eingriff = {x["buchstabe"]: (x["messbar"], x["wirkung"]) for x in eingabe["eingriffe"]}
-    assert je_eingriff == {"a": (True, []), "b₁": (False, []), "b₂": (False, []), "c": (True, [{"band": "80 m", "differenz_db": -4.0, "merkmal": nr}])}
-    assert "- wirkung (bei einem Eingriff)" in system and {k["kategorie"]: k["art"] for k in eingabe["kategorien"]}["EINGRIFF_WIRKUNG"] == "eingriff"
+    je_eingriff = {x["buchstabe"]: {k: x[k] for k in ("umkehrtest", "gegenvorgang", "merkmal", "wirkung") if k in x} for x in eingabe["eingriffe"]}
+    keine = {"umkehrtest": "keine Umkehr nachweisbar"}
+    assert je_eingriff == {"a": {"umkehrtest": f"nicht prüfbar ({EINZELN})"}, "b₁": keine, "b₂": keine, **{
+        x: {"umkehrtest": "nachgewiesen", "gegenvorgang": y, "merkmal": nr,
+            "wirkung": [{"bereich": wo, "differenz_db": db} for wo in ("3,51–4,08 MHz", "80 m")]}
+        for x, y, db in (("c₁", "c₂", -4.0), ("c₂", "c₁", 4.0))}}
+    assert "- umkehrtest (bei einem Eingriff)" in system
+    assert {k["kategorie"]: k["art"] for k in eingabe["kategorien"]}["EINGRIFF_WIRKUNG"] == "eingriff"

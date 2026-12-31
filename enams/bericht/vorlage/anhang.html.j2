@@ -1,7 +1,7 @@
 {#- Anhang-Dokument zur Vorlage „Einsatzbericht ENAMS“ (Architektur 7d/7g): die Anhänge A–E als eigenes Dokument.
     Abschnittsnummern (z. B. 6.2, 3.3) beziehen sich auf den Bericht; Verweise dorthin beginnen mit bericht_href
     (Datei des Berichts im selben Format). Jeder Textblock trägt data-herkunft wie im Bericht. -#}
-{% from "makros.html.j2" import sb_marke, kategorie, css_text %}
+{% from "makros.html.j2" import sb_marke, kategorie, css_text, kp_stunden %}
 {% set ref_bw = dcf_cfg.reference_bandwidth %}
 <!DOCTYPE html>
 <html lang="de">
@@ -70,12 +70,13 @@
   <p class="klein grau" data-herkunft="system">Die Merkmale, auf denen der Bericht beruht, nummeriert nach erstem Auftreten. Dieselben Nummern
     stehen in den Diagrammen; Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Abschnitt 3.{{ bilder.baender | length + 1 }}).
     {% if merkmale_nur_im_protokoll %}{{ merkmale_nur_im_protokoll }} {{ "weiteres Merkmal steht" if merkmale_nur_im_protokoll == 1 else "weitere Merkmale stehen" }} nur im
-    Protokoll, deshalb fehlen Nummern: Störer, die für den Bericht zu schwach oder zu selten sind, und Nutzsignale.{% endif %}</p>
+    Protokoll, deshalb fehlen Nummern: Störer, die für den Bericht zu schwach oder zu selten sind, und Nutzsignale.{% endif %}
+    {% if funkbetrieb %} Zeiten mit eigenem Funkbetrieb (6.2) sind auch innerhalb eines Zeitbereichs nicht bewertet.{% endif %}</p>
   {% if merkmale %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Störbild</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
     {% for f in merkmale %}<tr id="merkmal-{{ f.nr }}"><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
-      <td>{% if f.stoerbild %}{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}{% endif %}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
+      <td>{% if f.stoerbild %}{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}{% endif %}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text | merkmal_links }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
   {% else %}
   <p data-herkunft="system">Die automatischen Prüfungen haben keine Merkmale für den Bericht ergeben.</p>
@@ -86,8 +87,8 @@
   {% if stoerer %}
   <table data-herkunft="messung">
     <tr><th>Störbild</th><th class="zahl">Merkmal</th><th>Kategorie</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th></tr>
-    {% for f in stoerer %}<tr><td>{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}</td><td class="zahl">{{ f.nr }}</td>
-      <td>{{ kategorie(f.kategorie_titel, f.kategorie_farbe) }}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text }}</td></tr>{% endfor %}
+    {% for f in stoerer %}<tr><td>{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}</td><td class="zahl">{{ [f.nr] | merkmal_links }}</td>
+      <td>{{ kategorie(f.kategorie_titel, f.kategorie_farbe) }}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text | merkmal_links }}</td></tr>{% endfor %}
   </table>
   {% else %}
   <p data-herkunft="messung">Keine Störer-Merkmale im Bericht.</p>
@@ -102,6 +103,7 @@
     Grau = keine Daten{% if zeitraum.grenze %} oder außerhalb des Einsatzes{% endif %}; gestrichelt = Sonnenauf- und -untergang ({{ standort.name }}{% if standort_ist_default %}, Ersatzstandort{% endif %});
     rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
     Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (6.2).
+    {% if kp %}Hinterlegte Uhrzeiten: {{ kp_stunden() }}.{% endif %}
     Störbilder sind hier nicht eingetragen, damit der Tagesverlauf die volle Breite behält; ihre Frequenzen zeigen die
     Wochenvergleiche der Bänder in Abschnitt 3 des Berichts.</p>
   {% for t in bilder.tage %}

@@ -20,9 +20,9 @@ class Kontext(Messzeitraum):
     meta: list = field(default_factory=list)             # je Messung aus der Datenbank (Versatz M_Start)
     standort: dict | None = None
     standort_ist_default: bool = False
-    spektren: list = field(default_factory=list)         # Spektren je Frequenzbereich (z. B. je Band) für Raster und Eingriffe
+    spektren: list = field(default_factory=list)         # Spektren je Frequenzbereich (z. B. je Band)
     lf: list = field(default_factory=list)               # Spektren je Tag im LF-Bereich 66–200 kHz (Helfer linien)
-    uebersicht: list = field(default_factory=list)       # je Tag gesamter Messbereich, verdichtet (Helfer breitband, kanten)
+    uebersicht: list = field(default_factory=list)       # je Tag gesamter Messbereich, verdichtet (breitband, kanten, eingriffe)
     traeger: list = field(default_factory=list)          # je Tag Kandidaten für Dauerträger (tagesauszug.tageslinien)
     nachbarn: list = field(default_factory=list)         # je Tag Rauschen neben jedem Bereich (tagesauszug.nachbarpegel)
     wetter: object | None = None                         # Wetterdaten am Einsatzort (quellen.wetter.Wetter) oder None

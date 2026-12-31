@@ -49,6 +49,7 @@ def aufbau(ordner, cfg, tmp_path, monkeypatch):
     from enams.quellen import geraetebuch as gb
     c = ohne_kanalraster(cfg, tmp_path)
     c["cache"]["directory"], c["report"]["bands"] = str(tmp_path / "cache"), ["80 m", "40 m"]
+    c["eingriffe"]["min_days"] = 1                                           # only the day before to compare with
     monkeypatch.setattr(zeile, "lade", lambda *_: c)
     for modul in (gb, daten):
         monkeypatch.setattr(modul, "lese_geraetebuch", lambda pfad: {"station": {"id": 999}, "einsaetze": [A, B]})

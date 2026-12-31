@@ -51,6 +51,20 @@ Verfahren je Messzeitpunkt und Suchfenster:
    Ab 0.7.0 dürfen die Frequenzbereiche bis max_gap_khz auseinanderliegen (sonst zerfällt ein Kamm mit einzelnen
    Lücken in mehrere Merkmale), und max_divisor ist 15 statt 10 (z. B. 5,088 kHz = 61,05/12).
    Treffer mehrerer Suchfenster zur selben Messung werden zusammengefasst (Linien und Plätze aus allen Fenstern).
+   Eigener Funkbetrieb (ab 0.8.0): Läuft der Kamm davor und danach, gilt er als durchgehend. Die nicht ausgewerteten
+   Messungen stehen im Feld nicht_ausgewertet; bis 0.7.9 sah jede Sperrzeit wie eine Pause des Störers aus.
+5a. Pausen (ab 0.8.0): Ob der Störer in einer Lücke aus war oder die Suche ihn nur nicht erkannt hat, zeigt die Höhe seiner
+   bekannten Linien (enams.linienhoehe): je Amateurfunkband mit mindestens drei sichtbaren Linien der Median, über drei
+   Messungen geglättet, im Verhältnis zum üblichen Wert (Median über die Treffer).
+   Noch da: In jedem dieser Bänder mindestens die Hälfte. Zwei Zeitbereiche, zwischen denen das für alle bis auf höchstens
+   zwei Messungen gilt, werden einer. Schwache Kämme erkennt die Suche oft nur in 10 bis 60 % der Messungen; bis 0.7.9
+   ergab das bis zu 48 Zeitbereiche je Woche für einen Kamm, der durchgehend lief. Die Zeiten dazwischen stehen im Feld
+   nicht_erkannt; für Dauer, Erhöhung und Störbilder zählen sie nicht (stoerbilder).
+   Pause: In mindestens zwei Bändern gleichzeitig weniger als die Hälfte, mindestens drei Messungen lang. Dann zählt ein
+   Treffer ohne Linie in einem Amateurfunkband nicht, denn zwei Geräte derselben Bauart ergeben dasselbe Raster (Beispiel
+   DR4W, 27.12.2026: Der Ethernet-Kamm war von 12:50 bis 14:30 aus, ein zweiter, schwacher mit Linien nur bei 22 bis 24 MHz
+   überbrückte die Pause). Treffer mit einer Linie im Band zählen immer: Bei einem driftenden Kamm sinkt die Höhe an festen
+   Frequenzen, ohne dass er fehlt.
 6. Relevanz (ab 0.4.0, wenn bands_khz konfiguriert ist): Amateurfunkbänder, in denen der Kamm in mindestens
    min_measurements Messungen eine Linie hat (Kennzahl baender, Frequenzbereiche = Schnitt mit diesen Bändern).
    Ohne ein solches Band: Schweregrad info, Feld relevant = False, Zusatz „außerhalb der Amateurfunkbänder,
@@ -81,7 +95,7 @@ Kanalraster), mittags kein Raster (Dämpfung der Raumwelle). Breite Linien: 160 
 → 15,96 kHz, Linien ca. 3–4 kHz breit und 3–6 dB über dem Boden (erst ab Version 0.3.0 erkannt).
 """
 from __future__ import annotations
-from bisect import insort
+from bisect import bisect_left, bisect_right, insort
 import datetime as dt
 from collections import Counter
 from fractions import Fraction
@@ -89,7 +103,8 @@ import numpy as np
 from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.stats import binom
 from .. import frequenzliste as fl, merkmale as mm, texte
-from ..zeitreihen import folgen
+from ..linienhoehe import SICHTBAR_DB, linienhoehen
+from ..zeitreihen import bereiche_zusammenfuehren, folgen, laeufe, zeitbereiche
 from . import NichtPruefbar, helfer, zu_wenige
 
 STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db": 6.0, "min_teeth": 8,
@@ -558,6 +573,70 @@ def _je_messung(g: list[tuple[dt.datetime, dict, Fraction]]) -> list[tuple[dt.da
     return out
 
 
+def _in_zeitbereichen(g: list[tuple[dt.datetime, dict, Fraction]], schritt: dt.timedelta,
+                      mindestens: int) -> tuple[list[tuple[dt.datetime, dict, Fraction]], list[list[dt.datetime]]]:
+    """Hit times per time range (step 5) and the hits in these ranges: at most two missing measurements between two hits, at least
+    mindestens hits of the same line shape."""
+    form = {t: e.get("linienform", "schmal") for t, e, _ in g}
+    bereiche = [b for b in folgen(form, 3 * schritt) if max(Counter(form[t] for t in b).values()) >= mindestens]
+    zeiten = {t for b in bereiche for t in b}
+    return [x for x in g if x[0] in zeiten], bereiche
+
+
+def _ueber_luecken(bereiche: list[list[dt.datetime]], frei: set[dt.datetime], schritt: dt.timedelta) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Time ranges of the hits, joined where all but at most two measurements between them are in frei."""
+    out, frei = [], sorted(frei)
+    for treffer in bereiche:
+        a, b = treffer[0], treffer[-1]
+        if out:
+            davor = out[-1][1]
+            dazwischen = bisect_left(frei, a) - bisect_right(frei, davor)
+            if a - davor <= (3 + dazwischen) * schritt:
+                out[-1] = out[-1][0], b
+                continue
+        out.append((a, b))
+    return [(a, b + schritt) for a, b in out]
+
+
+# Step 5a: share of the usual height, visible lines per band, bands at once, measurements in a row
+PAUSE_HOEHE, PAUSE_LINIEN, PAUSE_BAENDER, PAUSE_MESSUNGEN = 0.5, 3, 2, 3
+
+
+def _linienhoehen(g: list[tuple[dt.datetime, dict, Fraction]], k, p: dict) -> list[dict[dt.datetime, float]]:
+    """How high the known lines of the comb stand, relative to their usual height: for each amateur band with at least PAUSE_LINIEN
+    visible lines the median over them per measurement, smoothed over three measurements (step 5a)."""
+    baender = k.cfg.get("bands_khz") or {}
+    grenzen = [(baender[b][0] * 1e3, baender[b][1] * 1e3) for b in _amateurfunk(g, baender, p["min_measurements"])]
+    treffer, alle = {t for t, _, _ in g}, np.array(beobachtete_linien(g, p["min_measurements"], grenzen)) * 1e6
+    out = []
+    for b in bereiche_zusammenfuehren(k.spektren) if alle.size >= PAUSE_LINIEN else []:
+        linien = alle[(alle >= b["f"][0]) & (alle <= b["f"][-1])]
+        if linien.size < PAUSE_LINIEN:
+            continue
+        h = linienhoehen(b["f"], b["werte"], linien)
+        da = np.isfinite(h).all(axis=0)                         # own radio operation is masked
+        zeiten, h = [t for t, x in zip(b["zeiten"], da) if x], h[:, da]
+        mit = np.array([t in treffer for t in zeiten], bool)
+        h = h[np.median(h[:, mit], axis=1) >= SICHTBAR_DB] if mit.any() else h[:0]
+        if len(h) >= PAUSE_LINIEN:
+            hoehe = median_filter(np.median(h, axis=0), 3, mode="nearest")
+            out.append(dict(zip(zeiten, hoehe / np.median(hoehe[mit]))))
+    return out
+
+
+def _pausentreffer(g: list[tuple[dt.datetime, dict, Fraction]], hoehen: list[dict[dt.datetime, float]], k, gemessen: set[dt.datetime],
+                   p: dict) -> set[dt.datetime]:
+    """Times of the hits that do not count because the comb pauses in the amateur bands (step 5a)."""
+    if len(hoehen) < PAUSE_BAENDER:
+        return set()
+    zeiten = sorted(gemessen)
+    fehlt = np.array([sum(h.get(t, 1) < PAUSE_HOEHE for h in hoehen) >= PAUSE_BAENDER for t in zeiten], bool)
+    pausen = laeufe(fehlt, zeiten, dt.timedelta(minutes=k.raster_min), PAUSE_MESSUNGEN)
+    in_pause = {t for a, b in pausen for t in zeiten[a:b + 1]}
+    baender = [k.cfg["bands_khz"][b] for b in _amateurfunk(g, k.cfg["bands_khz"], p["min_measurements"])]
+    return {t for t, e, _ in g if t in in_pause and not any(lo <= f / 1e3 <= hi for f in e.get("_linien_hz") or [] for lo, hi in baender)}
+
+
 LINIEN_HAEUFUNG_HZ = 1000.0             # Linien verschiedener Messungen gehören zusammen, solange die Lücke kleiner ist
 
 
@@ -654,18 +733,17 @@ def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict,
     return {b: n for b, n in zahl.items() if n >= min_messungen}
 
 
-@helfer("raster", "0.7.9", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+@helfer("raster", "0.8.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"), STANDARD)
 def pruefe(k, p):
     bekannte = list(fl.aus_konfig(k.cfg).kanalraster)
     schritt = dt.timedelta(minutes=k.raster_min)
     k.raster_kaemme = gefunden = []
-    zeiten = set(k.vorhanden) if k.tageszips else {t for sp in k.spektren for t in sp.zeiten_utc}
-    messungen = len(zeiten - k.gesperrt)
-    if not messungen:
+    gemessen = (set(k.vorhanden) if k.tageszips else {t for sp in k.spektren for t in sp.zeiten_utc}) - k.gesperrt
+    if not gemessen:
         raise NichtPruefbar("keine Messungen")
-    if messungen < p["min_measurements"]:
-        k.nicht_geprueft["RASTERSTOERER"] = zu_wenige("Messungen", messungen, p["min_measurements"])
+    if len(gemessen) < p["min_measurements"]:
+        k.nicht_geprueft["RASTERSTOERER"] = zu_wenige("Messungen", len(gemessen), p["min_measurements"])
     if not bekannte:
         k.nicht_geprueft["RUNDFUNK_RASTER"] = "keine Kanalraster in der Frequenzliste"
     treffer = _alle_treffer(k, p, bekannte)
@@ -673,21 +751,18 @@ def pruefe(k, p):
     out = []
     for schluessel, g in gruppiere(treffer, p["tolerance_spacing"], int(p.get("max_divisor") or 1),
                                    (p.get("max_gap_khz") or 0.0) / 1e3):
-        g = _je_messung(g)
-        bereiche = folgen((t for t, _, _ in g), 3 * schritt)               # hit times per time range
-        if schluessel == "unbekannt":
-            # Zufall ausschließen: je Zeitbereich mindestens min_measurements Treffer derselben Linienform
-            form = {}
-            for t, e, _ in g:
-                form.setdefault(t, set()).add(e.get("linienform", "schmal"))
-            bereiche = [b for b in bereiche
-                        if max(sum(lf in form[t] for t in b) for lf in ("schmal", "breit")) >= p["min_measurements"]]
-            if not bereiche:
-                continue
-            behalten = {t for b in bereiche for t in b}
-            g = [x for x in g if x[0] in behalten]
-        zeiten = sorted({t for b in bereiche for t in b})
-        spans = [(b[0], b[-1] + schritt) for b in bereiche]
+        # Zufall ausschließen: je Zeitbereich eines unbekannten Rasters mindestens min_measurements Treffer derselben Linienform
+        mindestens = p["min_measurements"] if schluessel == "unbekannt" else 1
+        g, bereiche = _in_zeitbereichen(_je_messung(g), schritt, mindestens)
+        hoehen = _linienhoehen(g, k, p) if schluessel == "unbekannt" else []
+        if pausen := _pausentreffer(g, hoehen, k, gemessen, p):
+            g, bereiche = _in_zeitbereichen([x for x in g if x[0] not in pausen], schritt, mindestens)
+        if not bereiche:
+            continue
+        zeiten = [t for t, _, _ in g]
+        sichtbar = {t for t in gemessen if (h := [x[t] for x in hoehen if t in x]) and min(h) >= PAUSE_HOEHE}
+        erkannt, spans = (_ueber_luecken(bereiche, frei, schritt) for frei in (k.gesperrt, k.gesperrt | sichtbar))
+        luecken = [(b, c) for (_, b), (c, _) in zip(erkannt, erkannt[1:]) if any(x < b and c < y for x, y in spans)]
         # Stufe je Treffer (d, d/2, d/3 …): gemeldet wird die Stufe mit den meisten Treffern (bei Gleichstand die
         # mit dem größeren Abstand), alle Abstände werden auf sie umgerechnet
         zahl = Counter(m for _, _, m in g)
@@ -701,7 +776,11 @@ def pruefe(k, p):
               "anhebung_db": round(float(np.median([e["anhebung_db"] for _, e, _ in g])), 1),
               "messungen": len(zeiten), "tage": len({t.date() for t in zeiten}), "zeitbereiche": len(spans),
               "linienform": "breit" if sum(e.get("linienform") == "breit" for _, e, _ in g) > len(g) / 2 else "schmal"}
-        fest = {"von_mhz": min(e["von_mhz"] for _, e, _ in g), "bis_mhz": max(e["bis_mhz"] for _, e, _ in g)}      # fields of Merkmal
+        fest = {"von_mhz": min(e["von_mhz"] for _, e, _ in g), "bis_mhz": max(e["bis_mhz"] for _, e, _ in g),       # fields of Merkmal
+                "nicht_ausgewertet": zeitbereiche((t for t in k.gesperrt if any(a <= t < b for a, b in spans)), schritt, 0),
+                "nicht_erkannt": luecken}
+        if luecken:
+            kz["messungen_nicht_erkannt"] = sum(any(a <= t < b for a, b in luecken) for t in gemessen)
         if schluessel.startswith("bekannt:"):
             out.append(mm.Merkmal("Bekanntes Raster", "info", spans=spans, kategorie="RUNDFUNK_RASTER", kennzahlen=kz, **fest,
                                   **texte.bekanntes_raster(schluessel[8:], {**fest, **kz}, spans)))

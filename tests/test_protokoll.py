@@ -1,6 +1,5 @@
-"""Eingriffsprotokoll vor Ort: Erfassen, nachträglich ändern, Import aus der Vorlage, Buchstaben, Wirkung."""
+"""Eingriffsprotokoll vor Ort: Erfassen, nachträglich ändern, Import aus der Vorlage, Buchstaben, Schaltpaare."""
 import datetime as dt
-import numpy as np
 import pytest
 from conftest import WURZEL
 
@@ -33,6 +32,29 @@ def test_kennung_je_geraet_und_schaltpaare():
     assert [(a.buchstabe, b.buchstabe) for a, b in schaltpaare(liste)] == [("a₁", "a₂"), ("c₂", "c₃"), ("d₂", "d₃")]
     mit_ende = [Eingriff(332, t(23, 8), "ausgeschaltet", "LED", ende_utc=t(23, 9)), Eingriff(332, t(23, 10), "eingeschaltet", "LED")]
     assert schaltpaare(mit_ende) == []                                        # Eintrag mit Ende erscheint schon als Bereich
+
+
+def test_schaltpaar_aus_zwei_geraetenamen():
+    """One cable removed, another one plugged in (DR4W, 2026-12-27): operations left over pair with the next opposite one of the same
+    day whose device name shares a word of at least four letters."""
+    from enams.protokoll import Eingriff, kennzeichnen, schaltpaare
+
+    def paare(*liste):
+        eintraege = [Eingriff(332, tag + dt.timedelta(hours=h), art, geraet, **(kw[0] if kw else {})) for h, art, geraet, *kw in liste]
+        kennzeichnen(eintraege)
+        return [(a.buchstabe, b.buchstabe) for a, b in schaltpaare(eintraege)]
+    aus, ein, tag = "ausgeschaltet", "eingeschaltet", dt.datetime(2026, 11, 23, tzinfo=UTC)
+    assert paare((8, aus, "ungeschirmtes Netzwerkkabel"), (9, ein, "geschirmtes NETZWERKKABEL")) == [("a", "b")]
+    # the same device comes first, then the next one; sorted by beginning
+    assert paare((8, aus, "Kabel alt"), (9, ein, "Kabel neu"), (10, ein, "Kabel dick"), (11, ein, "Kabel alt")) == [("a₁", "a₂")]
+    assert paare((8, aus, "Kabel alt"), (9, ein, "Lampe"), (10, ein, "Kabel neu"), (11, aus, "Lampe"),
+                 (12, ein, "Kabel dick")) == [("a", "c"), ("b₁", "b₂")]
+    for kein_paar in ([(8, aus, "LED Flur"), (9, ein, "LED Bad")],                                   # no common word, only three letters
+                      [(8, aus, "Kabel alt"), (9, aus, "Kabel neu")], [(23, aus, "Kabel alt"), (25, ein, "Kabel neu")],
+                      [(8, aus, "Kabel alt"), (9, "umgesteckt", "Kabel alt"), (10, ein, "Kabel alt")],     # state in between unknown
+                      [(8, aus, "Kabel alt", {"ende_utc": tag + dt.timedelta(hours=9)}), (10, ein, "Kabel neu")],
+                      [(8, ein, "Sender 1", {"funkbetrieb": True}), (9, aus, "Sender 2", {"funkbetrieb": True})]):
+        assert paare(*kein_paar) == [], kein_paar
 
 
 def test_ortszeit_wird_utc():
@@ -218,26 +240,6 @@ def test_kommandozeile_import_und_liste(tmp_path, capsys):
     assert main(["--database", str(db), "list", "--station", "332", "--from", "2026-12-06", "--to", "2026-12-06"]) == 0
     assert "a  06.12.2026 15:07 UTC  eingeschaltet Ecoflow Delta 3 – angesteckt" in capsys.readouterr().out
     assert main(["--database", str(db), "import", str(datei), "--station", "333"]) == 1
-
-
-def test_wirkung_eines_eingriffs():
-    """Synthetisch: Gerät um 19:00 aus -> Pegel sinkt um 8 dB, um 19:40 wieder an -> steigt um 8 dB."""
-    from enams.modell import Spektren
-    from enams.erkenner import Kontext
-    from enams.protokoll import Eingriff
-    from enams.helfer import eingriffe
-    t0 = dt.datetime(2026, 11, 23, 18, 0, tzinfo=UTC)
-    zeiten = [t0 + dt.timedelta(minutes=10 * i) for i in range(18)]
-    werte = np.full((50, 18), 20.0)
-    aus, an = t0 + dt.timedelta(hours=1), t0 + dt.timedelta(hours=1, minutes=40)
-    for j, t in enumerate(zeiten):
-        if aus <= t < an:
-            werte[:, j] -= 8
-    sp = Spektren(332, "RMS", 3.5e6 + 305.173 * np.arange(50), zeiten, werte, 305.173, "test")
-    e = Eingriff(332, aus, "ausgeschaltet", "LED-Beleuchtung", ende_utc=an); e.buchstabe = "a"
-    f = eingriffe.pruefe(Kontext(cfg={}, tage=[t0.date()], raster_min=10, spektren=[sp], eingriffe=[e]))
-    assert [(x.kennzahlen["schaltvorgang"], x.kennzahlen["differenz_db"]) for x in f] == [("Schalten", -8.0), ("Rückschalten", 8.0)]
-    assert f[0].helfer == "eingriffe" and f[0].kategorie == "EINGRIFF_WIRKUNG" and "Eingriff a" in f[0].text
 
 
 def test_import_beim_bericht(tmp_path, capsys):

@@ -105,6 +105,20 @@ def test_nicht_ausgewertete_tage_sind_keine_ruhe(katalog):
     assert sb.erhoehung_db == 3.0
 
 
+def test_nicht_erkannte_zeiten_zaehlen_nicht(katalog):
+    """A weak comb that runs all the time, recognised in three parts of it: its time range covers everything, all key figures stay those
+    of the three parts (duration, elevation, priority, days, grouping)."""
+    i, teile = np.arange(432), [(0, 60), (200, 260), (400, 432)]
+    pegel = 10 + 3 * np.any([(i >= a) & (i < b) for a, b in teile], axis=0)
+    andere = [_merkmal(2, "PLATEAU_KANTEN", *teile), _merkmal(3, "RASTERSTOERER", (410, 420), anhebung_db=9.0, abstand_khz=20.0)]
+    kamm = [_merkmal(1, "RASTERSTOERER", *bereiche, anhebung_db=9.0, abstand_khz=20.0) for bereiche in (teile, [(0, 432)])]
+    kamm[1].nicht_erkannt = [(T0 + a * SCHRITT, T0 + b * SCHRITT) for a, b in ((60, 200), (260, 400))]
+    in_teilen, ganz = (_bilder(katalog, [f, *andere], pegel) for f in kamm)
+    assert [x.kennzahlen for x in ganz] == [x.kennzahlen for x in in_teilen]
+    assert ganz[0].nummern == [1, 2, 3] and ganz[0].spans == [(T0, T0 + 432 * SCHRITT)] and len(in_teilen[0].spans) == 3
+    assert (ganz[0].dauer_h, ganz[0].erhoehung_db, ganz[0].wiederkehrend[0]["tage"]) == (25.33, 3.0, 3)
+
+
 # ---------- grouping: only times judged for both findings ----------
 
 def test_gruppierung_ohne_nicht_ausgewertete_tage(katalog):

@@ -27,6 +27,7 @@ h1 { font-size: 14pt; margin: 0 0 4mm; padding-bottom: 1.5mm; border-bottom: 1.5
 h2 { font-size: 11pt; margin: 6mm 0 2mm; }
 h3 { font-size: 9.5pt; margin: 4mm 0 1.5mm; }
 .kapitel { break-before: page; }
+#abschnitt-3 { margin-top: 12mm; }          /* legend below the short section 2, each diagram has its own page */
 p { margin: 0 0 2.2mm; }
 ul { margin: 0 0 2.2mm; padding-left: 5mm; }
 code, .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
@@ -137,6 +138,7 @@ table.stoerbilder .einzeilig { white-space: nowrap; }          /* Zeitbereich bz
 table.stoerbilder .einzeilig { font-variant-numeric: tabular-nums; }   /* Ziffern gleich breit: Uhrzeiten untereinander */
 table.stoerbilder .datum { display: inline-block; min-width: 2.9em; }  /* feste Breite für das Datum am Zeilenanfang */
 table.stoerbilder .datum.wiederholt { visibility: hidden; }          /* gleiches Datum wie darüber: Platz bleibt frei */
+table.stoerbilder .nicht-bewertet { margin-top: 0.4em; }             /* Zeiten mit eigenem Funkbetrieb unter den Zeitbereichen */
 table.stoerbilder .sb-kategorie + .sb-kategorie { margin-top: 1.5mm; }
 table.stoerbilder ul.gliederung { margin: 0.5mm 0 0; padding-left: 3.5mm; list-style: disc; }
 table.stoerbilder ul.gliederung ul { margin: 0; padding-left: 3.5mm; list-style: circle; }

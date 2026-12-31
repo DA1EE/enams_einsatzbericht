@@ -202,7 +202,7 @@
 
 - begriff: Priorität
   erklaerung: >-
-    Kennzahl eines Störbilds in dB h: Dauer in Stunden, in der das Störbild aktiv ist, mal Erhöhung des Pegels in dB
+    Kennzahl eines Störbilds in dB h: Dauer in Stunden, in der das Störbild erkannt wurde, mal Erhöhung des Pegels in dB
     gegenüber Messungen ohne das Störbild kurz davor und danach, sonst zur selben Uhrzeit an anderen Tagen. Je größer
     der Wert, desto stärker und länger stört es. Offen bleibt sie bei Störbildern, die dauernd oder viele Stunden am
     Stück aktiv sind, weil ihnen dieser Vergleich fehlt. Keine Priorität hat ein Störbild, dessen Erhöhung zu klein ist,

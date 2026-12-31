@@ -61,6 +61,11 @@ def _p(p: float) -> str:
     return "< 0,001" if p < 0.001 else f"= {z(p, 3)}"
 
 
+def _differenz(db: float) -> str:
+    """Change of a level with its sign."""
+    return ("+" if db > 0 else "") + z(db)
+
+
 def _mhz(bereich: dict, n: int = 2) -> str:
     return f"{z(bereich['von_mhz'], n)}–{z(bereich['bis_mhz'], n)} MHz"
 
@@ -143,7 +148,9 @@ def kamm(w: dict, spans: list, andere_stufe: int) -> dict:
     """w: key figures and fixed fields of the finding; andere_stufe: measurements in which only a divisor or a multiple of the
     spacing was found."""
     messungen = _messungen_an_tagen(w)
-    teils = f"in {andere_stufe} Messungen nur ein Teiler oder Vielfaches des Abstands erkannt" if andere_stufe else ""
+    n = w.get("messungen_nicht_erkannt")
+    zusatz = (f"in {n} weiteren {'Messung' if n == 1 else 'Messungen'} nicht erkannt, Linien aber sichtbar" if n else "",
+              f"in {andere_stufe} Messungen nur ein Teiler oder Vielfaches des Abstands erkannt" if andere_stufe else "")
     wo = "außerhalb der Amateurfunkbänder, nicht relevant" if w.get("relevant") is False else \
         f"Amateurfunkbänder {', '.join(b['band'] for b in w['bereiche'])}" if w.get("bereiche") else ""
     q = w.get("quelle")
@@ -151,7 +158,7 @@ def kamm(w: dict, spans: list, andere_stufe: int) -> dict:
         Punkt(f"Linien im Abstand {_kammabstand(w)}"),
         Punkt(f"{w['zaehne_median']}{' breite' if w['linienform'] == 'breit' else ''} Linien, {_mhz(w, 3)}", mit=", "),
         Punkt(f"{z(w['anhebung_db'], 1)} dB über Rauschboden", mit=", "),
-        Punkt(messungen, (teils,), f"({'; '.join(x for x in (messungen, _kammzeiten(spans), teils) if x)})", " "),
+        Punkt(messungen, zusatz, f"({'; '.join(x for x in (messungen, _kammzeiten(spans), *zusatz) if x)})", " "),
         Punkt(wo) if wo else None,
         Punkt(f"passt zu {q['name']} ({q['linien_passend']} von {q['linien']} Linien)") if q else None)
 
@@ -412,8 +419,18 @@ def pegelsprung(band: str, s: dict) -> dict:
               mit=" – "))
 
 
-def eingriff_wirkung(eingriff, vorgang: str, band: str, differenz_db: float, so_stark: int, zeitpunkte: int) -> dict:
-    """so_stark: of the times without an intervention (zeitpunkte), those at which the level changes at least as much."""
-    return nur_satz(f"Eingriff {eingriff.buchstabe} ({eingriff.geraet} {eingriff.art}, {vorgang}): Rauschpegel {band} "
-                    f"{'sinkt' if differenz_db < 0 else 'steigt'} um {z(abs(differenz_db))} dB; ohne Eingriff ändert er sich an "
-                    f"{so_stark} von {zeitpunkte} Zeitpunkten so stark")
+def eingriff_wirkung(r) -> dict:
+    """r: proven reversal (eingriffe.Umkehr)."""
+    a, b = r.a, r.b
+    if a is b:
+        wer = f"Eingriff {a.buchstabe} ({a.geraet} {a.art})"
+    elif a.geraet == b.geraet:
+        wer = f"Eingriffe {a.buchstabe} und {b.buchstabe} ({a.geraet} {a.art} und wieder {b.art})"
+    else:
+        wer = f"Eingriffe {a.buchstabe} und {b.buchstabe} ({a.geraet} {a.art}, {b.geraet} {b.art})"
+    haupt = r.hauptbereich
+    wo = [(_mhz(haupt), haupt["differenz_db"])] + [(x["band"], x["differenz_db"]) for x in r.baender]
+    return nur_satz(f"{wer}: Rauschpegel {'sinkt und steigt' if haupt['differenz_db'][0] < 0 else 'steigt und sinkt'} danach wieder, "
+                    f"vor allem {', '.join(f'{x} ({_differenz(d1)} und {_differenz(d2)} dB)' for x, (d1, d2) in wo)}; "
+                    f"{r.bloecke} Blöcke zu {z(r.block_khz, 0)} kHz mit Umkehr, an {len(r.andere_tage)} anderen Tagen zur selben Uhrzeit "
+                    f"höchstens {max(r.andere_tage)}")

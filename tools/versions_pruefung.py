@@ -30,8 +30,9 @@ KONFIG = "config.default.json"
 # Shared modules that determine findings, their texts or interference patterns, but belong to no single helper. A test follows the
 # imports of the analysis and fails for a module that is neither listed here nor excluded there with a reason.
 GRUNDLAGEN_DATEIEN = (
-    "enams/abruf.py", "enams/dcf77.py", "enams/erkenner.py", "enams/frequenzliste.py", "enams/merkmale.py", "enams/modell.py",
-    "enams/protokoll.py", "enams/referenz.py", "enams/tagesauszug.py", "enams/texte.py", "enams/zeitreihen.py",
+    "enams/abruf.py", "enams/dcf77.py", "enams/erkenner.py", "enams/frequenzliste.py", "enams/linienhoehe.py",
+    "enams/merkmale.py", "enams/modell.py", "enams/protokoll.py", "enams/referenz.py", "enams/tagesauszug.py", "enams/texte.py",
+    "enams/zeitreihen.py",
     "enams/bericht/daten.py", "enams/bericht/kennzahlen.py", "enams/bericht/kontext.py", "enams/helfer/__init__.py",
     "enams/quellen/app_export.py", "enams/quellen/csv_dateien.py", "enams/quellen/datenbank.py", "enams/quellen/geraetebuch.py",
     "enams/quellen/gewitter.py", "enams/quellen/tagesdateien.py", "enams/quellen/wetter.py")

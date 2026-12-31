@@ -269,9 +269,9 @@ def test_tabelle_und_ki_eingabe_nennen_zeitgleiche_stoerbilder(cfg):
     r = _bezug(e, m, cfg)
     assert [x["nr"] for x in r["a₁"]] == [1, 2, 3]
     bilder = [Stoerbild("A", m[:2], im_bericht=True), Stoerbild("B", m[2:])]
-    zeilen = _eingriff_zeilen(e, [], ZEITEN, cfg, r, bilder)
+    zeilen = _eingriff_zeilen(e, [], [], cfg, r, bilder)
     assert [[(x["stoerbild"], x["typ"], x["wechsel"], x["paar"]) for x in z["zeitgleich"]] for z in zeilen] == [
         [(name, m[0].typ, wechsel, "a₁–a₂") for name in ("A", "")] for wechsel in ("endet", "beginnt")]
     assert [_zeitgleiche_stoerbilder(z) for z in zeilen] == [
         [{"stoerbild": "A", "wechsel": wechsel, "schaltpaar": "a₁–a₂"}] for wechsel in ("endet", "beginnt")]
-    assert _eingriff_zeilen(e, [], ZEITEN, cfg)[0]["zeitgleich"] == []
+    assert _eingriff_zeilen(e, [], [], cfg)[0]["zeitgleich"] == []

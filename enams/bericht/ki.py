@@ -86,9 +86,9 @@ welchem Anteil der Messungen, steht in kennzahlen.schwelle_fuer_stoerbilder. ken
 wichtigste. Viele Merkmale machen ein Störbild nicht bedeutend.
 - Doppelmeldung (im Text eines Merkmals): Ein zweites Verfahren hat vermutlich denselben Störer gefunden wie das genannte Merkmal. \
 Beschreibe ihn nur einmal, nicht als zwei Störer.
-- ohne_messbare_erhoehung = true: Das Störbild ist oft aktiv (aktiv_prozent = Anteil der Messungen), hebt den Rauschboden aber \
-nicht messbar an und hat deshalb keine Priorität. Zähle es nicht zu den wichtigsten. Nenne es höchstens wegen einer großen \
-hoehe_db: Hohe Linien können einzelne Frequenzen stören.
+- ohne_messbare_erhoehung = true: Das Störbild ist oft aktiv (aktiv_prozent = Anteil der Messungen, in denen es erkannt ist), hebt den \
+Rauschboden aber nicht messbar an und hat deshalb keine Priorität. Zähle es nicht zu den wichtigsten. Nenne es höchstens wegen \
+einer großen hoehe_db: Hohe Linien können einzelne Frequenzen stören.
 - lange_aktiv = true: Das Störbild ist dauernd oder viele Stunden am Stück aktiv (aktiv_prozent = Anteil der Messungen). Für \
 den größten Teil dieser Zeit fehlen vergleichbare Messungen ohne das Störbild, deshalb bleiben erhoehung_db und prioritaet_dbh \
 leer. Es steht damit außerhalb der Rangfolge und ist nicht unwichtig: Nenne die auffälligsten davon in den Kernaussagen neben \
@@ -112,15 +112,16 @@ Fenster, in dem ein Gerät eingeschaltet war, ist dieses Gerät die naheliegende
 Hypothesen. Ist das Gerät ein eigener Sender (Funkbetrieb), ist eine Pegelerhöhung in dieser Zeit das eigene Signal und \
 kein fremder Störer. Liegt es nur teilweise im Fenster, ist ein Zusammenhang möglich, aber nicht belegt. Ein Gerätefehler \
 im selben Fenster kann die gemessene Wirkung eines Eingriffs verfälschen.
-- wirkung (bei einem Eingriff): Bänder, deren Rauschpegel sich mit dem Schalten stärker ändert als ohne Eingriff üblich. \
-Bei vielen Eingriffen und Bändern kommen einzelne solche Änderungen auch zufällig vor. Eine einzelne Änderung nennst du \
-höchstens als Hinweis; ein starker Hinweis auf das Gerät ist sie erst, wenn sie sich beim Gegenvorgang desselben Geräts im \
-selben Band umkehrt oder bei einem weiteren Versuch wiederholt. Ist wirkung leer und messbar = true, schreibst du „keine \
-auffällige Änderung des Rauschpegels“, nicht „keine Wirkung“; bei messbar = false gibt es kein Ergebnis.
+- umkehrtest (bei einem Eingriff): Das Programm prüft einen Eingriff zusammen mit seinem Gegenvorgang. „nachgewiesen“ heißt: Der \
+Rauschpegel ändert sich beim Schalten und kehrt sich beim gegenvorgang um, in weit mehr Frequenzblöcken als an anderen Tagen zur \
+selben Uhrzeit. Das ist ein starker Hinweis, dass das geschaltete Gerät samt Kabel und Versorgung zum Rauschen beiträgt; wirkung \
+nennt die Änderung im am stärksten betroffenen Frequenzbereich und in den betroffenen Bändern. Fehlt dort ein Band, ist für dieses \
+Band nichts nachgewiesen. „keine Umkehr nachweisbar“ schließt eine schwache Wirkung nicht aus; schreibe nicht „keine Wirkung“. \
+„nicht prüfbar“ ist kein Ergebnis.
 - zeitgleiche_stoerbilder (bei einem Eingriff): Störbilder, von denen ein Merkmal mit dem Schaltvorgang beginnt oder endet. \
 Mit schaltpaar wechselt es beim Aus- und beim Einschalten und dazwischen nicht: ein starker Hinweis, dass das geschaltete \
-Gerät samt Kabel und Versorgung die Quelle ist, auch wenn wirkung leer ist (wirkung misst nur den Rauschpegel des ganzen \
-Bandes, nicht einzelne Linien). Ohne schaltpaar ist es nur ein zeitliches Zusammentreffen.
+Gerät samt Kabel und Versorgung die Quelle ist, auch wenn der umkehrtest nichts nachweist (er misst nur den Rauschpegel, nicht \
+einzelne Linien). Ohne schaltpaar ist es nur ein zeitliches Zusammentreffen.
 - Eingriffe mit funkbetrieb = true sind eigener Sendebetrieb am Standort, keine Störquelle. Die Zeit zwischen Ein- und \
 Ausschalten steht unter kennzahlen.ungueltige_messungen mit dem Grund Funkbetrieb. Dort hat die Auswertung keine Merkmale \
 gesucht und keine Kennzahlen gebildet, weil das eigene Signal die Messung überdeckt. Leite aus diesen Zeiten nichts über \
@@ -289,9 +290,9 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
                      for f in merkmale],
         "stoerbilder": [_stoerbild(s) for s in stoerbilder],
         "eingriffe": [{"buchstabe": e["buchstabe"], "zeit_utc": e["beginn_utc"].astimezone(dt.timezone.utc).isoformat(),
-                       "art": e["art"], "geraet": e["geraet"], "messbar": e["messbar"],
+                       "art": e["art"], "geraet": e["geraet"], "umkehrtest": e["umkehrtest"],
                        **({"funkbetrieb": True} if e.get("funkbetrieb") else {}),
-                       "wirkung": [{"band": w["band"], "differenz_db": w["differenz_db"], "merkmal": w["nr"]} for w in e["wirkung"]],
+                       **({"gegenvorgang": e["gegenvorgang"], "merkmal": e["nr"], "wirkung": e["wirkung"]} if e["wirkung"] else {}),
                        **({"zeitgleiche_stoerbilder": x} if (x := _zeitgleiche_stoerbilder(e)) else {})}
                       for e in eingriffe],
         "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"}, "vorkommen": [a["merkmal"] for a in e["aktuell"]]}

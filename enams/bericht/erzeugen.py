@@ -19,22 +19,23 @@ Bericht und Anhang verweisen mit relativen Links aufeinander (HTML auf HTML, PDF
 Der Anhang entsteht zuerst, weil der Bericht seine Prüfsummen nennt.
 """
 from __future__ import annotations
-import base64, copy, dataclasses, datetime as dt, io, json, os, uuid, zipfile
+import base64, copy, dataclasses, datetime as dt, io, json, os, re, uuid, zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 import yaml
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, pass_context
+from markupsafe import Markup, escape
 from .. import GRUNDLAGEN_VERSION, __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod
 from ..bericht_id import PRUEFSUMMEN, belege_stamm, dateiname, sha256, uuid7
 from ..erkenner import Kontext
-from ..helfer import alle as alle_helfer
+from ..helfer import alle as alle_helfer, parameter as helfer_parameter
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, WURZEL
 from ..quellen import geraetebuch as gb_mod, gewitter as gewitter_mod, kp_index as kp_mod, wetter as wetter_mod
-from ..helfer.eingriffe import Pegelvergleich, pegelvergleich, zeitbezug
+from ..helfer.eingriffe import Umkehr, umkehrtest, zeitbezug
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
-from ..zeitreihen import bandname, tagesbereiche, vereinigen, z, zeitbereiche
+from ..zeitreihen import tagesbereiche, vereinigen, z, zeitbereiche
 from . import VORLAGE_NAME, VORLAGE_OWNER, VORLAGE_VERSION, daten as daten_mod, diagramme, kennzahlen as kz_mod, ki as ki_mod, kontext as kontext_mod, parallel
 from .glossar import lade as lade_glossar, verlinken as glossar_verlinken
 from . import historie as historie_mod
@@ -307,25 +308,29 @@ def _zeitgleich(eintraege: list[dict], stoerbilder) -> list[dict]:
     return list(out.values())
 
 
-def _eingriff_zeilen(eingriffe: list, merkmale: list, messbar: set[str], cfg: dict, zeitgleich: dict | None = None,
+def _eingriff_zeilen(eingriffe: list, merkmale: list, umkehrungen: list[Umkehr], cfg: dict, zeitgleich: dict | None = None,
                      stoerbilder=()) -> list[dict]:
-    """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und gemessene Wirkung je Band
-    aus den Merkmalen EINGRIFF_WIRKUNG (mit Merkmalsnummer). Ohne solches Merkmal: keine auffällige Änderung, oder nicht
-    messbar. messbar: Kennungen der Eingriffe, für die der Pegelvergleich möglich war (helfer.eingriffe.Pegelvergleich).
+    """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und Ergebnis des Umkehrtests
+    (umkehrungen, helfer.eingriffe.umkehrtest). Ist die Wirkung nachgewiesen, stehen dabei der Gegenvorgang, die Nummer des
+    Merkmals und unter wirkung die Änderung bei diesem Vorgang: im Frequenzbereich mit den meisten Blöcken und in den Bändern.
     zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug), hier je Störbild."""
     zone = cfg["intervention_log"]["entry_timezone"]
-    zeilen = []
-    for e in eingriffe:
-        wirkung = [{"band": bandname(f.von_mhz * 1e6, f.bis_mhz * 1e6, cfg),
-                    "differenz_db": f.kennzahlen["differenz_db"], "nr": f.nr,
-                    "rueckschalten": f.kennzahlen.get("schaltvorgang") == "Rückschalten"}
-                   for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG" and f.kennzahlen.get("eingriff") == e.buchstabe]
-        zeilen.append({"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
-                       "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "wirkung": wirkung,
-                       "zeitgleich": _zeitgleich((zeitgleich or {}).get(e.buchstabe, []), stoerbilder),
-                       "funkbetrieb": bool(getattr(e, "funkbetrieb", False)),
-                       "messbar": e.buchstabe in messbar})
-    return zeilen
+    nummern = {f.kennzahlen["eingriff"]: f.nr for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG"}
+    ergebnis = {}
+    for r in umkehrungen:
+        for i, e, gegen in ((1, r.b, r.a), (0, r.a, r.b)):                          # an entry with an end shows its beginning
+            ergebnis[e.buchstabe] = {"umkehrtest": f"nicht prüfbar ({r.grund})" if r.grund else "keine Umkehr nachweisbar", "wirkung": []}
+            if r.belegt:
+                haupt = r.hauptbereich
+                bereich = _frequenzen_tabelle([(haupt["von_mhz"], haupt["bis_mhz"])])[0] + " MHz"
+                ergebnis[e.buchstabe] = {
+                    "umkehrtest": "nachgewiesen", "nr": nummern.get(r.a.buchstabe), "gegenvorgang": "" if e is gegen else gegen.buchstabe,
+                    "wirkung": [{"bereich": wo, "differenz_db": x["differenz_db"][i]}
+                                for wo, x in [(bereich, haupt), *((x["band"], x) for x in r.baender)]]}
+    return [{"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
+             "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "funkbetrieb": e.funkbetrieb,
+             "zeitgleich": _zeitgleich((zeitgleich or {}).get(e.buchstabe, []), stoerbilder),
+             **ergebnis.get(e.buchstabe, {"umkehrtest": "nicht bewertet (Funkbetrieb)", "wirkung": []})} for e in eingriffe]
 
 
 def _funkbetrieb_zeilen(sperren: list, vorhanden: set, cfg: dict) -> list[dict]:
@@ -371,10 +376,12 @@ def _zeiten_tabelle(spans) -> list[dict]:
     return out
 
 
-def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min: int = 10) -> list[dict]:
+def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min: int = 10,
+                      gesperrt: set[dt.datetime] = frozenset()) -> list[dict]:
     """Zeilen der Störbild-Tabelle (Abschnitt 3), nach Kennung sortiert: Kategorien mit Farbe und Beschreibung (Fließtext
     und, wo der Helfer sie liefert, Gliederung; Doppelmeldungen zuletzt), Merkmale mit Grundlage, Zeit- und Frequenzbereiche
-    je einzeln, Dauer, Erhöhung. Für die KI-Eingabe die Schaltfenster der Eingriffe (protokoll.schaltfenster), in die das
+    je einzeln, Dauer, Erhöhung. gesperrt: Messzeitpunkte mit eigenem Funkbetrieb; soweit sie in die Zeitbereiche fallen,
+    stehen sie dort als nicht bewertet. Für die KI-Eingabe die Schaltfenster der Eingriffe (protokoll.schaltfenster), in die das
     Störbild fällt."""
     zeilen = []
     for x in stoerbilder:
@@ -388,12 +395,14 @@ def _stoerbild_zeilen(stoerbilder, katalog, fenster: list[dict] = (), raster_min
             else:
                 kategorien[f.kategorie]["weitere"] += 1
         zeilen.append({"kennung": x.kennung, "farbe": x.farbe, "schrift": sb_mod.schriftfarbe(x.farbe),
-                       "merkmale": ", ".join(map(str, x.nummern)), "anzahl": len(x.merkmale),
+                       "merkmale": ", ".join(map(str, x.nummern)), "nummern": x.nummern, "anzahl": len(x.merkmale),
                        "kategorien": list(kategorien.values()),
                        "hauptkategorie": _kategorie(katalog, x.hauptkategorie)["titel"],
                        "zeit": _span_text(spans, True),              # Sprachmodell: immer mit Datum, lange Listen gekürzt
                        "frequenz": ", ".join(f"{_mhz(a)}–{_mhz(b)}" for a, b in bereiche) if bereiche else "ohne Frequenzbezug",
                        "zeiten": _zeiten_tabelle(spans),             # Tabelle: je Zeitbereich eine Zeile, alle einzeln
+                       "nicht_bewertet": _zeiten_tabelle(zeitbereiche(
+                           (t for t in gesperrt if any(a <= t < b for a, b in spans)), dt.timedelta(minutes=raster_min), 0)),
                        "frequenzen": _frequenzen_tabelle(bereiche),  # Tabelle: je Bereich eine Zeile, leer = ohne Frequenzbezug
                        "zeit_kurz": _span_kurz(spans),                # Executive Summary: eine Zeile
                        "frequenz_kurz": (f"{_mhz(bereiche[0][0])}–{_mhz(bereiche[-1][1])}"
@@ -462,6 +471,20 @@ def _umgebung() -> Environment:
     env.filters["zeitbereiche"] = lambda spans: _span_text(spans, True) if spans else "–"      # immer mit Datum
     env.filters["skala_farbe"] = diagramme.skala_farbe              # Farbe auf der Skala der Wasserfalldiagramme
     env.filters["schriftfarbe"] = lambda farbe: sb_mod.schriftfarbe(farbe) if farbe else "inherit"
+
+    @pass_context
+    def merkmal_links(ctx, x) -> Markup:
+        """Finding numbers as links to their description in appendix B: a list of numbers, or a text with „Merkmal 5“ or
+        „Merkmale 5, 7“. A finding that is only in the protocol has no description there and gets no link."""
+        ziel, beschrieben = ctx.get("anhang_href") or "", {f["nr"] for f in ctx["merkmale"]}
+
+        def link(nr: int) -> Markup:
+            return Markup('<a href="{}#merkmal-{}">{}</a>').format(ziel, nr, nr) if nr in beschrieben else Markup(nr)
+        if not isinstance(x, str):
+            return Markup(", ").join(link(nr) for nr in x)
+        return Markup(re.sub(r"\bMerkmal \d+|\bMerkmale \d+(?:, \d+)*",
+                             lambda m: re.sub(r"\d+", lambda n: link(int(n[0])), m[0]), str(escape(x))))
+    env.filters["merkmal_links"] = merkmal_links
     return env
 
 
@@ -504,7 +527,7 @@ class Analyse:
     nicht_geprueft: dict = field(default_factory=dict)   # Kategorie → Grund, von den Helfern gemeldet (helfer.NichtPruefbar)
     verworfen: dict = field(default_factory=dict)        # Kategorie → von den Helfern verworfene Änderungen mit Grund
     zeitbezug: dict = field(default_factory=dict)        # Eingriff → zeitgleiche Störer-Merkmale (eingriffe.zeitbezug)
-    pegelvergleich: Pegelvergleich | None = None         # Rauschpegel vor und nach jedem Eingriff, auch ohne Befund
+    umkehrtest: list[Umkehr] = field(default_factory=list)   # Rauschpegel bei Eingriff und Gegenvorgang, auch ohne Befund
 
 
 def analysiere(k: Kontext) -> Analyse:
@@ -514,7 +537,8 @@ def analysiere(k: Kontext) -> Analyse:
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
     merkmale = kz_mod.ermittle_merkmale(katalog, k)
     kz = kz_mod.berechne(d, merkmale, katalog, cfg, k.standort)
-    stoerbilder = sb_mod.bilde(merkmale, katalog, d.vorhanden, cfg)
+    gemessen = d.vorhanden - d.gesperrt                                  # own radio operation: neither active nor quiet
+    stoerbilder = sb_mod.bilde(merkmale, katalog, gemessen, cfg)
     pegel_cache: dict[tuple[float, float], dict | None] = {}
 
     def pegel(lo_mhz: float, hi_mhz: float):
@@ -525,10 +549,9 @@ def analysiere(k: Kontext) -> Analyse:
     sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
     kz.stoerbilder, kz.stoerbilder_im_bericht = len(stoerbilder), sum(sb.im_bericht for sb in stoerbilder)
     im_bericht = sb_mod.fuer_bericht(merkmale, stoerbilder, katalog)
-    zeitgleich = zeitbezug(d.eingriffe, merkmale, d.vorhanden - d.gesperrt, d.raster_min, cfg,
-                           lambda f: sb_mod.ist_stoerer(f, katalog))
+    zeitgleich = zeitbezug(d.eingriffe, merkmale, gemessen, d.raster_min, cfg, lambda f: sb_mod.ist_stoerer(f, katalog))
     return Analyse(katalog, merkmale, kz, stoerbilder, im_bericht, sb_mod.fuer_diagramme(im_bericht, stoerbilder),
-                   *(dict(sorted(x.items())) for x in (k.nicht_geprueft, k.verworfen)), zeitgleich, pegelvergleich(k))
+                   *(dict(sorted(x.items())) for x in (k.nicht_geprueft, k.verworfen)), zeitgleich, umkehrtest(k))
 
 
 def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, katalog: dict, standort: dict, kp, cfg: dict,
@@ -539,14 +562,14 @@ def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, katalo
     wochen = [(band, woche) for band in baender for woche in diagramme.wochen(tage)]
     svg = a.pdf and a.bildformat == "webp"
     for i, (band, woche) in enumerate(wochen):
-        aufgaben["wasserfall", i] = lambda b=band, w=woche: diagramme.wochenvergleich(d, b, w, kennzeichen, standort)
+        aufgaben["wasserfall", i] = lambda b=band, w=woche: diagramme.wochenvergleich(d, b, w, kennzeichen, standort, kp)
         if a.html or not svg:
             aufgaben["spektren", i] = lambda b=band, w=woche: diagramme.wochen_spektren(d, b, w, kennzeichen, cfg, vektor=False)
         if svg:
             aufgaben["svg", i] = lambda b=band, w=woche: diagramme.wochen_spektren(d, b, w, kennzeichen, cfg, vektor=True)
     for t in tage:
-        aufgaben["tag", t] = lambda t=t: diagramme.tages_wasserfall(d, t, standort)
-        aufgaben["tag_baender", t] = lambda t=t: diagramme.tages_baender(d, t, standort)
+        aufgaben["tag", t] = lambda t=t: diagramme.tages_wasserfall(d, t, standort, kp)
+        aufgaben["tag_baender", t] = lambda t=t: diagramme.tages_baender(d, t, standort, kp)
     if kp is not None:
         aufgaben["kp_index",] = lambda: diagramme.kp_index(kp, tage)
     if stoerbilder := [e for e in kennzeichen if isinstance(e, sb_mod.Stoerbild)]:
@@ -630,10 +653,10 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                                {(h.name, h.version) for h in helfer.values()
                                 if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
-    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, an.pegelvergleich.messbar, cfg, an.zeitbezug, stoerbilder)
+    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, an.umkehrtest, cfg, an.zeitbezug, stoerbilder)
     fenster = schaltfenster(d.eingriffe)
     gezeigt = [x for x in stoerbilder if x.im_bericht]            # die übrigen stehen nur im Protokoll
-    stoerbild_zeilen = _stoerbild_zeilen(gezeigt, katalog, fenster, d.raster_min)
+    stoerbild_zeilen = _stoerbild_zeilen(gezeigt, katalog, fenster, d.raster_min, d.gesperrt)
     merkmal_zeilen = _merkmal_zeilen(an.im_bericht, katalog, gezeigt, fenster, d.raster_min)
     ki = _ki_interpretation(a, d, an, merkmal_zeilen, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
                             ist_default, f"3.{len(bilder['baender']) + 1}", fortschritt, kp)
@@ -642,6 +665,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     kontext = {
         "kurztitel": kurztitel, "bericht_id": str(bericht_id), "version": a.version, "erzeugt": erzeugt,
         "skala": {"von": diagramme.SKALA[0], "bis": diagramme.SKALA[1], "verlauf": diagramme.skala_verlauf()},
+        "striche": {"sichtbar_db": diagramme.SICHTBAR_DB, "hoechstens": diagramme.STRICHE_MAX},
         "summary_dichte": 0,                                    # 0 normal; 1, 2 kompakter, damit sie auf eine Seite passt
         "programm_version": __version__, "vorlage": {"name": VORLAGE_NAME, "version": VORLAGE_VERSION, "owner": VORLAGE_OWNER},
         "logo": _datei_uri(WURZEL / logo_pfad) if logo_pfad else None,
@@ -666,7 +690,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "helfer": [{"name": n, "version": v, "beschreibung": helfer[n].beschreibung if n in helfer else ""} for n, v in verwendete_helfer],
         "grundlagen": {"version": GRUNDLAGEN_VERSION, "beschreibung": GRUNDLAGEN_BESCHREIBUNG},
         "stoerbild_verfahren": {"version": sb_mod.VERSION, "beschreibung": SB_BESCHREIBUNG},
-        "eingriffe": eingriff_zeilen, "pegelvergleich": an.pegelvergleich, "protokollstand": d.protokollstand,
+        "eingriffe": eingriff_zeilen, "eingriffe_cfg": helfer_parameter(cfg, "eingriffe"), "protokollstand": d.protokollstand,
         "funkbetrieb": _funkbetrieb_zeilen(d.funkbetrieb, d.vorhanden, cfg),
         "geraet": a.geraetedaten or geraet_mod.fehlt(geraet_mod.OHNE_DATENBANK),
         "rohdaten": rohdaten, "eingaben": eingaben, "ergaenzte_messungen": sum(e["messungen"] for e in eingaben if e["ergaenzung"]),
@@ -754,7 +778,9 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "nicht_geprueft": an.nicht_geprueft,
         "verworfen": {kat: {"anzahl": len(liste), "aenderungen": liste} for kat, liste in an.verworfen.items()},
         "eingriffe_zeitgleich": an.zeitbezug,
-        "eingriffe_pegelvergleich": {"nachweisgrenze_db": an.pegelvergleich.nachweisgrenze_db, "zufall": an.pegelvergleich.zufall},
+        "eingriffe_umkehrtest": [{"eingriff": r.a.buchstabe, "gegenvorgang": r.b.buchstabe, "belegt": r.belegt,
+                                  **({"grund": r.grund} if r.grund else {"bloecke": r.bloecke, "andere_tage": r.andere_tage})}
+                                 for r in an.umkehrtest],
         "ki": ki.protokoll,
         "konfiguration": ohne_geheimnisse(cfg),
         "frequenzliste": frequenzliste.herkunft(cfg),

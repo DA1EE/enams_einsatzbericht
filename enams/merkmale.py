@@ -44,6 +44,8 @@ class Merkmal:
     doppelmeldung_zu: list[int] = field(default_factory=list)      # findings that report the same source (stoerbilder)
     # Time ranges the helper says nothing about, e.g. days with less than half of the measurements: neither active nor quiet
     nicht_ausgewertet: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
+    # Time ranges within spans in which the source was still visible but not recognised: active, but without duration and elevation
+    nicht_erkannt: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
 
     def __post_init__(self):
         if falsch := self.kennzahlen.keys() & FESTE_FELDER:        # without effect there
@@ -53,15 +55,15 @@ class Merkmal:
     def aus_kennzahlen(cls, kennzahlen: dict, **felder) -> Merkmal:
         """Finding from its key figures as stored in a protocol (inverse of alle_kennzahlen)."""
         fest = {x: w for x, w in kennzahlen.items() if x in FESTE_FELDER and w is not None}
-        if "nicht_ausgewertet" in fest:
-            fest["nicht_ausgewertet"] = [tuple(map(dt.datetime.fromisoformat, x)) for x in fest["nicht_ausgewertet"]]
+        for x in ZEITFELDER & fest.keys():
+            fest[x] = [tuple(map(dt.datetime.fromisoformat, bereich)) for bereich in fest[x]]
         return cls(**felder, **fest, kennzahlen={x: w for x, w in kennzahlen.items() if x not in FESTE_FELDER})
 
     def alle_kennzahlen(self) -> dict:
         """Key figures and fixed fields that are set, for protocol, knowledge database and language model."""
         fest = {x: w for x in FESTE_FELDER if (w := getattr(self, x)) not in (None, []) and (x, w) != ("eigenstaendig", True)}
-        if self.nicht_ausgewertet:
-            fest["nicht_ausgewertet"] = [[a.isoformat(), b.isoformat()] for a, b in self.nicht_ausgewertet]
+        for x in ZEITFELDER & fest.keys():
+            fest[x] = [[a.isoformat(), b.isoformat()] for a, b in fest[x]]
         return {**fest, **self.kennzahlen}
 
     def frequenzbereiche(self) -> list[tuple[float, float]] | None:
@@ -75,6 +77,7 @@ class Merkmal:
 
 FESTE_FELDER = [f.name for f in fields(Merkmal)]
 FESTE_FELDER = FESTE_FELDER[FESTE_FELDER.index("von_mhz"):]            # this and all following ones
+ZEITFELDER = {"nicht_ausgewertet", "nicht_erkannt"}
 
 
 def frequenzbereiche(kennzahlen: dict) -> list[tuple[float, float]] | None:
@@ -86,9 +89,8 @@ def frequenzbereiche(kennzahlen: dict) -> list[tuple[float, float]] | None:
 
 
 def anzeigebereiche(f: Merkmal) -> list[tuple[dt.datetime, dt.datetime]]:
-    """Where diagrams and the review page show a finding on the time axis: in its time ranges. A lasting level step (helper
-    sprung, key figure zeitpunkt) is shown at the step and at the return, because its time range covers the whole time
-    with the higher level."""
+    """Where the review page shows a finding on the time axis: in its time ranges. A lasting level step (helper sprung, key figure
+    zeitpunkt) is shown at the step and at the return, because its time range covers the whole time with the higher level."""
     kz = f.kennzahlen
     if "zeitpunkt" not in kz:
         return f.spans

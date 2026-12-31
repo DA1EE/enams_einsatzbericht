@@ -1,5 +1,6 @@
 """Störbilder: Störer-Merkmale mit stark korrelierter Aktivität zusammenfassen (Architektur 7k)."""
 import datetime as dt, types
+import numpy as np
 import pytest
 
 UTC = dt.timezone.utc
@@ -92,6 +93,7 @@ def test_marken_der_frequenzachse_je_band():
     """Second frequency axis: ticks at the lines of a finding, a bracket over a frequency range without single lines. LF lines
     that switch together appear only in the bands with evidence, not in all bands in between."""
     from enams.merkmale import Merkmal
+    from enams.modell import Spektren
     from enams.stoerbilder import bilde
     from enams.bericht.diagramme import frequenz_marken
     kz = [{"linien": [{"f_khz": 153.8, "ordnung": 25, "anhebung_db": 20.0}, {"f_khz": 160.0, "ordnung": 26, "anhebung_db": 17.0}],
@@ -100,8 +102,12 @@ def test_marken_der_frequenzachse_je_band():
     m = [Merkmal.aus_kennzahlen(x, typ="x", schwere="warnung", spans=[(T0 + RASTER * a, T0 + RASTER * (a + 10))], nr=nr, kategorie="RASTER")
          for nr, a, x in zip((1, 2), (10, 60), kz)]
     sb = bilde(m, KATALOG, ZEITEN)
+
     def marken(lo, hi):
-        return [(x["kennung"], x["linien"], x["bereiche"]) for x in frequenz_marken(sb, lo * 1e6, hi * 1e6, T0, ZEITEN[-1])]
+        f = np.arange(lo * 1e6, hi * 1e6, 305.173)
+        pegel = 10 + 12.0 * (np.abs(np.subtract.outer(f, [3.51e6, 3.6e6])).min(axis=1) < 153)          # both lines stand out
+        sp = Spektren(999, "RMS", f, ZEITEN[:144], np.tile(pegel[:, None], (1, 144)), 305.173, "test")
+        return [(x["kennung"], x["linien"], x["bereiche"]) for x in frequenz_marken(sb, lo * 1e6, hi * 1e6, T0, ZEITEN[-1], sp)]
     a, b = (next(x.kennung for x in sb if x.nummern == [nr]) for nr in (1, 2))
     assert marken(1.81, 2.0) == [(a, [], [(1.81e6, 2.0e6)])] and marken(7.0, 7.2) == [(a, [], [(7.0e6, 7.2e6)])]
     assert marken(3.5, 3.8) == [(b, [3.51e6, 3.6e6], [])]                  # Merkmal 1 reicht nicht über die Lücke dazwischen
