@@ -49,18 +49,11 @@ def test_gliederung_ohne_leere_unterpunkte():
 
 
 def test_raster_gliederung_ohne_zeitbereiche():
-    from test_helfer import _kammspektrum
-    from enams.helfer import raster
-    from enams.modell import Spektren
-    from enams.erkenner import Kontext
-    t0 = _t(23, 18)
-    spalten = [_kammspektrum(20e3, 7e3, s) for s in range(3)]
-    sp = Spektren(332, "RMS", spalten[0][0], [t0 + dt.timedelta(minutes=10 * i) for i in range(3)],
-                  np.column_stack([v for _, v in spalten]), BIN, "test")
-    f = raster.pruefe(Kontext(cfg={"raster": {}}, tage=[t0.date()], raster_min=10, spektren=[sp]))[0]
+    from test_raster import _kamm, _pruefe, _spektren
+    f, = _pruefe(_spektren(3.5e6, 3.8e6, _kamm(20e3, 3.507e6)))
     texte = [g["text"] for g in f.gliederung]
     abstand = f"{f.kennzahlen['abstand_khz']:.3f}".replace(".", ",")         # geschätzt, etwa 20 kHz
-    assert texte[0] == f"Linien im Abstand {abstand} kHz" and texte[3] == "3 Messungen an 1 Tag"
+    assert texte[0] == f"Linien im Abstand {abstand} kHz" and texte[3] == "12 Messungen an 1 Tag"
     assert all("UTC" not in g["text"] and not any("UTC" in u for u in g["unter"]) for g in f.gliederung)
     assert "UTC" in f.text                                                     # der Fließtext bleibt vollständig
 

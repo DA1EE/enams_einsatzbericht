@@ -121,12 +121,12 @@ def test_linien(cfg, messungen, geprueft):
 
 
 def test_raster(cfg, tmp_path):
-    """A comb needs two measurements; without channel grids in the frequency list nobody looks for them."""
+    """A comb needs two hours with four measurements each; without channel grids in the frequency list nobody looks for them."""
     def gruende(n, c=cfg, **weiteres):
         return _gruende(raster, _kontext(c, TAG, _band(TAG[:n], np.full(n, 10.0)), **weiteres))
-    assert set(gruende(1)) == {"RASTERSTOERER"} and not gruende(2)
-    assert set(gruende(2, ohne_kanalraster(cfg, tmp_path))) == {"RUNDFUNK_RASTER"}
-    assert set(gruende(3, gesperrt=set(TAG[:2]))) == {"RASTERSTOERER"}
+    assert set(gruende(7)) == {"RASTERSTOERER"} and not gruende(8)
+    assert set(gruende(8, ohne_kanalraster(cfg, tmp_path))) == {"RUNDFUNK_RASTER"}
+    assert set(gruende(9, gesperrt=set(TAG[:2]))) == {"RASTERSTOERER"}
     assert set(gruende(3, gesperrt=set(TAG)).values()) == {"keine Messungen"}
 
 

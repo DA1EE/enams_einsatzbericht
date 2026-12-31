@@ -64,7 +64,7 @@ def test_kurz_aktiver_kamm_erklaert_keinen_dauertraeger(cfg):
 
 def test_toleranz_sinkt_bei_engem_kamm():
     weit, eng = _kamm([24900.0, 24930.5], 24), _kamm([24900.0, 24903.0], 24, abstand=3.0)
-    assert raster.auf_kamm([24900.6e3, 24901.2e3, 24929.9e3], weit).tolist() == [True, False, True]
+    assert raster.auf_kamm([24901.5e3, 24901.6e3, 24929.9e3], weit).tolist() == [True, False, True]
     assert raster.auf_kamm([24900.6e3, 24900.1e3], eng).tolist() == [False, True]     # at most 5 % of the spacing
     assert raster.auf_kamm([24900.0e3], _kamm([], 24)).tolist() == [False]
     assert raster.auf_kamm([24900.1e3], _kamm([24900.0], 24)).tolist() == [True]
@@ -126,8 +126,8 @@ def test_traeger_gehoert_zum_kamm_mit_den_meisten_traegern(cfg):
 
 
 def test_toleranz_waechst_mit_der_frequenz():
-    """The lines of two clocks drift apart with the frequency: 0,7 kHz + 15 ppm."""
-    for f, innen, aussen in ((2000.0, 0.72, 0.74), (29000.0, 1.13, 1.14)):
+    """The lines of two clocks drift apart with the frequency: 0,7 kHz + 40 ppm."""
+    for f, innen, aussen in ((2000.0, 0.77, 0.79), (29000.0, 1.85, 1.87)):
         assert raster.auf_kamm(np.array([f - innen, f + innen, f - aussen - 0.01, f + aussen]) * 1e3,
                                _kamm([f - 61.0, f, f + 61.0], 24, abstand=61.0)).tolist() == [True, True, False, False]
 

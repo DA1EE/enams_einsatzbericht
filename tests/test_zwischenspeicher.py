@@ -19,12 +19,12 @@ def test_nachgeholte_ergaenzung_wird_ausgewertet(tmp_path, monkeypatch):
 
     def suche(zips, p, bekannte):                                   # instead of the comb search: one hit per measurement
         gerechnet.extend(zips)
-        return [[("unbekannt", t, {}) for t in zeiten_aus_tageszip(z)] for z in zips]
+        return [[("unbekannt", [t], {}) for t in zeiten_aus_tageszip(z)] for z in zips]
     monkeypatch.setattr(raster, "_treffer_je_zip", suche)
 
     def auswertung():                                               # times of all hits, with a new context like every report
         k = SimpleNamespace(cfg={"cache": {"directory": str(tmp_path / "cache")}}, tageszips={TAG: tageszip})
-        return [f"{t:%H:%M}" for _, t, _ in raster._alle_treffer(k, {}, [])]
+        return [f"{t:%H:%M}" for _, (t,), _ in raster._alle_treffer(k, {}, [])]
 
     _tagesdatei(tageszip, "22:40", "22:50")
     assert auswertung() == auswertung() == ["22:40", "22:50"] and len(gerechnet) == 1            # second time from the cache

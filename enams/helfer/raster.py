@@ -1,391 +1,361 @@
 """Helfer 'raster': Störer oder Signale in einem regelmäßigen Frequenzraster (Kammspektrum) finden.
 
-Viele Störquellen erzeugen Linien im festen Abstand, z. B. alle 20 kHz (Taktfrequenz eines Schaltnetzteils
-und ihre Oberwellen). Der Abstand ist vorher nicht bekannt; der Helfer sucht ihn in den Messdaten.
+Viele Störquellen erzeugen Linien im festen Abstand, z. B. alle 20 kHz (Taktfrequenz eines Schaltnetzteils und ihre Oberwellen).
+Der Abstand ist vorher nicht bekannt; der Helfer sucht ihn in den Messdaten. Seit 0.9.0 sucht er in Stundenmitteln statt in einzelnen
+Messungen: Darin ist das Rauschen so klein, dass ein Verfahren für schmale und breite Linien genügt und mehrere Kämme je Fenster
+auffallen, auch schwache mit 2 bis 5 dB. Gesucht wird im ganzen Messbereich, nicht nur in den Amateurfunkbändern; der Helfer liest
+dazu die Tagesdateien selbst (parallel je Tag, Parameter workers). Ohne Tagesdateien nimmt er die Spektren des Kontexts.
 
-Suchbereich (ab 0.4.0): Im Bericht der ganze Messbereich, nicht nur die Amateurfunkbänder; der Helfer liest dazu die
-Tagesdateien selbst (parallel je Tag, Parameter workers). So trägt ein Kamm, der über ein schmales Band hinausreicht,
-auch dort genug Rasterplätze. Der Bereich wird in Suchfenster von window_khz Breite (versetzt um window_step_khz)
-geteilt; je Fenster und Messung höchstens ein unbekanntes Raster. Ein Bereich, der nicht breiter als ein Fenster ist
-(z. B. ein einzelnes Band beim Aufruf mit Spektren), ist ein einziges Fenster.
+Suche je Stunde (UTC):
+1. Stundenmittel = Median der mindestens vier Messungen; Rauschboden = gleitender Median über floor_khz; e = Pegel − Boden.
+2. Bekannte Kanalraster (Frequenzliste, z. B. Mittelwellen-Rundfunk 9 kHz): Spitzen über threshold_db auf ihren Kanälen kommen aus der
+   Suche. Sind es mindestens min_teeth Kanäle, ergibt das ein eigenes Merkmal (RUNDFUNK_RASTER).
+3. Suchfenster von window_khz Breite, um die halbe Breite versetzt. Jedes sucht Abstände von 1/60 bis 1/10 seiner Breite: In einem viel
+   breiteren Fenster zerfällt ein Kamm, dessen Linien in Gruppen liegen, in Scheinabstände (DR4W, 80 m: 19,64 und 20,39 statt 20,0 kHz).
+   Das Spektrum des Spektrums e hat bei einem Kamm Spitzen bei allen Vielfachen von 1/Abstand. Der H-Test aus der Pulsarsuche
+   (de Jager u. a. 1989) summiert so viele davon, wie sich lohnen: viele bei schmalen, wenige bei breiten Linien. Ab threshold_h ist
+   ein Abstand ein Kandidat, der mit dem höchsten Wert zuerst. Bruchteile des wahren Abstands haben kleinere Werte.
+4. Über den Kandidaten entscheiden seine Linien: Der dichteste Abschnitt seiner Plätze muss mindestens min_teeth Linien enthalten, die im
+   Mittel über ihre Breite min_height_db über dem Boden liegen.
+5. Es gilt der kleinste Abstand, bei dem auch die Mehrheit der Plätze dazwischen erhöht ist. Sonst erschiene ein schwacher Kamm oder einer
+   mit breiten Linien manchmal mit dem doppelten Abstand. Gefundene Linien sind erklärt und zählen in dieser Stunde nicht mehr mit;
+   danach sucht der Helfer weiter, bis kein Kandidat mehr besteht. Über den Rand des Fensters folgt er dem Kamm, bis zwei Plätze
+   hintereinander leer sind.
+6. Auf 10 Minuten genau wird die Zeit über die Höhe der Linien: Der Kamm ist in den Messungen da, in denen sie mindestens halb so hoch
+   sind wie üblich, bis zu eine Stunde über die eigene Stunde hinaus.
 
-Verfahren je Messzeitpunkt und Suchfenster:
-1. Rauschboden = gleitender Median (Fenster floor_khz); Erhöhung r = Pegel - Boden.
-2. Spitzen = lokale Maxima mit r > threshold_db.
-3. Für jeden Kandidatenabstand d (min_khz ... max_khz) die Phasenkohärenz R(d) = |Σ w·exp(2πi·f/d)| der
-   Spitzenfrequenzen f berechnen, Gewicht w = Leistung der Spitze, gedeckelt auf weight_cap × Median (ab 0.4.0).
-   Liegen die Spitzen auf einem Raster, ist R nahe 1. Teiler des Rasters (d/2, d/3 ...) sind ebenfalls kohärent;
-   gewählt wird daher der größte Abstand mit nahezu maximaler Kohärenz.
-4. Abstand und Versatz verfeinern: Spitzen der nächsten Rasterlinie zuordnen und f = f0 + n·d anpassen.
-   Es müssen mindestens min_teeth verschiedene Rasterplätze belegt sein (ab 0.4.0; bis 0.3.2 zählten Spitzen).
-   Zufallstest (ab 0.4.0): Die Wahrscheinlichkeit, dass die Spitzen des Fensters zufällig so viele Plätze treffen
-   (Binomialverteilung, je Spitze 2·Toleranz/Abstand), darf höchstens max_chance_probability sein.
-4a. Grundraster (ab 0.4.0): Starke Spitzen neben dem Raster drücken die Kohärenz des wahren Abstands, dann gewinnt
-   in Schritt 3 ein Bruchteil d/m (Beispiel Kronach, 14.11.2026, 10 m: ein Kamm mit 86,03 kHz wurde je Messung als
-   86, 43, 28,7, 12,3 oder 9,6 kHz erkannt). Darum wird jedes Vielfache m·d neu eingepasst.
-   Auswahl (ab 0.7.0): Grundraster ist das Vielfache mit der kleinsten Zufallswahrscheinlichkeit (wie in Schritt 4),
-   wenn sie mindestens um den Faktor fundamental_advantage kleiner ist als die des gefundenen Rasters (Kennzahl
-   grundraster_faktor = m). Bis 0.6.1 galt das größte Vielfache, das 75 % der belegten Plätze trug: Bei kleinem Abstand
-   treffen aber viele fremde Spitzen zufällig einen Platz, das wahre Raster verfehlte dann die 75 % (Beispiel DR4W,
-   17.12.2026, 10 m: ein Kamm mit 100 kHz wurde als 9,09 und 25 kHz gemeldet).
-0. Vorab: Spitzen auf bekannten Kanalrastern (Frequenzliste, z. B. Mittelwellen-Rundfunk 9 kHz, ab 0.7.0 CB-Funk 10 kHz) zählen und aus der Suche nehmen.
-4b. Breite Linien: Findet der Durchlauf für schmale Linien kein Raster, folgt ein zweiter Durchlauf auf dem über
-   smoothing_khz geglätteten Spektrum (Leistungsmittel) mit der niedrigeren Schwelle threshold_wide_db. So ergibt
-   eine breite, flache Linie (z. B. 3–4 kHz breit, nur 3–6 dB über dem Boden) genau eine Spitze. Weil die Glättung
-   Linien mit kleinem Abstand verwischt, sucht dieser Durchlauf erst ab dem Dreifachen der Glättungsbreite.
-5. Treffer desselben Rasters über alle Messungen und Tage zu einem Merkmal zusammenfassen: gleiches Raster =
-   Abstand innerhalb der Toleranz um den Median des Rasters und überlappender Frequenzbereich. Die Toleranz ist
-   tolerance_spacing oder, falls größer, die Messgenauigkeit des Abstands (Linienbreite / (Anzahl Linien · Abstand));
-   bei breiten Linien streut der gemessene Abstand stärker. Der Versatz
-   zählt dabei nicht, weil er bei großen Abständen von Messung zu Messung stark schwankt. Zeitlich nahe Treffer
-   (höchstens 3 Messschritte Abstand) bilden einen Zeitbereich; ein Merkmal kann viele Zeitbereiche haben.
-   Bei einem unbekannten Raster zählen nur Zeitbereiche mit mindestens min_measurements Treffern derselben
-   Linienform (schmal oder breit); einzelne Treffer gelten als Zufall, auch wenn an anderen Tagen oder im
-   anderen Durchlauf ein ähnlicher Abstand vorkommt.
-   Ab 0.4.0 gehört bei unbekannten Rastern auch ein Treffer mit einem ganzzahligen Teiler oder Vielfachen des
-   Abstands (bis max_divisor) zum selben Raster. Gemeldet wird der Abstand, den die meisten Treffer haben; die
-   übrigen werden umgerechnet. Kennzahlen dazu: teiler (Treffer je Verhältnis Abstand/gemessener Abstand),
-   kohaerenz_median und besetzung_median (belegte Plätze / Plätze von der ersten bis zur letzten Linie).
-   Bezug einer Gruppe ist ein fester Grundabstand (Median von Abstand / Stufe), damit sich verschiedene Raster nicht
-   über Ketten von Vielfachen verbinden; Gruppen desselben Rasters, die getrennt entstanden sind, werden vereint.
-   Ab 0.7.0 dürfen die Frequenzbereiche bis max_gap_khz auseinanderliegen (sonst zerfällt ein Kamm mit einzelnen
-   Lücken in mehrere Merkmale), und max_divisor ist 15 statt 10 (z. B. 5,088 kHz = 61,05/12).
-   Treffer mehrerer Suchfenster zur selben Messung werden zusammengefasst (Linien und Plätze aus allen Fenstern).
-   Eigener Funkbetrieb (ab 0.8.0): Läuft der Kamm davor und danach, gilt er als durchgehend. Die nicht ausgewerteten
-   Messungen stehen im Feld nicht_ausgewertet; bis 0.7.9 sah jede Sperrzeit wie eine Pause des Störers aus.
-5a. Pausen (ab 0.8.0): Ob der Störer in einer Lücke aus war oder die Suche ihn nur nicht erkannt hat, zeigt die Höhe seiner
-   bekannten Linien (enams.linienhoehe): je Amateurfunkband mit mindestens drei sichtbaren Linien der Median, über drei
-   Messungen geglättet, im Verhältnis zum üblichen Wert (Median über die Treffer).
-   Linien unter einer ausgeblendeten breitbandigen Aussendung (bloecke) zählen dabei nicht mit (ab 0.8.1).
-   Noch da: In jedem dieser Bänder mindestens die Hälfte. Zwei Zeitbereiche, zwischen denen das für alle bis auf höchstens
-   zwei Messungen gilt, werden einer. Schwache Kämme erkennt die Suche oft nur in 10 bis 60 % der Messungen; bis 0.7.9
-   ergab das bis zu 48 Zeitbereiche je Woche für einen Kamm, der durchgehend lief. Die Zeiten dazwischen stehen im Feld
-   nicht_erkannt; für Dauer, Erhöhung und Störbilder zählen sie nicht (stoerbilder).
-   Pause: In mindestens zwei Bändern gleichzeitig weniger als die Hälfte, mindestens drei Messungen lang. Dann zählt ein
-   Treffer ohne Linie in einem Amateurfunkband nicht, denn zwei Geräte derselben Bauart ergeben dasselbe Raster (Beispiel
-   DR4W, 27.12.2026: Der Ethernet-Kamm war von 12:50 bis 14:30 aus, ein zweiter, schwacher mit Linien nur bei 22 bis 24 MHz
-   überbrückte die Pause). Treffer mit einer Linie im Band zählen immer: Bei einem driftenden Kamm sinkt die Höhe an festen
-   Frequenzen, ohne dass er fehlt.
-6. Relevanz (ab 0.4.0, wenn bands_khz konfiguriert ist): Amateurfunkbänder, in denen der Kamm in mindestens
-   min_measurements Messungen eine Linie hat (Kennzahl baender, Frequenzbereiche = Schnitt mit diesen Bändern).
-   Ohne ein solches Band: Schweregrad info, Feld relevant = False, Zusatz „außerhalb der Amateurfunkbänder,
-   nicht relevant“; solche Merkmale gehen in kein Störbild ein.
-Zwischenspeicher (ab 0.5.0): Die Treffer je Tagesdatei (Schritte 1–4a über den ganzen Messbereich, der teuerste Teil)
-landen in daten/cache/raster (enams.zwischenspeicher, Konfiguration cache). Schlüssel: Inhalt der Tagesdatei und ab
-0.7.2 ihrer Ergänzung (letzte Stunde aus der Gerätedatenbank, kommt oft erst später dazu), Quelltext dieses Helfers und
-der Einleseroutine, Parameter und bekannte Raster; nur fehlende Tage werden gerechnet.
+Zusammenfassen:
+7. Treffer sind ein Kamm, wenn ihr Abstand auf tolerance_spacing oder die Messgenauigkeit (Linienbreite / (Plätze · Abstand)) übereinstimmt
+   und die Frequenzbereiche höchstens max_gap_khz auseinanderliegen; weiter entfernte nur bei sehr genauem Abstand. Vielfache gehören
+   dazu, wenn ihr Verhältnis sehr genau ganzzahlig ist oder die Mehrheit der Linien auf dem anderen Kamm liegt (verglichen mit der
+   nächsten Stunde, denn die Linien eines driftenden Kamms wandern). Ein Kamm braucht min_hours Stunden, sonst gilt er als Zufall.
+   Gemeldet wird der Abstand aus den meisten Stunden.
+8. Zeitbereiche: Treffer mit höchstens drei Messschritten Abstand. Eigener Funkbetrieb trennt nicht: Läuft der Kamm davor und danach,
+   gilt er als durchgehend (Feld nicht_ausgewertet).
+9. Pausen: Ob der Störer in einer Lücke aus war oder nur nicht erkannt wurde, zeigt die Höhe seiner bekannten Linien
+   (enams.linienhoehe): je Amateurfunkband mit mindestens drei sichtbaren Linien der Median, über drei Messungen geglättet, im Verhältnis
+   zum üblichen Wert. In jedem dieser Bänder mindestens die Hälfte: noch da, die Zeitbereiche werden einer (Feld nicht_erkannt; diese
+   Zeiten zählen nicht für Dauer, Erhöhung und Störbilder). In mindestens zwei Bändern zugleich weniger, mindestens drei
+   Messungen lang: Pause. Dann zählt ein Treffer nur, wenn er in mindestens so vielen Bändern Linien hat, wie fehlen. Sonst stammt er
+   von einem anderen Gerät derselben Bauart mit demselben Raster (DR4W, 27.12.2026, 12:50 bis 14:30).
+10. Relevanz (wenn bands_khz konfiguriert ist): Amateurfunkbänder, in denen der Kamm in mindestens min_hours Stunden und
+   reference_min_fraction seiner Stunden eine Linie hat (Kennzahl baender: Stunden je Band). Ohne ein solches Band: Schweregrad
+   info, relevant = False, kein Störbild.
+11. Drift: Die Linien werden von Stunde zu Stunde verfolgt; alle Oberwellen eines Takts wandern um denselben Anteil. Das ist viel genauer
+   als der Abstand einer Stunde. Ein Quarz wandert höchstens um 0,04 %. Ab drift_min_percent steht die Drift im Text, mit Bezug zur
+   Außentemperatur (Wetterdaten), wenn die Rangkorrelation mindestens temperature_min_correlation beträgt und mit den Temperaturen
+   aller anderen Tage kleiner ist: Einen Tagesgang hat vieles.
+12. Linien und Lage: linien_mhz sind die beobachteten Linien in den Amateurfunkbändern, für die Diagramme. Die Bezugslinie ist die Linie
+   in der Mitte aller Linien, aus f = f_ref + n·d an sie angepasst; mit ihr lässt sich ein Kamm wiedererkennen. Ein driftender Kamm
+   hat keine feste Lage, seine Linien stehen je Tag in je_tag (Stunde mit den meisten Linien). je_tag enthält für jeden Kamm
+   Stunden, Abstand und Höhe je Tag. Bekannte Quellen (raster.sources) sind Kämme mit fester Lage, z. B. 100-Mbit-Ethernet; passt der
+   Anteil min_share der Linien und ist das kein Zufall (max_chance_probability), nennt der Text die Quelle.
 
-7. Linien (ab 0.5.0): Kennzahl linien_mhz mit den beobachteten Linien des Kamms, für die Diagramme (Marker je
-   Linie). Die Linien aller Treffer werden gehäuft (Lücke über LINIEN_HAEUFUNG_HZ trennt); eine Häufung zählt,
-   wenn sie in mindestens min_measurements Messungen vorkommt, ihr Wert ist der Median. Bei einem Kamm in
-   Amateurfunkbändern nur die Linien in diesen Bändern. Aus Abstand und Versatz berechnete Linien wären bei hohen
-   Frequenzen ungenau (z. B. ±0,1 kHz Abstand × Ordnung 230 bei 14 MHz = ±23 kHz).
-8. Absolute Lage (ab 0.7.0): Der Versatz gilt bei 0 Hz und ist dorthin extrapoliert, bei hohen Frequenzen also
-   beliebig. Darum wird f = f_ref + n·d an die beobachteten Linien aller Bereiche angepasst (nur Linien, die in
-   mindestens reference_min_fraction der Messungen vorkommen); bezugslinie_khz ist die
-   angepasste Linie in deren Mitte, bezugslinie_streuung_khz die Streuung der Linien um das Raster (Effektivwert),
-   abstand_genau_khz der Abstand daraus. Die Kennzahlen fehlen, wenn die Linien über den Zeitraum kein festes Raster
-   bilden (driftende Quelle) oder der Zufallstest aus Schritt 4 nicht erfüllt ist.
-9. Bekannte Störquellen (ab 0.7.0, raster.sources): Liegen genug beobachtete Linien auf dem festen Raster einer
-   Quelle (z. B. 100-Mbit-Ethernet, ungerade Vielfache von 125 MHz/2047/4 = 15,266 kHz), nennt das Merkmal sie als
-   Hinweis (Kennzahl quelle). Geprüft wird die absolute Lage, der Abstand allein genügt nicht. Ein Hinweis auf die Art
-   der Quelle, kein Nachweis eines Geräts.
+Kontrolle: Auf einer verbogenen Frequenzachse kann es keinen Kamm geben. Dort findet dieselbe Suche 3 bis 4 statt rund 310 Treffer je
+Tag (55 Tage, zwei Stationen); in den Amateurfunkbändern bleiben höchstens drei Kämme je Woche, fast alle davon verbogene echte.
+Grenzen: Kürzer als etwa 40 Minuten findet er keinen Kamm. Ein engerer als min_khz (8 kHz) erscheint als mehrere mit Vielfachen seines Abstands.
 
-Geprüft: Mittelwelle 0,45–1,75 MHz, Station 332, 30.11.2026 nachts → 9,000 kHz, Versatz 0 (europäisches
-Kanalraster), mittags kein Raster (Dämpfung der Raumwelle). Breite Linien: 160 m, 29.11.2026 10:50–12:40 UTC
-→ 15,96 kHz, Linien ca. 3–4 kHz breit und 3–6 dB über dem Boden (erst ab Version 0.3.0 erkannt).
+Zwischenspeicher: Die Treffer je Tagesdatei (Schritte 1 bis 6) landen in daten/cache/raster (enams.zwischenspeicher, Konfiguration cache).
+Schlüssel: Inhalt der Tagesdatei und ihrer Ergänzung, Quelltext dieses Helfers und der Einleseroutine, Parameter und bekannte Raster.
 """
 from __future__ import annotations
-from bisect import bisect_left, bisect_right, insort
+from bisect import bisect_left, bisect_right
 import datetime as dt
 from collections import Counter
-from fractions import Fraction
 import numpy as np
-from scipy.ndimage import median_filter, uniform_filter1d
-from scipy.stats import binom
+from scipy import fft
+from scipy.ndimage import maximum_filter1d, median_filter, uniform_filter1d
+from scipy.stats import binom, spearmanr
 from .. import frequenzliste as fl, merkmale as mm, texte
 from ..linienhoehe import SICHTBAR_DB, linienhoehen
 from ..zeitreihen import bereiche_zusammenfuehren, folgen, laeufe, nanmedian, zeitbereiche
 from . import NichtPruefbar, helfer, zu_wenige
 
-STANDARD = {"min_khz": 2.0, "max_khz": 200.0, "floor_khz": 30.0, "threshold_db": 6.0, "min_teeth": 8,
-            "min_coherence": 0.6, "tolerance_spacing": 0.005, "min_measurements": 2,
-            "smoothing_khz": 2.7, "threshold_wide_db": 3.0,
-            "weight_cap": 10.0,                 # Gewicht einer Spitze höchstens dieses Vielfache des Medians (0 = aus)
-            "fundamental_advantage": 100.0,     # Vielfaches m·d ist Grundraster, wenn Zufall um diesen Faktor unwahrscheinlicher ist (0 = aus)
-            "max_divisor": 15,                  # Treffer mit Abstand d/k (k ≤ max_divisor) gehören zum selben Raster (1 = aus)
-            "max_gap_khz": 1000.0,              # Lücke zwischen Frequenzbereichen desselben Rasters, die noch überbrückt wird
-            "max_chance_probability": 1e-4,     # höchstens so wahrscheinlich als Zufall (Binomialtest, ab 0.4.0; 1 = aus)
-            "reference_min_fraction": 0.05,     # Linien für Bezugslinie und Quellenabgleich: in diesem Anteil der Messungen beobachtet
-            "window_khz": 2000.0,               # Suchfenster über den Messbereich (ab 0.4.0); kürzere Bereiche: ein Fenster
-            "window_step_khz": 1000.0,          # Versatz der Suchfenster
+STANDARD = {"min_khz": 8.0,                     # kleinster gesuchter Abstand
+            "window_khz": [500.0, 2000.0, 8000.0],   # Breite der Suchfenster; jedes sucht Abstände von 1/60 bis 1/10 seiner Breite
+            "floor_khz": 120.0,                 # Rauschboden: gleitender Median über diese Breite
+            "threshold_h": 100.0,               # H-Test: ab diesem Wert wird ein Abstand geprüft
+            "min_height_db": 2.0,               # so hoch ragt eine Linie im Stundenmittel mindestens über den Rauschboden
+            "min_teeth": 8,                     # so viele Linien braucht ein Kamm mindestens
+            "min_hours": 2,                     # in so vielen Stunden gefunden, sonst gilt er als Zufall
+            "threshold_db": 6.0,                # bekannte Kanalraster: Höhe eines Trägers
+            "tolerance_spacing": 0.005,         # gleicher Abstand bis zu dieser relativen Abweichung …
+            "max_gap_khz": 1500.0,              # … wenn die Frequenzbereiche höchstens so weit auseinanderliegen
+            "max_chance_probability": 1e-4,     # Bezugslinie und Quelle: höchstens so wahrscheinlich als Zufall
+            "reference_min_fraction": 0.05,     # Linien dafür und betroffene Bänder: in diesem Anteil der Stunden beobachtet
+            "drift_min_percent": 0.2,           # Abstand wandert mindestens so weit: kein Quarztakt (Kämme mit Quarz höchstens 0,04 %)
+            "temperature_min_correlation": 0.8, # Rangkorrelation der Drift mit der Außentemperatur, ab der sie im Text steht
             "comb_tolerance_khz": 0.7,          # Abstand einer Linie zu einer beobachteten Kammlinie, bis zu dem sie dazugehört …
-            "comb_tolerance_ppm": 15.0,         # … plus dieser Anteil der Frequenz (mehrere Takte mit leicht verschiedener Frequenz) …
+            "comb_tolerance_ppm": 40.0,         # … plus dieser Anteil der Frequenz (deckt Doppellinien zweier Takte mit bis zu 62 ppm) …
             "comb_tolerance_fraction": 0.05,    # … höchstens dieser Anteil des Rasterabstands (enge Kämme träfen sonst zufällig)
             "workers": 0}                       # Prozesse für die Tagesdateien (0 = Anzahl Prozessorkerne)
 
+# ---------- comb search in one hourly spectrum (steps 1 to 5) ----------
 
-def _gewichte(erh: np.ndarray, p: dict) -> np.ndarray:
-    """Gewicht je Spitze = Leistung, gedeckelt auf weight_cap × Median, damit einzelne starke Träger neben dem Raster
-    die Kohärenz nicht beherrschen (Version 0.4.0)."""
-    w = 10 ** (erh / 10)
-    deckel = p.get("weight_cap") or 0
-    if deckel > 0:
-        w = np.minimum(w, deckel * np.median(w))
-    return w / w.sum()
+GRENZEN_DB = -4.0, 6.0                  # heights are limited to this range, so that no strong transmitter decides alone
+KAPPE = 60.0                            # nor a single harmonic of the comb (multiple of the noise in the spectrum of the spectrum)
+OBERWELLEN = 16, 48                     # harmonics in the first and second pass of the H-test; the third takes all of them
+KANDIDATEN, VIELFACHE = 10, 8           # best spacings of the first pass, and their multiples that are tried as well
+FENSTER_BINS = 6600                     # wider windows are searched at a lower resolution
+ABSTAENDE = 60, 10                      # a window is 10 to 60 times as wide as the spacings searched in it
+KAEMME_MAX = 4                          # combs per window
+STUNDE_MIN = 4                          # measurements an hour needs
 
-
-def _plaetze(fk: np.ndarray, d: float, f0: float, tol: float) -> tuple[np.ndarray, np.ndarray]:
-    """Rasterplatz n je Spitze (f ≈ f0 + n·d) und ob sie innerhalb tol auf ihm liegt."""
-    n = np.round((fk - f0) / d)
-    return n, np.abs(fk - f0 - n * d) <= tol
+Treffer = tuple[str, list[dt.datetime], dict]           # key, measurements with the comb, comb (kammsuche) of one hour and window
 
 
-BLOCK_WERTE = 32_000                    # Zwischenwerte je Rechenblock (float64: 256 kB), passt in den L2-Cache eines Kerns
+def _leistung(e: np.ndarray) -> tuple[np.ndarray, int]:
+    """Power spectrum of a frequency spectrum in multiples of its noise, and the length of the transform. A comb with spacing d has
+    peaks at the multiples of 1/d."""
+    n = fft.next_fast_len(20 * e.size, real=True)
+    x = np.clip(e, *GRENZEN_DB).astype(np.float32)
+    P = np.abs(fft.rfft((x - x.mean()) * np.hanning(x.size).astype(np.float32), n)) ** 2
+    stuecke = P[:P.size // 64 * 64].reshape(-1, 64).mean(axis=1)
+    rauschen = np.interp(np.arange(P.size), np.arange(stuecke.size) * 64 + 32, median_filter(stuecke, 41, mode="nearest"))
+    return np.minimum(P / (rauschen + 1e-9), KAPPE).astype(np.float32), n
 
 
-def _bloecke(anzahl: int, breite: int) -> list[slice]:
-    """Zeilen 0 … anzahl in Blöcke mit höchstens BLOCK_WERTE Werten (breite je Zeile) teilen. Große Zwischenfelder
-    passen nicht in den Cache; die parallelen Prozesse je Tag bremsen sich dann am Arbeitsspeicher gegenseitig aus."""
-    n = max(1, BLOCK_WERTE // max(1, breite))
-    return [slice(a, min(a + n, anzahl)) for a in range(0, anzahl, n)]
+def _h_test(P: np.ndarray, q: np.ndarray, oberwellen: int) -> np.ndarray:
+    """H-test of pulsar astronomy (de Jager et al. 1989) for the basic positions q in P: largest sum over the first m harmonics
+    minus 4 per harmonic. So the test picks the number of harmonics itself: many for narrow lines, few for wide ones."""
+    i = np.rint(np.multiply.outer(q, np.arange(1, oberwellen + 1)))
+    zu_hoch = i >= P.size
+    i[zu_hoch] = 0
+    summe = np.cumsum(2 * P[i.astype(np.int32)] - 4, axis=-1)
+    summe[zu_hoch] = -np.inf
+    return summe.max(axis=-1) + 4
 
 
-def _kohaerenz(kand: np.ndarray, fk: np.ndarray, w: np.ndarray) -> np.ndarray:
-    """R(d) = |Σ w·exp(2πi·f/d)| je Kandidatenabstand. Phase in float64 auf eine Periode reduziert, dann cos/sin in
-    float32 (gleiches Ergebnis auf etwa 1e-7, rund dreimal schneller; wichtig für die Suche über den ganzen Messbereich).
-    einsum statt @, weil BLAS eigene Threads startet und sich die parallelen Prozesse je Tag dann ausbremsen."""
-    w32 = w.astype(np.float32)
-    out = np.empty(kand.size, np.float32)
-    for teil in _bloecke(kand.size, fk.size):
-        x = np.multiply.outer(1.0 / kand[teil], fk)
-        x -= np.floor(x)
-        x *= 2 * np.pi
-        th = x.astype(np.float32)
-        out[teil] = np.hypot(np.einsum("ij,j->i", np.cos(th), w32), np.einsum("ij,j->i", np.sin(th), w32))
-    return out.astype(float)
-
-
-def _raster_nahe(fk: np.ndarray, d0: float, tol: float, span: float) -> tuple[float, float, int] | None:
-    """Raster mit Abstand in d0 ± 0,5 %, das die meisten Spitzen trägt (ungewichtet gezählt, jede Spitze als möglicher
-    Anker), danach f = f0 + n·d angepasst. Rückgabe (Abstand, Versatz, belegte Plätze) oder None."""
-    schritt = max(tol * d0 / (4 * span), 1.0)
-    ds = np.arange(d0 * 0.995, d0 * 1.005 + schritt / 2, schritt)
-    diff = fk[None, :, None] - fk[None, None, :]
-    zahl = []
-    for teil in _bloecke(ds.size, fk.size ** 2):
-        d = ds[teil, None, None]
-        rest = diff / d
-        rest -= np.round(rest)
-        np.abs(rest, out=rest)
-        rest *= d
-        zahl.append((rest <= tol).sum(axis=2))
-    zahl = np.concatenate(zahl)
-    i, j = np.unravel_index(int(np.argmax(zahl)), zahl.shape)
-    d, f0 = float(ds[i]), float(fk[j])
-    for _ in range(2):
-        n, auf = _plaetze(fk, d, f0, tol)
-        if len(np.unique(n[auf])) < 3:
-            return None
-        d, f0 = np.polyfit(n[auf], fk[auf], 1)
-    n, auf = _plaetze(fk, d, f0, tol)
-    return float(d), float(f0), len(np.unique(n[auf]))
-
-
-def spitzen(f: np.ndarray, v: np.ndarray, p: dict) -> tuple[np.ndarray, np.ndarray, float]:
-    """Lokale Maxima über dem Rauschboden: (Frequenzen, Erhöhung in dB, Bin-Breite)."""
-    bw = float(np.median(np.diff(f)))
-    w_bins = int(round(p["floor_khz"] * 1e3 / bw)) | 1
-    r = v - median_filter(v, size=w_bins, mode="nearest")
-    lokal = (r[1:-1] >= r[:-2]) & (r[1:-1] >= r[2:]) & (r[1:-1] > p["threshold_db"])
-    i = np.where(lokal)[0] + 1
-    return f[i], r[i], bw
-
-
-def _kandidaten(d_min: float, d_max: float, span: float) -> np.ndarray:
-    """Kandidatenabstände in Hz: Schrittweite d²/(40·span), damit die Phase über den Bereich stabil bleibt, mindestens
-    1 Hz. Der Bereich mit 1-Hz-Schritten wird ohne Schleife erzeugt (bei 2 MHz Spannweite bis rund 9 kHz)."""
-    c, d_min, d_max = float(span) * 40, float(d_min), float(d_max)
-    grenze = min(d_max, c ** 0.5)
-    fein = d_min + np.arange(int(np.ceil(grenze - d_min))) if d_min < grenze else np.empty(0)
-    d = float(fein[-1]) + 1.0 if fein.size else d_min
-    grob = []
-    while d <= d_max:
-        grob.append(d)
-        d += max(d * d / c, 1.0)
-    return np.concatenate([fein, grob])
-
-
-def raster_suche(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict) -> dict | None:
-    """Unbekanntes Raster in einer Liste von Spitzen suchen (Schritte 3 und 4). None = kein Raster."""
-    if len(fk) < p["min_teeth"]:
-        return None
-    span = fk.max() - fk.min()
-    if span <= 0:
-        return None
-    kand = _kandidaten(p["min_khz"] * 1e3, p["max_khz"] * 1e3, span)
-    w = _gewichte(erh, p)
-    R = _kohaerenz(kand, fk, w)
-    if R.max() < p["min_coherence"]:
-        return None
-    j = int(np.where(R >= 0.9 * R.max())[0].max())
-    delta = kand[j]
-    f0 = (np.angle((np.exp(2j * np.pi * fk / delta) * w).sum()) / (2 * np.pi) * delta) % delta
-    tol = max(1.5 * bw, 0.1 * delta)
-    for _ in range(4):
-        n = np.round((fk - f0) / delta)
-        auf = np.abs(fk - f0 - n * delta) <= tol
-        if len(np.unique(n[auf])) < 3:
-            return None
-        delta, f0 = np.polyfit(n[auf], fk[auf], 1)
-        tol = max(1.5 * bw, 0.05 * delta)
-    n = np.round((fk - f0) / delta)
-    auf = np.abs(fk - f0 - n * delta) <= tol
-    # Ab Version 0.4.0 zählen belegte Rasterplätze, nicht Spitzen: Mehrere Spitzen am selben Platz (breite oder
-    # modulierte Linie, Nachbarsignal innerhalb der Toleranz) ergaben sonst in schmalen Bändern Raster mit nur 4–6 Plätzen.
-    if len(np.unique(n[auf])) < p["min_teeth"]:
-        return None
-    # Grundraster (Version 0.4.0): Starke Spitzen neben dem Raster können die Kohärenz des wahren Abstands drücken,
-    # dann ist ein Bruchteil d/m kohärenter. Ab 0.7.0 gewinnt das Vielfache m·d, das am wenigsten durch Zufall zu erklären
-    # ist (ungewichtet gezählt, mit der Toleranz des gefundenen Rasters), sofern der Vorsprung groß genug ist.
-    faktor = 1
-    vorsprung = p.get("fundamental_advantage") or 0
-    if vorsprung > 0:
-        def log_zufall(plaetze: int, d: float) -> float:
-            return float(binom.logsf(plaetze - 1, len(fk), min(1.0, 2 * tol / d)))
-        n0, auf0 = _plaetze(fk, delta, f0, tol)
-        grenze, beste = log_zufall(len(np.unique(n0[auf0])), delta) - float(np.log(vorsprung)), None
-        for m in range(2, int(p["max_khz"] * 1e3 // delta) + 1):
-            r = _raster_nahe(fk, m * delta, tol, span)
-            if r and r[2] >= p["min_teeth"]:
-                lz = log_zufall(r[2], r[0])
-                if lz < grenze:
-                    grenze, beste = lz, (r[0], r[1], m)
-        if beste:
-            delta, f0, faktor = beste
-            tol = max(1.5 * bw, 0.05 * delta)
-            n, auf = _plaetze(fk, delta, f0, tol)
-    # Zufallstest (Version 0.4.0): Wahrscheinlichkeit, dass von len(fk) zufällig verteilten Spitzen mindestens so viele
-    # Plätze getroffen werden; je Spitze ist die Trefferwahrscheinlichkeit 2·tol/d. Ohne diesen Test ergibt ein breites
-    # Suchfenster mit vielen Spitzen leicht 8 belegte Plätze (bei 2 kHz Abstand trifft fast jede zweite Spitze).
-    zaehne = len(np.unique(n[auf]))
-    zufall = float(binom.sf(zaehne - 1, len(fk), min(1.0, 2 * tol / delta)))
-    if zufall > p.get("max_chance_probability", 1.0):
-        return None
-    kohaerenz = abs(complex((np.exp(2j * np.pi * fk / delta) * w).sum()))
-    versatz = ((f0 + delta / 2) % delta) - delta / 2                # in (-d/2, d/2]
-    return {"abstand_khz": round(float(delta) / 1e3, 3), "versatz_khz": round(float(versatz) / 1e3, 2),
-            "kohaerenz": round(float(kohaerenz), 3), "zaehne": zaehne, "zufall": float(f"{zufall:.2g}"),
-            "linien": int(n[auf].max() - n[auf].min() + 1),
-            "von_mhz": round(float(fk[auf].min()) / 1e6, 4), "bis_mhz": round(float(fk[auf].max()) / 1e6, 4),
-            "anhebung_db": round(float(np.median(erh[auf])), 1), "grundraster_faktor": faktor,
-            "_linien_hz": [float(fk[auf][n[auf] == i].mean()) for i in np.unique(n[auf])]}
-
-
-def bekannte_raster(fk: np.ndarray, erh: np.ndarray, bw: float, p: dict, bekannte: list[dict]):
-    """Spitzen auf bekannten Kanalrastern (z. B. Rundfunk 9 kHz) zählen. Rückgabe: (Treffer, Maske dieser Spitzen)."""
-    maske, treffer = np.zeros(len(fk), bool), []
-    for b in bekannte:
-        d, f0 = b["spacing_khz"] * 1e3, b.get("offset_khz", 0.0) * 1e3
-        im = (fk >= b["from_khz"] * 1e3) & (fk <= b["to_khz"] * 1e3)
-        n = np.round((fk - f0) / d)
-        auf = im & (np.abs(fk - f0 - n * d) <= max(1.5 * bw, 0.05 * d))
-        if auf.sum() >= p["min_teeth"]:
-            maske |= auf
-            treffer.append((b, {"abstand_khz": b["spacing_khz"], "versatz_khz": b.get("offset_khz", 0.0), "zaehne": int(auf.sum()),
-                                "von_mhz": round(float(fk[auf].min()) / 1e6, 4), "bis_mhz": round(float(fk[auf].max()) / 1e6, 4),
-                                "anhebung_db": round(float(np.median(erh[auf])), 1)}))
-    return treffer, maske
-
-
-def fenster(f: np.ndarray, p: dict) -> list[tuple[float, float]]:
-    """Suchfenster [lo, hi) in Hz über den Bereich der Frequenzachse f: window_khz breit, um window_step_khz versetzt.
-    Ist der Bereich nicht breiter als ein Fenster (z. B. ein einzelnes Band), ist er selbst das einzige Fenster."""
-    lo, hi = float(f[0]), float(f[-1])
-    breite, schritt = (p.get("window_khz") or 0) * 1e3, (p.get("window_step_khz") or 0) * 1e3
-    if breite <= 0 or schritt <= 0 or hi - lo <= breite:
-        return [(lo, hi + 1.0)]
-    out, a = [], lo
-    while a + breite < hi + schritt:
-        out.append((a, min(a + breite, hi + 1.0)))
-        a += schritt
+def _kandidaten(e: np.ndarray, bw: float, d_min: float, d_max: float, p: dict) -> list[tuple[float, float]]:
+    """Spacings (H value, Hz) that reach the threshold of the H-test, best first."""
+    stufe = max(1, round(e.size / FENSTER_BINS))
+    if stufe > 1:
+        e, bw = e[:e.size // stufe * stufe].reshape(-1, stufe).max(axis=1), bw * stufe
+    P, n = _leistung(e)
+    unten, oben = n * bw / d_max, n * bw / d_min
+    q = np.arange(unten, oben, 0.5)
+    H = _h_test(P, q, OBERWELLEN[0])
+    i = np.flatnonzero((H[1:-1] >= H[:-2]) & (H[1:-1] > H[2:])) + 1
+    i = i[np.argsort(-H[i], kind="stable")[:KANDIDATEN]]
+    if not i.size:
+        return []
+    # With narrow lines a fraction d/k of the spacing scores as high as d in the first pass, so the multiples compete as well
+    q = np.multiply.outer(q[i], 1 / np.arange(1, VIELFACHE + 1)).ravel()
+    q = np.unique(np.round(q[q >= unten], 1))
+    for oberwellen, breite in ((OBERWELLEN[1], 0.25), (P.size, 0.06)):
+        raster = np.add.outer(q, np.linspace(-breite, breite, 9))
+        H = _h_test(P, raster.ravel(), min(oberwellen, int(P.size / unten))).reshape(raster.shape)
+        j = np.argsort(-H.max(axis=1), kind="stable")[:2 * VIELFACHE]
+        q, H = raster[j, H[j].argmax(axis=1)], H[j].max(axis=1)
+    out: list[tuple[float, float]] = []
+    for h, d in zip(H, n * bw / q):
+        if h >= p["threshold_h"] and all(abs(d / x - 1) > 0.002 for _, x in out):
+            out.append((float(h), float(d)))
     return out
 
 
-def _rest_eines_bekannten(e: dict, bekannte: list[dict]) -> bool:
-    """Unbekanntes Raster, dessen Linien überwiegend im Bereich eines bekannten Rasters liegen und dessen Abstand ein
-    Vielfaches oder Teiler davon ist (Rest des bekannten Rasters, Sender neben dem Kanal): nicht melden."""
-    linien = np.asarray(e["_linien_hz"])
+def _linienplaetze(e: np.ndarray, abstand: float, bw: float) -> tuple[np.ndarray, int]:
+    """Places of the lines (bins, not rounded) for a spacing, and the width of the lines in bins: from the mean over all places."""
+    n, schritt = max(8, round(abstand / bw)), abstand / bw
+    phase = (np.arange(e.size) / schritt % 1 * n).astype(int) % n
+    form = np.bincount(phase, np.clip(e, *GRENZEN_DB), n) / np.maximum(np.bincount(phase, minlength=n), 1)
+    form -= np.median(form)
+    i = int(form.argmax())
+    hoch, links, rechts = form >= form[i] / 2, 0, 0
+    while links < n // 4 and hoch[(i - links - 1) % n]:
+        links += 1
+    while rechts < n // 4 and hoch[(i + rechts + 1) % n]:
+        rechts += 1
+    return np.arange(((i + (rechts - links) / 2 + 0.5) / n % 1) * schritt - 0.5, e.size - 0.5, schritt), links + rechts + 1
+
+
+def _hoehen(e: np.ndarray, plaetze: np.ndarray, breite: int) -> np.ndarray:
+    """Height at each place, one bin beside it is enough: mean over the width of a line, so that a single noisy bin counts less."""
+    return maximum_filter1d(uniform_filter1d(np.minimum(e, 30.0), breite, mode="nearest"), 3)[np.clip(np.rint(plaetze).astype(int), 0, e.size - 1)]
+
+
+def _dichtester_abschnitt(belegt: np.ndarray) -> tuple[int, int]:
+    """Section [a, b) of the places in which most of them are raised: largest sum of +1 per raised and -1 per empty place."""
+    beste, summe, a, out = 0, 0, 0, (0, 0)
+    for i, x in enumerate(belegt):
+        if summe <= 0:
+            summe, a = 0, i
+        summe += 1 if x else -1
+        if summe > beste:
+            beste, out = summe, (a, i + 1)
+    return out
+
+
+def _liniendaten(e: np.ndarray, plaetze: np.ndarray, breite: int) -> tuple[np.ndarray, np.ndarray]:
+    """Where each line really is and its peak height: centre of the bins around the highest one near its place that reach half its height.
+    Only as far as they are connected, or the place of a double line (two clocks) would be in the middle, where there is none."""
+    lage, hoehe = [], []
+    for x in np.rint(plaetze).astype(int):
+        von = max(0, x - breite)
+        w = e[von:x + breite + 1]
+        a = b = int(w.argmax())
+        hoch = float(w[a])
+        while a > 0 and w[a - 1] >= hoch / 2:
+            a -= 1
+        while b < w.size - 1 and w[b + 1] >= hoch / 2:
+            b += 1
+        lage.append(von + float(np.average(np.arange(a, b + 1), weights=w[a:b + 1])))
+        hoehe.append(hoch)
+    return np.array(lage), np.array(hoehe)
+
+
+def _jenseits(e: np.ndarray, rand: float, schritt: float, breite: int, p: dict) -> np.ndarray:
+    """Places of the lines beyond the last one found (rand, in the direction of schritt), until two places in a row are empty."""
+    x = np.arange(rand + schritt, e.size - 0.5 if schritt > 0 else -0.5, schritt)
+    hoch = np.append(_hoehen(e, x, breite) >= p["min_height_db"], [False, False])
+    x = x[:np.flatnonzero(~hoch[:-1] & ~hoch[1:])[0]]
+    return x[hoch[:x.size]]
+
+
+def kammsuche(f: np.ndarray, e: np.ndarray, bins: slice, d_min: float, d_max: float, p: dict) -> list[dict]:
+    """Combs in one window. f: frequencies, e: height over the noise floor in dB, bins: the window, d_min and d_max: spacings in Hz. The
+    lines found are removed from e: they are explained, the next comb has to stand on its own, here and in the following windows."""
+    bw, out, im_fenster = float(np.median(np.diff(f))), [], e[bins]
+    while len(out) < KAEMME_MAX:
+        for h, d in _kandidaten(im_fenster, bw, d_min, d_max, p):
+            plaetze, breite = _linienplaetze(im_fenster, d, bw)
+            belegt = _hoehen(im_fenster, plaetze, breite) >= p["min_height_db"]
+            a, b = _dichtester_abschnitt(belegt)
+            if belegt[a:b].sum() >= p["min_teeth"]:
+                break
+        else:
+            return out
+        plaetze, belegt = plaetze[a:b], belegt[a:b]
+        # The smallest spacing counts for which most of the places in between are raised as well: with weak or wide lines, twice the
+        # spacing can have the higher H value
+        feiner = d, plaetze, belegt
+        for m in range(2, int(d / (p["min_khz"] * 1e3)) + 1):
+            alle = plaetze[0] + np.arange((plaetze.size - 1) * m + 1) * d / m / bw
+            hoch = _hoehen(im_fenster, alle, breite) >= p["min_height_db"]
+            if hoch[np.arange(alle.size) % m > 0].mean() > 0.5:
+                feiner = d / m, alle, hoch
+        d, plaetze, belegt = feiner
+        plaetze, n = plaetze + bins.start, np.flatnonzero(belegt)
+        lage, hoehe = _liniendaten(e, plaetze[belegt], breite)
+        nah = np.abs((r := lage - plaetze[belegt]) - np.median(r)) <= max(1.0, breite / 2)            # not beside a neighbouring signal
+        if np.unique(n[nah]).size >= 3:
+            schritt, erste = np.polyfit(n[nah], lage[nah], 1)
+            d, plaetze = float(schritt) * bw, erste + schritt * np.arange(plaetze.size)
+        weitere = [_jenseits(e, plaetze[i], r * d / bw, breite, p) for i, r in ((0, -1), (-1, 1))]
+        lage, hoehe = (np.concatenate(x) for x in zip((lage, hoehe), *(_liniendaten(e, x, breite) for x in weitere)))
+        out.append({"abstand_khz": round(d / 1e3, 4), "breite_khz": round(breite * bw / 1e3, 1), "h": round(h),
+                    "unsicherheit": float(f"{breite * bw / (plaetze.size * d):.2g}"), "besetzung": round(float(belegt.mean()), 2),
+                    "anhebung_db": round(float(np.median(hoehe)), 1),
+                    "linien_hz": sorted(round(float(x)) for x in np.interp(lage, np.arange(f.size), f))})
+        for x in np.rint(np.concatenate([plaetze, *weitere])).astype(int):
+            s = slice(max(0, x - breite), x + breite + 1)
+            e[s] = np.minimum(e[s], 0)
+    return out
+
+
+# ---------- hourly spectra of a day (steps 1, 2 and 6) ----------
+
+def fenster(f: np.ndarray, p: dict) -> list[tuple[slice, float, float]]:
+    """Search windows over the frequencies f: (bins, smallest and largest spacing in Hz), each half a width further. The range of a
+    single amateur band is narrower than the smallest window and then a window of its own. None over a gap in the frequencies."""
+    out, spanne, bw = [], float(f[-1] - f[0]), float(np.median(np.diff(f)))
+    for breite in sorted(x * 1e3 for x in p["window_khz"]):
+        b = min(breite, spanne)
+        grenzen = max(p["min_khz"] * 1e3, b / ABSTAENDE[0]), b / ABSTAENDE[1]
+        if grenzen[0] < grenzen[1]:
+            for lo in f[0] + np.arange(0, max(spanne - b, 0) + b / 2, b / 2)[:None if b < spanne else 1]:
+                a, z = np.searchsorted(f, [min(lo, f[-1] - b), min(lo, f[-1] - b) + b])
+                if (z - a) * bw > 0.99 * b:
+                    out.append((slice(a, z), *grenzen))
+        if b == spanne:
+            break
+    return out
+
+
+def kanalraster(f: np.ndarray, e: np.ndarray, bekannte: list[dict], p: dict) -> list[tuple[dict, dict]]:
+    """Known channel rasters (e.g. broadcasting, 9 kHz) with enough carriers on their channels. All carriers on such channels, also a
+    few of them, are removed from e with their modulation: transmitters are no comb."""
+    i = np.flatnonzero((e[1:-1] >= e[:-2]) & (e[1:-1] >= e[2:]) & (e[1:-1] > p["threshold_db"])) + 1
+    bw, traeger, out = float(np.median(np.diff(f))), [], []
     for b in bekannte:
-        drin = ((linien >= b["from_khz"] * 1e3) & (linien <= b["to_khz"] * 1e3)).mean()
-        q = max(e["abstand_khz"], b["spacing_khz"]) / min(e["abstand_khz"], b["spacing_khz"])
-        if drin >= 0.5 and abs(q - round(q)) < 0.01 * q:
-            return True
-    return False
+        d, f0 = b["spacing_khz"] * 1e3, b.get("offset_khz", 0.0) * 1e3
+        im = i[(f[i] >= b["from_khz"] * 1e3) & (f[i] <= b["to_khz"] * 1e3)]
+        n, auf = _plaetze(f[im], d, f0, max(1.5 * bw, 0.05 * d))
+        traeger += [(x, int(d / bw)) for x in im[auf]]
+        if np.unique(n[auf]).size >= p["min_teeth"]:
+            out.append((b, {"abstand_khz": b["spacing_khz"], "anhebung_db": round(float(np.median(e[im[auf]])), 1),
+                            "linien_hz": [round(float(x)) for x in f[im[auf]]]}))
+    for x, breite in traeger:
+        s = slice(max(0, x - breite), x + breite + 1)
+        e[s] = np.minimum(e[s], 0)
+    return out
 
 
-def analysiere_bereich(f: np.ndarray, v: np.ndarray, p: dict | None = None, bekannte: list[dict] = (),
-                       fenster_hz: list[tuple[float, float]] | None = None) -> dict:
-    """Ein Spektrum untersuchen: Spitzen und bekannte Raster über den ganzen Bereich, dann je Suchfenster ein
-    unbekanntes Raster (erst schmale Linien, sonst breite). Rückgabe {"bekannt": [...], "unbekannt": [Treffer je Fenster]}."""
-    p = {**STANDARD, **(p or {})}
-    bekannte = list(bekannte)
-    fk, erh, bw = spitzen(f, v, p)
-    bekannt, maske = bekannte_raster(fk, erh, bw, p, bekannte)
-    fk, erh = fk[~maske], erh[~maske]
-    breit = None                                   # Spitzen des geglätteten Spektrums, erst bei Bedarf berechnet
-    unbekannt = []
-    for lo, hi in fenster_hz or [(float(f[0]), float(f[-1]) + 1.0)]:
-        im = (fk >= lo) & (fk < hi)
-        e = raster_suche(fk[im], erh[im], bw, p)
-        if e:
-            e.update(linienform="schmal", toleranz_rel=bw / (e["linien"] * e["abstand_khz"] * 1e3))
-        elif p["smoothing_khz"] and len(f) > 3:
-            n = max(3, int(round(p["smoothing_khz"] * 1e3 / bw)) | 1)
-            p2 = {**p, "threshold_db": p["threshold_wide_db"], "min_khz": max(p["min_khz"], 3 * n * bw / 1e3)}
-            if breit is None:
-                glatt = 10 * np.log10(uniform_filter1d(10 ** (np.asarray(v, float) / 10), n, mode="nearest"))
-                fk2, erh2, _ = spitzen(f, glatt, p2)
-                _, maske2 = bekannte_raster(fk2, erh2, bw, p2, bekannte)
-                breit = fk2[~maske2], erh2[~maske2]
-            im2 = (breit[0] >= lo) & (breit[0] < hi)
-            e = raster_suche(breit[0][im2], breit[1][im2], bw, p2)
-            if e:
-                e.update(linienform="breit", toleranz_rel=n * bw / (e["linien"] * e["abstand_khz"] * 1e3))
-        if e and not _rest_eines_bekannten(e, bekannte):
-            unbekannt.append(e)
-    return {"bekannt": bekannt, "unbekannt": unbekannt}
+def _zeiten(w: np.ndarray, zeiten: list, stunde: list[int], kamm: dict, f: np.ndarray) -> list[dt.datetime]:
+    """Measurements in which the comb of an hour is there: its lines reach half their usual height of this hour. Before and after the
+    hour as long as that holds, at most one hour. w: bins x measurements, stunde: the measurements of the hour."""
+    bw = float(np.median(np.diff(f)))
+    mitte, halb = np.rint(np.interp(kamm["linien_hz"], f, np.arange(f.size))).astype(int), int(kamm["breite_khz"] * 1e3 / bw) // 2
+    weit = max(halb + 2, int(min(kamm["abstand_khz"], 120.0) * 500 / bw))
+    a, b = dt.timedelta(hours=1), zeiten[stunde[0]].replace(minute=0, second=0, microsecond=0)
+    nah = [j for j, t in enumerate(zeiten) if b - a <= t < b + 2 * a]
+    def pegel(versatz):
+        return w[np.clip(np.add.outer(mitte, versatz), 0, f.size - 1)][:, :, nah]
+    hoehe = nanmedian(pegel(np.arange(-halb, halb + 1)).mean(axis=1) - np.median(pegel(np.arange(-weit, weit + 1, max(1, weit // 30))), axis=1), 0)
+    da = dict(zip(nah, hoehe >= PAUSE_HOEHE * np.nanmedian(hoehe[[nah.index(j) for j in stunde]])))
+    out = [j for j in stunde if da[j]]
+    for rand, schritt in ((stunde[0], -1), (stunde[-1], 1)):
+        j = rand + schritt
+        while da.get(rand) and da.get(j):
+            out.append(j)
+            j += schritt
+    return [zeiten[j] for j in sorted(out)]
 
 
-def tagestreffer(sp, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.datetime, dict]]:
-    """Alle Treffer eines Spektrensatzes (z. B. eines Tages über den ganzen Messbereich), je Messung und Suchfenster:
-    (Schlüssel, Zeit, Kennzahlen) mit Schlüssel "bekannt:<Name>" oder "unbekannt"."""
-    treffer = []
-    if not sp.frequenzen_hz.size:
+def tagestreffer(sp, p: dict, bekannte: list[dict]) -> list[Treffer]:
+    """All hits of a set of spectra (e.g. of a day over the whole measuring range), per hour and search window: (key, measurements,
+    comb) with the key "bekannt:<name>" or "unbekannt"."""
+    f, w, treffer = sp.frequenzen_hz, np.asarray(sp.werte_dbuvm, float), []
+    if f.size < 3:
         return treffer
-    fw = fenster(sp.frequenzen_hz, p)
+    stunden: dict[dt.datetime, list[int]] = {}
     for j, t in enumerate(sp.zeiten_utc):
-        e = analysiere_bereich(sp.frequenzen_hz, sp.werte_dbuvm[:, j], p, bekannte, fw)
-        treffer += [("bekannt:" + b["name"], t, kz) for b, kz in e["bekannt"]]
-        treffer += [("unbekannt", t, kz) for kz in e["unbekannt"]]
+        if np.isfinite(w[:, j]).any():
+            stunden.setdefault(t.replace(minute=0, second=0, microsecond=0), []).append(j)
+    boden_bins, suchfenster = min(int(round(p["floor_khz"] * 1e3 / float(np.median(np.diff(f))))), f.size) | 1, fenster(f, p)
+    for stunde, spalten in sorted(stunden.items()):
+        if len(spalten) < STUNDE_MIN:
+            continue
+        v = nanmedian(w[:, spalten], 1)
+        fehlt = np.isnan(v)
+        if fehlt.any():
+            v[fehlt] = np.interp(f[fehlt], f[~fehlt], v[~fehlt])                    # hidden by a distant emission
+        e = v - median_filter(v, boden_bins, mode="nearest")
+        for b, x in kanalraster(f, e, bekannte, p):
+            treffer.append(("bekannt:" + b["name"], [sp.zeiten_utc[j] for j in spalten], {**x, "stunde": stunde.isoformat()}))
+        for bins, d_min, d_max in suchfenster:
+            for x in kammsuche(f, e, bins, d_min, d_max, p):
+                treffer.append(("unbekannt", _zeiten(w, sp.zeiten_utc, spalten, x, f), {**x, "stunde": stunde.isoformat()}))
     return treffer
 
 
-def treffer_aus_tageszip(pfad: str, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.datetime, dict]]:
+# ---------- day files and cache ----------
+
+def treffer_aus_tageszip(pfad: str, p: dict, bekannte: list[dict]) -> list[Treffer]:
     """Tagesdatei über den ganzen Messbereich lesen und untersuchen (läuft in einem eigenen Prozess)."""
     from ..quellen.csv_dateien import lese_tageszip
     return tagestreffer(lese_tageszip(pfad, "RMS"), p, bekannte)
 
 
-def _speicher_inhalt(treffer: list[tuple[str, dt.datetime, dict]]) -> list:
-    return [[s, t.isoformat(), kz] for s, t, kz in treffer]
+def _speicher_inhalt(treffer: list[Treffer]) -> list:
+    return [[s, [t.isoformat() for t in zeiten], e] for s, zeiten, e in treffer]
 
 
-def _aus_speicher(inhalt: list) -> list[tuple[str, dt.datetime, dict]]:
-    return [(s, dt.datetime.fromisoformat(t), kz) for s, t, kz in inhalt]
+def _aus_speicher(inhalt: list) -> list[Treffer]:
+    return [(s, [dt.datetime.fromisoformat(t) for t in zeiten], e) for s, zeiten, e in inhalt]
 
 
-def _treffer_je_zip(zips: list[str], p: dict, bekannte: list[dict]) -> list[list[tuple[str, dt.datetime, dict]]]:
+def _treffer_je_zip(zips: list[str], p: dict, bekannte: list[dict]) -> list[list[Treffer]]:
     """Treffer je Tagesdatei, parallel je Tag (ein Prozess je Tagesdatei, höchstens workers bzw. Prozessorkerne)."""
     import os
     from concurrent.futures import ProcessPoolExecutor
@@ -407,7 +377,7 @@ def _treffer_je_zip(zips: list[str], p: dict, bekannte: list[dict]) -> list[list
                 os.environ[x] = wert
 
 
-def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.datetime, dict]]:
+def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[Treffer]:
     """Treffer aus den Tagesdateien des Kontexts (ganzer Messbereich, parallel je Tag, mit Zwischenspeicher je
     Tagesdatei) oder, ohne Tagesdateien, aus seinen Spektren."""
     zips = [str(z) for _, z in sorted((getattr(k, "tageszips", None) or {}).items())]
@@ -432,157 +402,101 @@ def _alle_treffer(k, p: dict, bekannte: list[dict]) -> list[tuple[str, dt.dateti
             if z in dateien:
                 zs.speichere(dateien[z], _speicher_inhalt(neu))
         gesperrt = getattr(k, "gesperrt", None) or set()            # eigener Funkbetrieb: Tagesdateien sind nicht maskiert
-        return [x for z in zips for x in teile[z] if x[1] not in gesperrt]
+        return [(s, frei, e) for z in zips for s, zeiten, e in teile[z] if (frei := [t for t in zeiten if t not in gesperrt])]
     return [x for sp in k.spektren for x in tagestreffer(sp, p, bekannte)]
 
 
-def _teiler(a: float, ref: float, max_teiler: int) -> tuple[int, float] | None:
-    """Abstand a im Verhältnis zum Rasterabstand ref: (k, relative Abweichung) mit a ≈ ref / k (k ≥ 1) oder
-    a ≈ |k| · ref (k ≤ -2, a ist ein Vielfaches); None, wenn kein ganzzahliges Verhältnis bis max_teiler passt."""
-    if a <= ref:
-        k = int(round(ref / a))
-        return (k, abs(a * k - ref) / ref) if 1 <= k <= max_teiler else None
-    k = int(round(a / ref))
-    if k == 1:
-        return 1, (a - ref) / ref
-    return (-k, abs(ref * k - a) / a) if 2 <= k <= max_teiler else None
+# ---------- grouping (step 7) ----------
+
+GENAU = 5e-4                            # combs further apart in frequency are one if their spacings agree that closely
 
 
-def _stufe(a: float, basis: float, max_teiler: int) -> tuple[Fraction, float] | None:
-    """Stufe m eines Abstands a zum Grundabstand basis (a ≈ basis · m; m = 1/k für einen Teiler, k für ein
-    Vielfaches) und relative Abweichung; None, wenn kein ganzzahliges Verhältnis bis max_teiler passt."""
-    v = _teiler(a, basis, max_teiler)
-    if v is None:
-        return None
-    return (Fraction(1, v[0]) if v[0] >= 1 else Fraction(-v[0])), v[1]
+def _plaetze(f: np.ndarray, d: float | np.ndarray, f0: float | np.ndarray, tol) -> tuple[np.ndarray, np.ndarray]:
+    """Rasterplatz n je Linie (f ≈ f0 + n·d) und ob sie innerhalb tol auf ihm liegt."""
+    n = np.round((f - f0) / d)
+    return n, np.abs(f - f0 - n * d) <= tol
 
 
-def gruppiere(treffer: list[tuple[str, dt.datetime, dict]], toleranz: float,
-              max_teiler: int = 1, luecke_mhz: float = 0.0) -> list[tuple[str, list[tuple[dt.datetime, dict, Fraction]]]]:
-    """Treffer (Schlüssel, Zeit, Kennzahlen) zu Rastern gruppieren: gleicher Schlüssel, überlappender Frequenzbereich
-    und Abstand innerhalb der Toleranz um den Grundabstand der Gruppe. Ab Version 0.4.0 gehört bei unbekannten Rastern
-    auch ein ganzzahliger Teiler oder ein Vielfaches (bis max_teiler) dazu: Derselbe Kamm wird je nach Messung mit d,
-    d/2, d/3 … erkannt. Passen mehrere Gruppen, gewinnt das Verhältnis 1, dann die kleinste Abweichung. Jeder Treffer
-    behält seine Stufe m (Abstand ≈ Grundabstand · m); Grundabstand ist der Abstand der häufigsten Stufe (Median von
-    Abstand / m), er wandert also nicht mit einzelnen Vielfachen (sonst reihten sich Gruppen über Ketten von
-    Vielfachen aneinander).
-    Frequenzbereiche unbekannter Raster gelten bis zu einer Lücke von luecke_mhz als überlappend (Version 0.7.0).
-    Zuletzt werden Gruppen vereint, deren Grundabstände nach derselben Regel zusammenpassen: Eine Gruppe entsteht
-    neu, wenn der erste Treffer keine bestehende Gruppe im Frequenzbereich überlappt; spätere Treffer überbrücken die
-    Bereiche, ohne die Gruppen zu vereinen. Rückgabe je Gruppe: (Schlüssel, [(Zeit, Kennzahlen, Stufe)])."""
+def _toleranz(f: np.ndarray, abstand_khz: float | np.ndarray, p: dict) -> np.ndarray:
+    """How far a line may be beside a comb line. Covers double lines of two clocks, whose distance grows with the frequency; for narrow
+    combs it shrinks with the spacing to keep chance hits rare."""
+    return np.minimum(p["comb_tolerance_khz"] * 1e3 + p["comb_tolerance_ppm"] * 1e-6 * f, p["comb_tolerance_fraction"] * abstand_khz * 1e3)
+
+
+def _dieselben_linien(a: dict, b: dict, p: dict) -> bool:
+    """Do most lines of group b lie on the comb of group a, where both are seen? Then b is a multiple of a. Compared with the nearest
+    hour of a, because the lines of a drifting comb move over all frequencies."""
+    auf, stunden = [], np.array([dt.datetime.fromisoformat(x).timestamp() for x in a["stunden"]])
+    for stunde in sorted(b["stunden"])[:24]:
+        nah = list(a["stunden"].values())[int(np.abs(stunden - dt.datetime.fromisoformat(stunde).timestamp()).argmin())]
+        # The median of the group is more accurate than the spacing of one hit, but it does not follow a drift
+        linien, abstand = np.array([(f, a["abstand"] if abs(x["abstand_khz"] / a["abstand"] - 1) <= x["unsicherheit"] else x["abstand_khz"])
+                                    for x in nah for f in x["linien_hz"]], float).T
+        f, breite = np.array([(f, y["breite_khz"]) for y in b["stunden"][stunde] for f in y["linien_hz"]], float).T
+        i = np.abs(np.subtract.outer(f, linien)).argmin(axis=1)
+        nahe = np.abs(f - linien[i]) <= p["max_gap_khz"] * 1e3
+        tol = np.maximum(_toleranz(f, abstand[i], p), np.minimum(breite * 500, abstand[i] * 100))          # half a line, a tenth of the spacing
+        auf += _plaetze(f, abstand[i] * 1e3, linien[i], tol)[1][nahe].tolist()
+    return len(auf) >= p["min_teeth"] and sum(auf) > len(auf) / 2
+
+
+def _abweichung(a: dict, b: dict, p: dict) -> float | None:
+    """Relative difference of two spacings, None if they belong to different combs. Neighbouring frequency ranges: within the tolerance or
+    the accuracy of the measurement; ranges further apart: only if both are accurate and agree closely."""
+    abweichung, unsicher = abs(a["abstand"] / b["abstand"] - 1), max(a["unsicherheit"], b["unsicherheit"])
+    nah = max(a["von"] - b["bis"], b["von"] - a["bis"]) <= p["max_gap_khz"] * 1e3
+    grenze = max(p["tolerance_spacing"], unsicher) if nah else GENAU if unsicher <= 4 * GENAU else 0
+    return abweichung if abweichung <= grenze else None
+
+
+def _vielfaches(a: dict, b: dict) -> bool:
+    """Is one of two accurately measured spacings a small multiple of the other? Then both have the same clock."""
+    v = max(a["abstand"], b["abstand"]) / min(a["abstand"], b["abstand"])
+    return max(a["unsicherheit"], b["unsicherheit"]) <= 4 * GENAU and round(v) <= VIELFACHE and abs(v / round(v) - 1) <= GENAU / 2
+
+
+def gruppiere(treffer: list[Treffer], p: dict) -> list[tuple[str, list[Treffer]]]:
+    """Hits of the same comb: same key, and the same spacing or the same lines."""
     gruppen: list[dict] = []
-    for schluessel, t, e in sorted(treffer, key=lambda x: x[1]):
-        mt, lk = (max_teiler, luecke_mhz) if schluessel == "unbekannt" else (1, 0.0)
-        beste = None
-        for g in gruppen:
-            if g["schluessel"] != schluessel or e["von_mhz"] > g["bis"] + lk or e["bis_mhz"] < g["von"] - lk:
-                continue
-            v = _stufe(e["abstand_khz"], g["basis"], mt)
-            if v and v[1] <= max(toleranz, e.get("toleranz_rel", 0.0), g["toleranz"]):
-                rang = (v[0] != 1, v[1])
-                if beste is None or rang < beste[0]:
-                    beste = (rang, g, v[0])
-        if beste is None:
-            g, m = {"schluessel": schluessel, "treffer": [], "von": np.inf, "bis": -np.inf}, Fraction(1)
-            _summen(g)
-            gruppen.append(g)
+    for x in sorted(treffer, key=lambda x: x[2]["stunde"]):
+        schluessel, _, e = x
+        neu = {"schluessel": schluessel, "abstand": e["abstand_khz"], "unsicherheit": e.get("unsicherheit", 0.0),
+               "von": e["linien_hz"][0], "bis": e["linien_hz"][-1], "treffer": [], "stunden": {}}
+        passend = [(r, i) for i, g in enumerate(gruppen) if g["schluessel"] == schluessel and (r := _abweichung(neu, g, p)) is not None]
+        g = gruppen[min(passend)[1]] if passend else neu
+        if g is neu:
+            gruppen.append(neu)
+        g["treffer"].append(x)
+        g["stunden"].setdefault(e["stunde"], []).append(e)
+        g["von"], g["bis"] = min(g["von"], neu["von"]), max(g["bis"], neu["bis"])
+        g["abstand"], g["unsicherheit"] = (float(np.median([y.get(n, 0.0) for _, _, y in g["treffer"]])) for n in ("abstand_khz", "unsicherheit"))
+    out: list[list[dict]] = []                                       # ranges may have grown together, multiples of a comb are no comb
+    for g in sorted(gruppen, key=lambda g: -len(g["stunden"])):
+        ziel = next((teile for teile in out if any(a["schluessel"] == g["schluessel"] and (_abweichung(a, g, p) is not None
+                     or _vielfaches(a, g) or _dieselben_linien(a, g, p) or _dieselben_linien(g, a, p)) for a in teile)), None)
+        if ziel is None:
+            out.append([g])
         else:
-            g, m = beste[1], beste[2]
-        _anhaengen(g, t, e, m)
-    vereint = True
-    while vereint:
-        vereint = False
-        for i, a in enumerate(gruppen):
-            mt, lk = (max_teiler, luecke_mhz) if a["schluessel"] == "unbekannt" else (1, 0.0)
-            for b in gruppen[i + 1:]:
-                if b["schluessel"] != a["schluessel"] or b["von"] > a["bis"] + lk or b["bis"] < a["von"] - lk:
-                    continue
-                v = _stufe(b["basis"], a["basis"], mt)
-                if not v or v[1] > max(toleranz, a["toleranz"], b["toleranz"]):
-                    continue
-                neu = [(t, e, m * v[0]) for t, e, m in b["treffer"]]
-                a["treffer"] = sorted(a["treffer"] + neu, key=lambda x: x[0])
-                _aktualisiere(a)
-                gruppen.remove(b)
-                vereint = True
-                break
-            if vereint:
-                break
-    return [(g["schluessel"], g["treffer"]) for g in gruppen]
+            ziel.append(g)
+    return [(teile[0]["schluessel"], [x for g in teile for x in g["treffer"]]) for teile in out]
 
 
-def _summen(g: dict) -> None:
-    """Zahl je Stufe sowie sortierte Grundabstände und Toleranzen aller Treffer, Grundlage für _anhaengen."""
-    g["zahl"] = Counter(m for _, _, m in g["treffer"])
-    g["abstaende"] = sorted(e["abstand_khz"] / m for _, e, m in g["treffer"])
-    g["toleranzen"] = sorted(e.get("toleranz_rel", 0.0) for _, e, _ in g["treffer"])
+def _hauptabstand(g: list[Treffer], p: dict) -> dict[str, float]:
+    """Spacing per hour (kHz) without the hits that show a multiple of it: the spacing found in most hours, with equal numbers the largest."""
+    haufen: list[list[dict]] = []
+    for e in sorted((e for _, _, e in g), key=lambda e: e["abstand_khz"]):
+        if haufen and e["abstand_khz"] / haufen[-1][-1]["abstand_khz"] - 1 <= max(p["tolerance_spacing"], e.get("unsicherheit", 0.0)):
+            haufen[-1].append(e)
+        else:
+            haufen.append([e])
+    haupt = max(reversed(haufen), key=lambda h: len({e["stunde"] for e in h}))
+    stunden: dict[str, list[float]] = {}
+    for e in haupt:
+        stunden.setdefault(e["stunde"], []).append(e["abstand_khz"])
+    return {s: float(np.median(x)) for s, x in sorted(stunden.items())}
 
 
-def _median_sortiert(werte: list[float]) -> float:
-    n = len(werte)
-    return float(werte[n // 2] if n % 2 else (werte[n // 2 - 1] + werte[n // 2]) / 2)
-
-
-def _anhaengen(g: dict, t: dt.datetime, e: dict, m: Fraction) -> None:
-    """Treffer aufnehmen; gleiches Ergebnis wie _aktualisiere, aber ohne alle Treffer neu auszuwerten (sonst wächst der
-    Aufwand quadratisch mit dem Zeitraum). Nur wenn die häufigste Stufe wechselt, wird die Gruppe neu bestimmt."""
-    g["treffer"].append((t, e, m))
-    zahl = g["zahl"]
-    zahl[m] += 1
-    if max(zahl, key=lambda x: (zahl[x], x)) != 1:
-        _aktualisiere(g)
-        _summen(g)
-        return
-    insort(g["abstaende"], e["abstand_khz"] / m)
-    insort(g["toleranzen"], e.get("toleranz_rel", 0.0))
-    g["von"], g["bis"] = min(g["von"], e["von_mhz"]), max(g["bis"], e["bis_mhz"])
-    g["basis"], g["toleranz"] = _median_sortiert(g["abstaende"]), _median_sortiert(g["toleranzen"])
-
-
-def _aktualisiere(g: dict) -> None:
-    """Frequenzbereich, Grundabstand und Toleranz einer Gruppe aus ihren Treffern neu bestimmen. Bezug ist die häufigste
-    Stufe: Sie bekommt m = 1, alle Stufen werden umgerechnet. Sonst hinge der Grundabstand am ersten Treffer, und ein
-    zufälliger erster Treffer (z. B. 7,67 kHz vor einem Kamm mit 76,7 kHz) verhinderte das Vereinen mit einer Gruppe,
-    deren erster Treffer den richtigen Abstand hatte."""
-    zahl = Counter(m for _, _, m in g["treffer"])
-    m_haupt = max(zahl, key=lambda m: (zahl[m], m))
-    if m_haupt != 1:
-        g["treffer"] = [(t, e, m / m_haupt) for t, e, m in g["treffer"]]
-    g["von"] = min(e["von_mhz"] for _, e, _ in g["treffer"])
-    g["bis"] = max(e["bis_mhz"] for _, e, _ in g["treffer"])
-    g["basis"] = float(np.median([e["abstand_khz"] / m for _, e, m in g["treffer"]]))
-    g["toleranz"] = float(np.median([e.get("toleranz_rel", 0.0) for _, e, _ in g["treffer"]]))
-
-
-def _je_messung(g: list[tuple[dt.datetime, dict, Fraction]]) -> list[tuple[dt.datetime, dict, Fraction]]:
-    """Treffer einer Gruppe aus mehreren Suchfenstern zur selben Messung zu einem zusammenfassen: Abstand, Versatz,
-    Stufe und Güte vom Treffer mit den meisten Zähnen; Frequenzbereich, Linien und belegte Plätze aus allen."""
-    nach_zeit: dict = {}
-    for t, e, m in g:
-        nach_zeit.setdefault(t, []).append((e, m))
-    out = []
-    for t in sorted(nach_zeit):
-        teile = nach_zeit[t]
-        e, m = max(teile, key=lambda x: x[0]["zaehne"])
-        if len(teile) > 1 and all("_linien_hz" in x for x, _ in teile):
-            linien = np.array(sorted({f for x, _ in teile for f in x["_linien_hz"]}))
-            d, f0 = e["abstand_khz"] * 1e3, e["versatz_khz"] * 1e3
-            n = np.unique(np.round((linien - f0) / d))
-            e = {**e, "von_mhz": min(x["von_mhz"] for x, _ in teile), "bis_mhz": max(x["bis_mhz"] for x, _ in teile),
-                 "zaehne": len(n), "linien": int(n.max() - n.min() + 1), "_linien_hz": linien.tolist()}
-        out.append((t, e, m))
-    return out
-
-
-def _in_zeitbereichen(g: list[tuple[dt.datetime, dict, Fraction]], schritt: dt.timedelta,
-                      mindestens: int) -> tuple[list[tuple[dt.datetime, dict, Fraction]], list[list[dt.datetime]]]:
-    """Hit times per time range (step 5) and the hits in these ranges: at most two missing measurements between two hits, at least
-    mindestens hits of the same line shape."""
-    form = {t: e.get("linienform", "schmal") for t, e, _ in g}
-    bereiche = [b for b in folgen(form, 3 * schritt) if max(Counter(form[t] for t in b).values()) >= mindestens]
-    zeiten = {t for b in bereiche for t in b}
-    return [x for x in g if x[0] in zeiten], bereiche
-
+# ---------- time ranges and pauses (steps 8 and 9) ----------
 
 def _ueber_luecken(bereiche: list[list[dt.datetime]], frei: set[dt.datetime], schritt: dt.timedelta) -> list[tuple[dt.datetime, dt.datetime]]:
     """Time ranges of the hits, joined where all but at most two measurements between them are in frei."""
@@ -599,16 +513,16 @@ def _ueber_luecken(bereiche: list[list[dt.datetime]], frei: set[dt.datetime], sc
     return [(a, b + schritt) for a, b in out]
 
 
-# Step 5a: share of the usual height, visible lines per band, bands at once, measurements in a row
+# Step 9: share of the usual height, visible lines per band, bands at once, measurements in a row
 PAUSE_HOEHE, PAUSE_LINIEN, PAUSE_BAENDER, PAUSE_MESSUNGEN = 0.5, 3, 2, 3
 
 
-def _linienhoehen(g: list[tuple[dt.datetime, dict, Fraction]], k, p: dict) -> list[dict[dt.datetime, float]]:
+def _linienhoehen(g: list[Treffer], k, p: dict) -> list[dict[dt.datetime, float]]:
     """How high the known lines of the comb stand, relative to their usual height: for each amateur band with at least PAUSE_LINIEN
-    visible lines the median over them per measurement, smoothed over three measurements (step 5a)."""
+    visible lines the median over them per measurement, smoothed over three measurements."""
     baender = k.cfg.get("bands_khz") or {}
-    grenzen = [(baender[b][0] * 1e3, baender[b][1] * 1e3) for b in _amateurfunk(g, baender, p["min_measurements"])]
-    treffer, alle = {t for t, _, _ in g}, np.array(beobachtete_linien(g, p["min_measurements"], grenzen)) * 1e6
+    grenzen = [(baender[b][0] * 1e3, baender[b][1] * 1e3) for b in _amateurfunk(g, baender, p)]
+    treffer, alle = {t for _, zeiten, _ in g for t in zeiten}, np.array(beobachtete_linien(g, p["min_hours"], grenzen)) * 1e6
     out = []
     for b in bereiche_zusammenfuehren(k.spektren) if alle.size >= PAUSE_LINIEN else []:
         linien = alle[(alle >= b["f"][0]) & (alle <= b["f"][-1])]
@@ -625,40 +539,116 @@ def _linienhoehen(g: list[tuple[dt.datetime, dict, Fraction]], k, p: dict) -> li
     return out
 
 
-def _pausentreffer(g: list[tuple[dt.datetime, dict, Fraction]], hoehen: list[dict[dt.datetime, float]], k, gemessen: set[dt.datetime],
-                   p: dict) -> set[dt.datetime]:
-    """Times of the hits that do not count because the comb pauses in the amateur bands (step 5a)."""
+def _pausentreffer(g: list[Treffer], hoehen: list[dict[dt.datetime, float]], k, gemessen: set[dt.datetime], p: dict) -> set[dt.datetime]:
+    """Times of the hits that do not count because the comb pauses: its lines are missing in more amateur bands than the hits have
+    lines in, so these come from another device."""
     if len(hoehen) < PAUSE_BAENDER:
         return set()
     zeiten = sorted(gemessen)
-    fehlt = np.array([sum(h.get(t, 1) < PAUSE_HOEHE for h in hoehen) >= PAUSE_BAENDER for t in zeiten], bool)
-    pausen = laeufe(fehlt, zeiten, dt.timedelta(minutes=k.raster_min), PAUSE_MESSUNGEN)
-    in_pause = {t for a, b in pausen for t in zeiten[a:b + 1]}
-    baender = [k.cfg["bands_khz"][b] for b in _amateurfunk(g, k.cfg["bands_khz"], p["min_measurements"])]
-    return {t for t, e, _ in g if t in in_pause and not any(lo <= f / 1e3 <= hi for f in e.get("_linien_hz") or [] for lo, hi in baender)}
+    fehlt = {t: sum(h.get(t, 1) < PAUSE_HOEHE for h in hoehen) for t in zeiten}
+    pausen = laeufe(np.array([fehlt[t] >= PAUSE_BAENDER for t in zeiten], bool), zeiten, dt.timedelta(minutes=k.raster_min), PAUSE_MESSUNGEN)
+    mit_linie: dict[dt.datetime, set[str]] = {}
+    for b in _amateurfunk(g, k.cfg["bands_khz"], p):
+        lo, hi = (x * 1e3 for x in k.cfg["bands_khz"][b])
+        for _, treffer, e in g:
+            if any(lo <= f <= hi for f in e["linien_hz"]):
+                for t in treffer:
+                    mit_linie.setdefault(t, set()).add(b)
+    return {t for a, b in pausen for t in zeiten[a:b + 1] if len(mit_linie.get(t, ())) < fehlt[t]}
 
 
-LINIEN_HAEUFUNG_HZ = 1000.0             # Linien verschiedener Messungen gehören zusammen, solange die Lücke kleiner ist
+# ---------- lines, drift, reference line and source (steps 10 to 12) ----------
+
+LINIEN_HAEUFUNG_HZ = 1000.0             # Linien verschiedener Stunden gehören zusammen, solange die Lücke kleiner ist
 
 
-def beobachtete_linien(g: list[tuple[dt.datetime, dict, Fraction]], min_messungen: int,
-                       bereiche_hz: list[tuple[float, float]] | None = None) -> list[float]:
-    """Linien des Kamms in MHz, die in mindestens min_messungen Messungen beobachtet wurden (Median je Häufung);
+def beobachtete_linien(g: list[Treffer], min_stunden: int, bereiche_hz: list[tuple[float, float]] | None = None) -> list[float]:
+    """Linien des Kamms in MHz, die in mindestens min_stunden Stunden beobachtet wurden (Median je Häufung);
     bereiche_hz: nur Linien in diesen Bereichen (z. B. den betroffenen Amateurfunkbändern)."""
-    werte = sorted((f, i) for i, (_, e, _) in enumerate(g) for f in e.get("_linien_hz") or []
+    werte = sorted((f, e["stunde"]) for _, _, e in g for f in e["linien_hz"]
                    if bereiche_hz is None or any(a <= f <= b for a, b in bereiche_hz))
     out, haufen = [], []
-    for f, i in werte + [(np.inf, -1)]:
+    for f, s in werte + [(np.inf, "")]:
         if haufen and f - haufen[-1][0] > LINIEN_HAEUFUNG_HZ:
-            if len({j for _, j in haufen}) >= min_messungen:
+            if len({x for _, x in haufen}) >= min_stunden:
                 out.append(round(float(np.median([x for x, _ in haufen])) / 1e6, 5))
             haufen = []
-        haufen.append((f, i))
+        haufen.append((f, s))
     return out
 
 
+def _je_tag(g: list[Treffer], abstaende: dict[str, float], bereiche_hz: list[tuple[float, float]] | None) -> dict[str, dict]:
+    """The comb day by day: hours, spacing and height; with bereiche_hz also its lines there in the hour with most of them (for a
+    drifting comb, which has no fixed lines)."""
+    tage: dict[str, dict[str, list[dict]]] = {}
+    for _, _, e in g:
+        tage.setdefault(e["stunde"][:10], {}).setdefault(e["stunde"], []).append(e)
+    out = {}
+    for tag, stunden in sorted(tage.items()):
+        out[tag] = {"stunden": len(stunden), "anhebung_db": round(float(np.median([e["anhebung_db"] for es in stunden.values() for e in es])), 1)}
+        if d := [abstaende[x] for x in stunden if x in abstaende]:
+            out[tag]["abstand_khz"] = round(float(np.median(d)), 3)
+        if bereiche_hz is not None:
+            je_stunde = {x: {f for e in es for f in e["linien_hz"] if any(a <= f <= b for a, b in bereiche_hz)} for x, es in stunden.items()}
+            stunde = max(sorted(je_stunde), key=lambda x: len(je_stunde[x]))
+            out[tag] |= {"linien_stunde": dt.datetime.fromisoformat(stunde).hour, "linien_mhz": sorted(round(f / 1e6, 5) for f in je_stunde[stunde])}
+    return out
+
+
+# Drift: hours without the comb that are bridged, lines followed at once, hours of a track, hours for the comparison with the weather
+DRIFT_LUECKE_H, DRIFT_LINIEN, DRIFT_STUNDEN, DRIFT_WETTER = 3, 5, 6, 24
+
+
+def _drift(g: list[Treffer], abstand_khz: float, wetter, p: dict) -> dict:
+    """How far the comb drifts: its lines followed from hour to hour, all harmonics move by the same fraction. That is a hundred times
+    more accurate than the spacing of one hour. Empty if the comb is not seen for long enough at a time."""
+    stunden: dict[dt.datetime, set[int]] = {}
+    for _, _, e in g:
+        stunden.setdefault(dt.datetime.fromisoformat(e["stunde"]), set()).update(e["linien_hz"])
+    spuren, vorher = [], np.zeros(0)
+    for t, linien in sorted(stunden.items()):
+        f, lage = np.array(sorted(linien), float), None
+        if spuren and t - spuren[-1][-1][0] <= dt.timedelta(hours=DRIFT_LUECKE_H):
+            schritt = f - vorher[np.abs(np.subtract.outer(f, vorher)).argmin(axis=1)]
+            nah = np.abs(schritt) < abstand_khz * 250                # a quarter of the spacing: the same line
+            if nah.sum() >= DRIFT_LINIEN:
+                lage = spuren[-1][-1][1] + float(np.median((schritt / f)[nah])) * 100
+        if lage is None:
+            spuren.append([])
+        spuren[-1].append((t, lage or 0.0))
+        vorher = f
+    spuren = [x for x in spuren if len(x) >= DRIFT_STUNDEN]
+    if not spuren:
+        return {}
+    out = {"drift_prozent": round(max(float(np.ptp([y for _, y in x])) for x in spuren), 2)}
+    if out["drift_prozent"] >= p["drift_min_percent"] and wetter is not None and (rho := _temperaturbezug(spuren, wetter.stunden)):
+        out["temperatur_korrelation"] = rho
+    return out
+
+
+def _temperaturbezug(spuren: list[list[tuple[dt.datetime, float]]], stunden: list[dict]) -> float | None:
+    """Rank correlation of the drift with the outside temperature; None if it is no higher than with the temperatures of other days:
+    many things have a daily course and a slow trend."""
+    grad = {x["zeit"]: x["temperatur"] for x in stunden if x.get("temperatur") is not None}
+    tage = len(grad) // 24
+    if tage < 3:
+        return None
+    beginn = min(grad)
+
+    def rho(versatz: int) -> float:
+        paare = []
+        for spur in spuren:
+            x = [(y, grad.get(beginn + dt.timedelta(hours=((t - beginn) // dt.timedelta(hours=1) + 24 * versatz) % (24 * tage)))) for t, y in spur]
+            x = np.array([(y, g) for y, g in x if g is not None]).reshape(-1, 2)
+            paare.append(x - x.mean(axis=0) if len(x) else x)                      # the position is relative in each track
+        y, g = np.concatenate(paare).T
+        return float(spearmanr(y, g)[0]) if y.size >= DRIFT_WETTER and np.ptp(y) and np.ptp(g) else 0.0
+    eigene = rho(0)
+    return round(eigene, 2) if abs(eigene) > max(abs(rho(i)) for i in range(1, tage)) else None
+
+
 def bezugslinie(linien_hz: np.ndarray, abstand_hz: float, p: dict) -> dict | None:
-    """Fit f = f_ref + n·d to the observed lines; f_ref is the fitted line in the middle of them (step 8).
+    """Fit f = f_ref + n·d to the observed lines; f_ref is the fitted line in the middle of them.
     None if the lines do not form one fixed comb (drifting source, too few lines, chance)."""
     f = np.asarray(linien_hz, float)
     if len(f) < p["min_teeth"]:
@@ -667,8 +657,7 @@ def bezugslinie(linien_hz: np.ndarray, abstand_hz: float, p: dict) -> dict | Non
     x, tol = f - mitte, min(LINIEN_HAEUFUNG_HZ, 0.1 * abstand_hz)
     breite = p["tolerance_spacing"] * abstand_hz
     ds = np.arange(abstand_hz - breite, abstand_hz + breite, abstand_hz ** 2 / (40 * span))
-    gewicht = np.full(len(f), 1.0 / len(f))
-    d = float(ds[int(np.argmax(_kohaerenz(ds, x, gewicht)))])
+    d = float(ds[int(np.argmax(np.abs(np.exp(2j * np.pi * np.multiply.outer(1 / ds, x)).sum(axis=1))))])
     f0 = float(np.angle(np.exp(2j * np.pi * x / d).sum()) / (2 * np.pi) * d)
     for _ in range(3):
         n, auf = _plaetze(x, d, f0, tol)
@@ -685,7 +674,7 @@ def bezugslinie(linien_hz: np.ndarray, abstand_hz: float, p: dict) -> dict | Non
 
 
 def bekannte_quelle(linien_hz: np.ndarray, quellen: list[dict], p: dict) -> dict | None:
-    """Known interference source whose fixed comb carries the observed lines (step 9): the one with the largest share,
+    """Known interference source whose fixed comb carries the observed lines: the one with the largest share,
     if that reaches min_share and is not explained by chance. The tolerance grows with the frequency (clock deviation)."""
     f, beste = np.asarray(linien_hz, float), None
     if len(f) < p["min_teeth"]:
@@ -704,37 +693,41 @@ def bekannte_quelle(linien_hz: np.ndarray, quellen: list[dict], p: dict) -> dict
 
 def kaemme(k) -> list[dict]:
     """Combs (RASTERSTOERER) of the context with their observed lines (linien_hz, all ranges, lines seen in at least
-    reference_min_fraction of the measurements), for other helpers. Runs the comb search if it has not run yet."""
+    reference_min_fraction of the hours), for other helpers. Runs the comb search if it has not run yet."""
     if getattr(k, "raster_kaemme", None) is None:
         pruefe(k)
     return k.raster_kaemme
 
 
 def auf_kamm(f_hz, kamm: dict, p: dict = STANDARD) -> np.ndarray:
-    """Which frequencies lie on an observed line of the comb? The tolerance covers double lines of two clocks, whose
-    observed line is their middle and whose distance grows with the frequency; for narrow combs it shrinks with the
-    spacing to keep chance hits rare."""
+    """Which frequencies lie on an observed line of the comb (tolerance: _toleranz)?"""
     f, linien = np.atleast_1d(np.asarray(f_hz, float)), np.sort(np.asarray(kamm["linien_hz"], float))
     if not linien.size:
         return np.zeros(f.size, bool)
     i = np.clip(np.searchsorted(linien, f), 1, max(1, linien.size - 1))
     naechste = np.minimum(np.abs(f - linien[i - 1]), np.abs(f - linien[np.minimum(i, linien.size - 1)]))
-    return naechste <= np.minimum(p["comb_tolerance_khz"] * 1e3 + p["comb_tolerance_ppm"] * 1e-6 * f,
-                                  p["comb_tolerance_fraction"] * kamm["abstand_khz"] * 1e3)
+    return naechste <= _toleranz(f, kamm["abstand_khz"], p)
 
 
-def _amateurfunk(g: list[tuple[dt.datetime, dict, Fraction]], baender_khz: dict, min_messungen: int) -> dict[str, int]:
-    """Amateurfunkbänder, in denen der Kamm in mindestens min_messungen Messungen eine Linie hat: Band -> Messungen."""
-    zahl: dict[str, int] = {}
-    for _, e, _ in g:
-        linien = np.asarray(e.get("_linien_hz") or [])
+def _amateurfunk(g: list[Treffer], baender_khz: dict, p: dict) -> dict[str, int]:
+    """Amateurfunkbänder, in denen der Kamm eine Linie hat: Band -> Stunden. Es zählen Bänder mit mindestens min_hours Stunden und
+    reference_min_fraction aller Stunden; einzelne falsch zugeordnete Treffer ergeben sonst ein weiteres Band."""
+    stunden: dict[str, set[str]] = {}
+    for _, _, e in g:
+        linien = np.asarray(e["linien_hz"])
         for name, (lo, hi) in baender_khz.items():
             if ((linien >= lo * 1e3) & (linien <= hi * 1e3)).any():
-                zahl[name] = zahl.get(name, 0) + 1
-    return {b: n for b, n in zahl.items() if n >= min_messungen}
+                stunden.setdefault(name, set()).add(e["stunde"])
+    noetig = _genug_stunden({e["stunde"] for _, _, e in g}, p)
+    return {b: len(s) for b, s in stunden.items() if len(s) >= noetig}
 
 
-@helfer("raster", "0.8.1", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
+def _genug_stunden(stunden, p: dict) -> int:
+    """So many of the hours of a comb show that a line or a band belongs to it."""
+    return max(p["min_hours"], int(np.ceil(p["reference_min_fraction"] * len(stunden))))
+
+
+@helfer("raster", "0.9.0", "Linien in regelmäßigem Frequenzabstand (Kammspektrum), Abstand wird aus den Daten bestimmt",
         ("RASTERSTOERER", "RUNDFUNK_RASTER"), STANDARD)
 def pruefe(k, p):
     bekannte = list(fl.aus_konfig(k.cfg).kanalraster)
@@ -743,75 +736,66 @@ def pruefe(k, p):
     gemessen = (set(k.vorhanden) if k.tageszips else {t for sp in k.spektren for t in sp.zeiten_utc}) - k.gesperrt
     if not gemessen:
         raise NichtPruefbar("keine Messungen")
-    if len(gemessen) < p["min_measurements"]:
-        k.nicht_geprueft["RASTERSTOERER"] = zu_wenige("Messungen", len(gemessen), p["min_measurements"])
+    if len(gemessen) < p["min_hours"] * STUNDE_MIN:
+        k.nicht_geprueft["RASTERSTOERER"] = zu_wenige("Messungen", len(gemessen), p["min_hours"] * STUNDE_MIN)
     if not bekannte:
         k.nicht_geprueft["RUNDFUNK_RASTER"] = "keine Kanalraster in der Frequenzliste"
-    treffer = _alle_treffer(k, p, bekannte)
-    baender = k.cfg.get("bands_khz")
+    baender = k.cfg.get("bands_khz") or {}
     out = []
-    for schluessel, g in gruppiere(treffer, p["tolerance_spacing"], int(p.get("max_divisor") or 1),
-                                   (p.get("max_gap_khz") or 0.0) / 1e3):
-        # Zufall ausschließen: je Zeitbereich eines unbekannten Rasters mindestens min_measurements Treffer derselben Linienform
-        mindestens = p["min_measurements"] if schluessel == "unbekannt" else 1
-        g, bereiche = _in_zeitbereichen(_je_messung(g), schritt, mindestens)
-        hoehen = _linienhoehen(g, k, p) if schluessel == "unbekannt" else []
-        if pausen := _pausentreffer(g, hoehen, k, gemessen, p):
-            g, bereiche = _in_zeitbereichen([x for x in g if x[0] not in pausen], schritt, mindestens)
-        if not bereiche:
+    for schluessel, g in gruppiere(_alle_treffer(k, p, bekannte), p):
+        unbekannt = schluessel == "unbekannt"
+        if unbekannt and len({e["stunde"] for _, _, e in g}) < p["min_hours"]:
             continue
-        zeiten = [t for t, _, _ in g]
+        hoehen = _linienhoehen(g, k, p) if unbekannt else []
+        if pausen := _pausentreffer(g, hoehen, k, gemessen, p):
+            g = [(s, rest, e) for s, zeiten, e in g if (rest := [t for t in zeiten if t not in pausen])]
+        zeiten = sorted({t for _, z, _ in g for t in z})
+        if not zeiten:
+            continue
         sichtbar = {t for t in gemessen if (h := [x[t] for x in hoehen if t in x]) and min(h) >= PAUSE_HOEHE}
-        erkannt, spans = (_ueber_luecken(bereiche, frei, schritt) for frei in (k.gesperrt, k.gesperrt | sichtbar))
+        erkannt, spans = (_ueber_luecken(list(folgen(zeiten, 3 * schritt)), frei, schritt) for frei in (k.gesperrt, k.gesperrt | sichtbar))
         luecken = [(b, c) for (_, b), (c, _) in zip(erkannt, erkannt[1:]) if any(x < b and c < y for x, y in spans)]
-        # Stufe je Treffer (d, d/2, d/3 …): gemeldet wird die Stufe mit den meisten Treffern (bei Gleichstand die
-        # mit dem größeren Abstand), alle Abstände werden auf sie umgerechnet
-        zahl = Counter(m for _, _, m in g)
-        m_haupt = max(zahl, key=lambda m: (zahl[m], m))
-        haupt = [e for _, e, m in g if m == m_haupt]
-        abstaende = [e["abstand_khz"] * float(m_haupt / m) for _, e, m in g]
-        kz = {"abstand_khz": round(float(np.median(abstaende)), 3),
-              "abstand_min_khz": round(float(min(abstaende)), 3), "abstand_max_khz": round(float(max(abstaende)), 3),
-              "versatz_khz": round(float(np.median([e["versatz_khz"] for e in haupt])), 2),
-              "zaehne_median": int(np.median([e["zaehne"] for e in haupt])),
-              "anhebung_db": round(float(np.median([e["anhebung_db"] for _, e, _ in g])), 1),
-              "messungen": len(zeiten), "tage": len({t.date() for t in zeiten}), "zeitbereiche": len(spans),
-              "linienform": "breit" if sum(e.get("linienform") == "breit" for _, e, _ in g) > len(g) / 2 else "schmal"}
-        fest = {"von_mhz": min(e["von_mhz"] for _, e, _ in g), "bis_mhz": max(e["bis_mhz"] for _, e, _ in g),       # fields of Merkmal
+        abstaende = _hauptabstand(g, p)
+        je_stunde: dict[str, set[int]] = {}
+        for _, _, e in g:
+            je_stunde.setdefault(e["stunde"], set()).update(round(f / 2000) for f in e["linien_hz"])
+        kz = {"abstand_khz": round(float(np.median(list(abstaende.values()))), 3),
+              "abstand_min_khz": round(min(abstaende.values()), 3), "abstand_max_khz": round(max(abstaende.values()), 3),
+              "zaehne_median": int(np.median([len(x) for x in je_stunde.values()])),
+              "anhebung_db": round(float(np.median([e["anhebung_db"] for _, _, e in g])), 1),
+              "messungen": len(zeiten), "stunden": len(je_stunde), "tage": len({t.date() for t in zeiten}), "zeitbereiche": len(spans)}
+        fest = {"von_mhz": round(min(e["linien_hz"][0] for _, _, e in g) / 1e6, 4),                                                   # fields of Merkmal
+                "bis_mhz": round(max(e["linien_hz"][-1] for _, _, e in g) / 1e6, 4),
                 "nicht_ausgewertet": zeitbereiche((t for t in k.gesperrt if any(a <= t < b for a, b in spans)), schritt, 0),
                 "nicht_erkannt": luecken}
         if luecken:
             kz["messungen_nicht_erkannt"] = sum(any(a <= t < b for a, b in luecken) for t in gemessen)
-        if schluessel.startswith("bekannt:"):
+        if not unbekannt:
             out.append(mm.Merkmal("Bekanntes Raster", "info", spans=spans, kategorie="RUNDFUNK_RASTER", kennzahlen=kz, **fest,
                                   **texte.bekanntes_raster(schluessel[8:], {**fest, **kz}, spans)))
-        else:
-            # Version 0.4.0: Güte der Erkennung je Treffer, damit Grenzfälle in der Prüfansicht auffallen
-            kz["kohaerenz_median"] = round(float(np.median([e["kohaerenz"] for e in haupt])), 3)
-            kz["besetzung_median"] = round(float(np.median([e["zaehne"] / e["linien"] for e in haupt])), 2)
-            kz["zufall_median"] = float(f"{np.median([e.get('zufall', 0.0) for e in haupt]):.2g}")
-            kz["teiler"] = {str(m_haupt / m): n for m, n in sorted(zahl.items(), reverse=True)}
-            kz["grundraster_korrigiert"] = sum(e.get("grundraster_faktor", 1) > 1 for _, e, _ in g)
-            if baender:
-                # Version 0.4.0: Relevanz nach den Amateurfunkbändern, in denen der Kamm Linien hat
-                kz["baender"] = _amateurfunk(g, baender, p["min_measurements"])
-                fest["relevant"] = bool(kz["baender"])
-                fest["bereiche"] = [{"band": b, "von_mhz": max(baender[b][0] / 1e3, fest["von_mhz"]),
-                                     "bis_mhz": min(baender[b][1] / 1e3, fest["bis_mhz"])}
-                                    for b in sorted(kz["baender"], key=lambda b: baender[b][0])]
-            if fest.get("relevant") is not False:
-                # Version 0.5.0: beobachtete Linien für die Marker in den Diagrammen (in den betroffenen Bändern)
-                kz["linien_mhz"] = beobachtete_linien(
-                    g, p["min_measurements"], [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in fest.get("bereiche", [])] or None)
-            # Version 0.7.0: absolute Lage des Kamms und Abgleich mit bekannten Störquellen (Linien aller Bereiche)
-            mindestens = max(p["min_measurements"], int(np.ceil(p["reference_min_fraction"] * len(g))))
-            alle = np.array(beobachtete_linien(g, mindestens)) * 1e6
-            kz.update(bezugslinie(alle, kz["abstand_khz"] * 1e3, p) or {})
-            quelle = bekannte_quelle(alle, (k.cfg.get("raster") or {}).get("sources", []), p)
-            if quelle:
-                kz["quelle"] = quelle
-            f = mm.Merkmal("Rasterstörer", "info" if fest.get("relevant") is False else "warnung", spans=spans, kategorie="RASTERSTOERER",
-                           kennzahlen=kz, **fest, **texte.kamm({**fest, **kz}, spans, len(g) - zahl[m_haupt]))
-            gefunden.append({**mm.kamm_verweis(f), "messungen": kz["messungen"], "linien_hz": alle})
-            out.append(f)
+            continue
+        kz |= {n: round(float(np.median([e[n] for _, _, e in g])), 2) for n in ("breite_khz", "besetzung", "h")}
+        if baender:                                                  # relevant: the amateur bands with lines of the comb
+            kz["baender"] = _amateurfunk(g, baender, p)
+            fest["relevant"] = bool(kz["baender"])
+            fest["bereiche"] = [{"band": b, "von_mhz": max(baender[b][0] / 1e3, fest["von_mhz"]), "bis_mhz": min(baender[b][1] / 1e3, fest["bis_mhz"])}
+                                for b in sorted(kz["baender"], key=lambda b: baender[b][0])]
+        # Absolute position and comparison with known sources (lines of all ranges); a drifting comb has no fixed position
+        kz |= _drift(g, kz["abstand_khz"], k.wetter, p)
+        fest_im_takt = kz.get("drift_prozent", 0) < p["drift_min_percent"]
+        alle = np.array(beobachtete_linien(g, _genug_stunden(je_stunde, p))) * 1e6
+        bezug = bezugslinie(alle, kz["abstand_khz"] * 1e3, p) if fest_im_takt else None
+        kz.update(bezug or {})
+        if fest_im_takt and (quelle := bekannte_quelle(alle, (k.cfg.get("raster") or {}).get("sources", []), p)):
+            kz["quelle"] = quelle
+        im_band = None                                               # lines for the diagrams, in the amateur bands
+        if fest.get("relevant") is not False:
+            im_band = [(b["von_mhz"] * 1e6, b["bis_mhz"] * 1e6) for b in fest.get("bereiche", [])] or [(0.0, np.inf)]
+            if bezug:
+                kz["linien_mhz"] = beobachtete_linien(g, p["min_hours"], im_band)
+        kz["je_tag"] = _je_tag(g, abstaende, None if bezug else im_band)
+        f = mm.Merkmal("Rasterstörer", "info" if fest.get("relevant") is False else "warnung", spans=spans, kategorie="RASTERSTOERER",
+                       kennzahlen=kz, **fest, **texte.kamm({**fest, **kz}, spans, p))
+        gefunden.append({**mm.kamm_verweis(f), "messungen": kz["messungen"], "linien_hz": alle})
+        out.append(f)
     return out

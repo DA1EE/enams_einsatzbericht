@@ -48,21 +48,20 @@ def ansicht(f: Merkmal, p: dict) -> tuple[list[Frequenzfenster], int]:
     fenster, ohne = frequenzfenster(bereiche, p)
     for w in fenster:
         if f.kategorie == "RASTERSTOERER" and kz.get("abstand_khz"):
-            if kz.get("bezugslinie_khz"):        # raster 0.7.0: the offset is extrapolated to 0 Hz and too inaccurate
+            tage = {t: x["linien_mhz"] for t, x in (kz.get("je_tag") or {}).items() if x.get("linien_mhz")}
+            if kz.get("bezugslinie_khz"):        # the offset at 0 Hz would be extrapolated and too inaccurate
                 d = kz["abstand_genau_khz"] * 1e3
                 w.marken_hz = _kamm(w.lo_hz, w.hi_hz, d, kz["bezugslinie_khz"] * 1e3 % d)
                 w.marken_text = f"Kamm: Abstand {z(kz['abstand_genau_khz'], 3)} kHz, Bezugslinie {z(kz['bezugslinie_khz'], 2)} kHz"
-            else:
+            elif tage:                           # drifting comb: lines of the day with most of them
+                tag = max(tage, key=lambda t: len(tage[t]))
+                w.marken_hz = [x * 1e6 for x in tage[tag] if w.lo_hz <= x * 1e6 <= w.hi_hz][:MAX_MARKEN]
+                w.marken_text = f"Kamm: Abstand {z(kz['abstand_khz'], 3)} kHz, Linien vom {tag}"
+            else:                                # protocols up to raster 0.8
                 w.marken_hz = _kamm(w.lo_hz, w.hi_hz, kz["abstand_khz"] * 1e3, kz.get("versatz_khz", 0.0) * 1e3)
                 w.marken_text = f"Kamm: Abstand {z(kz['abstand_khz'], 3)} kHz, Versatz {z(kz.get('versatz_khz', 0.0), 2)} kHz"
-            # ab raster 0.4.0: Güte der Erkennung, damit Grenzfälle und als Teiler erkannte Messungen auffallen
-            if kz.get("besetzung_median") is not None:
-                w.marken_text += f", Besetzung {kz['besetzung_median'] * 100:.0f} %"
-            if kz.get("kohaerenz_median") is not None:
-                w.marken_text += f", Kohärenz {z(kz['kohaerenz_median'], 2)}"
-            teiler = {k: n for k, n in (kz.get("teiler") or {}).items() if k != "1"}
-            if teiler:
-                w.marken_text += ", als Teiler/Vielfaches erkannt: " + ", ".join(f"{n}× {k}" for k, n in teiler.items())
+            if kz.get("besetzung") is not None:
+                w.marken_text += f", {kz['besetzung'] * 100:.0f} % der Plätze belegt"
         elif f.kategorie == "OBERWELLEN_TAKTFREQUENZ":
             linien = [x["f_khz"] * 1e3 for x in kz.get("linien", []) if w.lo_hz <= x["f_khz"] * 1e3 <= w.hi_hz]
             if linien:                                    # not in the bands: the high order multiplies the error of the base frequency

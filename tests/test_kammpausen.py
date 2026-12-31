@@ -1,4 +1,4 @@
-"""Pauses of a comb (raster 0.8.0): when its known lines are missing in the amateur bands, a second device of the same type with lines
+"""Pauses of a comb (raster): when its known lines are missing in the amateur bands, a second device of the same type with lines
 elsewhere does not bridge the time. No pause is a time in which the lines are still there and only the search does not recognise the comb,
 nor a time without evaluation."""
 import datetime as dt
@@ -11,7 +11,7 @@ from enams.modell import Spektren
 
 UTC, BIN = dt.timezone.utc, 305.173
 T0, SCHRITT = dt.datetime(2026, 12, 27, 10, tzinfo=UTC), dt.timedelta(minutes=10)
-BEREICHE = ((21.0e6, 21.3e6), (21.6e6, 21.9e6), (22.2e6, 22.8e6))                  # two amateur bands, the third range is outside
+BEREICHE = ((21.0e6, 21.4e6), (21.6e6, 22.0e6), (22.2e6, 22.8e6))                  # two amateur bands, the third range is outside
 PAUSE = range(12, 18)                                                              # 12:00 to 13:00
 
 
@@ -32,7 +32,7 @@ def _kontext(hoehe, gesperrt=(), n=30):
                 werte[np.argmin(np.abs(f - x)), i] += db
         werte[:, list(gesperrt)] = np.nan
         spektren.append(Spektren(999, "RMS", f, [_t(i) for i in range(n)], werte, BIN, "test"))
-    return Kontext(cfg={"raster": {}, "bands_khz": {"A": [21000, 21300], "B": [21600, 21900]}}, tage=[T0.date()], raster_min=10,
+    return Kontext(cfg={"raster": {}, "bands_khz": {"A": [21000, 21400], "B": [21600, 22000]}}, tage=[T0.date()], raster_min=10,
                    spektren=spektren, vorhanden={_t(i) for i in range(n)}, gesperrt={_t(i) for i in gesperrt})
 
 
@@ -46,9 +46,10 @@ def test_hoehe_ueber_der_umgebung():
     assert h[:, 0].tolist() == [12, 12, 0, 5, 8] and np.isnan(h[:, 1]).all()
 
 
-def test_zweites_geraet_ueberbrueckt_keine_pause(monkeypatch):
-    """DR4W, 2026-12-27: the comb was off from 12:50 to 14:30, only weak lines outside the amateur bands remained."""
-    k = _kontext(lambda b, i: (0 if b < 2 and i in PAUSE else 15, 0))
+@pytest.mark.parametrize("im_band", [pytest.param(0, id="nur außerhalb"), pytest.param(5, id="auch in einem der Bänder")])
+def test_zweites_geraet_ueberbrueckt_keine_pause(monkeypatch, im_band):
+    """DR4W, 2026-12-27: the comb was off from 12:50 to 14:30, only weak lines remained, nearly all of them outside the amateur bands."""
+    k = _kontext(lambda b, i: ((0, im_band, 15)[b] if i in PAUSE else 15, 0))
     f, = raster.pruefe(k)
     assert f.spans == [(_t(0), _t(12)), (_t(18), _t(30))] and f.kennzahlen["messungen"] == 24
     monkeypatch.setattr(raster, "PAUSE_BAENDER", 3)                                # without the rule: one time range
@@ -60,7 +61,7 @@ def _nur_ausserhalb(monkeypatch, messungen):
     """The search finds only the lines outside the amateur bands in these measurements."""
     alle, dort = raster._alle_treffer, {_t(i) for i in messungen}
     monkeypatch.setattr(raster, "_alle_treffer", lambda *a: [
-        (s, t, {**e, "_linien_hz": [x for x in e["_linien_hz"] if x > 22e6]} if t in dort else e) for s, t, e in alle(*a)])
+        (s, [t for t in zeiten if t not in dort or e["linien_hz"][0] > 22.1e6], e) for s, zeiten, e in alle(*a)])
 
 
 @pytest.mark.parametrize("hoehe", [
@@ -96,7 +97,7 @@ def test_eigener_funkbetrieb_ist_keine_pause(wieder_ab, spans):
 def _nicht_erkannt(monkeypatch, messungen):
     """The search finds nothing in these measurements, as often with weak combs."""
     alle, ohne = raster._alle_treffer, {_t(i) for i in messungen}
-    monkeypatch.setattr(raster, "_alle_treffer", lambda *a: [x for x in alle(*a) if x[1] not in ohne])
+    monkeypatch.setattr(raster, "_alle_treffer", lambda *a: [(s, frei, e) for s, zeiten, e in alle(*a) if (frei := [t for t in zeiten if t not in ohne])])
 
 
 @pytest.mark.parametrize("hoehe, baender, aktiv", [

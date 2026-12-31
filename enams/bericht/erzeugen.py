@@ -32,6 +32,7 @@ from ..helfer import alle as alle_helfer, parameter as helfer_parameter
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, WURZEL
+from ..linienhoehe import BREIT_KHZ, sichtbar_ab
 from ..quellen import geraetebuch as gb_mod, gewitter as gewitter_mod, kp_index as kp_mod, wetter as wetter_mod
 from ..helfer.eingriffe import Umkehr, umkehrtest, zeitbezug
 from ..wissen import ki_eintraege, ki_nicht_geprueft, ki_ohne_befund, lade_katalog, oeffne_lesend
@@ -668,7 +669,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     kontext = {
         "kurztitel": kurztitel, "bericht_id": str(bericht_id), "version": a.version, "erzeugt": erzeugt,
         "skala": {"von": diagramme.SKALA[0], "bis": diagramme.SKALA[1], "verlauf": diagramme.skala_verlauf()},
-        "striche": {"sichtbar_db": diagramme.SICHTBAR_DB, "hoechstens": diagramme.STRICHE_MAX},
+        "striche": {"sichtbar_db": sichtbar_ab(0), "breit_db": sichtbar_ab(BREIT_KHZ), "breit_khz": BREIT_KHZ, "hoechstens": diagramme.STRICHE_MAX},
         "summary_dichte": 0,                                    # 0 normal; 1, 2 kompakter, damit sie auf eine Seite passt
         "programm_version": __version__, "vorlage": {"name": VORLAGE_NAME, "version": VORLAGE_VERSION, "owner": VORLAGE_OWNER},
         "logo": _datei_uri(WURZEL / logo_pfad) if logo_pfad else None,

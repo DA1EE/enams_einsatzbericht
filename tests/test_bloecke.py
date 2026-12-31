@@ -290,7 +290,7 @@ def test_hoehe_der_kammlinien_ohne_die_verdeckten(cfg):
     w[:560, 18:21] = np.nan                                                                          # leaves only one
     from enams.erkenner import Kontext
     k = Kontext(cfg=cfg, tage=[TAG], raster_min=10, vorhanden=set(zeiten), spektren=[Spektren(999, "RMS", f, zeiten, w, BIN, "test")])
-    treffer = [(t, {"_linien_hz": linien_hz.tolist()}, None) for t in zeiten[:6]]
-    (hoehe,) = raster._linienhoehen(treffer, k, {"min_measurements": 2})
+    treffer = [("unbekannt", zeiten[:6], {"linien_hz": linien_hz.tolist(), "stunde": h}) for h in ("00", "01")]
+    (hoehe,) = raster._linienhoehen(treffer, k, raster.STANDARD)
     assert sorted(hoehe) == zeiten[:18] + zeiten[21:]
     assert min(hoehe[t] for t in zeiten[:18] + zeiten[21:23]) > 0.9 and max(hoehe[t] for t in zeiten[25:]) < 0.2

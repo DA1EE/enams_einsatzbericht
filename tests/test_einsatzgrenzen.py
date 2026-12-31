@@ -154,11 +154,10 @@ def test_kammsuche_ohne_treffer_ausserhalb_des_einsatzes(ordner, cfg, monkeypatc
     """Die Kammsuche liest die Tagesdateien selbst, also auch die Messungen vom anderen Standort."""
     from enams.helfer import raster
     from enams.quellen.csv_dateien import zeiten_aus_tageszip
-    monkeypatch.setattr(raster, "_treffer_je_zip", lambda zips, p, bekannte: [[("unbekannt", x, {}) for x in zeiten_aus_tageszip(z)]
-                                                                              for z in zips])
+    monkeypatch.setattr(raster, "_treffer_je_zip", lambda zips, p, bekannte: [[("unbekannt", zeiten_aus_tageszip(z), {})] for z in zips])
     d = _lade(ordner, cfg, B)
     k = _kontext(d, {**cfg, "cache": {"enabled": False}})
-    assert {x for _, x, _ in raster._alle_treffer(k, {}, [])} == d.vorhanden
+    assert {x for _, zeiten, _ in raster._alle_treffer(k, {}, []) for x in zeiten} == d.vorhanden
 
 
 # ---------- Bericht ----------

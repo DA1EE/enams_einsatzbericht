@@ -10,6 +10,16 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.61.0** (2026-12-31): Die Kammsuche arbeitet mit Stundenmitteln statt mit einzelnen Messungen (raster 0.9.0, Grundlagen 0.5.0, Template-Version 0.42.0). Ein Verfahren findet schmale und breite Linien und mehrere Kämme zugleich.
+
+- Neue Kämme bei DR4W (14. bis 27.12.2026): 242,44 kHz auf 15, 12 und 10 m, 79,4 kHz mit 10 kHz breiten Linien auf 20 m und rund 345 kHz auf 10 m. Der Kamm auf 80 m ist jetzt an jedem Tag da, auch am 15.12., mit 20,05 statt 20,4 kHz Abstand.
+- Weniger Scheinkämme: In KW 47 bis 50 (Station 332) sinkt die Zahl der Rasterstörer in Amateurfunkbändern von 111 auf 86. Ein Kamm mit 239,08 kHz Abstand erschien bisher als mehrere Kämme mit einem Bruchteil davon.
+- Drift: Wandert der Abstand um 0,2 % oder mehr, steht das im Text, auch, ob er der Außentemperatur folgt. Der Kamm auf 80 m bei DR4W tut das.
+- Anzeige: Linien ab 3 kHz Breite bekommen in den Wochenvergleichen schon ab 3 dB einen Strich, ein driftender Kamm die Linien des jeweiligen Tages.
+- Im Bericht stehen mehr Störbilder: 13 statt 9 bei DR4W. Insgesamt sind es 17 statt 18, weil echte Kämme mit langer Dauer an die Stelle kurzer Bruchstücke treten.
+- Rechenzeit: Die Kammsuche braucht rund 11 statt 43 Sekunden eines Prozessorkerns je Tag. Der erste Lauf je Zeitraum rechnet sie neu.
+- Konfiguration, Abschnitt `raster`: Neu sind `threshold_h`, `min_height_db`, `min_hours`, `drift_min_percent` und `temperature_min_correlation`. Es entfallen `max_khz`, `smoothing_khz`, `threshold_wide_db`, `min_coherence`, `min_measurements`, `weight_cap`, `fundamental_advantage`, `max_divisor` und `window_step_khz`. `window_khz` ist jetzt eine Liste. Neue Werte haben `min_khz` (8 statt 2), `floor_khz` (120 statt 30), `max_gap_khz` (1500 statt 1000) und `comb_tolerance_ppm` (40 statt 15).
+
 **0.60.0** (2026-12-31): Der Bericht erkennt breitbandige Aussendungen aus der Ferne, vermutlich Überhorizontradar, und dauerhafte Rauschbuckel (neuer Helfer bloecke 0.1.0, Verfahren `stoerbilder` 0.9.0, Grundlagen 0.4.0, Template-Version 0.41.0).
 
 - Aussendungen: 20 bis 30 kHz breite Blöcke, die für Minuten bis Stunden erscheinen, auf 40 m bei DR4W in 24 % der Messungen. Bisher nannte sie kein Helfer, oder der Bericht verwarf sie als Funkbetrieb. Sie stehen für alle Bänder zusammen in einer Zeile ohne Priorität, weil sich vor Ort nichts gegen sie tun lässt.
@@ -167,6 +177,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-04): Startversion.
 
 ## Berichtsvorlage
+
+**0.42.0** (2026-12-31): Die Legende der Wochenvergleiche nennt die Schwelle für breite Linien (ab 3 kHz Breite 3 dB). Striche zeigen auch breite Linien und driftende Kämme (Programm 0.61.0).
 
 **0.41.0** (2026-12-31): Breitbandige Aussendungen stehen als eine Zeile unter „Ohne Priorität“, in der Störbild-Tabelle mit „–“ statt einer Priorität, je Band mit Anteil der Messungen, Breite und Höhe. Die Überschrift „Ohne Priorität, aber oft aktiv“ heißt nur noch „Ohne Priorität“, weil diese Zeile auch bei seltenen Aussendungen erscheint. Abschnitt 7 beschreibt die Regel, das Glossar den Begriff Überhorizontradar. Das Sprachmodell erfährt, dass eine Aussendung kein Störer vor Ort ist (Programm 0.60.0).
 
@@ -328,6 +340,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Grundlagen
 
+**0.5.0** (2026-12-31): `linienhoehe.py` misst auch breite Linien, mit einer Umgebung bis zum 1,5-Fachen ihrer Breite auf jeder Seite; ab 3 kHz Breite gilt eine Linie ab 3 statt 6 dB als sichtbar. Der Text eines Kamms nennt die Breite der Linien und die Drift; der Hinweis auf Teiler und Vielfache entfällt (Programm 0.61.0).
+
 **0.4.0** (2026-12-31): `tagesauszug.py` bestimmt je Tag die glatten Blöcke in den Bändern und den Rauschboden in schmalen Zellen. Der Kontext blendet die Blöcke aus, die mindestens drei Messungen dauern; alle Helfer rechnen in den Bändern ohne sie. Neue Texte für Aussendungen und Rauschbuckel (Programm 0.60.0).
 
 **0.3.0** (2026-12-31): Neues Modul `linienhoehe.py`: Höhe einer Linie über ihrer Umgebung, gemeinsam für die Pausen eines Kamms (raster) und die Striche in den Diagrammen. Schaltpaare verbinden auch verschieden benannte Geräte, die ein Wort ab vier Buchstaben teilen (`protokoll.py`, 7j). Neues festes Feld `nicht_erkannt` in `merkmale.py`: Zeiten, in denen ein Störer noch zu sehen war, aber nicht erkannt wurde (raster). Neuer Text für die Wirkung eines Eingriffs (Programm 0.59.0).
@@ -437,6 +451,17 @@ Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen He
 **1.0.0** (2026-12-04): Erste Version.
 
 ### raster
+
+**0.9.0** (2026-12-31): Neues Suchverfahren in Stundenmitteln mit dem H-Test aus der Pulsarsuche (7i, Programm 0.61.0). Abstände, Zeitbereiche und Zahl der Kämme sind mit 0.8.1 nur eingeschränkt vergleichbar.
+
+- Ersetzt: Suche je Messung mit zwei Durchläufen für schmale und breite Linien, Phasenkohärenz mit Gewichtsdeckel, Auswahl des Grundrasters, Teiler und Vielfache bis 15. Der Quelltext ist trotzdem etwa gleich lang (rund 560 Zeilen Code), weil Drift, Tageswerte und das Verfolgen einzelner Linien dazugekommen sind.
+- Suchbereich: Abstände von 8 bis 800 kHz statt 2 bis 200 kHz. Kämme, die kürzer als etwa 40 Minuten laufen, findet der Helfer nicht mehr; engere als 8 kHz erscheinen als mehrere Kämme mit Vielfachen ihres Abstands.
+- Rundfunkbänder: Nur noch die Träger auf den Kanälen kommen aus der Suche, nicht mehr der ganze Bereich.
+- Pausen: Ein Treffer während einer Pause zählt nur, wenn er in mindestens so vielen Amateurfunkbändern Linien hat, wie fehlen. Bisher genügte eine Linie. Die Pause bei DR4W am 27.12.2026 von 12:50 bis 14:30 UTC bleibt dadurch sichtbar.
+- Betroffene Bänder: Ein Band zählt ab zwei Stunden und 5 % der Stunden des Kamms.
+- Toleranz einer Kammlinie 40 statt 15 ppm (`comb_tolerance_ppm`): Die Doppellinien zweier Netzwerkgeräte mit leicht verschiedenem Takt gehören damit zum selben Kamm und erscheinen nicht als eigene Dauerträger.
+- Kennzahlen: neu `stunden`, `breite_khz`, `besetzung`, `h`, `drift_prozent`, `temperatur_korrelation` und `je_tag`; `baender` zählt Stunden statt Messungen. Es entfallen `versatz_khz`, `linienform`, `kohaerenz_median`, `besetzung_median`, `teiler`, `grundraster_korrigiert` und `zufall_median`.
+- Kontrolle: Auf einer verbogenen Frequenzachse, auf der es keinen Kamm geben kann, bleiben von rund 310 Treffern je Tag 3 bis 4 (55 Tage, zwei Stationen).
 
 **0.8.1** (2026-12-31): Verdeckt eine breitbandige Aussendung einen Teil der Linien eines Kamms, entscheiden die übrigen, ob er noch an ist (Schritt 5a, Programm 0.60.0). Ohne diese Korrektur zerfiele sein Zeitbereich während der Aussendung. Die Rasterstörer sind in sieben Zeiträumen gleich; bei einem Kamm in KW 49, der nur im Protokoll steht, ändern sich die Zeitbereiche.
 

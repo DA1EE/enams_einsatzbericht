@@ -192,7 +192,7 @@
       gestrichelt = nicht bewertet, weil eigener Funkbetrieb die Messung überdeckt. In einer Lücke wurde es nicht erkannt; ein schwacher
       Störer kann dort trotzdem aktiv sein.</li>
     <li><b>Striche rechts:</b> Frequenzen der Störbilder dieses Tages, je Störbild eine Spalte. Einen Strich haben nur Linien, die an diesem Tag
-      mindestens {{ striche.sichtbar_db | zahl(0) }} dB über ihre Umgebung ragen, höchstens {{ striche.hoechstens }} je Störbild und Band, die höchsten zuerst; „+3“ = drei weitere.
+      mindestens {{ striche.sichtbar_db | zahl(0) }} dB über ihre Umgebung ragen (ab {{ striche.breit_khz | zahl(0) }} kHz Breite {{ striche.breit_db | zahl(0) }} dB), höchstens {{ striche.hoechstens }} je Störbild und Band, die höchsten zuerst; „+3“ = drei weitere.
       Klammern stehen an Frequenzbereichen ohne einzelne Linien.</li>
     <li><b>Kleinbuchstaben unten:</b> Eingriffe vor Ort (6.2).</li>
     {% if kp %}<li><b>Hinterlegte Uhrzeiten:</b> {{ kp_stunden() }}.</li>{% endif %}

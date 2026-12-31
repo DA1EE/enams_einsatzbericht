@@ -30,12 +30,12 @@ def _merkmal(*bereiche, nr=1, von_mhz=3.5, bis_mhz=3.8, **kennzahlen):
                    bis_mhz=bis_mhz, kennzahlen=kennzahlen)
 
 
-def _spektrum(hoehen, n=144):
+def _spektrum(hoehen, n=144, breite_khz=0.0):
     """One day on 80 m, 10 dB(µV/m) and lines: frequency in MHz -> height in dB of every measurement."""
     f = np.arange(*BAND, BIN)
     werte = np.full((f.size, n), 10.0)
     for mhz, db in hoehen.items():
-        werte[np.argmin(np.abs(f - mhz * 1e6))] += db
+        werte[np.abs(f - mhz * 1e6) <= max(BIN / 2, 500 * breite_khz)] += db
     return Spektren(999, "RMS", f, [_t(i) for i in range(n)], werte, BIN, "test")
 
 
@@ -54,6 +54,22 @@ def test_striche_nur_an_sichtbaren_linien():
     assert _marken(f, _spektrum(hoehen)) == [(alle[-8:], 3, [])]                       # 11 visible, without 3.53, 3.55 and 3.57 MHz
     assert _marken(f, _spektrum(dict.fromkeys(alle[:3], 8.0))) == [(alle[:3], 0, [])]
     assert _marken(f, _spektrum(dict.fromkeys(alle, 5.0))) == []                       # active, but nothing to see: no mark at all
+
+
+@pytest.mark.parametrize("breite_khz, db, sichtbar", [(2.7, 5.9, False), (2.7, 6.0, True), (4.5, 2.9, False), (4.5, 3.0, True), (12.0, 3.0, True)])
+def test_breite_linien_sind_ab_drei_db_zu_sehen(breite_khz, db, sichtbar):
+    """The eye joins the neighbouring bins. The surroundings are wider than the line, otherwise a line of 12 kHz would have no height."""
+    sp = _spektrum({3.6: db, 3.7: db}, breite_khz=breite_khz)
+    assert _marken(_merkmal((0, 144), linien_mhz=[3.6, 3.7], breite_khz=breite_khz), sp) == ([([3.6, 3.7], 0, [])] if sichtbar else [])
+
+
+def test_wandernder_kamm_hat_die_linien_des_tages():
+    """Its marks are the lines of the hour with most of them, compared with the spectrum of this hour; a day without lines has none."""
+    stunde = np.arange(144) // 6
+    sp = _spektrum({3.6: np.where(stunde == 9, 8.0, 0), 3.61: np.where(stunde == 9, 0, 8.0)})
+    tag = {"linien_stunde": 9, "linien_mhz": [3.6, 3.61]}
+    assert _marken(_merkmal((0, 144), je_tag={"2026-12-14": tag, "2026-12-15": {"linien_stunde": 9, "linien_mhz": [3.7]}}), sp) == [([3.6], 0, [])]
+    assert _marken(_merkmal((0, 144), je_tag={"2026-12-14": {"linien_stunde": 9, "linien_mhz": []}}), sp) == []
 
 
 def test_nur_die_zeit_in_der_das_merkmal_aktiv_ist():

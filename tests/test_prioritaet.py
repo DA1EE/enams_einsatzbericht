@@ -158,7 +158,7 @@ def test_hoehe_aus_den_kennzahlen_der_helfer():
                 hoehen.setdefault(kategorie, []).append(hoehe(_merkmal(1, kategorie, **f["kennzahlen"])))
     buckel = hoehen.pop("RAUSCHBUCKEL")
     assert {*hoehen, "RAUSCHBUCKEL"} == {*HOEHE, "PLATEAU_KANTEN"} and FERN in hoehen
-    assert all(1.5 <= h < 10 for h in buckel) and all(3 < h < 40 for x in hoehen.values() for h in x)
+    assert all(1.5 <= h < 10 for h in buckel) and all(2 <= h < 40 for x in hoehen.values() for h in x)      # combs from raster.min_height_db on
 
     assert hoehe(_merkmal(1, "OBERWELLEN_TAKTFREQUENZ", linien=[{"anhebung_db": x} for x in (5.0, 9.0, 22.0)])) == 9.0
     assert hoehe(_merkmal(1, "PLATEAU_KANTEN", kanten=[{"db": -6.6}, {"db": 5.0}], notches=[{"tiefe_db": 8.0}])) == 6.6

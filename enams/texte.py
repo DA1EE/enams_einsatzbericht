@@ -144,22 +144,30 @@ def bekanntes_raster(name: str, w: dict, spans: list) -> dict:
                     f"({_messungen_an_tagen(w)}; {_kammzeiten(spans)})")
 
 
-def kamm(w: dict, spans: list, andere_stufe: int) -> dict:
-    """w: key figures and fixed fields of the finding; andere_stufe: measurements in which only a divisor or a multiple of the
-    spacing was found."""
+def _drift(w: dict, p: dict) -> str:
+    """A clock without a quartz drifts, outdoors with the temperature. Empty for a comb with a fixed spacing."""
+    if w.get("drift_prozent", 0) < p["drift_min_percent"]:
+        return ""
+    rho = w.get("temperatur_korrelation") or 0
+    folgt = f" und folgt der Außentemperatur (Rangkorrelation {z(rho, 2)})" if abs(rho) >= p["temperature_min_correlation"] else ""
+    return f"Abstand wandert um bis zu {z(w['drift_prozent'])} %{folgt}, vermutlich freilaufender Schaltregler{' im Freien' if folgt else ''}"
+
+
+def kamm(w: dict, spans: list, p: dict) -> dict:
+    """w: key figures and fixed fields of the finding, p: parameters of the helper raster."""
     messungen = _messungen_an_tagen(w)
     n = w.get("messungen_nicht_erkannt")
-    zusatz = (f"in {n} weiteren {'Messung' if n == 1 else 'Messungen'} nicht erkannt, Linien aber sichtbar" if n else "",
-              f"in {andere_stufe} Messungen nur ein Teiler oder Vielfaches des Abstands erkannt" if andere_stufe else "")
+    zusatz = (f"in {n} weiteren {'Messung' if n == 1 else 'Messungen'} nicht erkannt, Linien aber sichtbar",) if n else ()
     wo = "außerhalb der Amateurfunkbänder, nicht relevant" if w.get("relevant") is False else \
         f"Amateurfunkbänder {', '.join(b['band'] for b in w['bereiche'])}" if w.get("bereiche") else ""
     q = w.get("quelle")
     return beschreibung(
         Punkt(f"Linien im Abstand {_kammabstand(w)}"),
-        Punkt(f"{w['zaehne_median']}{' breite' if w['linienform'] == 'breit' else ''} Linien, {_mhz(w, 3)}", mit=", "),
+        Punkt(f"{w['zaehne_median']} Linien, je {z(w['breite_khz'])} kHz breit, {_mhz(w, 3)}", mit=", "),
         Punkt(f"{z(w['anhebung_db'], 1)} dB über Rauschboden", mit=", "),
         Punkt(messungen, zusatz, f"({'; '.join(x for x in (messungen, _kammzeiten(spans), *zusatz) if x)})", " "),
         Punkt(wo) if wo else None,
+        Punkt(drift) if (drift := _drift(w, p)) else None,
         Punkt(f"passt zu {q['name']} ({q['linien_passend']} von {q['linien']} Linien)") if q else None)
 
 

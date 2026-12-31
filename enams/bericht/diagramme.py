@@ -27,7 +27,7 @@ import matplotlib.transforms as mtrans          # noqa: E402
 import matplotlib.patheffects as patheffects    # noqa: E402
 from matplotlib.patches import Patch            # noqa: E402
 from ..diagramm_marker import ebenen, zusammenfassen   # noqa: E402
-from ..linienhoehe import SICHTBAR_DB, linienhoehen    # noqa: E402
+from ..linienhoehe import linienhoehen, sichtbar_ab    # noqa: E402
 from ..merkmale import Merkmal                         # noqa: E402
 from ..protokoll import schaltpaare                    # noqa: E402
 from ..stoerbilder import Stoerbild, schriftfarbe      # noqa: E402
@@ -247,12 +247,14 @@ RECHTS_SPALTE = 0.034                             # Breite einer Störbild-Spalt
 STRICHE_MAX = 8                                   # Striche je Störbild und Teildiagramm: die höchsten Linien, die übrigen als Zahl
 
 
-def frequenzlinien(f: Merkmal) -> list[float] | None:
-    """Einzelne Linien eines Merkmals in Hz: beobachtete Kammlinien (raster ab 0.5.0, linien_mhz), Dauerträger
-    (frequenz_khz) oder Kanten (kanten mit mhz). None = keine einzelnen Linien bekannt (dann zählt der Frequenzbereich)."""
+def frequenzlinien(f: Merkmal, tag: dt.date) -> list[float] | None:
+    """Einzelne Linien eines Merkmals in Hz: beobachtete Kammlinien (linien_mhz, bei einem wandernden Kamm die des Tages aus je_tag),
+    Dauerträger (frequenz_khz) oder Kanten (kanten mit mhz). None = keine einzelnen Linien bekannt (dann zählt der Frequenzbereich)."""
     kz = f.kennzahlen
     if kz.get("linien_mhz"):
         return [x * 1e6 for x in kz["linien_mhz"]]
+    if (am_tag := (kz.get("je_tag") or {}).get(tag.isoformat())) and "linien_mhz" in am_tag:
+        return [x * 1e6 for x in am_tag["linien_mhz"]]
     if kz.get("frequenz_khz") is not None:
         return [kz["frequenz_khz"] * 1e3]
     if isinstance(kz.get("kanten"), list) and kz["kanten"] and all(isinstance(x, dict) and "mhz" in x for x in kz["kanten"]):
@@ -262,14 +264,19 @@ def frequenzlinien(f: Merkmal) -> list[float] | None:
 
 def _sichtbar(f: Merkmal, linien: list[float], sp: Spektren, gesperrt: set[dt.datetime]) -> dict[float, float]:
     """Those of the lines that are visible in the spectra of a day, with their height in dB: in the median over the measurements
-    in which the finding is active, without own radio operation. Edges are steps and no lines, they always count."""
-    if f.kennzahlen.get("linien_mhz") is None and f.kennzahlen.get("frequenz_khz") is None:
+    in which the finding is active, without own radio operation; the lines of a drifting comb are those of one hour. Edges are steps and
+    no lines, they always count."""
+    kz = f.kennzahlen
+    if isinstance(kz.get("kanten"), list):
         return dict.fromkeys(linien, math.inf)
     aktiv = [j for j, t in enumerate(sp.zeiten_utc) if t not in gesperrt and any(a <= t < b for a, b in f.spans)]
+    if aktiv and not kz.get("linien_mhz") and (am_tag := (kz.get("je_tag") or {}).get(sp.zeiten_utc[aktiv[0]].date().isoformat())):
+        aktiv = [j for j in aktiv if sp.zeiten_utc[j].hour == am_tag["linien_stunde"]]
     if not linien or not aktiv:
         return {}
-    hoehen = linienhoehen(sp.frequenzen_hz, np.median(sp.werte_dbuvm[:, aktiv], axis=1, keepdims=True), np.array(linien))[:, 0]
-    return {x: float(h) for x, h in zip(linien, hoehen) if h >= SICHTBAR_DB}
+    breite = kz.get("breite_khz", 0.0)
+    hoehen = linienhoehen(sp.frequenzen_hz, np.median(sp.werte_dbuvm[:, aktiv], axis=1, keepdims=True), np.array(linien), breite)[:, 0]
+    return {x: float(h) for x, h in zip(linien, hoehen) if h >= sichtbar_ab(breite)}
 
 
 def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetime, bis: dt.datetime, sp: Spektren,
@@ -287,7 +294,7 @@ def frequenz_marken(eintraege: list, lo_hz: float, hi_hz: float, von: dt.datetim
             if fb is None or not betrifft(f, lo_hz, hi_hz) or not any(a < bis and b > von for a, b in f.spans):
                 continue
             fehler |= f.schwere == "fehler"
-            fl = frequenzlinien(f)
+            fl = frequenzlinien(f, von.date())
             if fl is None:
                 bereiche += [(max(a, lo_hz), min(b, hi_hz)) for a, b in fb if a <= hi_hz and b >= lo_hz]
             else:

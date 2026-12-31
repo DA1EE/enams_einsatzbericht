@@ -70,6 +70,13 @@ def test_ansicht_je_kategorie():
     raster = _m(1, "RASTERSTOERER", [(T0, T0 + H)], abstand_khz=86.035, versatz_khz=-0.63, von_mhz=28.04, bis_mhz=29.69)
     w = ansicht(raster, P)[0][0]
     assert w.marken_hz and all(abs((m + 630) % 86035) < 1e-3 or abs((m + 630) % 86035 - 86035) < 1e-3 for m in w.marken_hz)
+    raster.kennzahlen |= {"besetzung": 0.75, "je_tag": {"2026-12-14": {"linien_mhz": [28.1]}, "2026-12-15": {"linien_mhz": [14.1, 28.1, 28.186]}}}
+    w = ansicht(raster, P)[0][0]                                                                 # drifting comb: the day with most lines
+    assert w.marken_hz == [28.1e6, 28.186e6]
+    assert w.marken_text == "Kamm: Abstand 86,035 kHz, Linien vom 2026-12-15, 75 % der Plätze belegt"
+    raster.kennzahlen |= {"bezugslinie_khz": 28300.0, "abstand_genau_khz": 86.0}
+    w = ansicht(raster, P)[0][0]
+    assert 28.3e6 in [round(x, 3) for x in w.marken_hz] and "Bezugslinie 28300,00 kHz" in w.marken_text
     luecke = _m(3, "KEINE_MESSDATEN", [(T0, T0 + H)], helfer="luecken")
     assert ansicht(luecke, P) == ([], 0)
     sprung = _m(4, "PEGELSPRUNG_DAUERHAFT", [(T0, T0 + H)], helfer="sprung")

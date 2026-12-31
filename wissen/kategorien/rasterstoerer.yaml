@@ -4,21 +4,25 @@ art: stoerer
 farbe: "#ccc81a"
 schwere_default: warnung
 beschreibung: >-
-  Viele schmale Linien im gleichen Frequenzabstand, z. B. alle 20 kHz, oft über mehrere hundert kHz bis MHz.
+  Viele Linien im gleichen Frequenzabstand, z. B. alle 20 kHz, oft über mehrere hundert kHz bis MHz. Sie sind schmal oder,
+  bei unruhigem Takt, einige kHz breit.
   Der Abstand entspricht meist der Taktfrequenz einer Störquelle; jede Linie ist eine Oberwelle dieses Takts.
-  Der Abstand ist je nach Quelle verschieden und wird aus den Daten bestimmt. Das Raster ist ein starkes
-  Indiz für ein einzelnes Gerät: Wer Abstand, Versatz und Zeitraum kennt, kann die Quelle gezielt suchen.
+  Der Abstand ist je nach Quelle verschieden und wird aus den Stundenmitteln der Messdaten bestimmt. Das Raster ist ein starkes
+  Indiz für ein einzelnes Gerät: Wer Abstand, Lage und Zeitraum kennt, kann die Quelle gezielt suchen.
   Bekannte Raster wie der Rundfunk auf Lang-, Mittel- und Kurzwelle (9 bzw. 5 kHz) und der CB-Funk (10 kHz) werden als Nutzsignal abgegrenzt.
   Gesucht wird über den ganzen Messbereich; ein Raster ganz außerhalb der Amateurfunkbänder wird als nicht
   relevant gemeldet (Schweregrad info, kein Störbild).
 merkmale:
-  - mindestens 8 Linien, die mit hoher Phasenkohärenz auf einem Raster f = f0 + n·d liegen
-  - Abstand d typisch 2–200 kHz, Versatz f0 nicht auf einem bekannten Kanalraster
-  - häufig zeitlich begrenzt (Gerät an/aus) oder driftend mit der Temperatur
+  - mindestens 8 Linien auf einem Raster f = f0 + n·d, im Stundenmittel 2 dB über dem Rauschboden, in mindestens zwei Stunden
+  - Abstand d ab 8 kHz bis 800 kHz, Lage nicht auf einem bekannten Kanalraster
+  - häufig zeitlich begrenzt (Gerät an/aus)
+  - >-
+    Drift: Ein Takt aus einem Quarz wandert höchstens um 0,04 %. Wandert der Abstand um 0,2 % oder mehr, taktet vermutlich ein
+    freilaufender Schaltregler. Folgt er dabei der Außentemperatur, steht das Gerät wahrscheinlich im Freien.
   - >-
     Pause: Fallen die Linien eines länger aktiven Kamms in mindestens zwei Amateurfunkbändern zugleich für mindestens drei
-    Messungen unter die Hälfte ihrer üblichen Höhe, gilt er dort als aus. Einen schwachen Kamm erkennt das Verfahren oft nur in
-    einem Teil der Messungen; bleiben seine Linien dazwischen so hoch wie üblich, zählt er als durchgehend. Dasselbe gilt für
+    Messungen unter die Hälfte ihrer üblichen Höhe, gilt er dort als aus. Einen schwachen Kamm erkennt das Verfahren manchmal nur
+    in einem Teil der Messungen; bleiben seine Linien dazwischen so hoch wie üblich, zählt er als durchgehend. Dasselbe gilt für
     Zeiten mit eigenem Funkbetrieb, die nicht bewertet sind, wenn er davor und danach lief.
   - >-
     100-Mbit-Ethernet: Linien auf ungeraden Vielfachen von 15,266 kHz (125 MHz / 2047 / 4), also Abstand 30,53 kHz;
@@ -38,19 +42,19 @@ abgrenzung:
   - kategorie: SCHMALBANDIGER_DAUERTRAEGER
     unterschied: einzelne Linie, kein Raster
 massnahmen:
-  - Abstand, Versatz und Zeitraum im Bericht nennen; Vergleich mit früheren Vorkommen (gleiche Quelle?)
+  - Abstand, Lage und Zeitraum im Bericht nennen; Vergleich mit früheren Vorkommen (gleiche Quelle?)
   - Quelle mit Kurzwellenempfänger und Peilantenne auf einer der stärksten Linien suchen
   - >-
     Bei Verdacht auf Ethernet: Netzwerkgeräte einzeln für mindestens 30 Minuten abschalten und die Zeiten als Eingriff
     eintragen; Abhilfe mit Klappferriten an beiden Kabelenden oder geschirmten Kabeln versuchen
 erkennung:
   status: umgesetzt
-  parameter: [raster.min_khz, raster.max_khz, raster.threshold_db, raster.min_teeth, raster.min_coherence,
-              raster.weight_cap, raster.fundamental_advantage, raster.max_divisor, raster.max_gap_khz, raster.max_chance_probability, raster.window_khz,
-              raster.window_step_khz, raster.reference_min_fraction, raster.sources]
-  liefert: [Abstand in kHz, Versatz in kHz, Anzahl Linien, Frequenzbereich, Anhebung über Rauschboden, Kohärenz,
-            Besetzung des Rasters, Teiler des Abstands je Messung, betroffene Amateurfunkbänder,
-            beobachtete Linien in den betroffenen Bändern, Bezugslinie mit Streuung (absolute Lage), passende bekannte Quelle]
+  parameter: [raster.min_khz, raster.window_khz, raster.floor_khz, raster.threshold_h, raster.min_height_db, raster.min_teeth,
+              raster.min_hours, raster.threshold_db, raster.tolerance_spacing, raster.max_gap_khz, raster.max_chance_probability,
+              raster.reference_min_fraction, raster.drift_min_percent, raster.temperature_min_correlation, raster.sources]
+  liefert: [Abstand in kHz, Anzahl, Breite und Höhe der Linien, Frequenzbereich, Besetzung des Rasters, betroffene Amateurfunkbänder,
+            beobachtete Linien in den betroffenen Bändern, Bezugslinie mit Streuung (absolute Lage), passende bekannte Quelle,
+            Drift des Abstands und ihr Zusammenhang mit der Außentemperatur, Stunden mit Abstand und Höhe je Tag]
 beispiele:
   - station: 332
     zeitraum: 2026-12-24, 09:00–10:00 UTC, 9,4–31 MHz (Standort DR4W)
@@ -63,5 +67,5 @@ beispiele:
     notiz: >-
       WLAN-Adapter der Messstation stromlos: Ein schwacher Kamm mit eigener Taktabweichung (−64 ppm) verschwand
       und kehrte schlagartig zurück, der Hauptkamm blieb.
-version: 6
+version: 7
 geaendert: 2026-12-31
