@@ -11,7 +11,7 @@ from ..referenz import KATEGORIEN_DB_UEBER_RURAL, db_ueber_rural, sonnenzeiten_u
 from ..quellen.geraetebuch import umfeld_wert
 from ..wissen import Kategorie
 from ..stoerbilder import ist_doppelmeldung, ist_stoerer, verknuepfe_doppelmeldungen
-from ..zeitreihen import bandmedian, vereinigen
+from ..zeitreihen import bandmedian, bandname, bereiche_zusammenfuehren, nanmedian, slot, vereinigen
 from .daten import Berichtsdaten
 
 UTC = dt.timezone.utc
@@ -45,6 +45,7 @@ class Kennzahlen:
     stoerbilder_im_bericht: int = 0                   # … davon über der Schwelle für den Bericht
     doppelmeldungen: int = 0                          # Störer-Merkmale, die einen Störer noch einmal melden; nicht in stoerer
     unvollstaendige_tage: list[dict] = field(default_factory=list)   # siehe unvollstaendige_tage(); im Bericht erzeugt
+    abweichung: dict = field(default_factory=dict)    # Band → Tag → dB je Tagesviertel, siehe abweichung_vom_ueblichen()
 
 
 def ermittle_merkmale(katalog: dict[str, Kategorie], k: Kontext, nur: str | None = None) -> list[Merkmal]:
@@ -101,6 +102,36 @@ def bandkennzahlen(daten: Berichtsdaten, standort: dict, ausgeschlossen: set[dt.
                     continue
                 (tag if ist_tag(t, standort["lat"], standort["lon"]) else nacht).append(d[:, j])
         out.append(Bandkennzahl(name, _median(tag), _median(nacht), _median(tag + nacht), len(tag), len(nacht)))
+    return out
+
+
+# Usual level: days with a measurement at that time of day, share of the quietest frequencies, measured hours per quarter of the day
+UEBLICH_TAGE, UEBLICH_ANTEIL, UEBLICH_STUNDEN = 5, 0.2, 2
+
+
+def abweichung_vom_ueblichen(spektren: list, cfg: dict, raster_min: int,
+                             ausgeschlossen: set[dt.datetime]) -> dict[str, dict[str, list[float | None]]]:
+    """How far the noise floor of a band is above (+) or below (−) the usual level, in dB per day and quarter of the day (UTC):
+    band → day → four values, None = measured for less than UEBLICH_STUNDEN hours. Usual = median over the days at the same time of
+    day, so the daily pattern drops out; it needs UEBLICH_TAGE days, otherwise the result is empty.
+    The floor is the level that the quietest fifth of the frequencies stays below. The median of the band would rise with the number of
+    stations on the air: at DR4W by 4 dB on 40 m on a weekend with a contest, the quietest fifth by 1 dB at most."""
+    je_tag, out = 24 * 60 // raster_min, {}
+    for b in bereiche_zusammenfuehren(spektren):
+        tage = sorted({t.date() for t in b["zeiten"]})
+        gueltig = np.isfinite(b["werte"]).any(axis=0) & np.array([t not in ausgeschlossen for t in b["zeiten"]])
+        zeiten, pegel = [t for t, x in zip(b["zeiten"], gueltig) if x], np.full((len(tage), je_tag), np.nan)
+        if not zeiten:
+            continue
+        pegel[[tage.index(t.date()) for t in zeiten], [slot(t, raster_min) for t in zeiten]] = np.nanquantile(
+            b["werte"][:, gueltig], UEBLICH_ANTEIL, axis=0)
+        ueblich = np.where(np.isfinite(pegel).sum(axis=0) >= UEBLICH_TAGE, nanmedian(pegel, 0), np.nan)
+        viertel = (pegel - ueblich).reshape(len(tage), 4, -1)
+        genug = np.isfinite(viertel).sum(axis=2) * raster_min >= 60 * UEBLICH_STUNDEN
+        if genug.any():
+            werte = np.where(genug, nanmedian(viertel, 2), np.nan)
+            out[bandname(float(b["f"][0]), float(b["f"][-1]), cfg)] = {
+                d.isoformat(): [None if np.isnan(x) else round(float(x), 1) + 0.0 for x in w] for d, w in zip(tage, werte)}
     return out
 
 

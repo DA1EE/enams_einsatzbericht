@@ -450,6 +450,27 @@ def _stoerbild_uebersicht(stoerbilder, katalog, baender: dict[str, tuple[float, 
     return {"baender": list(baender), "zeilen": zeilen}
 
 
+ABWEICHUNG_AB_DB, ABWEICHUNG_STUFEN, ABWEICHUNG_TAGE = 1.0, 3, 14      # shown from this value on, colour steps, days side by side
+
+
+def _abweichung_tabellen(abweichung: dict, baender: list[str], tage: list[dt.date]) -> list[dict]:
+    """Deviation from the usual level (kennzahlen.abweichung_vom_ueblichen) for the report: one table per 14 days, a row per band, four
+    cells per day. Each cell has its value, the text (whole dB, empty below ABWEICHUNG_AB_DB) and the CSS class."""
+    def zelle(band: str, tag: dt.date, viertel: int) -> dict:
+        wert = abweichung.get(band, {}).get(tag.isoformat(), [None] * 4)[viertel]
+        titel = f"{band}, {tag:%d.%m.}, {6 * viertel:02d}–{6 * viertel + 6:02d} Uhr: "
+        if wert is None:
+            return {"text": "", "klasse": "leer", "titel": titel + "zu wenige Messungen"}
+        titel += ("+" if wert > 0 else "") + z(wert) + " dB"
+        if abs(wert) < ABWEICHUNG_AB_DB:
+            return {"text": "", "klasse": "", "titel": titel}
+        return {"text": z(wert, 0), "titel": titel, "klasse": "tief" if wert < 0 else f"hoch-{min(round(wert), ABWEICHUNG_STUFEN)}"}
+    return [] if not abweichung else [
+        {"tage": [(diagramme.WOCHENTAGE[t.weekday()], f"{t:%d.%m.}") for t in block],
+         "zeilen": [{"band": band, "zellen": [zelle(band, t, v) for t in block for v in range(4)]} for band in baender]}
+        for block in (tage[i:i + ABWEICHUNG_TAGE] for i in range(0, len(tage), ABWEICHUNG_TAGE))]
+
+
 def _umgebung() -> Environment:
     env = Environment(loader=FileSystemLoader(VORLAGE_ORDNER), autoescape=True, undefined=StrictUndefined,
                       trim_blocks=True, lstrip_blocks=True)
@@ -551,6 +572,7 @@ def analysiere(k: Kontext) -> Analyse:
         return pegel_cache[lo_mhz, hi_mhz]
     ausgeschlossen, _ = kz_mod.ungueltige_messungen(merkmale, d.vorhanden, d.funkbetrieb)
     sb_mod.bewerte(stoerbilder, pegel, d.vorhanden - ausgeschlossen, d.raster_min)
+    kz.abweichung = kz_mod.abweichung_vom_ueblichen(k.spektren, cfg, d.raster_min, ausgeschlossen)
     kz.stoerbilder, kz.stoerbilder_im_bericht = len(stoerbilder), sum(sb.im_bericht for sb in stoerbilder)
     im_bericht = sb_mod.fuer_bericht(merkmale, stoerbilder, katalog)
     zeitgleich = zeitbezug(d.eingriffe, merkmale, gemessen, d.raster_min, cfg, lambda f: sb_mod.ist_stoerer(f, katalog))
@@ -688,6 +710,8 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "nicht_geprueft": _nicht_geprueft_zeilen(katalog, an.nicht_geprueft), "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen, "ohne_prioritaet": _ohne_prioritaet(stoerbild_zeilen),
         "stoerbild_uebersicht": _stoerbild_uebersicht(gezeigt, katalog, d.baender),
+        "abweichung": {"tabellen": _abweichung_tabellen(kz.abweichung, list(d.baender), tage), "tage": kz_mod.UEBLICH_TAGE,
+                       "stunden": kz_mod.UEBLICH_STUNDEN, "ab_db": ABWEICHUNG_AB_DB, "stufen": ABWEICHUNG_STUFEN},
         "dcf_cfg": cfg["dcf77"], "merkmale_cfg": cfg["findings"], "stoerbilder_cfg": sb_cfg, "bloecke_cfg": helfer_parameter(cfg, "bloecke"),
         "spektren_bandbreite": bc["spectra_bandwidth"],
         "uebersicht_block_khz": bc["overview_block_khz"],

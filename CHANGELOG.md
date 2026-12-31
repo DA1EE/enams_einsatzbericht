@@ -10,6 +10,12 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.62.0** (2026-12-31): Abschnitt 3 des Berichts beginnt mit einer Übersicht, wie weit der Rauschboden je Band und Tagesviertel über oder unter dem Üblichen liegt (Grundlagen 0.6.0, Template-Version 0.43.0, 7b). Das Übliche ist der Median zur selben Uhrzeit an allen Tagen des Berichts; nötig sind mindestens fünf Tage.
+
+- Bei DR4W (14. bis 27.12.2026) fällt damit der Anstieg auf 80 m am 20.12. auf, 2,5 und 2,2 dB zwischen 06 und 18 Uhr UTC. Er liegt unter den Schwellen der Helfer.
+- Als Rauschboden zählt das ruhigste Fünftel der Frequenzen eines Bandes, damit Funkverkehr kaum Einfluss hat.
+- Merkmale, Störbilder und Prioritäten sind unverändert. Die Werte stehen im Protokoll (`kennzahlen.abweichung`); das Sprachmodell erhält sie nicht.
+
 **0.61.0** (2026-12-31): Die Kammsuche arbeitet mit Stundenmitteln statt mit einzelnen Messungen (raster 0.9.0, Grundlagen 0.5.0, Template-Version 0.42.0). Ein Verfahren findet schmale und breite Linien und mehrere Kämme zugleich.
 
 - Neue Kämme bei DR4W (14. bis 27.12.2026): 242,44 kHz auf 15, 12 und 10 m, 79,4 kHz mit 10 kHz breiten Linien auf 20 m und rund 345 kHz auf 10 m. Der Kamm auf 80 m ist jetzt an jedem Tag da, auch am 15.12., mit 20,05 statt 20,4 kHz Abstand.
@@ -178,6 +184,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Berichtsvorlage
 
+**0.43.0** (2026-12-31): Abschnitt 3 beginnt mit der Tabelle „Abweichung vom Üblichen je Band und Tagesviertel“: orange gefüllt über dem Üblichen, graue Zahl mit Minuszeichen darunter, höchstens 14 Tage je Tabelle (Programm 0.62.0).
+
 **0.42.0** (2026-12-31): Die Legende der Wochenvergleiche nennt die Schwelle für breite Linien (ab 3 kHz Breite 3 dB). Striche zeigen auch breite Linien und driftende Kämme (Programm 0.61.0).
 
 **0.41.0** (2026-12-31): Breitbandige Aussendungen stehen als eine Zeile unter „Ohne Priorität“, in der Störbild-Tabelle mit „–“ statt einer Priorität, je Band mit Anteil der Messungen, Breite und Höhe. Die Überschrift „Ohne Priorität, aber oft aktiv“ heißt nur noch „Ohne Priorität“, weil diese Zeile auch bei seltenen Aussendungen erscheint. Abschnitt 7 beschreibt die Regel, das Glossar den Begriff Überhorizontradar. Das Sprachmodell erfährt, dass eine Aussendung kein Störer vor Ort ist (Programm 0.60.0).
@@ -339,6 +347,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-05): Erste Version: Störer-Merkmale werden nach Gleichzeitigkeit und Wiederkehr zu Störbildern zusammengefasst (Programm 0.7.0).
 
 ## Grundlagen
+
+**0.6.0** (2026-12-31): `kennzahlen.py` bestimmt je Band und Tagesviertel die Abweichung des Rauschbodens vom Üblichen (Programm 0.62.0). Kein Helfer verwendet sie; Merkmale unverändert.
 
 **0.5.0** (2026-12-31): `linienhoehe.py` misst auch breite Linien, mit einer Umgebung bis zum 1,5-Fachen ihrer Breite auf jeder Seite; ab 3 kHz Breite gilt eine Linie ab 3 statt 6 dB als sichtbar. Der Text eines Kamms nennt die Breite der Linien und die Drift; der Hinweis auf Teiler und Vielfache entfällt (Programm 0.61.0).
 

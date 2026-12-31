@@ -405,6 +405,8 @@ def test_bericht_inhalt(synthetischer_bericht):
     assert '<div class="kopfzeile">' in html and "@top-left { content: element(kopfzeile); }" in html   # Kopfzeile ab Seite 2
     if (WURZEL / "vorlagen" / "DARC_Logo.svg").exists():                      # Logo nicht im Repository (.gitignore)
         assert html.count('src="data:image/svg+xml;base64,') == 2              # Titelseite und Kopfzeile
+    abweichung = html.split('id="abweichung"')[1].split('id="legende"')[0]     # two days: no usual level
+    assert "Nicht bestimmbar" in abweichung and "an mindestens 5 Tagen" in abweichung and "<table" not in abweichung
     assert "Interpretation nicht verfügbar" in html
     assert "Wetter am Einsatzort" in html and "Bayreuth (3,4 km)" in html and "Abschätzung, nicht am Messort gemessen" in html
     assert "Ob es in der Umgebung Gewitter gab, konnte nicht automatisch geprüft werden." in html   # im Test kein Abruf
@@ -655,6 +657,11 @@ def test_bericht_kw48_pdf(tmp_path, cfg):
         assert [int(x) for x in re.findall(r'<tr id="merkmal-(\d+)">', anhang_b)] == im_bericht
         assert len(im_bericht) < len(e.merkmale) / 2                           # Schwelle für den Bericht
         assert (protokoll["standort"]["lat"], protokoll["standort"]["lon"]) == (49.9, 11.6)
+        werte = protokoll["kennzahlen"]["abweichung"]["80 m"]                    # deviation from the usual level: log and table agree
+        tabelle = html.split('<table class="abweichung"')[1].split("</table>")[0]
+        assert list(werte) == [t.isoformat() for t in KW48] and tabelle.count("<td") == 28 and tabelle.count('class="leer"') == 2
+        assert werte["2026-11-25"][:2] == [pytest.approx(2.2, abs=0.2), None]     # Wednesday: raised at night, then the outage
+        assert '<td class="hoch-2" title="80 m, 25.11., 00–06 Uhr: +2,2 dB">2</td>' in tabelle
         # Störbilder (7k): jedes Störer-Merkmal in genau einem Störbild; der geschaltete Breitbandstörer in 80 m kehrt an
         # mehreren Tagen wieder (ein Störbild), das Breitband-Ereignis 29.11. tritt gleichzeitig mit ihm auf und ist wie das
         # abendliche Zeitfenster auf 80 m und die Linien mit 16 kHz eine Doppelmeldung

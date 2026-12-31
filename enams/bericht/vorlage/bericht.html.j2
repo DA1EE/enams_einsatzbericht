@@ -183,6 +183,24 @@
 {# ======================= 3. Ergebnisse ======================= #}
 <section id="abschnitt-3">
   <h1>3. Ergebnisse</h1>
+  <h3 id="abweichung">Abweichung vom Üblichen je Band und Tagesviertel</h3>
+  {% for block in abweichung.tabellen %}
+  <table class="abweichung" data-herkunft="messung">
+    <tr><th></th>{% for wochentag, datum in block.tage %}<th colspan="4">{{ wochentag }}<br>{{ datum }}</th>{% endfor %}</tr>
+    {% for zeile in block.zeilen %}<tr><th>{{ zeile.band }}</th>{% for f in zeile.zellen %}<td{% if f.klasse %} class="{{ f.klasse }}"{% endif %} title="{{ f.titel }}">{{ f.text }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  {% endfor %}
+  {% if abweichung.tabellen %}
+  <p class="klein grau" data-herkunft="system">Je Tag vier Felder zu sechs Stunden (UTC). Sie zeigen, um wie viele dB der Rauschboden über oder unter dem Üblichen liegt,
+    dem Median zur selben Uhrzeit an allen Tagen des Berichts: {% for i in range(1, abweichung.stufen + 1) %}<span class="abweichung-feld hoch-{{ i }}">{{ i }}</span>{% endfor %} darüber
+    (dunkel ab {{ abweichung.stufen }} dB), <span class="abweichung-feld tief">−1</span> darunter, ohne Zahl: weniger als {{ abweichung.ab_db | zahl(0) }} dB, <span class="abweichung-feld leer">&nbsp;</span> weniger als {{ abweichung.stunden }} Stunden gemessen.
+    Als Rauschboden zählt das ruhigste Fünftel der Frequenzen, damit Funkverkehr kaum Einfluss hat. Die Übersicht zeigt, wo sich ein Blick in die Wochenvergleiche
+    lohnt. Sie ist kein Störer-Merkmal, denn auch Ausbreitung und Gewitter ändern den Pegel, oft auf mehreren Bändern zugleich. Ein Störer, der an den
+    meisten Tagen läuft, gehört zum Üblichen und fällt hier nicht auf.</p>
+  {% else %}
+  <p class="klein grau" data-herkunft="system">Nicht bestimmbar: Dafür sind Messungen zur selben Uhrzeit an mindestens {{ abweichung.tage }} Tagen nötig.</p>
+  {% endif %}
   {% if bilder.baender %}
   <p class="klein" id="legende" data-herkunft="system">Legende der Wochenvergleiche:</p>
   <ul class="klein" data-herkunft="system">

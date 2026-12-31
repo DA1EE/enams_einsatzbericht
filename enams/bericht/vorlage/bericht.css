@@ -149,6 +149,20 @@ table.stoerbild-uebersicht th, table.stoerbild-uebersicht td { padding: 0.8mm 1m
 table.stoerbild-uebersicht th.zahl, table.stoerbild-uebersicht td.zahl { text-align: center; line-height: 1.15; }
 table.stoerbild-uebersicht td:first-child { overflow-wrap: break-word; hyphens: auto; }
 
+/* Deviation from the usual level: filled = above, only a number = below, so that the direction does not depend on the colour */
+table.abweichung { table-layout: fixed; font-size: 5.5pt; line-height: 1; margin-bottom: 1.5mm; }
+table.abweichung th, table.abweichung td { padding: 1.1mm 0; text-align: center; border: 0.5pt solid #fff; background: #f6f6f6; }
+table.abweichung th { font-size: 6.5pt; font-weight: normal; line-height: 1.2; background: none; }
+table.abweichung tr th:first-child { width: 9mm; text-align: left; font-weight: bold; }
+table.abweichung td:nth-child(4n + 2) { border-left: 0.75pt solid #aaa; }       /* a new day */
+.abweichung-feld { display: inline-block; min-width: 2.6em; margin-right: 0.5mm; padding: 0.2mm 0; font-size: 6.5pt; line-height: 1.4; text-align: center; background: #f6f6f6; }
+.abweichung .hoch-1, .abweichung-feld.hoch-1 { background: #ffb954; color: #1c1c1c; }
+.abweichung .hoch-2, .abweichung-feld.hoch-2 { background: #ff9000; color: #1c1c1c; }
+.abweichung .hoch-3, .abweichung-feld.hoch-3 { background: #a35c00; color: #fff; }
+table.abweichung td.tief { font-size: 5pt; letter-spacing: -0.3pt; }            /* 14 days: the minus sign needs room */
+.abweichung .tief, .abweichung-feld.tief { color: #555; }
+.abweichung .leer, .abweichung-feld.leer { background: #aaa; }
+
 /* Executive Summary (Seite 2, höchstens eine Seite): kompakte Tabellen; dichte-1/-2 setzt erzeugen, wenn sie sonst
    im PDF länger als eine Seite wäre */
 .summary table { margin-bottom: 2mm; }
