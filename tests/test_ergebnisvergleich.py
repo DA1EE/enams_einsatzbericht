@@ -94,7 +94,8 @@ def muster(cfg):
             b: x for sp, g in zip(je_band, grenzen) for b, x in rauschzellen(sp, [g])["bereiche"].items()}}
 
     d = daten_mod.Berichtsdaten(
-        station=999, tage=tage, bloecke=bloecke, zellen=zellen, zips={}, baender=baender, raster_min=10, vorhanden=set(zeiten),
+        station=999, tage=tage, bloecke=bloecke, zellen=zellen, zips={}, baender=baender, raster_min=10,
+        vorhanden=set(zeiten[:-1]), abgerufen={tage[-1]: zeiten[-2] + dt.timedelta(minutes=2)},      # retrieved at 23:42 on the last day
         rms={t: replace(s[0], frequenzen_hz=np.concatenate([x.frequenzen_hz for x in s]),
                         werte_dbuvm=np.vstack([x.werte_dbuvm for x in s])) for t, s in zip(tage, zip(*spektren))},
         dcf=pd.DataFrame({"zeit": zeiten, "traeger": np.where(stunde == 52, 20.0, 60.0),      # transmitter off for one hour

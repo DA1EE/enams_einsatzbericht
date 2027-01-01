@@ -1,12 +1,12 @@
 {
   "kennzahlen": {
-    "abdeckung": 1.0,
-    "messungen": 1440,
+    "abdeckung": 0.9993056,
+    "messungen": 1439,
     "erwartet": 1440,
     "merkmale_je_schwere": {
       "fehler": 1,
       "warnung": 13,
-      "info": 8
+      "info": 9
     },
     "dcf": {
       "gueltig_von": 57.0,
@@ -189,6 +189,15 @@
       "helfer": "breitband",
       "gliederung": [{"text": "Spektrum für höchstens 2 Messungen breitbandig angehoben", "unter": []}, {"text": "Impulse (UTC, Anhebung, Anteil der Frequenzblöcke):", "unter": ["21.11. 09:20 +8,0 dB, 100 %"]}]
     },
+    "NOCH_NICHT_ABGERUFEN 2026-11-29 23:50": {
+      "text": "Messungen 23:50–00:00 UTC noch nicht abgerufen (Tagesdatei von 23:42 UTC)",
+      "spans": ["2026-11-29 23:50–2026-11-30 00:00"],
+      "kennzahlen": {},
+      "typ": "Nicht abgerufen",
+      "schwere": "info",
+      "helfer": "luecken",
+      "gliederung": []
+    },
     "PEGELSPRUNG_DAUERHAFT 2026-11-20 00:00 18,068–18,077 MHz": {
       "text": "18,07–18,08 MHz: Pegel sinkt ab 26.11. 06:00 UTC um 5,0 dB und bleibt so bis zum Ende des Zeitraums (an 100 % der 2 Tage); Störer vermutlich davor (seit Beginn des Zeitraums) aktiv – Abschaltung, Reparatur oder Änderung am Messaufbau?",
       "spans": ["2026-11-20 00:00–2026-11-26 06:00"],
@@ -209,7 +218,7 @@
     },
     "RAUSCHBUCKEL 2026-11-20 00:00 24,881–24,930 MHz": {
       "text": "24,89–24,90 MHz: Rauschboden zwischen 24,881 und 24,930 MHz dauerhaft um 3,0 dB höher als daneben – vermutlich eine örtliche Quelle",
-      "spans": ["2026-11-20 00:00–2026-11-27 10:00", "2026-11-27 13:00–2026-11-30 00:00"],
+      "spans": ["2026-11-20 00:00–2026-11-27 10:00", "2026-11-27 13:00–2026-11-29 23:50"],
       "kennzahlen": {"von_mhz": 24.881, "bis_mhz": 24.93, "band": "24,89–24,90 MHz", "hub_db": 3.0, "verdeckt_prozent": 0},
       "typ": "Rauschbuckel",
       "schwere": "info",
@@ -306,8 +315,8 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "aktive_messungen": 1440,
-      "dauer_h": 216.0,
+      "aktive_messungen": 1439,
+      "dauer_h": 215.83,
       "aktiv_prozent": 100,
       "vergleichbar_prozent": 0,
       "lange_aktiv": true,
@@ -324,8 +333,8 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "aktive_messungen": 878,
-      "dauer_h": 130.83,
+      "aktive_messungen": 877,
+      "dauer_h": 130.67,
       "aktiv_prozent": 61,
       "vergleichbar_prozent": 21,
       "lange_aktiv": true,
@@ -378,14 +387,14 @@
       "gleichzeitig": [["GESCHALTETER_BREITBANDSTOERER 2026-11-22 12:00 14,000–14,009 MHz", "PEGELSPRUNG_DAUERHAFT 2026-11-22 12:00 14,000–14,009 MHz"]],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "aktive_messungen": 1080,
-      "dauer_h": 156.0,
+      "aktive_messungen": 1079,
+      "dauer_h": 155.83,
       "aktiv_prozent": 72,
       "vergleichbar_prozent": 100,
       "lange_aktiv": false,
       "erhoehung_db": 5.0,
       "erhoehung_roh_db": 5.0,
-      "prioritaet_dbh": 780,
+      "prioritaet_dbh": 779,
       "hoehe_db": null,
       "im_bericht": true
     },
@@ -432,8 +441,8 @@
       "gleichzeitig": [],
       "wiederkehrend": [],
       "doppelt_gemeldet": [],
-      "aktive_messungen": 1422,
-      "dauer_h": 213.0,
+      "aktive_messungen": 1421,
+      "dauer_h": 212.83,
       "aktiv_prozent": 99,
       "vergleichbar_prozent": 1,
       "lange_aktiv": true,
@@ -486,14 +495,14 @@
       "gleichzeitig": [],
       "wiederkehrend": [{"kategorie": "WIEDERKEHRENDER_STOERER", "merkmale": ["WIEDERKEHRENDER_STOERER 2026-11-20 17:00 7,000–7,009 MHz", "WIEDERKEHRENDER_STOERER 2026-11-20 22:00 7,000–7,009 MHz"], "tage": 10}],
       "doppelt_gemeldet": [],
-      "aktive_messungen": 294,
-      "dauer_h": 44.0,
+      "aktive_messungen": 293,
+      "dauer_h": 43.83,
       "aktiv_prozent": 20,
-      "vergleichbar_prozent": 98,
+      "vergleichbar_prozent": 99,
       "lange_aktiv": false,
       "erhoehung_db": 6.0,
       "erhoehung_roh_db": 6.0,
-      "prioritaet_dbh": 264,
+      "prioritaet_dbh": 263,
       "hoehe_db": null,
       "im_bericht": true
     }

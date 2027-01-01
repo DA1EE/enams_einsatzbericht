@@ -13,7 +13,7 @@ from test_muster import (CONTEST, QUELLE, TAGE_9, TAGESGANG, _band, _kontext, _n
 UTC = dt.timezone.utc
 MONTAG = dt.date(2026, 11, 23)
 TAG = _zeiten(MONTAG, 1)
-OHNE_MESSUNGEN = {"KEINE_MESSDATEN", "STANDORT_UNBEKANNT"}                  # these checks need no measurements
+OHNE_MESSUNGEN = {"KEINE_MESSDATEN", "NOCH_NICHT_ABGERUFEN", "STANDORT_UNBEKANNT"}   # these checks need no measurements
 
 
 def _gruende(helfer, k):

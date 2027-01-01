@@ -27,6 +27,7 @@ class Messzeitraum:
     tage: list[dt.date]
     raster_min: int
     vorhanden: set[dt.datetime] = field(default_factory=set)      # Messzeitpunkte mit Daten (UTC)
+    abgerufen: dict[dt.date, dt.datetime] = field(default_factory=dict)   # Tag -> Abruf seiner Tagesdatei (UTC), soweit bekannt
     eingriffe: list = field(default_factory=list)                 # Eingriffsprotokoll vor Ort (enams.protokoll), mit Kleinbuchstaben
     funkbetrieb: list = field(default_factory=list)               # Sperrzeiten (protokoll.Sperrzeit)
     kalibrier_paare: list = field(default_factory=list)           # [(Tag, Werte der Tagesdatei, der Datenbank)]

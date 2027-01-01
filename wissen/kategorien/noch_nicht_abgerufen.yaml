@@ -1,0 +1,31 @@
+schluessel: NOCH_NICHT_ABGERUFEN
+titel: Messdaten noch nicht abgerufen
+art: datenqualitaet
+schwere_default: info
+beschreibung: >-
+  Die Tagesdatei wurde geladen, bevor der Tag zu Ende war. Messungen nach dem Abruf fehlen deshalb in der
+  Auswertung. Ein Ausfall der Station ist das nicht: Sie kann in dieser Zeit normal gemessen haben.
+  Aussagen über Störer oder den Rauschpegel sind für diese Zeit trotzdem nicht möglich.
+merkmale:
+  - Lücke reicht vom Abruf der Tagesdatei bis zum Ende des Tages oder des Einsatzes
+  - Beginn liegt kurz nach der letzten vorhandenen Messung
+ursachen:
+  - Bericht oder Abruf am laufenden Tag
+  - Tagesdatei des Geräts, das sie vor Mitternacht UTC erzeugt
+abgrenzung:
+  - kategorie: KEINE_MESSDATEN
+    unterschied: dort fehlen Messungen aus der Zeit vor dem Abruf
+  - kategorie: SYSTEMATISCHE_LUECKE
+    unterschied: gleiches Uhrzeitfenster an vielen Tagen, auch wenn der frühe Export die Ursache ist
+massnahmen:
+  - Tagesdatei nach Ende des Tages (UTC) erneut abrufen und den Bericht neu erzeugen
+erkennung:
+  status: umgesetzt
+  parameter: [findings.systematic_min_days]
+  liefert: [Zeitbereich, Abrufzeit]
+beispiele:
+  - station: 332
+    zeitraum: 2026-12-27 20:20–00:00 UTC
+    notiz: Tagesdatei um 20:15 UTC abgerufen
+version: 1
+geaendert: 2027-01-01

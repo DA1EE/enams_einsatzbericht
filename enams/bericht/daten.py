@@ -27,6 +27,7 @@ import pandas as pd
 from ..modell import Messzeitraum, Spektren
 from ..quellen.csv_dateien import ergaenzung_pfad, lese_tageszip, zeiten_aus_tageszip
 from ..quellen.geraetebuch import einsatz_fuer, einsatz_grenzen, lese_geraetebuch, umfeld
+from ..quellen.tagesdateien import abrufzeit
 from ..dcf77 import kennzahlen as dcf_kennzahlen
 from ..tagesauszug import Block, nachbarpegel, rauschzellen, tagesbloecke, tageslinien
 
@@ -247,6 +248,7 @@ def lade(ordner: Path, tage: list[dt.date], cfg: dict, baender: list[str] | dict
 
     return Berichtsdaten(station=next(iter(rms.values())).station, tage=tage, zips=zips, rms=rms, baender=bd,
                          dcf=dcf, raster_min=raster_min, vorhanden=vorhanden, uebersicht=uebersicht, traeger=traeger,
+                         abgerufen={t: a for t, z in zips.items() if (a := abrufzeit(z))},
                          nachbarn=nachbarn, bloecke=bloecke, zellen=zellen,
                          ergaenzungen={t: ergaenzung_pfad(z) for t, z in zips.items() if ergaenzung_pfad(z).exists()},
                          eingriffe=eingriffe, protokollstand=protokollstand, funkbetrieb=sperren, gesperrt=gesperrt,

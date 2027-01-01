@@ -128,10 +128,22 @@ def verweise_einsetzen(merkmale: list[Merkmal]) -> None:
 
 
 def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, cfg: dict, von: dt.datetime | None = None,
-            bis: dt.datetime | None = None) -> list[Merkmal]:
-    """Missing measurements of the days, only within the deployment [von, bis) (None = whole days)."""
+            bis: dt.datetime | None = None, abgerufen: dict[dt.date, dt.datetime] | None = None) -> list[Merkmal]:
+    """Missing measurements of the days, only within the deployment [von, bis) (None = whole days). abgerufen: day -> retrieval of its
+    day file; what was measured after it is no outage but not retrieved yet. A gap across the retrieval becomes two."""
     r = dt.timedelta(minutes=raster_min)
-    pro_tag = {tag: zeitbereiche((t for t in sollzeiten(tag, raster_min, von, bis) if t not in vorhanden), r, 0) for tag in tage}
+    letzte = {}
+    for t in sorted(vorhanden):
+        letzte[t.date()] = t
+    # a retrieval before the last measurement cannot be right (e.g. ZIP without a proper time stamp)
+    abruf = {tag: a for tag, a in (abgerufen or {}).items() if tag in letzte and a >= letzte[tag]}
+    pro_tag, offen = {}, set()
+    for tag in tage:
+        fehlend = [t for t in sollzeiten(tag, raster_min, von, bis) if t not in vorhanden]
+        spaeter = [t for t in fehlend if tag in abruf and t + r > abruf[tag]]           # measurement not finished at the retrieval
+        danach = zeitbereiche(spaeter, r, 0)
+        offen |= set(danach)
+        pro_tag[tag] = zeitbereiche(fehlend[:len(fehlend) - len(spaeter)], r, 0) + danach
     # systematisch: gleiches Uhrzeitfenster an mindestens N Tagen
     fenster = {}
     for tag, bs in pro_tag.items():
@@ -145,7 +157,9 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
             out.append(Merkmal("Datenlücke", "warnung", spans=spans, kategorie="SYSTEMATISCHE_LUECKE",
                                **texte.systematische_luecke(spans, len(tage))))
         else:
-            out += [Merkmal("Datenlücke", "warnung", spans=[x], kategorie="KEINE_MESSDATEN", **texte.luecke(x)) for x in spans]
+            out += [Merkmal("Nicht abgerufen", "info", spans=[x], kategorie="NOCH_NICHT_ABGERUFEN",
+                            **texte.nicht_abgerufen(x, abruf[x[0].date()])) if x in offen else
+                    Merkmal("Datenlücke", "warnung", spans=[x], kategorie="KEINE_MESSDATEN", **texte.luecke(x)) for x in spans]
     return out
 
 

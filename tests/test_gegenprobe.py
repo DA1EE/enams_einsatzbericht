@@ -135,7 +135,7 @@ def test_nicht_pruefbar_ist_kein_negatives_ergebnis(cfg):
     assert {f.kategorie for f in merkmale} == {"KEINE_MESSDATEN"} and {"BREITBAND_EREIGNIS", "PLATEAU_KANTEN", "RASTERSTOERER"} <= set(gruende)
     assert {"ZEITVERSATZ_MSTART", "KALIBRIERABWEICHUNG", "EINGRIFF_WIRKUNG"} <= set(gruende)
     ohne = {o["kategorie"] for o in ki_ohne_befund(katalog, merkmale, set(gruende))}
-    assert ohne == {"STANDORT_UNBEKANNT"}                                     # needs no measurements
+    assert ohne == {"NOCH_NICHT_ABGERUFEN", "STANDORT_UNBEKANNT"}             # need no measurements
     liste = ki_nicht_geprueft(katalog, gruende)
     assert {x["kategorie"] for x in liste} == set(gruende) and all(x["titel"] and x["grund"] for x in liste)
 

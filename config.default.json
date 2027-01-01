@@ -89,7 +89,7 @@
       "kalibrierung": false,
       "kanten": false,
       "linien": false,
-      "luecken": false,
+      "luecken": true,
       "raster": false,
       "sprung": false,
       "standort": false,

@@ -113,7 +113,7 @@ def test_mehrere_einsaetze_brauchen_eine_auswahl(ordner, aufbau, capsys):
     aus = capsys.readouterr()
     assert aus.out == "" and "mehrere Einsätze: Adorf (2026-11-23 bis 2026-11-23), Bdorf (2026-11-23 bis 2026-11-24)" in aus.err
     assert _aufruf(ordner, aufbau, "luecken", "--deployment", "Adorf") == 0
-    assert "luecken 0.1.3: 0 Merkmal(e), 1 Tag(e)" in capsys.readouterr().out
+    assert "luecken 1.0.0: 0 Merkmal(e), 1 Tag(e)" in capsys.readouterr().out
 
 
 def test_netz_und_datenbank_nur_auf_wunsch(ordner, aufbau, capsys, monkeypatch):

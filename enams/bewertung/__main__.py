@@ -11,8 +11,9 @@ from __future__ import annotations
 import argparse, json, os, sys, threading, webbrowser
 from pathlib import Path
 from ..helfer import alle
-from ..konfig import DEFAULT_PFAD, LOKAL_PFAD, lade
+from ..konfig import DEFAULT_PFAD, LOKAL_PFAD, WURZEL, lade
 from ..starter.server import env_datei
+from ..wissen import lade_katalog
 from . import ABGRENZUNG, URTEILE, trefferquote
 from .server import STANDARD_PORT, Bewertung
 from .speicher import PFAD, Speicher
@@ -33,7 +34,7 @@ def ergebnisse(speicher: Speicher, helfer: str) -> dict:
             "uebersehen": speicher.uebersehen(helfer), "gesamturteile": speicher.gesamturteile(helfer)}
 
 
-def _zeige(e: dict) -> None:
+def _zeige(e: dict, katalog: dict) -> None:
     if e["runde"] is None:
         print(f"{e['helfer']}: noch keine Runde")
         return
@@ -42,7 +43,9 @@ def _zeige(e: dict) -> None:
     quote = "" if e["trefferquote"] is None else f", Trefferquote {e['trefferquote'] * 100:.0f} %"
     print(f"{e['helfer']} {e['runde']['version']}, Runde {e['runde']['nummer']}: {len(bewertet)} von {len(faelle)} Fällen bewertet{quote}")
     for f in bewertet:
-        print(f"{f['rang']:>4}  {URTEILE[f['urteil']][0] if f['urteil'] else 'ohne Urteil'}  {f['kategorie']}  {f['station']}  {f['merkmal']['text']}")
+        kat = katalog.get(f["kategorie"])
+        urteil = URTEILE[f["urteil"]][0 if kat and kat.art == "stoerer" else 1] if f["urteil"] else "ohne Urteil"
+        print(f"{f['rang']:>4}  {urteil}  {f['kategorie']}  {f['station']}  {f['merkmal']['text']}")
         for titel, text in (("Abgrenzung", ", ".join(ABGRENZUNG[x] for x in f["abgrenzung"])), ("Fehlende Daten", f["fehlende_daten"]),
                             ("Notiz", f["notiz"])):
             if text:
@@ -76,15 +79,15 @@ def main(argv=None) -> int:
         x.add_argument("--day-zips", dest="tageszips", metavar="DIR", type=Path, help="Ordner mit Tages-ZIPs")
     a = ap.parse_args(argv)
     speicher = Speicher(a.datenbank)
+    cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
     if a.aktion == "results":
         e = ergebnisse(speicher, a.helfer)
-        print(json.dumps(e, ensure_ascii=False, indent=2)) if a.json else _zeige(e)
+        print(json.dumps(e, ensure_ascii=False, indent=2)) if a.json else _zeige(e, lade_katalog(WURZEL / cfg["knowledge"]["catalog"]))
         return 0
     ordner = _ordner(a.tageszips, "ENAMS_ORDNER_TAGESZIPS")
     if ordner is None or not ordner.is_dir():
         print("Ordner der Tagesdateien fehlt: bitte --day-zips angeben.", file=sys.stderr)
         return 2
-    cfg = lade(DEFAULT_PFAD, LOKAL_PFAD if LOKAL_PFAD.exists() else None)
     if a.aktion == "prepare":
         try:
             runden = bereite_vor(list(dict.fromkeys(a.helfer)), ordner, _ordner(a.geraetebuecher, "ENAMS_EQUIPMENT_LOG_DIR"), cfg, speicher,

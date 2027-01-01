@@ -94,6 +94,10 @@ def luecke(span: tuple) -> dict:
     return nur_satz(f"Keine Messungen {_uhrzeiten([span])} UTC (Ausfall)")
 
 
+def nicht_abgerufen(span: tuple, abgerufen) -> dict:
+    return nur_satz(f"Messungen {_uhrzeiten([span])} UTC noch nicht abgerufen (Tagesdatei von {abgerufen:%H:%M} UTC)")
+
+
 def geraetefehler(spans: list) -> dict:
     return nur_satz(f"DCF77-Träger und Rauschen gemeinsam eingebrochen → Antenne/Empfänger gestört, ungültig ({_uhrzeiten(spans)} UTC)")
 

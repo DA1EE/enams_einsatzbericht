@@ -164,7 +164,8 @@ def test_seite_mit_faellen_und_messdaten(server):
     status, seite = _anfrage(server, "GET", "/")
     assert status == 200 and "<title>Bewertung" in seite.decode() and "http://" not in seite.decode().replace("http://www.w3.org/2000/svg", "")
     status, d = _anfrage(server, "GET", "/api/helfer/luecken")
-    assert status == 200 and d["runde"]["nummer"] == 1 and {k["schluessel"] for k in d["kategorien"]} == {"KEINE_MESSDATEN", "SYSTEMATISCHE_LUECKE"}
+    assert status == 200 and d["runde"]["nummer"] == 1 and {k["schluessel"] for k in d["kategorien"]} == {"KEINE_MESSDATEN", "NOCH_NICHT_ABGERUFEN",
+                                                                                                          "SYSTEMATISCHE_LUECKE"}
     fall = d["faelle"][0]
     assert (fall["kategorie"], fall["station"], fall["urteil"], fall["art"]) == ("KEINE_MESSDATEN", 999, None, "datenqualitaet")
     fenster = fall["fenster"]
@@ -243,4 +244,9 @@ def test_ergebnisse_auf_der_kommandozeile(speicher, capsys):
     assert "1 von 1 Fällen bewertet, Trefferquote 0 %" in text and "Notiz: nur Rauschen" in text and "Fehlende Daten: Wetter" in text
     assert main(["--database", str(speicher.pfad), "results", "--helper", "raster", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["faelle"][0]["urteil"] == "fehlalarm"
+    speicher.urteile(1, "richtig", [], "", "")
+    assert main(["--database", str(speicher.pfad), "results", "--helper", "raster"]) == 0 and "echter Störer" in capsys.readouterr().out
+    _runde(speicher, _merkmal(0, 4, kategorie="KEINE_MESSDATEN"))
+    speicher.urteile(2, "richtig", [], "", "")
+    assert main(["--database", str(speicher.pfad), "results", "--helper", "raster"]) == 0 and "trifft zu" in capsys.readouterr().out
     assert main(["--database", str(speicher.pfad), "results", "--helper", "linien"]) == 0 and "noch keine Runde" in capsys.readouterr().out

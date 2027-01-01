@@ -18,12 +18,14 @@ from __future__ import annotations
 import datetime as dt, json, os, zipfile
 from pathlib import Path
 from typing import Callable
+from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
-from .csv_dateien import ergaenzung_pfad, zeiten_aus_tageszip
+from .csv_dateien import eingabedateien, ergaenzung_pfad, zeiten_aus_tageszip
 
 KENNUNG = "ENAMS-Auswertung"
 UTC = dt.timezone.utc
+GERAET_ZEITZONE = ZoneInfo("Europe/Berlin")           # the device stamps the files in its ZIP with local time
 
 
 def csv_text(f_hz: np.ndarray, zeiten: list[dt.datetime], werte: np.ndarray) -> bytes:
@@ -68,6 +70,22 @@ def herkunft(pfad: Path) -> dict | None:
     except (zipfile.BadZipFile, ValueError, OSError):
         return None
     return k if isinstance(k, dict) and str(k.get("erzeugt_von", "")).startswith(KENNUNG) else None
+
+
+def abrufzeit(zip_pfad: Path) -> dt.datetime | None:
+    """When the data of a day were retrieved (UTC), the latest of day file and supplement: from the mark of the program, in a file of
+    the device from the time stamps inside the ZIP (the date of the file itself changes with every copy). None = unknown."""
+    zeiten = []
+    for p in eingabedateien(zip_pfad):
+        try:
+            if k := herkunft(p):
+                zeiten.append(dt.datetime.fromisoformat(k["abgerufen_utc"]).astimezone(UTC))
+            else:
+                with zipfile.ZipFile(p) as z:
+                    zeiten.append(dt.datetime(*max(x.date_time for x in z.infolist()), tzinfo=GERAET_ZEITZONE).astimezone(UTC))
+        except (zipfile.BadZipFile, ValueError, KeyError, OSError):
+            pass
+    return max(zeiten, default=None)
 
 
 def _vollstaendig(k: dict | None, tag: dt.date, nachlauf_min: float) -> bool:

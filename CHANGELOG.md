@@ -10,6 +10,11 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.64.0** (2027-01-01): Der Helfer luecken ist als erster wieder eingeschaltet (luecken 1.0.0, 8a V08). Der Bericht nennt damit wieder einzelne und systematische Messlücken. Alle übrigen Helfer und das Störbild-Verfahren bleiben abgeschaltet.
+
+- Fehlen Messungen nur, weil die Tagesdatei vorher abgerufen wurde, nennt der Bericht das „noch nicht abgerufen“ und führt es als Hinweis, nicht mehr als Ausfall mit Warnung (neue Kategorie NOCH_NICHT_ABGERUFEN, 7f, Grundlagen 0.8.0).
+- `python -m enams.bewertung results` nennt ein bestätigtes Merkmal, das kein Störer ist, jetzt „trifft zu“ statt „echter Störer“.
+
 **0.63.0** (2027-01-01): Alle Analyse-Helfer und das Störbild-Verfahren sind vorläufig abgeschaltet, weil zu viele Fehlalarme im Bericht standen (neuer Konfigurationsabschnitt `analysis`, 7i; Template-Version 0.44.0, Grundlagen 0.7.0). Sie werden einzeln bewertet und wieder eingeschaltet.
 
 - Der Bericht nennt in Abschnitt 5, was abgeschaltet ist. Wo sonst „nichts erkannt“ stünde, steht „nicht ausgewertet“, auch für das Sprachmodell. Diagramme, Kennzahlen, Wetter und Eingriffe bleiben.
@@ -357,6 +362,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Grundlagen
 
+**0.8.0** (2027-01-01): `tagesdateien.py` bestimmt, wann die Daten eines Tages abgerufen wurden, und der Kontext gibt es an die Helfer weiter (`abgerufen`). `merkmale.py` trennt danach Ausfälle von noch nicht abgerufenen Messungen (luecken 1.0.0, Programm 0.64.0).
+
 **0.7.0** (2027-01-01): `erkenner.py` lässt nur eingeschaltete Helfer laufen (`analysis.helpers`). Die Ergebnisse eines eingeschalteten Helfers sind unverändert (Programm 0.63.0).
 
 **0.6.0** (2026-12-31): `kennzahlen.py` bestimmt je Band und Tagesviertel die Abweichung des Rauschbodens vom Üblichen (Programm 0.62.0). Kein Helfer verwendet sie; Merkmale unverändert.
@@ -418,6 +425,11 @@ Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen He
 **2026-12-05:** Programm 0.2.0: PATCH-Stufe für luecken, dcf77, zeitversatz, kalibrierung, standort, raster, aenderung und linien, weil im Code „Finding“ zu „Merkmal“ umbenannt wurde (7k); die Ergebnisse sind unverändert.
 
 ### luecken
+
+**1.0.0** (2027-01-01): Als reif bewertet und eingeschaltet (Programm 0.64.0, 8a V08): 16 von 16 Fällen an 64 Messtagen bestätigt, keiner übersehen.
+
+- Lücken nach dem Abruf der Tagesdatei sind „noch nicht abgerufen“ (Hinweis) statt „Ausfall“ (Warnung); eine Lücke über den Abruf hinweg wird geteilt. Das betrifft fünf der 16 Fälle, die übrigen sind unverändert.
+- Ein täglich gleiches Fenster bleibt eine systematische Lücke mit Warnung.
 
 **0.1.3** (2026-12-26): Meldet selbst, wenn die Daten für eine Prüfung nicht reichen (Programm 0.51.0). Merkmale unverändert.
 
