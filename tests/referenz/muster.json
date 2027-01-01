@@ -226,7 +226,7 @@
       "gliederung": [{"text": "24,89–24,90 MHz: Rauschboden zwischen 24,881 und 24,930 MHz dauerhaft um 3,0 dB höher als daneben", "unter": []}, {"text": "vermutlich eine örtliche Quelle", "unter": []}]
     },
     "REFERENZSENDER_AUS 2026-11-22 04:00": {
-      "text": "DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet (04:00–05:00 UTC)",
+      "text": "DCF77-Träger fehlt → Sender vermutlich abgeschaltet (04:00–05:00 UTC)",
       "spans": ["2026-11-22 04:00–05:00"],
       "kennzahlen": {},
       "typ": "Referenzsender aus",

@@ -164,13 +164,15 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
 
 def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]:
     """dcf: Spalten zeit (UTC), traeger, rauschen (siehe dcf77.kennzahlen). Gerätefehler und Sender aus bleiben ohne Frequenzbereich,
-    denn sie betreffen die Messung als Ganzes."""
+    denn sie betreffen die Messung als Ganzes. Sender aus hängt nicht vom Rauschen ab: Ein Störer neben dem Träger verdeckte sonst
+    eine Abschaltung. Ein nur schwächerer Träger ist kein Merkmal (8a, V04)."""
     f = cfg["findings"]
     r = dt.timedelta(minutes=raster_min)
     zus = dt.timedelta(minutes=f["merge_max_gap_min"])
     med_t, med_r = dcf.traeger.median(), dcf.rauschen.median()
-    fehler = dcf[(dcf.traeger < med_t - f["device_fault_drop_db"]) & (dcf.rauschen < med_r - f["device_fault_drop_db"])]
-    sender_aus = dcf[(dcf.traeger < med_t - f["transmitter_off_tolerance_db"]) & ((dcf.rauschen - med_r).abs() < f["transmitter_off_tolerance_db"])]
+    ist_fehler = (dcf.traeger < med_t - f["device_fault_drop_db"]) & (dcf.rauschen < med_r - f["device_fault_drop_db"])
+    fehler = dcf[ist_fehler]
+    sender_aus = dcf[(dcf.traeger < med_t - f["transmitter_off_tolerance_db"]) & ~ist_fehler]
     regeln = [
         (fehler, "Gerätefehler", "fehler", texte.geraetefehler, "GERAETEFEHLER_PEGELEINBRUCH"),
         (sender_aus, "Referenzsender aus", "info", texte.referenzsender_aus, "REFERENZSENDER_AUS"),

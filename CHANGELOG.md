@@ -10,6 +10,11 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.66.0** (2027-01-01): Der Helfer dcf77 ist als zweiter wieder eingeschaltet (dcf77 1.2.0, 8a V04). Der Bericht nennt damit wieder Gerätefehler und Abschaltungen des Senders. Alle übrigen Helfer außer luecken und das Störbild-Verfahren bleiben abgeschaltet.
+
+- „Referenzsender aus“ meldet nur noch einen fehlenden DCF77-Träger, nicht mehr einen schwächeren (Grundlagen 0.10.0). Der Text lautet jetzt „DCF77-Träger fehlt → Sender vermutlich abgeschaltet“, ohne „bei normalem Rauschen“.
+- Konfiguration: `findings.transmitter_off_tolerance_db` steigt von 6 auf 15 dB und gilt nur noch für den Träger.
+
 **0.65.0** (2027-01-01): Die Prüfung „DCF77 – zusätzliche Energie im breiten Messfenster“ (DCF77_BANDBREITENABWEICHUNG) ist gestrichen (dcf77 1.1.0, Grundlagen 0.9.0, Template-Version 0.44.1, 7e). Sie meldete entweder einen schwächeren Träger ein zweites Mal oder eine Linie bei 80 kHz, die der Helfer linien genauer beschreibt.
 
 - Konfiguration: `dcf77.bandwidth_threshold_db` entfällt.
@@ -369,6 +374,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Grundlagen
 
+**0.10.0** (2027-01-01): Regel und Text zu „Referenzsender aus“ geändert, `findings.transmitter_off_tolerance_db` 15 statt 6 dB (dcf77 1.2.0, Programm 0.66.0).
+
 **0.9.0** (2027-01-01): Regel und Text der DCF77-Bandbreitenabweichung und der Wert `dcf77.bandwidth_threshold_db` entfallen (dcf77 1.1.0, Programm 0.65.0).
 
 **0.8.0** (2027-01-01): `tagesdateien.py` bestimmt, wann die Daten eines Tages abgerufen wurden, und der Kontext gibt es an die Helfer weiter (`abgerufen`). `merkmale.py` trennt danach Ausfälle von noch nicht abgerufenen Messungen (luecken 1.0.0, Programm 0.64.0).
@@ -451,6 +458,11 @@ Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen He
 **1.0.0** (2026-12-04): Erste Version.
 
 ### dcf77
+
+**1.2.0** (2027-01-01): REFERENZSENDER_AUS erst, wenn der Träger mehr als 15 dB (bisher 6 dB) unter dem Median liegt, und unabhängig vom Rauschen, solange kein Gerätefehler vorliegt (Programm 0.66.0, 8a V04). Auf den Daten der Stationen 331 und 332 (13.11.–27.12.2026) sind das 84 statt 92 Messungen. Alle 84 liegen in einer Abschaltung nach dem Protokoll der PTB und nach dcf77logs.de.
+
+- Es entfallen 11 Messungen mit nur schwächerem Träger, darunter ein echter Fehlalarm (21.12. 22:10).
+- Es kommen 3 Messungen dazu, in denen ein höheres oder niedrigeres Rauschen die Abschaltung verdeckte (01.12. 12:10, 06.12. 09:40, 08.12. 14:40).
 
 **1.1.0** (2027-01-01): DCF77_BANDBREITENABWEICHUNG ist gestrichen (Programm 0.65.0, 7e). Von 311 gemeldeten Messungen (Stationen 331 und 332, 13.11.–27.12.2026) war 84-mal nur der Träger schwächer, 213-mal lag ein Signal bei 80 bis 81 kHz daneben. GERAETEFEHLER_PEGELEINBRUCH und REFERENZSENDER_AUS sind unverändert.
 

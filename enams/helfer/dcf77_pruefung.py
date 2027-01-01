@@ -3,7 +3,7 @@ from .. import merkmale as mm
 from . import NichtPruefbar, helfer
 
 
-@helfer("dcf77", "1.1.0", "DCF77-Träger und Rauschen daneben je Messung",
+@helfer("dcf77", "1.2.0", "DCF77-Träger und Rauschen daneben je Messung",
         ("GERAETEFEHLER_PEGELEINBRUCH", "REFERENZSENDER_AUS"))
 def pruefe(k):
     if k.dcf is None or k.dcf[["traeger", "rauschen"]].dropna().empty:

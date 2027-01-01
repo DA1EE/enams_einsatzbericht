@@ -84,7 +84,7 @@
       "bloecke": false,
       "breitband": false,
       "dauertraeger": false,
-      "dcf77": false,
+      "dcf77": true,
       "eingriffe": false,
       "kalibrierung": false,
       "kanten": false,
@@ -270,7 +270,7 @@
   },
   "findings": {
     "systematic_min_days": 5,
-    "transmitter_off_tolerance_db": 6.0,
+    "transmitter_off_tolerance_db": 15.0,
     "device_fault_drop_db": 20.0,
     "merge_max_gap_min": 30,
     "calibration_tolerance_db": 0.1,

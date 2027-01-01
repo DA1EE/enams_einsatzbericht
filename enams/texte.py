@@ -103,7 +103,7 @@ def geraetefehler(spans: list) -> dict:
 
 
 def referenzsender_aus(spans: list) -> dict:
-    return nur_satz(f"DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet ({_uhrzeiten(spans)} UTC)")
+    return nur_satz(f"DCF77-Träger fehlt → Sender vermutlich abgeschaltet ({_uhrzeiten(spans)} UTC)")
 
 
 def zeitversatz(minuten: float) -> dict:

@@ -17,7 +17,7 @@ ursachen:
   - Empfänger hängt vor einem Neustart
 abgrenzung:
   - kategorie: REFERENZSENDER_AUS
-    unterschied: dort bleibt das Rauschen normal, nur der Träger fehlt
+    unterschied: dort bricht das Rauschen nicht mit ein, nur der Träger fehlt
 massnahmen:
   - V_Antenna und Umweltdaten des Zeitraums prüfen
   - Verkabelung und Antenne am Standort kontrollieren
@@ -29,5 +29,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-27 07:10–07:40 UTC
     notiz: Träger rund 66 dB, Rauschen rund 37 dB tiefer, danach Ausfall
-version: 1
-geaendert: 2026-12-04
+version: 2
+geaendert: 2027-01-01

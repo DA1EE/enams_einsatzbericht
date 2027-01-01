@@ -83,11 +83,17 @@ def test_merkmale_kw48(kw48_dcf_fenster, cfg):
 
 
 def test_dcf77_regeln_am_traeger(cfg):
-    """Hits up to 30 minutes apart are one finding. More energy beside the carrier is none (dropped in dcf77 1.1.0)."""
+    """Hits up to 30 minutes apart are one finding. More energy beside the carrier is none (dropped in dcf77 1.1.0), nor is a carrier
+    that is only weaker. A missing carrier counts whatever the noise does, unless both collapse: that is a device fault (1.2.0)."""
     from enams.merkmale import dcf77_regeln
     t0 = dt.datetime(2026, 11, 23, tzinfo=UTC)
     d = pd.DataFrame({"zeit": [t0 + i * dt.timedelta(minutes=10) for i in range(144)], "traeger": 60.0, "rauschen": 30.0, "l152": 60.0, "l915": 60.0})
     d.loc[[10, 13, 30], "traeger"] = 40.0
     d.loc[60:70, "l915"] = 75.0
+    d.loc[80, "traeger"] = 48.0                             # only 12 dB weaker
+    d.loc[[90, 100], "traeger"] = 30.0
+    d.loc[[90, 100], "rauschen"] = [40.0, 23.0]             # interference beside the carrier, lower noise
+    d.loc[110, ["traeger", "rauschen"]] = [0.0, 5.0]
     assert [(f.kategorie, [(a - t0).seconds // 600 for a, _ in f.spans]) for f in dcf77_regeln(d, 10, cfg)] == [
-        ("REFERENZSENDER_AUS", [10, 13]), ("REFERENZSENDER_AUS", [30])]
+        ("GERAETEFEHLER_PEGELEINBRUCH", [110]),
+        ("REFERENZSENDER_AUS", [10, 13]), ("REFERENZSENDER_AUS", [30]), ("REFERENZSENDER_AUS", [90]), ("REFERENZSENDER_AUS", [100])]

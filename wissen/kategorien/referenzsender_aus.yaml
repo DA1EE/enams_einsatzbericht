@@ -3,16 +3,17 @@ titel: Referenzsender DCF77 abgeschaltet
 art: referenz
 schwere_default: info
 beschreibung: >-
-  Der Träger von DCF77 (77,5 kHz) fehlt oder ist stark abgesenkt, das Rauschen daneben ist aber normal.
-  Die Antenne arbeitet also, nur der Sender ist aus, etwa wegen Wartung oder Umschaltung auf eine
-  Reserveantenne. Kein Gerätefehler; die Antennenprüfung ist für diese Zeit nicht aussagekräftig.
+  Der Träger von DCF77 (77,5 kHz) fehlt, das Rauschen daneben bricht aber nicht mit ein. Die Antenne
+  arbeitet also, nur der Sender ist aus, etwa wegen Wartung oder Umschaltung auf eine Reserveantenne.
+  Kein Gerätefehler; die Antennenprüfung ist für diese Zeit nicht aussagekräftig. Ein nur schwächerer
+  Träger (6 bis 12 dB) wird nicht gemeldet.
 merkmale:
-  - Träger mehr als 6 dB unter Median, Rauschen innerhalb 6 dB vom Median
+  - Träger mehr als 15 dB unter Median, Rauschen nicht mehr als 20 dB unter Median
   - meist nachts, über eine bis mehrere Stunden
   - an allen Stationen gleichzeitig
 ursachen:
   - Wartung oder Abschaltung des Senders Mainflingen
-  - Betrieb mit Reserveantenne (verminderter Pegel)
+  - Umschaltung auf die Reserveantenne
 abgrenzung:
   - kategorie: GERAETEFEHLER_PEGELEINBRUCH
     unterschied: dort fällt auch das Rauschen
@@ -26,5 +27,5 @@ beispiele:
   - station: 332
     zeitraum: 2026-11-30 01:10–04:10 UTC
     notiz: Träger ca. 29 dBµV/m statt 60 dBµV/m, Rauschen normal
-version: 2
-geaendert: 2026-12-27
+version: 3
+geaendert: 2027-01-01
