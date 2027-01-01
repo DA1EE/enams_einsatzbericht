@@ -21,7 +21,7 @@ from .vorbereiten import uebereinstimmung, verschwunden
 
 SEITE = Path(__file__).with_name("seite.html")
 STANDARD_PORT = 8767
-ZEILEN, PUNKTE = 500, 500                       # rows of the waterfall, points of the spectrum
+ZEILEN, PUNKTE = 500, 1000                      # rows of the waterfall, points of the spectrum
 MAX_TAGE = 7                                    # longest section, so that a request stays within seconds
 DCF_HZ, DCF_FENSTER_HZ = 77.5e3, (66e3, 100e3)  # findings on DCF77 have no frequency range of their own
 DCF_KATEGORIEN = ("REFERENZSENDER_AUS", "GERAETEFEHLER_PEGELEINBRUCH")
@@ -46,6 +46,12 @@ def _zahl(x) -> float | None:
 
 def _reihe(x) -> list | None:
     return None if x is None else [_zahl(v) for v in x]
+
+
+def _je_block(x: np.ndarray, lesen=np.max) -> np.ndarray:
+    """Spectrum in at most PUNKTE blocks of bins, by default the maximum of each: a narrow line must not vanish."""
+    n = max(1, int(np.ceil(x.size / PUNKTE)))
+    return lesen(x[:x.size // n * n].reshape(-1, n), axis=1)
 
 
 def fenster(f: Merkmal, p: dict, grenzen: tuple[dt.datetime, dt.datetime]) -> dict:
@@ -156,20 +162,29 @@ class Bewertung(Webserver):
                 reihen = pegelreihen(a, Frequenzfenster(a.f_hz[0], a.f_hz[-1], markiert))
                 if reihen["bereich"] is not None:
                     namen, bereich, umgebung = ["im erkannten Bereich", "Umgebung"], reihen["bereich"], reihen["umgebung"]
-        n = max(1, int(np.ceil(a.f_hz.size / PUNKTE)))
-        m = a.f_hz.size // n * n
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)   # columns without any measurement
             if bereich is None:
                 bereich = np.nanmedian(d, axis=0)
 
-            def spektrum(spalten):                            # maximum per block: a narrow line must not vanish
-                return np.nanmedian(d[:, spalten], axis=1)[:m].reshape(-1, n).max(axis=1) if spalten.any() else None
+            def spektrum(spalten):
+                return _je_block(np.nanmedian(d[:, spalten], axis=1)) if spalten.any() else None
             an_spektrum, ruhe = spektrum(an & a.vorhanden), spektrum(~an & a.vorhanden)
         return {"zeiten": zeiten, "raster_min": a.raster_min, "leer": not a.vorhanden.any(), "fehlend": (~a.vorhanden).tolist(),
-                "f": [round(float(x)) for x in a.f_hz[:m].reshape(-1, n).mean(axis=1)], "bereich": _reihe(bereich),
+                "f": [round(float(x)) for x in _je_block(a.f_hz, np.mean)], "bereich": _reihe(bereich),
                 "umgebung": _reihe(umgebung), "namen": namen, "marken": marken if len(marken) <= MAX_MARKEN else [],
                 "skala": self._skala(a, q.get("skala") == "angepasst"), "aktiv": _reihe(an_spektrum), "ruhe": _reihe(ruhe)}
+
+    def spektrum(self, q: dict) -> dict:
+        """Spectrum of the measurement at a point in time, in the blocks of kurven (f); without values if nothing was measured."""
+        a, zeit = self.lies(q), _zeit(q.get("zeit"))
+        i = int((zeit - a.zeiten[0]) / dt.timedelta(minutes=a.raster_min)) if zeit >= a.zeiten[0] else -1
+        if not 0 <= i < len(a.zeiten):
+            raise Eingabefehler("Der Zeitpunkt liegt nicht im Ausschnitt")
+        werte = None
+        if a.f_hz.size > 1 and a.vorhanden[i]:
+            werte = _je_block(db_ueber_rural(a.rms[:, [i]].astype(float), a.f_hz, a.bin_breite_hz)[:, 0])
+        return {"zeit": a.zeiten[i].isoformat(), "werte": _reihe(werte)}
 
     # --- rounds, cases, verdicts ---
     def _runde(self, name: str) -> tuple[list[dict], list[dict]]:
@@ -284,9 +299,10 @@ class Handler(Anfrage):
                 return self._senden(200, self.server.wasserfall(q), "image/png")
             if url.path.startswith("/api/helfer/"):
                 return self._json(self.server.helfer(url.path.removeprefix("/api/helfer/")))
-            if url.path in ("/api/uebersicht", "/api/optionen", "/api/kurven"):
-                name = url.path.removeprefix("/api/")
-                return self._json(self.server.kurven(q) if name == "kurven" else getattr(self.server, name)())
+            if url.path in ("/api/kurven", "/api/spektrum"):
+                return self._json(getattr(self.server, url.path.removeprefix("/api/"))(q))
+            if url.path in ("/api/uebersicht", "/api/optionen"):
+                return self._json(getattr(self.server, url.path.removeprefix("/api/"))())
             return self._fehler("Nicht gefunden", 404)
         except (ValueError, OSError) as fehler:
             return self._fehler(str(fehler))

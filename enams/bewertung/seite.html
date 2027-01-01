@@ -8,10 +8,10 @@
 <style>
 :root{color-scheme:light dark;
   --grund:#fff;--flaeche:#f5f5f5;--text:#1c1c1c;--leise:#555;--linie:#e3e3e3;--rand:#aaa;--link:#03468f;--akzent:#007aff;
-  --auf-akzent:#fff;--reihe:#007aff;--umgebung:#555;--fehlt:#e3e3e3;--ok:#67923a;--warn:#a35c00;--wahl:#e8f1fd}
+  --auf-akzent:#fff;--reihe:#007aff;--umgebung:#555;--fehlt:#e3e3e3;--ok:#67923a;--warn:#a35c00;--wahl:#e8f1fd;--z1:#ff9000;--z2:#035f1d;--z3:#67923a}
 @media (prefers-color-scheme:dark){:root{
   --grund:#1c1c1c;--flaeche:#272727;--text:#e3e3e3;--leise:#aaa;--linie:#3d3d3d;--rand:#555;--link:#7db8ff;--akzent:#007aff;
-  --reihe:#3d9aff;--umgebung:#aaa;--fehlt:#333;--ok:#8fad15;--warn:#ffb954;--wahl:#12304f}}
+  --reihe:#3d9aff;--umgebung:#aaa;--fehlt:#333;--ok:#8fad15;--warn:#ffb954;--wahl:#12304f;--z1:#ffb954;--z2:#67923a;--z3:#a35c00}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--grund);color:var(--text);font:15px/1.5 system-ui,sans-serif}
 header{display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap;padding:.7rem 1.2rem;border-bottom:1px solid var(--linie)}
@@ -42,6 +42,11 @@ details details{border:0;padding:0;margin:.4rem 0}details details summary{font-w
 .ansicht svg{display:block;width:100%;user-select:none}.ansicht text{fill:var(--leise);font-size:11.5px}
 .ansicht .lesen{min-height:1.5em;font-size:.87rem;font-variant-numeric:tabular-nums}
 .ansicht.laedt svg{opacity:.45}
+.ansicht input[type=range]{display:block;margin:0 0 2px;padding:0;height:16px;accent-color:var(--akzent)}
+.zeitpunkte{border-top:1px solid var(--linie);margin-top:.5rem;padding-top:.4rem}
+.zeitpunkte .chip{display:inline-flex;gap:.35rem;align-items:center;border:1px solid var(--linie);border-radius:5px;padding:.1rem .5rem;font-size:.87rem;font-variant-numeric:tabular-nums}
+.zeitpunkte .chip label{display:inline-flex;gap:.35rem;align-items:center}.zeitpunkte .chip i{width:16px;border-top:3px solid}
+.zeitpunkte .chip button{border:0;padding:0 .2rem;background:none}
 .legende{display:flex;gap:1.1rem;flex-wrap:wrap;font-size:.84rem;color:var(--leise);align-items:center}
 .legende i{display:inline-block;width:18px;border-top:2px solid var(--reihe);margin-right:.35rem;vertical-align:middle}
 .legende i.u{border-color:var(--umgebung)}.legende i.m{height:10px;border:1.5px dashed var(--text)}.legende i.f{height:10px;border:0;background:var(--fehlt);outline:1px solid var(--rand)}
@@ -67,7 +72,7 @@ function h(name, attr = {}, ...kinder) {
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
   }
-  e.append(...kinder.flat().filter(x => x !== null && x !== undefined && x !== false));
+  e.append(...kinder.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
   return e;
 }
 function s(name, attr = {}, text) {
@@ -104,14 +109,20 @@ function dauer(t) { const m = Math.round(t / 6e4); return m < 120 ? m + " min" :
 const spanne = (a, b) => zeit(a) + " bis " + (tag(a) === tag(b) ? uhr(b) : zeit(b));
 const label = (u, art) => O.urteile[u][art === "stoerer" ? 0 : 1];
 
-// ---------- Messdaten-Ansicht: Wasserfall, Spektrum rechts, Pegelverlauf darunter ----------
+// ---------- Messdaten-Ansicht: Wasserfall, Spektrum rechts, Pegelverlauf darunter, Spektren einzelner Zeitpunkte ganz unten ----------
+const MAX_ZEITEN = 3;                                         // mehr Farben lassen sich nicht sicher unterscheiden
 class Ansicht {
   /* o: station, von, bis (ms), lo, hi (Hz), fall (optional), markiert() -> Liste {spans, bereiche, text, eigen}, marken, waehle(auswahl) */
   constructor(o) {
     Object.assign(this, o); this.lauf = 0; this.auswahl = null; this.zeige = true;
     this.lesen = h("div", {className: "lesen leise"}, "\u00a0"); this.bild = h("div");
     this.knoepfe = h("div", {className: "reihe"}); this.erklaerung = h("div", {className: "legende"});
-    this.el = h("div", {className: "ansicht"}, this.bild, this.lesen, this.erklaerung, this.knoepfe);
+    this.regler = h("input", {type: "range", min: 0, step: 1, value: 0, title: "Spektrum zu diesem Zeitpunkt zeigen (Pfeiltasten: Messung für Messung)", "aria-label": "Zeitpunkt des Spektrums",
+      oninput: e => this.waehleZeit(ms(this.daten.zeiten[+e.target.value]))});
+    this.punkte = []; this.mediane = {aktiv: true, ruhe: true};   // punkte: gewählte Zeitpunkte {nr, t, an, werte}, der letzte ist beweglich
+    this.leisteZeit = h("div", {className: "reihe"}); this.bildZeit = h("div"); this.lesenZeit = h("div", {className: "lesen leise"}, "\u00a0");
+    this.unten = h("div", {className: "zeitpunkte"}, this.leisteZeit, this.bildZeit, this.lesenZeit);
+    this.el = h("div", {className: "ansicht"}, this.regler, this.bild, this.lesen, this.erklaerung, this.knoepfe, this.unten);
     new ResizeObserver(() => { if (this.daten && this.bild.clientWidth !== this.breite) this.zeichne(); }).observe(this.bild);
   }
   legende() {
@@ -133,7 +144,8 @@ class Ansicht {
     try {
       const d = await hole("/api/kurven?" + q);
       if (nr !== this.lauf) return;
-      this.daten = d; this.zeichne();
+      this.daten = d; this.anfrage = q; this.punkte.forEach(p => { p.werte = undefined; });
+      this.zeichne(); this.punkte.forEach(p => this.holeSpektrum(p));
     } catch (e) { if (nr === this.lauf) { this.bild.replaceChildren(h("p", {}, "Messdaten nicht verfügbar: " + e.message)); this.daten = null; } }
     if (nr === this.lauf) this.el.classList.remove("laedt");
   }
@@ -202,7 +214,11 @@ class Ansicht {
     const kx = s("line", {y1: T, y2: y0 + HP, stroke: "var(--text)", "stroke-width": .8, visibility: "hidden"}), ky = s("line", {x1: L, x2: B - 10, stroke: "var(--text)", "stroke-width": .8, visibility: "hidden"});
     const wahl = s("rect", {fill: "var(--akzent)", "fill-opacity": .25, stroke: "#fff", "stroke-width": 1.5, visibility: "hidden"});
     const flaeche = s("rect", {x: L, y: T, width: W, height: y0 + HP - T, fill: "transparent", style: "cursor:crosshair;touch-action:none"});
-    svg.append(kx, ky, wahl, flaeche);
+    this.linien = s("g"); this.stelle = t => X(t + d.raster_min * 3e4);
+    svg.append(this.linien, kx, ky, wahl, flaeche);
+    const n = d.zeiten.length, feld = W / n;                       // Regler genau über den Messungen; 16 px ist der Griff
+    this.regler.max = n - 1; this.regler.disabled = !!d.leer;
+    this.regler.style.marginLeft = `calc(${(L + feld / 2) / B * 100}% - 8px)`; this.regler.style.width = `calc(${(W - feld) / B * 100}% + 16px)`;
     const ort = e => { const r = svg.getBoundingClientRect(), k = B / r.width, x = Math.min(Math.max((e.clientX - r.left) * k, L), L + W), y = (e.clientY - r.top) * k;
       return {x, y, t: a + (x - L) / W * (b - a), f: this.hi - (Math.min(Math.max(y, T), T + HW) - T) / HW * (this.hi - this.lo)}; };
     const malWahl = w => { if (!w) return wahl.setAttribute("visibility", "hidden");
@@ -219,10 +235,84 @@ class Ansicht {
         this.ziehen = {von: a + Math.floor((v - a) / r) * r, bis: Math.min(b, a + Math.ceil((n - a) / r) * r), lo: Math.min(start.f, p.f), hi: Math.max(start.f, p.f), px: Math.hypot(p.x - start.x, p.y - start.y)};
         malWahl(this.ziehen.px > 6 ? this.ziehen : null); }
     });
-    flaeche.addEventListener("pointerup", () => { if (!start) return; start = null; const w = this.ziehen; this.ziehen = null;
-      this.auswahl = w && w.px > 6 && w.hi > w.lo ? w : null; malWahl(this.auswahl); this.leiste(); });
+    flaeche.addEventListener("pointerup", e => { if (!start) return; start = null; const w = this.ziehen; this.ziehen = null;
+      this.auswahl = w && w.px > 6 && w.hi > w.lo ? w : null; malWahl(this.auswahl); this.leiste();
+      if (!(w && w.px > 6) && !d.leer) this.waehleZeit(ms(d.zeiten[Math.min(n - 1, Math.floor((ort(e).t - a) / (d.raster_min * 6e4)))])); });
     flaeche.addEventListener("pointerleave", () => { kx.setAttribute("visibility", "hidden"); ky.setAttribute("visibility", "hidden"); this.lesen.textContent = "\u00a0"; });
-    malWahl(this.auswahl); this.bild.replaceChildren(svg); this.leiste(); this.legende();
+    malWahl(this.auswahl); this.bild.replaceChildren(svg); this.leiste(); this.legende(); this.zeichneZeit();
+  }
+  // --- Spektrum zu einzelnen Zeitpunkten ---
+  waehleZeit(t) {
+    let p = this.punkte.at(-1);
+    if (!p || p.fest) { if (this.punkte.length >= MAX_ZEITEN) return melde(`Höchstens ${MAX_ZEITEN} Zeitpunkte: bitte zuerst einen entfernen.`, true);
+      p = {nr: [1, 2, 3].find(x => !this.punkte.some(y => y.nr === x))}; this.punkte.push(p); }
+    if (p.t === t && p.an) return;
+    Object.assign(p, {t, an: true}); this.holeSpektrum(p); this.zeichneZeit();
+  }
+  innen(p) { return p.t >= ms(this.daten.zeiten[0]) && p.t <= ms(this.daten.zeiten.at(-1)); }
+  async holeSpektrum(p) {
+    if (!this.innen(p)) { p.werte = undefined; return; }
+    const t = p.t, q = this.anfrage;
+    try {
+      const d = await hole("/api/spektrum?" + q + "&zeit=" + encodeURIComponent(iso(t)));
+      if (p.t === t && q === this.anfrage) { p.werte = d.werte; this.zeichneZeit(); }       // sonst ist der Regler schon weiter
+    } catch (e) { melde("Spektrum nicht verfügbar: " + e.message, true); }
+  }
+  zeichneZeit() {
+    const d = this.daten; if (!d) return;
+    const letzter = this.punkte.at(-1), farbe = p => `var(--z${p.nr})`;
+    if (letzter && this.innen(letzter)) this.regler.value = Math.round((letzter.t - ms(d.zeiten[0])) / (d.raster_min * 6e4));
+    // Linien im Wasserfall, mit der Nummer der Kurve
+    this.linien.replaceChildren(...this.punkte.filter(p => p.an && this.innen(p)).flatMap(p => { const x = this.stelle(p.t);
+      return [["#000", 4], ["#fff", 2.6], [farbe(p), 1.6]].map(([c, w]) => s("line", {x1: x, x2: x, y1: 8, y2: 8 + 330 + 34 + 120, style: `stroke:${c}`, "stroke-width": w}))
+        .concat(s("text", {x: x + 4, y: 8 + 322, style: "fill:#fff;stroke:#000;stroke-width:3px;paint-order:stroke;font-weight:700"}, p.nr)); }));
+    // Zeitpunkte und Mediane zum Ein- und Ausblenden
+    const chip = (an, c, text, schalte, weg) => h("span", {className: "chip"}, h("label", {}, h("input", {type: "checkbox", checked: an, onchange: e => { schalte(e.target.checked); this.zeichneZeit(); }}),
+      h("i", {style: `border-color:${c}`}), text), weg ? h("button", {title: "entfernen", "aria-label": text + " entfernen", onclick: weg}, "✕") : null);
+    const grau = "var(--umgebung)", blau = "var(--reihe)";
+    const mediane = [["ruhe", d.aktiv ? "Median übrige Zeit" : "Median des Ausschnitts", this.fall ? grau : blau], ["aktiv", "Median erkannte Zeit", blau]].filter(([k]) => d[k]);
+    if (!this.punkte.length) { this.leisteZeit.replaceChildren(h("span", {className: "leise klein"}, "Spektrum zu einem Zeitpunkt: in den Wasserfall klicken oder den Regler darüber bewegen."));
+      this.bildZeit.replaceChildren(); this.lesenZeit.textContent = ""; return; }
+    const fokus = [...this.leisteZeit.querySelectorAll("input,button")].indexOf(document.activeElement);
+    this.leisteZeit.replaceChildren(...this.punkte.map(p => chip(p.an, farbe(p), `${p.nr}: ${zeit(p.t)} UTC` + (!this.innen(p) ? " (nicht im Ausschnitt)" : p.werte === null ? " (keine Messung)" : ""), an => { p.an = an; },
+        () => { this.punkte = this.punkte.filter(x => x !== p); this.zeichneZeit(); })),
+      ...mediane.map(([k, text, c]) => chip(this.mediane[k], c, text, an => { this.mediane[k] = an; })),
+      letzter.fest || this.punkte.length >= MAX_ZEITEN ? (letzter.fest ? h("span", {className: "leise klein"}, "Nächster Klick: weiterer Zeitpunkt") : "")
+        : h("button", {onclick: () => { letzter.fest = true; this.zeichneZeit(); }, title: "Diese Kurve behalten; der nächste Klick wählt einen weiteren Zeitpunkt"}, "Festhalten und vergleichen"));
+    if (fokus >= 0) this.leisteZeit.querySelectorAll("input,button")[fokus]?.focus();
+    const kurven = [...mediane.filter(([k]) => this.mediane[k]).map(([k, text, c]) => ({text, c, w: 1.2, r: d[k]})),
+      ...this.punkte.filter(p => p.an && p.werte && this.innen(p)).map(p => ({text: `${p.nr} (${uhr(p.t)})`, nr: p.nr, c: farbe(p), w: 1.7, r: p.werte}))];
+    this.zeichneSpektrum(d, kurven);
+  }
+  zeichneSpektrum(d, kurven) {
+    const B = Math.max(560, this.bildZeit.clientWidth || 900), L = 66, R = 22, T = 8, HS = 250, W = B - L - R;
+    const svg = s("svg", {viewBox: `0 0 ${B} ${T + HS + 24}`, role: "img", "aria-label": "Spektrum zu den gewählten Zeitpunkten"});
+    const werte = kurven.flatMap(k => k.r).filter(x => x !== null);
+    const u = werte.length ? Math.floor(Math.min(...werte) / 5) * 5 : 0, o = Math.max(werte.length ? Math.ceil(Math.max(...werte) / 5) * 5 : 10, u + 10);
+    const X = f => L + (f - this.lo) / (this.hi - this.lo) * W, Y = v => T + (o - v) / (o - u) * HS;
+    if (this.zeige) for (const m of this.markiert()) for (const [lo, hi] of m.bereiche || []) { const x0 = Math.max(X(lo), L), x1 = Math.min(X(hi), L + W);
+      if (this.fall && x1 > x0) svg.append(s("rect", {x: x0, y: T, width: Math.max(x1 - x0, 1), height: HS, fill: "var(--akzent)", opacity: .13})); }
+    for (let ps = this.raster(o - u, 6), v = Math.ceil(u / ps) * ps; v <= o; v += ps) svg.append(s("line", {x1: L, x2: L + W, y1: Y(v), y2: Y(v), stroke: "var(--linie)"}), s("text", {x: L - 7, y: Y(v) + 4, "text-anchor": "end"}, v));
+    const mhz = this.hi > 2e6 && this.hi - this.lo > 2e5, teiler = mhz ? 1e6 : 1e3, fs = this.raster((this.hi - this.lo) / teiler, Math.min(10, W / 75));
+    for (let f = Math.ceil(this.lo / teiler / fs) * fs; f <= this.hi / teiler + 1e-9; f += fs) { const x = X(f * teiler);
+      svg.append(s("line", {x1: x, x2: x, y1: T, y2: T + HS, stroke: "var(--linie)"}), s("text", {x, y: T + HS + 16, "text-anchor": "middle"}, f.toLocaleString("de-DE", {maximumFractionDigits: 3, useGrouping: false}))); }
+    svg.append(s("text", {x: 2, y: T + 10}, "dB"), s("text", {x: 2, y: T + HS + 16}, mhz ? "MHz" : "kHz"));
+    for (const f of this.zeige && d.marken || []) if (f >= this.lo && f <= this.hi) svg.append(s("line", {x1: X(f), x2: X(f), y1: T, y2: T + 8, stroke: "var(--text)", "stroke-width": 1.5}));
+    for (const k of kurven) {
+      let p = "", an = false;
+      k.r.forEach((v, i) => { if (v === null) { an = false; return; } p += (an ? "L" : "M") + X(d.f[i]).toFixed(1) + " " + Y(v).toFixed(1); an = true; });
+      svg.append(s("path", {d: p, fill: "none", style: `stroke:${k.c}`, "stroke-width": k.w, "stroke-linejoin": "round"}));
+      if (k.nr) { const i = k.r.findLastIndex(v => v !== null); svg.append(s("text", {x: L + W + 5 + (k.nr - 1) * 6, y: Y(k.r[i]) + 4, style: "font-weight:700"}, k.nr)); }
+    }
+    const kx = s("line", {y1: T, y2: T + HS, stroke: "var(--text)", "stroke-width": .8, visibility: "hidden"}), flaeche = s("rect", {x: L, y: T, width: W, height: HS, fill: "transparent", style: "cursor:crosshair"});
+    svg.append(kx, flaeche);
+    const breit = d.f.length > 1 && (d.f[1] - d.f[0]) > 400, ruhe = "Pegel in dB über Rural" + (breit ? `; je Punkt der höchste Wert aus ${zahl((d.f[1] - d.f[0]) / 1e3)} kHz. Einzelne Messungen liegen dadurch über dem Median, beim Vergrößern verschwindet das.` : ".");
+    flaeche.addEventListener("pointermove", e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * B / r.width, f = this.lo + (x - L) / W * (this.hi - this.lo);
+      const i = Math.min(d.f.length - 1, Math.max(0, Math.round((f - d.f[0]) / (d.f.at(-1) - d.f[0]) * (d.f.length - 1))));
+      kx.setAttribute("x1", x); kx.setAttribute("x2", x); kx.setAttribute("visibility", "visible");
+      this.lesenZeit.textContent = freq(d.f[i]) + kurven.filter(k => k.r[i] !== null).map(k => `, ${k.text} ${zahl(k.r[i])} dB`).join(""); });
+    flaeche.addEventListener("pointerleave", () => { kx.setAttribute("visibility", "hidden"); this.lesenZeit.textContent = ruhe; });
+    this.lesenZeit.textContent = ruhe; this.bildZeit.replaceChildren(svg);
   }
   raster(weite, n) { const r = weite / n, p = 10 ** Math.floor(Math.log10(r)); return [1, 2, 5, 10].map(x => x * p).find(x => x >= r); }
   leiste() {
@@ -421,7 +511,10 @@ function gesamt() {
 }
 
 document.addEventListener("keydown", e => {
-  if (!H || !document.getElementById("urteil") || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (!H || !document.getElementById("urteil") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const regler = e.target.type === "range";                    // Pfeile bewegen den Regler, Ziffern urteilen auch dort und nach einem Häkchen
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !regler && e.target.type !== "checkbox") return;
+  if (regler && e.key.startsWith("Arrow")) return;
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); wechsle(e.key === "ArrowRight" ? 1 : -1); }
   const k = "1234".indexOf(e.key); if (k >= 0) document.querySelectorAll("#urteil [data-urteil]")[k].click();
 });

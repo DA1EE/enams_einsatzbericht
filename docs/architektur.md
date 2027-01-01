@@ -1693,6 +1693,10 @@ python -m enams.bewertung results --helper luecken                  # Urteile de
   - Je Fall Wasserfall, Spektrum und Pegelverlauf auf gemeinsamen Achsen, mit Zeiger, Vergrößern, anderem Band und anderer Station. Der
     Pegelverlauf eines Kamms vergleicht seine Linien mit der Mitte zwischen ihnen, denn im Median eines Bands sind schmale Linien nicht
     zu sehen. Die Farben passen sich auf Wunsch an den Ausschnitt an.
+  - Spektrum zu einem Zeitpunkt (ab 0.67.0): ein Klick in den Wasserfall oder der Regler an seinem oberen Rand wählt eine Messung, darunter
+    erscheint ihr Spektrum mit den Medianen der erkannten und der übrigen Zeit. Bis zu drei Zeitpunkte lassen sich festhalten und
+    einzeln ein- und ausblenden; mehr Farben wären nicht sicher zu unterscheiden. Jede Kurve hat höchstens 1000 Punkte, je Punkt den
+    höchsten Wert (`/api/spektrum`). Bei breitem Ausschnitt liegt eine einzelne Messung dadurch über dem Median; die Seite weist darauf hin.
   - Urteil je Fall: echter Störer, echtes Signal, aber kein Störer, Fehlalarm oder unklar; bei Kategorien anderer Art „trifft zu“ und „trifft zu, aber für den
     Bericht unwichtig“. Dazu falsche Abgrenzung, Notiz und fehlende Daten. Jede Eingabe wird sofort gespeichert.
   - Ganze Tage als Wasserfall, ausgeblendet, bis man sie aufklappt. Ein aufgezogenes Rechteck wird zu einem Eintrag „nicht erkannt“.

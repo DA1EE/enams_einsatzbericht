@@ -182,6 +182,27 @@ def test_seite_mit_faellen_und_messdaten(server):
     assert _anfrage(server, "GET", "/api/kurven?" + urlencode(ohne))[1]["leer"] and _anfrage(server, "GET", "/wasserfall.png?" + urlencode(ohne))[0] == 200
 
 
+def test_spektrum_zu_einem_zeitpunkt(server):
+    """The values of one measurement, in the same blocks as the median spectra: the highest bin of each block counts."""
+    import numpy as np
+    from enams.referenz import db_ueber_rural
+    q = {"station": 999, "von": "2026-11-24T18:00:00+00:00", "bis": "2026-11-25T00:00:00+00:00", "lo": 3.5e6, "hi": 3.8e6}
+    k = _anfrage(server, "GET", "/api/kurven?" + urlencode(q))[1]
+    hole = lambda zeit, **kw: _anfrage(server, "GET", "/api/spektrum?" + urlencode({**q, **kw, "zeit": zeit}))  # noqa: E731
+    da, weg = k["fehlend"].index(False), k["fehlend"].index(True)
+    status, x = hole(k["zeiten"][da])
+    a = server.lies(q)
+    soll = db_ueber_rural(a.rms[:, [da]].astype(float), a.f_hz, a.bin_breite_hz)[:, 0]
+    assert status == 200 and x["zeit"] == k["zeiten"][da] and len(x["werte"]) == len(k["f"]) == a.f_hz.size
+    assert np.allclose(x["werte"], soll, atol=0.006)
+    assert hole(k["zeiten"][da].replace(":00+", ":59+"))[1] == x                                              # within the same measurement
+    assert hole(k["zeiten"][weg])[1]["werte"] is None
+    breit = hole(k["zeiten"][da], lo=1e6, hi=30e6)[1]["werte"]
+    assert len(breit) <= 1000 and max(breit) >= max(x["werte"])                                                # no line is lost
+    for zeit in ("2026-11-24T17:59:00+00:00", "2026-11-25T00:00:00+00:00", "morgen"):
+        assert hole(zeit)[0] == 400
+
+
 def test_dcf77_fenster_um_den_traeger():
     """Findings on DCF77 carry no or a narrow frequency range; the window shows the noise beside the carrier too."""
     from enams.bewertung.server import fenster

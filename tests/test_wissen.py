@@ -33,6 +33,9 @@ def test_katalog_und_helfer_muessen_zusammenpassen(katalog):
     assert fehler("NUTZSIGNAL_FT8", status="umgesetzt") == ["NUTZSIGNAL_FT8: Status umgesetzt, aber kein Helfer prüft sie"]
     assert fehler("RASTERSTOERER", status="geplant") == ["RASTERSTOERER: Status geplant, aber Helfer raster prüft sie"]
     assert fehler("RASTERSTOERER", helfer="raster") == ["RASTERSTOERER: unbekannte Angaben unter erkennung: helfer"]
+    kein_text = replace(katalog["RASTERSTOERER"], ursachen=[{"Ethernet": "Router"}])      # YAML without quotes: "- Ethernet: Router"
+    assert pruefe_katalog({**katalog, "RASTERSTOERER": kein_text}) == [
+        "RASTERSTOERER: ursachen enthält einen Eintrag, der kein Text ist (Anführungszeichen fehlen): {'Ethernet': 'Router'}"]
     ohne = {s: replace(k, abgrenzung=[]) for s, k in katalog.items() if s != "PLATEAU_KANTEN"}
     assert pruefe_katalog(ohne) == ["PLATEAU_KANTEN: Helfer kanten prüft sie, aber der Katalogeintrag fehlt"]
 

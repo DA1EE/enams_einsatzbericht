@@ -10,6 +10,12 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.67.0** (2027-01-01): Die Bewertungsseite (7o) zeigt das Spektrum zu einem Zeitpunkt: in den Wasserfall klicken oder den Regler an seinem oberen Rand bewegen. Bis zu drei Zeitpunkte lassen sich festhalten, vergleichen und einzeln ein- und ausblenden.
+
+- Die Kurven haben 1000 statt 500 Punkte, auch im Spektrum rechts neben dem Wasserfall.
+- Die Tasten 1 bis 4 urteilen auch, wenn zuletzt der Regler oder ein Häkchen benutzt wurde.
+- Behoben: Unter „Was der Helfer erkennt“ stand „[object HTMLHeadingElement]“ statt Beschreibung, Merkmalen und Abgrenzung. Im Wissenskatalog waren bei RUNDFUNK_RASTER zwei Merkmale kein Text; die Katalogprüfung meldet das jetzt.
+
 **0.66.0** (2027-01-01): Der Helfer dcf77 ist als zweiter wieder eingeschaltet (dcf77 1.2.0, 8a V04). Der Bericht nennt damit wieder Gerätefehler und Abschaltungen des Senders. Alle übrigen Helfer außer luecken und das Störbild-Verfahren bleiben abgeschaltet.
 
 - „Referenzsender aus“ meldet nur noch einen fehlenden DCF77-Träger, nicht mehr einen schwächeren (Grundlagen 0.10.0). Der Text lautet jetzt „DCF77-Träger fehlt → Sender vermutlich abgeschaltet“, ohne „bei normalem Rauschen“.

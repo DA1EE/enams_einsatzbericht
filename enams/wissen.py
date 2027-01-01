@@ -71,6 +71,10 @@ def pruefe_katalog(katalog: dict[str, Kategorie]) -> list[str]:
         if k.art not in ARTEN: fehler.append(f"{k.schluessel}: unbekannte Art {k.art}")
         if k.schwere_default not in SCHWEREN: fehler.append(f"{k.schluessel}: unbekannte Schwere {k.schwere_default}")
         if k.status not in STATUS: fehler.append(f"{k.schluessel}: unbekannter Status {k.status}")
+        # "- Wort: Text" without quotes is a mapping in YAML, not a text
+        for feld in ("merkmale", "ursachen", "massnahmen"):
+            fehler += [f"{k.schluessel}: {feld} enthält einen Eintrag, der kein Text ist (Anführungszeichen fehlen): {x}"
+                       for x in getattr(k, feld) if not isinstance(x, str)]
         for a in k.abgrenzung:
             if a.get("kategorie") not in katalog: fehler.append(f"{k.schluessel}: Abgrenzung zu unbekannter Kategorie {a.get('kategorie')}")
         if fremd := sorted(set(k.erkennung) - ERKENNUNG): fehler.append(f"{k.schluessel}: unbekannte Angaben unter erkennung: {', '.join(fremd)}")
