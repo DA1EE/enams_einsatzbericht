@@ -41,7 +41,7 @@
     <ol>
       <li><a href="#anhang">Anhang A: Parameter der Auswertung</a></li>
       <li><a href="#merkmalsverzeichnis">Anhang B: Verzeichnis der Merkmale</a>
-        <ol><li><a href="#stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</a></li></ol></li>
+        {% if not aus.stoerer %}<ol><li><a href="#stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</a></li></ol>{% endif %}</li>
       <li><a href="#tages-wasserfaelle">Anhang C: Tages-Wasserfälle</a></li>
       <li><a href="#wochen-spektren">Anhang D: Wochen-Spektren</a>{% if bilder.baender %}
         <ol>{% for b in bilder.baender %}<li><a href="#spektren-{{ loop.index }}">D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</a></li>{% endfor %}</ol>{% endif %}</li>
@@ -58,7 +58,7 @@
     <tr><td class="mono">dcf77</td><td>Standort {{ dcf_cfg.location }}, Erwartung {{ dcf_cfg.expected_dbuvm | zahl(1) }} dB(µV/m), Toleranz ± {{ dcf_cfg.tolerance_db | zahl(1) }} dB,
       Referenzbandbreite {{ ref_bw | replace(".", ",") }}, Bandbreitenschwelle {{ dcf_cfg.bandwidth_threshold_db | zahl(1) }} dB</td></tr>
     {% for k, v in merkmale_cfg.items() %}<tr><td class="mono">findings.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
-    {% for k, v in stoerbilder_cfg.items() %}<tr><td class="mono">interference_patterns.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+    {% for k, v in stoerbilder_cfg.items() if not aus.stoerbilder %}<tr><td class="mono">interference_patterns.{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
     <tr><td class="mono">bänder</td><td>{{ baender | join(", ") }}</td></tr>
     <tr><td class="mono">messraster</td><td>{{ raster_min }} min (aus den Daten bestimmt)</td></tr>
   </table>
@@ -67,21 +67,25 @@
 {# ======================= Anhang B: Merkmale ======================= #}
 <section class="kapitel" id="merkmalsverzeichnis">
   <h1>Anhang B: Verzeichnis der Merkmale</h1>
+  {% if aus.helfer %}<p data-herkunft="system">{{ "Alle" if aus.alle else "Einige" }} Analyse-Helfer sind abgeschaltet (<a href="{{ bericht_href }}#software">Abschnitt 5</a> des Berichts). Dass Merkmale dazu fehlen, ist kein Ergebnis.</p>{% endif %}
+  {% if not aus.alle %}
   <p class="klein grau" data-herkunft="system">Die Merkmale, auf denen der Bericht beruht, nummeriert nach erstem Auftreten. Dieselben Nummern
-    stehen in den Diagrammen; Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Abschnitt 3.{{ bilder.baender | length + 1 }}).
+    stehen in den Diagrammen{% if not aus.stoerer %}; Störer-Merkmale erscheinen dort unter dem Großbuchstaben ihres Störbilds (Abschnitt 3.{{ bilder.baender | length + 1 }}){% endif %}.
     {% if merkmale_nur_im_protokoll %}{{ merkmale_nur_im_protokoll }} {{ "weiteres Merkmal steht" if merkmale_nur_im_protokoll == 1 else "weitere Merkmale stehen" }} nur im
-    Protokoll, deshalb fehlen Nummern: Störer, die für den Bericht zu schwach oder zu selten sind, und Nutzsignale.{% endif %}
+    Protokoll, deshalb fehlen Nummern: {% if aus.stoerbilder %}alle Störer, weil das Störbild-Verfahren abgeschaltet ist{% else %}Störer, die für den Bericht zu schwach oder zu selten sind{% endif %}, und Nutzsignale.{% endif %}
     {% if funkbetrieb %} Zeiten mit eigenem Funkbetrieb (6.2) sind auch innerhalb eines Zeitbereichs nicht bewertet.{% endif %}</p>
+  {% endif %}
   {% if merkmale %}
   <table data-herkunft="messung">
     <tr><th class="zahl">Nr.</th><th>Kategorie</th><th>Schwere</th><th>Störbild</th><th>Tage</th><th>Zeitbereich (UTC)</th><th>Beschreibung</th><th>Helfer</th></tr>
     {% for f in merkmale %}<tr id="merkmal-{{ f.nr }}"><td class="zahl"><b>{{ f.nr }}</b></td><td>{{ f.kategorie_titel }}</td><td class="schwere-{{ f.schwere }}">{{ f.schwere }}</td>
       <td>{% if f.stoerbild %}{{ sb_marke(f.stoerbild, f.stoerbild_farbe, f.stoerbild_schrift) }}{% endif %}</td><td>{{ f.tage }}</td><td>{{ f.zeit }}</td><td>{{ f.text | merkmal_links }}</td><td class="mono">{{ f.helfer }}</td></tr>{% endfor %}
   </table>
-  {% else %}
+  {% elif not aus.alle %}
   <p data-herkunft="system">Die automatischen Prüfungen haben keine Merkmale für den Bericht ergeben.</p>
   {% endif %}
 
+  {% if not aus.stoerer %}
   <h2 id="stoerer-merkmale">B.1 Störer-Merkmale nach Störbild</h2>
   {% set stoerer = merkmale | selectattr("art", "equalto", "stoerer") | sort(attribute="stoerbild_rang") | list %}
   {% if stoerer %}
@@ -92,6 +96,7 @@
   </table>
   {% else %}
   <p data-herkunft="messung">Keine Störer-Merkmale im Bericht.</p>
+  {% endif %}
   {% endif %}
 </section>
 
@@ -104,8 +109,8 @@
     rechts die Bänder des Berichts. Darunter je Tag die Bänder des Berichts in voller Auflösung, übereinander über derselben
     Zeitachse (höchstes Band oben, je Band eine eigene Frequenzachse, gleiche Skala); Kleinbuchstaben = Eingriffe (6.2).
     {% if kp %}Hinterlegte Uhrzeiten: {{ kp_stunden() }}.{% endif %}
-    Störbilder sind hier nicht eingetragen, damit der Tagesverlauf die volle Breite behält; ihre Frequenzen zeigen die
-    Wochenvergleiche der Bänder in Abschnitt 3 des Berichts.</p>
+    {% if not aus.stoerer %}Störbilder sind hier nicht eingetragen, damit der Tagesverlauf die volle Breite behält; ihre Frequenzen zeigen die
+    Wochenvergleiche der Bänder in Abschnitt 3 des Berichts.{% endif %}</p>
   {% for t in bilder.tage %}
   <figure>
     <img src="{{ t.bild }}" alt="Tages-Wasserfall {{ t.tag | datum }}">
@@ -125,8 +130,8 @@
   {% if bilder.baender %}
   <p class="klein grau" data-herkunft="system">Je Band und Woche die Spektren um 00, 06, 12 und 18 UTC jedes Tages in
     {{ spektren_bandbreite | replace(".", ",") }} Bandbreite, Hilfslinien Rural, Residential und City; gelb = FT8-Bereich (Nutzsignal).
-    Nummern = Merkmale (Anhang B) und Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 1 }}), die zu einem der gezeigten
-    Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.
+    {% if not aus.alle %}Nummern = Merkmale (Anhang B){% if not aus.stoerer %} und Großbuchstaben = Störbilder (3.{{ bilder.baender | length + 1 }}){% endif %}, die zu einem der gezeigten
+    Zeitpunkte aktiv sind, über ihrem Frequenzbereich; Klammer in der Farbe des Zeitpunkts, wenn nur zu einem Zeitpunkt aktiv.{% endif %}
     Der Wochenvergleich desselben Bands steht in Abschnitt 3 des Berichts.</p>
   {% for b in bilder.baender %}
   <h2 id="spektren-{{ loop.index }}" {% if not loop.first %}class="kapitel"{% endif %}>D.{{ loop.index }} {{ b.band }}, {{ b.woche }}</h2>

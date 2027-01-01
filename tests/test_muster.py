@@ -6,7 +6,7 @@ import datetime as dt
 from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
-from conftest import WURZEL
+from conftest import WURZEL, alles_einschalten
 
 UTC = dt.timezone.utc
 BIN = 305.173
@@ -17,7 +17,7 @@ BERLIN = ZoneInfo("Europe/Berlin")
 @pytest.fixture(scope="module")
 def cfg():
     from enams.konfig import lade
-    return lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    return alles_einschalten(lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False))
 
 
 def _zeiten(tag0: dt.date, tage: int, raster_min: int = 10) -> list[dt.datetime]:

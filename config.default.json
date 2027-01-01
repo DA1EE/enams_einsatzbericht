@@ -77,6 +77,28 @@
     "enabled": true,
     "directory": "daten/cache"
   },
+  "analysis": {
+    "_note": "Was in den Bericht eingeht: jeder Analyse-Helfer und das Störbild-Verfahren einzeln. Ein Helfer wird erst eingeschaltet, wenn er in der Bewertung (python -m enams.bewertung) als reif gilt. Einzeln aufrufen lässt er sich auch abgeschaltet (python -m enams.helfer)",
+    "helpers": {
+      "aenderung": false,
+      "bloecke": false,
+      "breitband": false,
+      "dauertraeger": false,
+      "dcf77": false,
+      "eingriffe": false,
+      "kalibrierung": false,
+      "kanten": false,
+      "linien": false,
+      "luecken": false,
+      "raster": false,
+      "sprung": false,
+      "standort": false,
+      "streuung": false,
+      "tagesgang": false,
+      "zeitversatz": false
+    },
+    "interference_patterns": false
+  },
   "radio_operation": {
     "_note": "Eigener Funkbetrieb (App: Kategorie-Art Funkbetrieb): Zeiten zwischen ein und aus werden nicht ausgewertet. margin_min: Rand davor und danach; max_open_min: Höchstdauer, wenn ein oder aus fehlt",
     "margin_min": 10,

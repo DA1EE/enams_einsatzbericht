@@ -68,6 +68,12 @@ def _kein_abruf():
         yield
 
 
+def alles_einschalten(cfg: dict) -> dict:
+    """Tests check all helpers and the interference patterns, also those that are switched off in the default configuration."""
+    cfg["analysis"] = {"helpers": dict.fromkeys(cfg["analysis"]["helpers"], True), "interference_patterns": True}
+    return cfg
+
+
 @pytest.fixture(scope="session")
 def cfg():
     from enams.konfig import lade
@@ -76,6 +82,7 @@ def cfg():
     c["kp_index"]["enabled"] = False                    # … nie den Kp-Index beim GFZ
     c["thunderstorm"]["enabled"] = False                # … nie die Meldungen der Flughäfen
     c["language_model"]["enabled"] = False               # … und nie ein Sprachmodell
+    alles_einschalten(c)
     c["cache"]["directory"] = "daten/cache/tests"        # eigener Ordner: sonst verdrängen sich die Einträge von Tests und Programm
     return c
 

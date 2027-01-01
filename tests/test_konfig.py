@@ -86,7 +86,15 @@ def test_default_datei_zeigt_jede_voreinstellung():
     assert datei["raster"].pop("sources")                                    # a list of sources, not a threshold: only in the file
     assert datei == standard
     assert set(cfg) - set(standard) == {"default_location", "database", "language_model", "report", "knowledge", "intervention_log",
-                                        "dcf77", "findings", "bands_khz", "ft8_khz"}
+                                        "dcf77", "findings", "bands_khz", "ft8_khz", "analysis"}
+
+
+def test_jeder_helfer_hat_einen_schalter():
+    """A helper without a switch would silently be missing in every report."""
+    from enams.helfer import alle
+    schalter = _default()["analysis"]
+    assert set(schalter["helpers"]) == set(alle()) and all(isinstance(x, bool) for x in schalter["helpers"].values())
+    assert isinstance(schalter["interference_patterns"], bool)
 
 
 def test_default_modell_wie_im_programm():

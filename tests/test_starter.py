@@ -1,7 +1,8 @@
 """Weboberfläche zum Starten des Berichtsgenerators: Befehl aus dem Formular, Auswahllisten, Server und Lauf."""
-import http.client, json, sys, threading
+import http.client, json, socket, sys, threading
 from urllib.parse import quote
 import pytest
+from enams import webserver
 from enams.starter import server as st
 from enams.konfig import lade, DEFAULT_PFAD
 
@@ -326,13 +327,13 @@ def test_netz_und_hostnamen():
         s.server_close()
     s = st.Starter(port=0, host="0.0.0.0")
     try:
-        assert s.netzbetrieb and s.host_erlaubt("192.168.10.66:8766") and s.host_erlaubt(f"{st.socket.gethostname()}.local")
+        assert s.netzbetrieb and s.host_erlaubt("192.168.10.66:8766") and s.host_erlaubt(f"{socket.gethostname()}.local")
         assert not s.client_erlaubt("192.168.10.20")                       # ohne --allowed-networks nur dieser Rechner
         assert not s.host_erlaubt("boese.example:8766")
     finally:
         s.server_close()
     with pytest.raises(ValueError, match="Ungültiges Netz"):
-        st.netze(["192.168.10.x"])
+        webserver.netze(["192.168.10.x"])
 
 
 @pytest.fixture

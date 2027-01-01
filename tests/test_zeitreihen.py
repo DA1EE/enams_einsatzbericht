@@ -112,10 +112,11 @@ HELFER_UNTEREINANDER = {("dauertraeger", "raster")}             # uses the combs
 
 
 def test_grundmodule_importieren_keine_helfer():
+    """The evaluation (bewertung) is left out: running and rating the helpers is its purpose."""
     gefunden = set()
     for p in (WURZEL / "enams").rglob("*.py"):
         name = ".".join(p.relative_to(WURZEL / "enams").with_suffix("").parts)
-        if not name.startswith("helfer.") and any(x.split(".")[0] == "helfer" for x in importe(p)):
+        if not name.startswith(("helfer.", "bewertung.")) and any(x.split(".")[0] == "helfer" for x in importe(p)):
             gefunden.add(name)
     assert gefunden == NUTZEN_HELFER
 

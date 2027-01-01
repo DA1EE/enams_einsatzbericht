@@ -11,7 +11,8 @@ Jeder Helfer
   Abschnitt der Konfiguration mit dem Namen des Helfers, darüber die Angaben beim Aufruf (parameter).
 
 Ein neuer Helfer braucht zwei Dateien: sein Modul in diesem Ordner (alle() findet es von selbst) und den Eintrag seiner
-Kategorie in wissen/kategorien. Hat er Parameter, stehen sie außerdem in config.default.json.
+Kategorie in wissen/kategorien. Hat er Parameter, stehen sie außerdem in config.default.json. Dort steht auch sein Schalter
+(analysis.helpers): In den Bericht gehen nur eingeschaltete Helfer ein, einzeln aufrufen lassen sich alle.
 
 Versionsregel: MAJOR = Ergebnisse mit früheren Versionen nicht mehr vergleichbar,
 MINOR = neue Erkennung oder Kennzahl, PATCH = Korrektur ohne geänderte Ergebnisse auf den Testdaten.
@@ -96,6 +97,14 @@ def alle() -> dict[str, HelferInfo]:
         if not m.name.startswith("_"):
             importlib.import_module(f"{__name__}.{m.name}")
     return dict(sorted(HELFER.items()))
+
+
+def eingeschaltet(cfg: dict) -> set[str]:
+    """Names of the helpers that take part in a report (configuration, analysis.helpers). A helper missing there is switched off: a
+    new one has to be released first. Without the section, as in a configuration put together by hand, all of them are on."""
+    if (schalter := (cfg or {}).get("analysis")) is None:
+        return set(alle())
+    return {name for name in alle() if (schalter.get("helpers") or {}).get(name)}
 
 
 def je_kategorie() -> dict[str, HelferInfo]:

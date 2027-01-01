@@ -86,7 +86,7 @@ def test_jeder_wert_nur_in_der_konfiguration_ist_zugeordnet():
     cfg = json.loads((WURZEL / vp.KONFIG).read_text(encoding="utf-8"))
     nur_in_der_datei = {a for a in cfg if a not in _abschnitte()} - {"report"} | {f"report.{x}" for x in cfg["report"]} | {"raster.sources"}
     assert nur_in_der_datei - set(vp.GRUNDLAGEN_WERTE) == {
-        "database", "language_model", "knowledge", "intervention_log",
+        "database", "language_model", "knowledge", "intervention_log", "analysis",
         *(f"report.{x}" for x in ("logo", "raw_data_zip_manual", "raw_data_zip_automatic", "spectra_bandwidth", "spectra_times_utc",
                                   "complete_day_min_coverage", "diagram_workers"))}
     assert set(vp.GRUNDLAGEN_WERTE) <= nur_in_der_datei

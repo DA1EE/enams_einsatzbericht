@@ -28,7 +28,7 @@ from markupsafe import Markup, escape
 from .. import GRUNDLAGEN_VERSION, __version__, frequenzliste, geraetedaten as geraet_mod, stoerbilder as sb_mod, texte
 from ..bericht_id import PRUEFSUMMEN, belege_stamm, dateiname, sha256, uuid7
 from ..erkenner import Kontext
-from ..helfer import alle as alle_helfer, parameter as helfer_parameter
+from ..helfer import alle as alle_helfer, eingeschaltet, parameter as helfer_parameter
 from ..referenz import KATEGORIEN_DB_UEBER_RURAL
 from ..protokoll import schaltfenster
 from ..konfig import geheimnisse_in, WURZEL
@@ -310,11 +310,12 @@ def _zeitgleich(eintraege: list[dict], stoerbilder) -> list[dict]:
 
 
 def _eingriff_zeilen(eingriffe: list, merkmale: list, umkehrungen: list[Umkehr], cfg: dict, zeitgleich: dict | None = None,
-                     stoerbilder=()) -> list[dict]:
+                     stoerbilder=(), geprueft: bool = True) -> list[dict]:
     """Zeilen der Tabelle „Eingriffe vor Ort“ (6.2): Zeitpunkt in UTC und Ortszeit, Notiz und Ergebnis des Umkehrtests
     (umkehrungen, helfer.eingriffe.umkehrtest). Ist die Wirkung nachgewiesen, stehen dabei der Gegenvorgang, die Nummer des
     Merkmals und unter wirkung die Änderung bei diesem Vorgang: im Frequenzbereich mit den meisten Blöcken und in den Bändern.
-    zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug), hier je Störbild."""
+    zeitgleich: Störer-Merkmale, die mit dem Eingriff beginnen oder enden (helfer.eingriffe.zeitbezug), hier je Störbild.
+    geprueft = False: Der Helfer eingriffe ist abgeschaltet, kein Eingriff ist bewertet."""
     zone = cfg["intervention_log"]["entry_timezone"]
     nummern = {f.kennzahlen["eingriff"]: f.nr for f in merkmale if f.kategorie == "EINGRIFF_WIRKUNG"}
     ergebnis = {}
@@ -331,7 +332,8 @@ def _eingriff_zeilen(eingriffe: list, merkmale: list, umkehrungen: list[Umkehr],
     return [{"buchstabe": e.buchstabe, "beginn_utc": e.beginn_utc, "beginn_ort": _ortszeit(e.beginn_utc, zone),
              "art": e.art, "geraet": e.geraet, "notiz": e.notiz, "funkbetrieb": e.funkbetrieb,
              "zeitgleich": _zeitgleich((zeitgleich or {}).get(e.buchstabe, []), stoerbilder),
-             **ergebnis.get(e.buchstabe, {"umkehrtest": "nicht bewertet (Funkbetrieb)", "wirkung": []})} for e in eingriffe]
+             **ergebnis.get(e.buchstabe, {"umkehrtest": "nicht bewertet (Funkbetrieb)" if geprueft else "nicht geprüft (abgeschaltet)",
+                                          "wirkung": []})} for e in eingriffe]
 
 
 def _funkbetrieb_zeilen(sperren: list, vorhanden: set, cfg: dict) -> list[dict]:
@@ -541,6 +543,24 @@ def historie_dieser_version(a: Auftrag, erzeugt: dt.datetime) -> list[dict]:
                                                 f"{VORLAGE_NAME} {VORLAGE_VERSION}", aenderung)]
 
 
+def abgeschaltet(cfg: dict) -> dict:
+    """What does not take part in the report (configuration, analysis): names of the helpers, and whether findings are grouped into
+    interference patterns."""
+    return {"helfer": sorted(set(alle_helfer()) - eingeschaltet(cfg)),
+            "stoerbilder": not (cfg.get("analysis") or {}).get("interference_patterns", "analysis" not in cfg)}
+
+
+def _abgeschaltet_text(aus: dict, katalog: dict) -> dict:
+    """What is switched off, for the template: also whether this leaves no check of data and device, or none for interferers."""
+    arten = {n: {katalog[s].art for s in h.kategorien if s in katalog} for n, h in alle_helfer().items()}
+
+    def alle_aus(passt) -> bool:
+        return all(n in aus["helfer"] for n, a in arten.items() if passt(a))
+    return {**aus, "alle": len(aus["helfer"]) == len(arten), "eingriffe": "eingriffe" in aus["helfer"],
+            "dcf77": "dcf77" in aus["helfer"], "daten_geraet": alle_aus(lambda a: a - {"stoerer", "eingriff", "nutzsignal"}),
+            "stoerer": aus["stoerbilder"] or alle_aus(lambda a: "stoerer" in a)}
+
+
 @dataclass
 class Analyse:
     katalog: dict
@@ -553,17 +573,19 @@ class Analyse:
     verworfen: dict = field(default_factory=dict)        # Kategorie → von den Helfern verworfene Änderungen mit Grund
     zeitbezug: dict = field(default_factory=dict)        # Eingriff → zeitgleiche Störer-Merkmale (eingriffe.zeitbezug)
     umkehrtest: list[Umkehr] = field(default_factory=list)   # Rauschpegel bei Eingriff und Gegenvorgang, auch ohne Befund
+    abgeschaltet: dict = field(default_factory=lambda: {"helfer": [], "stoerbilder": False})    # siehe abgeschaltet()
 
 
 def analysiere(k: Kontext) -> Analyse:
     """Merkmale, Kennzahlen und Störbilder eines Zeitraums wie im Bericht; auch für die Abbildungsskripte (docs/skripte).
-    k: Kontext aus bericht.kontext, der auf die geladenen Daten verweist."""
-    d, cfg = k.daten, k.cfg
+    k: Kontext aus bericht.kontext, der auf die geladenen Daten verweist. Abgeschaltete Helfer und das abgeschaltete
+    Störbild-Verfahren laufen nicht; Störer-Merkmale ohne Störbild stehen nur im Protokoll."""
+    d, cfg, aus = k.daten, k.cfg, abgeschaltet(k.cfg)
     katalog = lade_katalog(WURZEL / cfg["knowledge"]["catalog"])
     merkmale = kz_mod.ermittle_merkmale(katalog, k)
     kz = kz_mod.berechne(d, merkmale, katalog, cfg, k.standort)
     gemessen = d.vorhanden - d.gesperrt                                  # own radio operation: neither active nor quiet
-    stoerbilder = sb_mod.bilde(merkmale, katalog, gemessen, cfg)
+    stoerbilder = [] if aus["stoerbilder"] else sb_mod.bilde(merkmale, katalog, gemessen, cfg)
     pegel_cache: dict[tuple[float, float], dict | None] = {}
 
     def pegel(lo_mhz: float, hi_mhz: float):
@@ -575,9 +597,12 @@ def analysiere(k: Kontext) -> Analyse:
     kz.abweichung = kz_mod.abweichung_vom_ueblichen(k.spektren, cfg, d.raster_min, ausgeschlossen)
     kz.stoerbilder, kz.stoerbilder_im_bericht = len(stoerbilder), sum(sb.im_bericht for sb in stoerbilder)
     im_bericht = sb_mod.fuer_bericht(merkmale, stoerbilder, katalog)
-    zeitgleich = zeitbezug(d.eingriffe, merkmale, gemessen, d.raster_min, cfg, lambda f: sb_mod.ist_stoerer(f, katalog))
+    mit_eingriffen = "eingriffe" not in aus["helfer"]
+    zeitgleich = zeitbezug(d.eingriffe, merkmale, gemessen, d.raster_min, cfg,
+                           lambda f: sb_mod.ist_stoerer(f, katalog)) if mit_eingriffen else {}
     return Analyse(katalog, merkmale, kz, stoerbilder, im_bericht, sb_mod.fuer_diagramme(im_bericht, stoerbilder),
-                   *(dict(sorted(x.items())) for x in (k.nicht_geprueft, k.verworfen)), zeitgleich, umkehrtest(k))
+                   *(dict(sorted(x.items())) for x in (k.nicht_geprueft, k.verworfen)), zeitgleich,
+                   umkehrtest(k) if mit_eingriffen else [], aus)
 
 
 def _zeichne_bilder(d, baender: list[str], tage: list, kennzeichen: list, katalog: dict, standort: dict, kp, cfg: dict,
@@ -676,10 +701,11 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
     logo_pfad = bc["logo"] or ""
     helfer = alle_helfer()
     verwendete_helfer = sorted({(f.helfer, f.helfer_version) for f in merkmale if f.helfer} |
-                               {(h.name, h.version) for h in helfer.values()
-                                if any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
+                               {(h.name, h.version) for h in helfer.values() if h.name not in an.abgeschaltet["helfer"]
+                                and any(katalog.get(kat) and katalog[kat].status == "umgesetzt" for kat in h.kategorien)})
 
-    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, an.umkehrtest, cfg, an.zeitbezug, stoerbilder)
+    eingriff_zeilen = _eingriff_zeilen(d.eingriffe, merkmale, an.umkehrtest, cfg, an.zeitbezug, stoerbilder,
+                                       "eingriffe" not in an.abgeschaltet["helfer"])
     fenster = schaltfenster(d.eingriffe)
     gezeigt = [x for x in stoerbilder if x.im_bericht]            # die übrigen stehen nur im Protokoll
     stoerbild_zeilen = _stoerbild_zeilen(gezeigt, katalog, fenster, d.raster_min, d.gesperrt)
@@ -707,7 +733,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
                            "laufend": any(e["laufend"] for e in kz.unvollstaendige_tage)},
         "raster_min": d.raster_min, "baender": baender,
         "kz": kz, "merkmale": merkmal_zeilen, "merkmale_nur_im_protokoll": len(merkmale) - len(merkmal_zeilen),
-        "nicht_geprueft": _nicht_geprueft_zeilen(katalog, an.nicht_geprueft), "bilder": bilder, "glossar": glossar,
+        "nicht_geprueft": _nicht_geprueft_zeilen(katalog, an.nicht_geprueft), "aus": _abgeschaltet_text(an.abgeschaltet, katalog), "bilder": bilder, "glossar": glossar,
         "stoerbilder": stoerbild_zeilen, "ohne_prioritaet": _ohne_prioritaet(stoerbild_zeilen),
         "stoerbild_uebersicht": _stoerbild_uebersicht(gezeigt, katalog, d.baender),
         "abweichung": {"tabellen": _abweichung_tabellen(kz.abweichung, list(d.baender), tage), "tage": kz_mod.UEBLICH_TAGE,
@@ -803,7 +829,7 @@ def erzeuge(a: Auftrag, fortschritt=lambda text: None) -> Ergebnis:
         "gewitter": {**gewitter_mod.protokoll(gewitter, k.ausfall.get("gewitter")),
                      **({"berichtsdatei": dateien["gewitter"].name} if "gewitter" in dateien else {})},
         "geraetedaten": geraet_mod.protokoll(a.geraetedaten),
-        "nicht_geprueft": an.nicht_geprueft,
+        "abgeschaltet": an.abgeschaltet, "nicht_geprueft": an.nicht_geprueft,
         "verworfen": {kat: {"anzahl": len(liste), "aenderungen": liste} for kat, liste in an.verworfen.items()},
         "eingriffe_zeitgleich": an.zeitbezug,
         "eingriffe_umkehrtest": [{"eingriff": r.a.buchstabe, "gegenvorgang": r.b.buchstabe, "belegt": r.belegt,
@@ -858,6 +884,13 @@ def _gewitter_angaben(g: gewitter_mod.Gewitter, tage: list[dt.date]) -> dict:
             "abruf": g.abruf, "quelle": gewitter_mod.QUELLE, "lizenz": gewitter_mod.LIZENZ}
 
 
+def _ki_abgeschaltet(an: Analyse) -> dict:
+    """Checks that did not run, for the language model; empty if all of them did."""
+    helfer, aus = alle_helfer(), an.abgeschaltet
+    titel = sorted(an.katalog[s].titel for n in aus["helfer"] for s in helfer[n].kategorien if s in an.katalog)
+    return {**({"pruefungen": titel} if titel else {}), **({"stoerbilder": True} if aus["stoerbilder"] else {})}
+
+
 def _ki_interpretation(a: Auftrag, d, an: Analyse, merkmal_zeilen, stoerbild_zeilen, eingriff_zeilen, tage, zeitraum,
                        ist_default, stoerbilder_abschnitt, fortschritt, kp=None) -> ki_mod.Interpretation:
     """Kernaussagen und Interpretation vom Sprachmodell (nur Kennzahlen, Störbilder und Merkmale des Berichts); bei Ausfall
@@ -884,7 +917,8 @@ def _ki_interpretation(a: Auftrag, d, an: Analyse, merkmal_zeilen, stoerbild_zei
         stoerbilder=stoerbild_zeilen, eingriffe=eingriff_zeilen, standort_ist_default=ist_default,
         umfeld=d.umfeld, dcf_cfg=cfg["dcf77"], stoerbilder_cfg=sb_mod.parameter(cfg),
         kategorien_rural=KATEGORIEN_DB_UEBER_RURAL, wissen_eintraege=wissen,
-        ohne_befund=ki_ohne_befund(an.katalog, an.merkmale, set(an.nicht_geprueft)),
+        ohne_befund=ki_ohne_befund(an.katalog, an.merkmale, set(an.nicht_geprueft), an.abgeschaltet["helfer"]),
+        abgeschaltet=_ki_abgeschaltet(an),
         nicht_geprueft=ki_nicht_geprueft(an.katalog, an.nicht_geprueft),
         abschnitte_liste=liste, kp_index=kp_mod.ki_eingabe(kp, tage[0], tage[-1]) if kp is not None else None)
     ki = ki_mod.interpretiere(daten, cfg, liste, fortschritt, a.ki_modell)

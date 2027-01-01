@@ -6,7 +6,7 @@ Helfers stehen an jedem Merkmal.
 from __future__ import annotations
 from dataclasses import dataclass, field
 import pandas as pd
-from .helfer import je_kategorie
+from .helfer import eingeschaltet, je_kategorie
 from .merkmale import Merkmal, nummerieren
 from .modell import Messzeitraum
 
@@ -41,10 +41,11 @@ class Kontext(Messzeitraum):
 
 
 def erkenne(katalog: dict, kontext: Kontext, nur: str | None = None) -> list[Merkmal]:
-    """Alle umgesetzten Kategorien des Katalogs prüfen, jeder Helfer läuft einmal; nur: Name des einzigen Helfers, der laufen
-    soll. Welche Kategorien nicht prüfbar waren, steht danach mit Grund in kontext.nicht_geprueft."""
-    zustaendig = je_kategorie()
-    je = {s: [] for s, k in katalog.items() if k.status == "umgesetzt" and s in zustaendig and nur in (None, zustaendig[s].name)}
+    """Alle umgesetzten Kategorien des Katalogs prüfen, jeder eingeschaltete Helfer läuft einmal; nur: Name des einzigen Helfers,
+    der laufen soll, auch wenn er abgeschaltet ist. Welche Kategorien nicht prüfbar waren, steht danach mit Grund in
+    kontext.nicht_geprueft."""
+    zustaendig, laufen = je_kategorie(), {nur} if nur else eingeschaltet(kontext.cfg)
+    je = {s: [] for s, k in katalog.items() if k.status == "umgesetzt" and s in zustaendig and zustaendig[s].name in laufen}
     # in the order of the catalogue: raster runs before dauertraeger, which otherwise would start the comb search itself
     for h in {zustaendig[s].name: zustaendig[s] for s in je}.values():
         for f in h.funktion(kontext):

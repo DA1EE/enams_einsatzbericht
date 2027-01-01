@@ -2,7 +2,7 @@
 import datetime as dt, io, json, re, zipfile
 import numpy as np
 import pytest
-from conftest import WURZEL, TESTDATEN, KW48
+from conftest import WURZEL, TESTDATEN, KW48, alles_einschalten
 
 UTC = dt.timezone.utc
 BIN = 305.173
@@ -227,7 +227,7 @@ def synthetischer_bericht(tmp_path_factory):
     tage = [dt.date(2026, 11, 23), dt.date(2026, 11, 24)]
     _tages_zip(ordner, 999, tage[0], seed=1)
     _tages_zip(ordner, 999, tage[1], fehlend_ab=138, seed=2)                 # 23:00–24:00 fehlt
-    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg = alles_einschalten(lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False))
     cfg["database"]["access"]["password"] = "darf-nicht-ins-zip"
     cfg["language_model"]["enabled"] = False                                     # nie ein Sprachmodell im Internet
     ausgabe = tmp_path_factory.mktemp("berichte")
@@ -314,7 +314,7 @@ def test_pdf_mit_wochen_spektren_als_svg(tmp_path, monkeypatch, bildformat, svg_
     from enams.konfig import lade
     tag = dt.date(2026, 11, 23)
     _tages_zip(tmp_path, 999, tag, seed=3)
-    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg = alles_einschalten(lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False))
     cfg["language_model"]["enabled"] = False
     from test_wetter import brightsky_antwort
     wetter = tmp_path / "brightsky.json"
@@ -358,7 +358,7 @@ def test_bericht_mit_geraetebuch(tmp_path, ohne_diagramme):
     (tmp_path / "enams-logbook_999.json").write_text(json.dumps(buch), encoding="utf-8")
     wetter = tmp_path / "brightsky.json"
     wetter.write_bytes(brightsky_antwort(tage[0], 2))
-    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg = alles_einschalten(lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False))
     cfg["language_model"]["enabled"] = False
     auftrag = lambda gb: Auftrag(tageszips=tmp_path, von=tage[0], bis=tage[1], ausgabe=tmp_path / "aus", cfg=cfg,  # noqa: E731
                                  baender=["80 m"], geraetebuch=gb, rohdaten_zip=False, pdf=False, wetter_datei=wetter)

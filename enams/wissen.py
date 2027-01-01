@@ -195,15 +195,17 @@ def ki_eintraege(katalog: dict[str, Kategorie], merkmale: list, conn: sqlite3.Co
     return eintraege
 
 
-def ki_ohne_befund(katalog: dict[str, Kategorie], merkmale: list, ohne: set[str] = frozenset()) -> list[dict]:
+def ki_ohne_befund(katalog: dict[str, Kategorie], merkmale: list, ohne: set[str] = frozenset(),
+                   abgeschaltet: list[str] = ()) -> list[dict]:
     """Negative Ergebnisse: umgesetzte Kategorien, deren Erkennung gelaufen ist und kein Merkmal geliefert hat.
-    ohne: Kategorien, die nicht prüfbar waren (Kontext.nicht_geprueft); sie stehen in ki_nicht_geprueft."""
+    ohne: Kategorien, die nicht prüfbar waren (Kontext.nicht_geprueft); sie stehen in ki_nicht_geprueft.
+    abgeschaltet: Namen der Helfer, die nicht gelaufen sind."""
     helfer = je_kategorie()
     gefunden = {f.kategorie for f in merkmale}
     out = []
     for schluessel in sorted(katalog):
         k, h = katalog[schluessel], helfer.get(schluessel)
-        if k.status != "umgesetzt" or h is None or schluessel in gefunden or schluessel in ohne:
+        if k.status != "umgesetzt" or h is None or h.name in abgeschaltet or schluessel in gefunden or schluessel in ohne:
             continue
         out.append({"kategorie": schluessel, "titel": k.titel, "art": k.art,
                     **({"verfahren": " ".join(k.erkennung["verfahren"].split())} if k.erkennung.get("verfahren") else {}),

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Bewertung der Analyse-Helfer</title>
+<style>
+:root{color-scheme:light dark;
+  --grund:#fff;--flaeche:#f5f5f5;--text:#1c1c1c;--leise:#555;--linie:#e3e3e3;--rand:#aaa;--link:#03468f;--akzent:#007aff;
+  --auf-akzent:#fff;--reihe:#007aff;--umgebung:#555;--fehlt:#e3e3e3;--ok:#67923a;--warn:#a35c00;--wahl:#e8f1fd}
+@media (prefers-color-scheme:dark){:root{
+  --grund:#1c1c1c;--flaeche:#272727;--text:#e3e3e3;--leise:#aaa;--linie:#3d3d3d;--rand:#555;--link:#7db8ff;--akzent:#007aff;
+  --reihe:#3d9aff;--umgebung:#aaa;--fehlt:#333;--ok:#8fad15;--warn:#ffb954;--wahl:#12304f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--grund);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+header{display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap;padding:.7rem 1.2rem;border-bottom:1px solid var(--linie)}
+h1{font-size:1.15rem;margin:0}h2{font-size:1.05rem;margin:1.6rem 0 .5rem}h3{font-size:.95rem;margin:0 0 .3rem}
+main{padding:0 1.2rem 4rem;max-width:1700px;margin:auto}
+a{color:var(--link)}p{margin:.4rem 0}.leise{color:var(--leise)}.klein{font-size:.87rem}.max{max-width:80ch}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid var(--linie);vertical-align:top}
+th{font-weight:600;color:var(--leise);font-size:.85rem}.zahl{text-align:right;font-variant-numeric:tabular-nums}
+.rollen{overflow-x:auto}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--grund);border:1px solid var(--rand);border-radius:5px;padding:.25rem .55rem}
+button{cursor:pointer}button:hover{border-color:var(--akzent)}button:disabled{opacity:.45;cursor:default}
+button.an,button.haupt{background:var(--akzent);border-color:var(--akzent);color:var(--auf-akzent)}
+:focus-visible{outline:2px solid var(--akzent);outline-offset:1px}
+textarea{width:100%;min-height:3.4rem;resize:vertical}
+.reihe{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
+.marke{display:inline-block;padding:0 .45rem;border:1px solid var(--rand);border-radius:9px;font-size:.8rem;white-space:nowrap}
+.marke.ok{border-color:var(--ok)}.marke.warn{border-color:var(--warn)}
+#faelle{display:grid;grid-template-columns:minmax(230px,290px) minmax(0,1fr);gap:1.2rem;align-items:start}
+#liste{max-height:1000px;overflow:auto;border:1px solid var(--linie);border-radius:6px}
+#liste button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--linie);border-radius:0;padding:.45rem .6rem;line-height:1.35}
+#liste button.gewaehlt{background:var(--wahl);box-shadow:inset 3px 0 var(--akzent)}
+#liste .sym{display:inline-block;width:1.2rem;font-weight:700}
+.sym.richtig{color:var(--ok)}.sym.unwichtig,.sym.fehlalarm{color:var(--warn)}
+.kasten{border:1px solid var(--linie);border-radius:6px;padding:.7rem .9rem;background:var(--flaeche);margin:.7rem 0}
+.kasten label{display:block;font-size:.87rem;color:var(--leise);margin-top:.5rem}.kasten label.neben{display:inline-flex;gap:.3rem;margin:0 .7rem 0 0;color:inherit;align-items:center}
+details{border:1px solid var(--linie);border-radius:6px;padding:.5rem .9rem;margin:1rem 0}summary{cursor:pointer;font-weight:600}
+details details{border:0;padding:0;margin:.4rem 0}details details summary{font-weight:400;color:var(--link)}
+.ansicht svg{display:block;width:100%;user-select:none}.ansicht text{fill:var(--leise);font-size:11.5px}
+.ansicht .lesen{min-height:1.5em;font-size:.87rem;font-variant-numeric:tabular-nums}
+.ansicht.laedt svg{opacity:.45}
+.legende{display:flex;gap:1.1rem;flex-wrap:wrap;font-size:.84rem;color:var(--leise);align-items:center}
+.legende i{display:inline-block;width:18px;border-top:2px solid var(--reihe);margin-right:.35rem;vertical-align:middle}
+.legende i.u{border-color:var(--umgebung)}.legende i.m{height:10px;border:1.5px dashed var(--text)}.legende i.f{height:10px;border:0;background:var(--fehlt);outline:1px solid var(--rand)}
+.skala{display:inline-block;width:150px;height:10px;border-radius:2px;vertical-align:middle;margin:0 .35rem}
+#meldung{position:fixed;right:1rem;bottom:1rem;padding:.5rem .9rem;border-radius:6px;background:var(--flaeche);border:1px solid var(--rand);display:none}
+#meldung.fehler{display:block;border:2px solid var(--warn)}#meldung.gut{display:block}
+@media(max-width:900px){#faelle{grid-template-columns:1fr}#liste{max-height:260px}}
+</style>
+</head>
+<body>
+<header><h1><a href="#" id="start">Bewertung der Analyse-Helfer</a></h1><span id="kopf" class="leise"></span></header>
+<main id="inhalt"><p>Lädt …</p></main>
+<div id="meldung" role="status"></div>
+<script>
+"use strict";
+let O, H, fallId = null, grenze = 20, filter = {kategorie: "", quelle: "", offen: false}, tagesansicht = null;
+const inhalt = document.getElementById("inhalt");
+const SYM = {richtig: "✓", unwichtig: "○", fehlalarm: "✕", unklar: "?"};
+
+function h(name, attr = {}, ...kinder) {
+  const e = document.createElement(name);
+  for (const [k, v] of Object.entries(attr)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...kinder.flat().filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+}
+function s(name, attr = {}, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+let meldeUhr;
+function melde(text, fehler) {
+  const m = document.getElementById("meldung");
+  m.textContent = text; m.className = fehler ? "fehler" : "gut";
+  clearTimeout(meldeUhr); meldeUhr = setTimeout(() => m.className = "", fehler ? 9000 : 1500);
+}
+async function hole(pfad) {
+  const r = await fetch(pfad), d = await r.json();
+  if (!r.ok) throw new Error(d.fehler || r.statusText);
+  return d;
+}
+async function sende(art, daten) {
+  try {
+    const r = await fetch("/api/" + art, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(daten)});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.fehler || r.statusText);
+    melde("Gespeichert"); return d;
+  } catch (e) { melde("Nicht gespeichert: " + e.message, true); return null; }
+}
+const ms = x => Date.parse(x), iso = t => new Date(t).toISOString().slice(0, 19) + "+00:00";
+const zeit = t => new Date(t).toISOString().slice(0, 16).replace("T", " ");
+const uhr = t => new Date(t).toISOString().slice(11, 16), tag = t => new Date(t).toISOString().slice(0, 10);
+const zahl = (x, n = 1) => x.toLocaleString("de-DE", {minimumFractionDigits: n, maximumFractionDigits: n});
+const freq = f => f < 1e6 ? zahl(f / 1e3, 2) + " kHz" : zahl(f / 1e6, 4) + " MHz";
+function dauer(t) { const m = Math.round(t / 6e4); return m < 120 ? m + " min" : m < 2880 ? zahl(m / 60) + " h" : zahl(m / 1440) + " Tage"; }
+const spanne = (a, b) => zeit(a) + " bis " + (tag(a) === tag(b) ? uhr(b) : zeit(b));
+const label = (u, art) => O.urteile[u][art === "stoerer" ? 0 : 1];
+
+// ---------- Messdaten-Ansicht: Wasserfall, Spektrum rechts, Pegelverlauf darunter ----------
+class Ansicht {
+  /* o: station, von, bis (ms), lo, hi (Hz), fall (optional), markiert() -> Liste {spans, bereiche, text, eigen}, marken, waehle(auswahl) */
+  constructor(o) {
+    Object.assign(this, o); this.lauf = 0; this.auswahl = null; this.zeige = true;
+    this.lesen = h("div", {className: "lesen leise"}, "\u00a0"); this.bild = h("div");
+    this.knoepfe = h("div", {className: "reihe"}); this.erklaerung = h("div", {className: "legende"});
+    this.el = h("div", {className: "ansicht"}, this.bild, this.lesen, this.erklaerung, this.knoepfe);
+    new ResizeObserver(() => { if (this.daten && this.bild.clientWidth !== this.breite) this.zeichne(); }).observe(this.bild);
+  }
+  legende() {
+    const d = this.daten, farbe = h("span", {className: "skala"}); farbe.style.background = O.verlauf;
+    const punkt = (k, ...t) => h("span", {}, h("i", {className: k}), ...t);
+    if (d.leer) return this.erklaerung.replaceChildren(punkt("f", "keine Messung"));
+    this.erklaerung.replaceChildren(h("span", {}, d.skala[0] + " dB", farbe, d.skala[1] + " dB über Rural"), punkt("f", "keine Messung"), ...(this.zeige ? [punkt("m", "erkannt")] : []),
+      punkt("", "Pegel unten: " + d.namen[0] + (d.aktiv ? "; Spektrum rechts: erkannte Zeit" : "")),
+      ...(d.umgebung || d.aktiv ? [punkt("u", (d.umgebung ? "unten: " + d.namen[1] + "; " : "") + "rechts: " + (d.aktiv ? "übrige Zeit" : "ganzer Ausschnitt"))] : []));
+  }
+  setze(neu) { Object.assign(this, neu); this.auswahl = null; return this.lade(); }
+  async lade() {
+    const nr = ++this.lauf;
+    this.el.classList.add("laedt");
+    const q = new URLSearchParams({station: this.station, von: iso(this.von), bis: iso(this.bis), lo: this.lo, hi: this.hi});
+    if (this.angepasst) q.set("skala", "angepasst");
+    this.url = "/wasserfall.png?" + q;
+    if (this.fall) q.set("fall", this.fall);
+    try {
+      const d = await hole("/api/kurven?" + q);
+      if (nr !== this.lauf) return;
+      this.daten = d; this.zeichne();
+    } catch (e) { if (nr === this.lauf) { this.bild.replaceChildren(h("p", {}, "Messdaten nicht verfügbar: " + e.message)); this.daten = null; } }
+    if (nr === this.lauf) this.el.classList.remove("laedt");
+  }
+  zeichne() {
+    const d = this.daten, B = this.breite = Math.max(560, this.bild.clientWidth || 900), L = 66, T = 8, S = 190, W = B - L - S - 24, HW = 330, HP = 120, G = 34;
+    const svg = s("svg", {viewBox: `0 0 ${B} ${T + HW + G + HP + 22}`, role: "img", "aria-label": "Wasserfall, Spektrum und Pegelverlauf"});
+    const a = ms(d.zeiten[0]), b = ms(d.zeiten.at(-1)) + d.raster_min * 6e4;
+    const X = t => L + (t - a) / (b - a) * W, Y = f => T + (this.hi - f) / (this.hi - this.lo) * HW;
+    const y0 = T + HW + G;
+    svg.append(s("rect", {x: L, y: T, width: W, height: HW, fill: "var(--fehlt)"}));
+    svg.append(s("image", {href: this.url, x: L, y: T, width: W, height: HW, preserveAspectRatio: "none", style: "image-rendering:pixelated"}));
+    // Achsen
+    const schritt = [1, 2, 3, 6, 12, 24].find(x => (b - a) / 36e5 / x <= W / 62) || 48;
+    for (let t = Math.ceil(a / (schritt * 36e5)) * schritt * 36e5; t <= b; t += schritt * 36e5) {
+      const tages = new Date(t).getUTCHours() === 0;
+      svg.append(s("line", {x1: X(t), x2: X(t), y1: y0, y2: y0 + HP, stroke: "var(--linie)"}), s("line", {x1: X(t), x2: X(t), y1: T + HW, y2: T + HW + 4, stroke: "var(--rand)"}));
+      if (X(t) < L + W - 22) svg.append(s("text", {x: X(t), y: T + HW + 16, "text-anchor": "middle"}, tages ? tag(t).slice(5) : uhr(t)));
+    }
+    const mhz = this.hi > 2e6 && this.hi - this.lo > 2e5, teiler = mhz ? 1e6 : 1e3, fs = this.raster((this.hi - this.lo) / teiler, 9);
+    for (let f = Math.ceil(this.lo / teiler / fs) * fs; f <= this.hi / teiler + 1e-9; f += fs) {
+      const y = Y(f * teiler);
+      svg.append(s("line", {x1: L - 4, x2: L, y1: y, y2: y, stroke: "var(--rand)"}), s("line", {x1: L + W + 14, x2: B - 10, y1: y, y2: y, stroke: "var(--linie)"}),
+        s("text", {x: L - 7, y: y + 4, "text-anchor": "end"}, f.toLocaleString("de-DE", {maximumFractionDigits: 3, useGrouping: false})));
+    }
+    svg.append(s("text", {x: 2, y: T + 10}, mhz ? "MHz" : "kHz"), s("text", {x: 2, y: y0 + 10}, "dB"));
+    // Pegelverlauf
+    const werte = [...(d.bereich || []), ...(d.umgebung || [])].filter(x => x !== null);
+    const u = Math.floor(Math.min(...werte, 0) / 5) * 5, o = Math.max(Math.ceil(Math.max(...werte, 5) / 5) * 5, u + 10);
+    const YP = v => y0 + (o - v) / (o - u) * HP, ps = this.raster(o - u, 5);
+    for (let v = Math.ceil(u / ps) * ps; v <= o; v += ps)
+      svg.append(s("line", {x1: L, x2: L + W, y1: YP(v), y2: YP(v), stroke: "var(--linie)"}), s("text", {x: L - 7, y: YP(v) + 4, "text-anchor": "end"}, v));
+    const linie = (r, farbe) => {
+      if (!r) return;
+      let p = "", an = false;
+      r.forEach((v, i) => { if (v === null) { an = false; return; }
+        const x0 = X(ms(d.zeiten[i])), x1 = X(ms(d.zeiten[i]) + d.raster_min * 6e4);
+        p += (an ? "L" : "M") + x0.toFixed(1) + " " + YP(v).toFixed(1) + "L" + x1.toFixed(1) + " " + YP(v).toFixed(1); an = true; });
+      svg.append(s("path", {d: p, fill: "none", stroke: farbe, "stroke-width": 1.6}));
+    };
+    linie(d.umgebung, "var(--umgebung)"); linie(d.bereich, "var(--reihe)");
+    // Spektrum
+    const sx0 = L + W + 14, sw = B - 10 - sx0, sw0 = [...(d.aktiv || []), ...(d.ruhe || [])].filter(x => x !== null);
+    if (sw0.length) {
+      const su = Math.floor(Math.min(...sw0) / 5) * 5, so = Math.max(Math.ceil(Math.max(...sw0) / 5) * 5, su + 10), XS = v => sx0 + (v - su) / (so - su) * sw;
+      for (const v of [su, so]) svg.append(s("text", {x: XS(v), y: T + HW + 16, "text-anchor": v === su ? "start" : "end"}, v + (v === so ? " dB" : "")));
+      const sp = (r, farbe) => r && svg.append(s("path", {d: r.map((v, i) => v === null ? "" : XS(v).toFixed(1) + " " + Y(d.f[i]).toFixed(1)).filter(Boolean).map((p, i) => (i ? "L" : "M") + p).join(""), fill: "none", stroke: farbe, "stroke-width": 1.3}));
+      sp(d.ruhe, this.fall ? "var(--umgebung)" : "var(--reihe)"); sp(d.aktiv, "var(--reihe)");
+    }
+    svg.append(s("rect", {x: sx0, y: T, width: sw, height: HW, fill: "none", stroke: "var(--linie)"}));
+    if (d.leer) svg.append(s("text", {x: L + W / 2, y: T + HW / 2, "text-anchor": "middle"}, "In diesem Zeitraum gibt es keine Messdaten dieser Station."));
+    // Markierungen
+    if (this.zeige) for (const m of this.markiert()) for (const [p, q] of m.spans) {
+      const x0 = Math.max(X(p), L), x1 = Math.min(X(q), L + W);
+      if (x1 <= x0) continue;
+      if (this.fall) svg.append(s("rect", {x: x0, y: y0, width: x1 - x0, height: HP, fill: "var(--akzent)", opacity: .13}));
+      for (const [lo, hi] of m.bereiche || [[this.lo, this.hi]]) {
+        const yo = Math.max(Y(hi) - 2, T), yu = Math.min(Y(lo) + 2, T + HW);
+        if (yu <= yo) continue;
+        for (const [c, w] of [["#000", 3], ["#fff", 1.3]]) svg.append(s("rect", {x: x0, y: yo, width: x1 - x0, height: yu - yo, fill: "none", stroke: c, "stroke-width": w, "stroke-dasharray": "6 4"}));
+        if (m.text) { const t = s("text", {x: x0 + 3, y: Math.max(yo - 3, T + 12), style: "fill:#fff;stroke:#000;stroke-width:3px;paint-order:stroke"}, m.text); svg.append(t); }
+      }
+    }
+    if (this.zeige) for (const f of d.marken || []) if (f >= this.lo && f <= this.hi) for (const x of [L, L + W - 9])
+      for (const [c, w] of [["#000", 3.5], ["#fff", 1.5]]) svg.append(s("line", {x1: x, x2: x + 9, y1: Y(f), y2: Y(f), stroke: c, "stroke-width": w}));
+    // Zeiger und Auswahl
+    const kx = s("line", {y1: T, y2: y0 + HP, stroke: "var(--text)", "stroke-width": .8, visibility: "hidden"}), ky = s("line", {x1: L, x2: B - 10, stroke: "var(--text)", "stroke-width": .8, visibility: "hidden"});
+    const wahl = s("rect", {fill: "var(--akzent)", "fill-opacity": .25, stroke: "#fff", "stroke-width": 1.5, visibility: "hidden"});
+    const flaeche = s("rect", {x: L, y: T, width: W, height: y0 + HP - T, fill: "transparent", style: "cursor:crosshair;touch-action:none"});
+    svg.append(kx, ky, wahl, flaeche);
+    const ort = e => { const r = svg.getBoundingClientRect(), k = B / r.width, x = Math.min(Math.max((e.clientX - r.left) * k, L), L + W), y = (e.clientY - r.top) * k;
+      return {x, y, t: a + (x - L) / W * (b - a), f: this.hi - (Math.min(Math.max(y, T), T + HW) - T) / HW * (this.hi - this.lo)}; };
+    const malWahl = w => { if (!w) return wahl.setAttribute("visibility", "hidden");
+      for (const [k, v] of Object.entries({x: X(w.von), width: X(w.bis) - X(w.von), y: Y(w.hi), height: Y(w.lo) - Y(w.hi), visibility: "visible"})) wahl.setAttribute(k, v); };
+    let start = null;
+    flaeche.addEventListener("pointerdown", e => { start = ort(e); flaeche.setPointerCapture(e.pointerId); });
+    flaeche.addEventListener("pointermove", e => {
+      const p = ort(e), i = Math.min(d.zeiten.length - 1, Math.max(0, Math.floor((p.t - a) / (d.raster_min * 6e4)))), im = p.y <= T + HW;
+      kx.setAttribute("x1", p.x); kx.setAttribute("x2", p.x); kx.setAttribute("visibility", "visible");
+      ky.setAttribute("y1", p.y); ky.setAttribute("y2", p.y); ky.setAttribute("visibility", im ? "visible" : "hidden");
+      const w = (r, n) => r && r[i] !== null ? `, ${n} ${zahl(r[i])} dB` : "";
+      this.lesen.textContent = zeit(ms(d.zeiten[i])) + " UTC" + (im ? ", " + freq(p.f) : "") + (d.bereich ? w(d.bereich, d.namen[0]) + w(d.umgebung, d.namen[1]) : "");
+      if (start) { const r = d.raster_min * 6e4, v = Math.min(start.t, p.t), n = Math.max(start.t, p.t);
+        this.ziehen = {von: a + Math.floor((v - a) / r) * r, bis: Math.min(b, a + Math.ceil((n - a) / r) * r), lo: Math.min(start.f, p.f), hi: Math.max(start.f, p.f), px: Math.hypot(p.x - start.x, p.y - start.y)};
+        malWahl(this.ziehen.px > 6 ? this.ziehen : null); }
+    });
+    flaeche.addEventListener("pointerup", () => { if (!start) return; start = null; const w = this.ziehen; this.ziehen = null;
+      this.auswahl = w && w.px > 6 && w.hi > w.lo ? w : null; malWahl(this.auswahl); this.leiste(); });
+    flaeche.addEventListener("pointerleave", () => { kx.setAttribute("visibility", "hidden"); ky.setAttribute("visibility", "hidden"); this.lesen.textContent = "\u00a0"; });
+    malWahl(this.auswahl); this.bild.replaceChildren(svg); this.leiste(); this.legende();
+  }
+  raster(weite, n) { const r = weite / n, p = 10 ** Math.floor(Math.log10(r)); return [1, 2, 5, 10].map(x => x * p).find(x => x >= r); }
+  leiste() {
+    const w = this.auswahl, d = this.bis - this.von;
+    this.knoepfe.replaceChildren(...[
+      h("button", {onclick: () => this.setze({von: this.von - d, bis: this.bis - d}), title: "gleich langes Fenster davor"}, "◀ früher"),
+      h("button", {onclick: () => this.setze({von: this.von + d, bis: this.bis + d}), title: "gleich langes Fenster danach"}, "später ▶"),
+      h("button", {onclick: () => this.setze({von: this.von - d / 2, bis: this.bis + d / 2}), disabled: d * 2 > 7 * 864e5}, "Zeit weiter"),
+      h("button", {onclick: () => { const k = (this.hi - this.lo) / 2; this.setze({lo: Math.max(O.messbereich[0], this.lo - k), hi: Math.min(O.messbereich[1], this.hi + k)}); }}, "Frequenz weiter"),
+      w ? h("button", {className: "haupt", onclick: () => this.setze({von: w.von, bis: Math.max(w.bis, w.von + 36e5), lo: w.lo, hi: Math.max(w.hi, w.lo + 3e3)})}, "Auswahl vergrößern") : null,
+      w ? h("button", {onclick: () => this.waehle({...w, station: this.station})}, "Auswahl als nicht erkannt eintragen") : h("span", {className: "leise klein"}, "Mit der Maus ein Rechteck ziehen, um zu vergrößern oder einen nicht erkannten Störer einzutragen.")].filter(Boolean));
+  }
+}
+function frequenzwahl(a, eigene) {
+  const punkte = [...eigene, ["ganzer Messbereich", ...O.messbereich], ...Object.entries(O.baender).map(([n, [lo, hi]]) => [n, lo, hi])];
+  return h("select", {"aria-label": "Frequenzbereich", onchange: e => { const [, lo, hi] = punkte[+e.target.value]; a.setze({lo, hi}); }}, punkte.map(([n], i) => h("option", {value: i}, n)));
+}
+function stationswahl(a) {
+  const stationen = [...new Set(H.runde.quellen.map(q => q.station))];
+  return h("select", {"aria-label": "Station", onchange: e => a.setze({station: +e.target.value})}, stationen.map(x => h("option", {value: x, selected: x === a.station}, "Station " + x)));
+}
+const markierung = a => h("label", {className: "neben"}, h("input", {type: "checkbox", checked: a.zeige, onchange: e => { a.zeige = e.target.checked; if (a.daten) a.zeichne(); }}), "Erkanntes einzeichnen");
+const farben = a => h("label", {className: "neben"}, h("input", {type: "checkbox", checked: !!a.angepasst, onchange: e => a.setze({angepasst: e.target.checked})}), "Farben an den Ausschnitt anpassen");
+
+// ---------- Übersicht ----------
+const marke = x => h("span", {className: "marke " + (x === "reif" ? "ok" : x === "nachbessern" || x === "gestrichen" ? "warn" : "")}, x);
+const quote = x => x === null ? "–" : Math.round(x * 100) + " %";
+async function uebersicht() {
+  const d = await hole("/api/uebersicht");
+  document.getElementById("kopf").textContent = "";
+  const reif = d.helfer.filter(x => x.status === "reif").length, ein = d.helfer.filter(x => x.eingeschaltet).length;
+  inhalt.replaceChildren(
+    h("p", {className: "max"}, `${reif} von ${d.helfer.length} Helfern sind reif, ${ein} stehen im Bericht. Das Störbild-Verfahren ist ${d.stoerbilder ? "eingeschaltet" : "abgeschaltet"}.`),
+    h("div", {className: "rollen"}, h("table", {},
+      h("tr", {}, ["Helfer", "Version", "Stand", "Im Bericht"].map(x => h("th", {}, x)), ["Bewertet", "Trefferquote", "Nicht erkannt"].map(x => h("th", {className: "zahl"}, x)), h("th", {}, "Nächster Schritt")),
+      d.helfer.map(x => h("tr", {},
+        h("td", {}, x.runde ? h("a", {href: "#" + x.name}, x.name) : x.name, h("div", {className: "leise klein"}, x.beschreibung)),
+        h("td", {}, x.version), h("td", {}, marke(x.status)), h("td", {}, x.eingeschaltet ? "ja" : "nein"),
+        h("td", {className: "zahl"}, x.runde ? `${x.bewertet} von ${x.faelle}` : "–"), h("td", {className: "zahl"}, quote(x.trefferquote)),
+        h("td", {className: "zahl"}, x.uebersehen || "–"), h("td", {}, x.schritt))))),
+    h("p", {className: "leise klein max"}, "Trefferquote: Anteil der bestätigten Fälle an allen mit eindeutigem Urteil. Nicht erkannt: von dir eingetragene Störer, die der Helfer auch in der letzten Runde nicht meldet."));
+}
+
+// ---------- Seite eines Helfers ----------
+async function helferseite(name, fall) {
+  if (!H || H.stand.name !== name) { H = await hole("/api/helfer/" + name); grenze = O.block; filter = {kategorie: "", quelle: "", offen: false}; fallId = null; }
+  const x = H.stand;
+  tagesansicht = null;
+  document.getElementById("kopf").textContent = `${x.name} ${x.version}` + (H.runde ? `, Runde ${H.runde.nummer} vom ${tag(ms(H.runde.erzeugt_utc))}` : "");
+  if (!H.runde) { inhalt.replaceChildren(h("p", {}, "Für diesen Helfer gibt es noch keine Runde.")); return; }
+  const wahl = H.faelle.find(f => f.rang === fall) || H.faelle.find(f => f.urteil === null) || H.faelle[0];
+  inhalt.replaceChildren(
+    h("p", {id: "stand"}), erklaerung(), verlauf(),
+    h("h2", {}, "Fälle"), h("div", {id: "filter", className: "reihe"}), h("div", {id: "faelle"}, h("div", {id: "liste"}), h("div", {id: "fall"})),
+    h("h2", {}, "Nicht erkannte Störer"), h("div", {id: "uebersehen"}), tage(),
+    h("h2", {}, "Gesamturteil"), h("div", {id: "gesamt"}));
+  stand(); filterleiste(); uebersehenliste(); gesamt();
+  if (wahl) zeigeFall(wahl.id, false); else { liste(); document.getElementById("fall").replaceChildren(h("p", {}, "Der Helfer hat in dieser Runde nichts gemeldet.")); }
+}
+function stand() {
+  const f = H.faelle, n = f.filter(x => x.urteil !== null).length, k = f.filter(x => ["richtig", "unwichtig", "fehlalarm"].includes(x.urteil));
+  document.getElementById("stand").replaceChildren(marke(H.stand.status), ` ${n} von ${f.length} Fällen bewertet` + (k.length ? `, Trefferquote ${quote(k.filter(x => x.urteil === "richtig").length / k.length)}` : ""));
+}
+function erklaerung() {
+  const grund = H.runde.quellen.flatMap(q => Object.entries(q.nicht_geprueft).map(([s, g]) => `${q.standort}: ${(H.kategorien.find(k => k.schluessel === s) || {titel: s}).titel} nicht geprüft (${g})`));
+  return h("details", {}, h("summary", {}, "Was der Helfer erkennt"), h("p", {className: "max"}, H.stand.beschreibung),
+    H.kategorien.map(k => [h("h3", {}, k.titel), h("p", {className: "max"}, k.beschreibung), k.merkmale.length ? h("ul", {className: "max"}, k.merkmale.map(m => h("li", {}, m))) : null,
+      k.abgrenzung.length ? h("p", {className: "max leise"}, "Abgrenzung: " + k.abgrenzung.join("; ")) : null]),
+    h("h3", {}, "Ausgewertete Einsätze"), h("ul", {}, H.runde.quellen.map(q => { const v = Object.values(q.verworfen).flat().length;
+      return h("li", {}, `${q.standort}, Station ${q.station}, ${q.von} bis ${q.bis}, ${q.messungen} Messungen` + (v ? `, ${v} Kandidaten verworfen` : "")); })),
+    grund.length ? h("ul", {}, grund.map(g => h("li", {}, g))) : null);
+}
+function verlauf() {
+  if (H.runde.nummer < 2) return "";
+  const n = v => H.faelle.filter(f => f.vergleich === v).length;
+  return h("details", {}, h("summary", {}, `Vergleich mit Runde ${H.runde.nummer - 1}: ${n("neu")} neu, ${n("geaendert")} geändert, ${n("gleich")} gleich, ${H.verschwunden.length} verschwunden`),
+    h("p", {className: "leise"}, "Gleiche Fälle behalten ihr Urteil. Verschwundene Fälle:"),
+    h("ul", {}, H.verschwunden.map(f => h("li", {}, `${f.standort}, ${f.spans.length ? zeit(ms(f.spans[0][0])) : ""}: ${f.text} `, marke(f.urteil ? O.urteile[f.urteil][0] : "nicht bewertet")))));
+}
+const passend = () => H.faelle.filter(f => (!filter.kategorie || f.kategorie === filter.kategorie) && (filter.quelle === "" || f.quelle === +filter.quelle) && (!filter.offen || f.urteil === null || f.id === fallId));
+function filterleiste() {
+  const wahl = (k, alle, punkte) => h("select", {"aria-label": alle, onchange: e => { filter[k] = e.target.value; grenze = O.block; liste(); }}, h("option", {value: ""}, alle), punkte.map(([v, t]) => h("option", {value: v, selected: filter[k] === String(v)}, t)));
+  document.getElementById("filter").replaceChildren(
+    wahl("kategorie", "Alle Kategorien", H.kategorien.filter(k => H.faelle.some(f => f.kategorie === k.schluessel)).map(k => [k.schluessel, `${k.titel} (${H.faelle.filter(f => f.kategorie === k.schluessel).length})`])),
+    wahl("quelle", "Alle Einsätze", H.runde.quellen.map((q, i) => [i, `${q.standort}, Station ${q.station} (${H.faelle.filter(f => f.quelle === i).length})`])),
+    h("label", {}, h("input", {type: "checkbox", checked: filter.offen, onchange: e => { filter.offen = e.target.checked; liste(); }}), " nur offene"),
+    h("span", {className: "leise klein"}, "Tasten: 1 bis 4 urteilen, ← und → wechseln den Fall"));
+}
+function liste() {
+  const alle = passend(), el = document.getElementById("liste"), oben = el.scrollTop;
+  const i = alle.findIndex(f => f.id === fallId); if (i >= grenze) grenze = Math.ceil((i + 1) / O.block) * O.block;
+  el.replaceChildren(...alle.slice(0, grenze).map(f => {
+    const a = f.spans.length ? ms(f.spans[0][0]) : null, d = f.spans.reduce((x, [p, q]) => x + ms(q) - ms(p), 0);
+    return h("button", {className: f.id === fallId ? "gewaehlt" : "", "aria-current": f.id === fallId, onclick: () => zeigeFall(f.id)},
+      h("span", {className: "sym " + (f.urteil || ""), title: f.urteil ? label(f.urteil, f.art) : "offen"}, f.urteil ? SYM[f.urteil] : "·"), `${f.rang}. ${f.titel}`,
+      h("div", {className: "leise klein"}, `${f.standort}, ${a === null ? "" : zeit(a)}, ${dauer(d)}`),
+      f.vergleich !== "gleich" && H.runde.nummer > 1 ? marke(f.vergleich === "neu" ? "neu" : "geändert") : f.uebernommen ? marke("Urteil übernommen") : null);
+  }), ...(alle.length > grenze ? [h("button", {onclick: () => { grenze += O.block; liste(); }}, `Weitere ${Math.min(O.block, alle.length - grenze)} laden (${grenze} von ${alle.length} gezeigt)`)] : []));
+  if (!alle.length) el.replaceChildren(h("p", {className: "leise", style: "padding:0 .6rem"}, "Kein Fall passt zum Filter."));
+  el.scrollTop = oben;
+}
+let offenerText = null;                                       // schreibt noch nicht gespeicherten Text, bevor der Fall wechselt
+async function zeigeFall(id, rollen = true) {
+  if (offenerText) await offenerText();
+  const f = H.faelle.find(x => x.id === id); fallId = id;
+  history.replaceState(null, "", `#${H.stand.name}/${f.rang}`); liste();
+  if (rollen) document.querySelector("#liste .gewaehlt")?.scrollIntoView({block: "nearest"});
+  const z = f.fenster.zeiten, w = f.fenster.frequenzen, sp = f.spans.map(([a, b]) => [ms(a), ms(b)]);
+  const a = new Ansicht({station: f.station, von: ms(z[0][0]), bis: ms(z[0][1]), lo: w[0].lo, hi: w[0].hi, fall: f.id, angepasst: true, waehle: eintragen,
+    markiert: () => [{spans: sp, bereiche: w.some(x => x.markiert.length) ? w.flatMap(x => x.markiert) : null}]});
+  const nr = (n, akt) => z.map((x, i) => h("button", {className: i === akt ? "an" : "", onclick: e => { a.setze({von: ms(x[0]), bis: ms(x[1])}); [...e.target.parentNode.children].forEach(k => k.classList.toggle("an", k === e.target)); }}, zeit(ms(x[0])).slice(5)));
+  const eigene = w.map((x, i) => [w[0].hi - w[0].lo > 3e7 ? "wie erkannt: ganzer Messbereich" : `wie erkannt: ${freq(x.lo)} bis ${freq(x.hi)}`, x.lo, x.hi]);
+  const d = sp.reduce((x, [p, q]) => x + q - p, 0);
+  document.getElementById("fall").replaceChildren(
+    h("h3", {}, `${f.rang}. ${f.titel}`),
+    h("p", {className: "max"}, f.text),
+    h("p", {className: "leise klein"}, `${f.standort}, Station ${f.station}; ${sp.length === 1 ? spanne(...sp[0]) + " UTC" : `${sp.length} Zeitbereiche zwischen ${spanne(sp[0][0], sp.at(-1)[1])} UTC`}, zusammen ${dauer(d)}` + (f.bereiche_hz ? "; " + f.bereiche_hz.slice(0, 4).map(([l, o]) => `${freq(l)} bis ${freq(o)}`).join(", ") + (f.bereiche_hz.length > 4 ? ` und ${f.bereiche_hz.length - 4} weitere` : "") : "") + (w[0].marken_text ? "; " + w[0].marken_text : "")),
+    f.vorher ? h("p", {className: "kasten"}, `In der letzten Runde: „${f.vorher.text}“, Urteil ${label(f.vorher.urteil, f.art)}${f.vorher.notiz ? ", Notiz: " + f.vorher.notiz : ""}`) : "",
+    h("div", {className: "reihe"}, frequenzwahl(a, eigene), stationswahl(a), markierung(a), farben(a)),
+    z.length > 1 ? h("div", {className: "reihe"}, h("span", {className: "leise klein"}, "Zeitfenster:"), nr(z, 0)) : "",
+    a.el, urteil(f),
+    h("details", {}, h("summary", {}, "Kennzahlen"), h("pre", {className: "klein", style: "overflow:auto;max-height:22rem"}, JSON.stringify(f.kennzahlen, null, 1))));
+  a.lade();
+}
+function urteil(f) {
+  let uhrwerk = null;
+  const speichere = async () => { clearTimeout(uhrwerk); offenerText = null; f.uebernommen = false;
+    await sende("urteil", {fall: f.id, urteil: f.urteil, abgrenzung: f.abgrenzung, fehlende_daten: f.fehlende_daten, notiz: f.notiz}); stand(); liste(); };
+  const text = (k, titel, hinweis) => h("label", {}, titel, h("textarea", {value: f[k], placeholder: hinweis, oninput: e => { f[k] = e.target.value; offenerText = speichere; clearTimeout(uhrwerk); uhrwerk = setTimeout(speichere, 900); }, onblur: () => offenerText && offenerText()}));
+  const knoepfe = Object.keys(O.urteile).map((u, i) => h("button", {className: f.urteil === u ? "an" : "", "aria-pressed": f.urteil === u, "data-urteil": u, title: "Taste " + (i + 1),
+    onclick: () => { f.urteil = f.urteil === u ? null : u; knoepfe.forEach(k => { const an = k.dataset.urteil === f.urteil; k.classList.toggle("an", an); k.setAttribute("aria-pressed", an); }); speichere(); }}, `${SYM[u]} ${label(u, f.art)}`));
+  return h("div", {className: "kasten", id: "urteil"}, h("div", {className: "reihe"}, knoepfe),
+    h("div", {className: "reihe"}, h("span", {className: "leise klein"}, "Falsch abgegrenzt:"), Object.entries(O.abgrenzung).map(([k, t]) => h("label", {className: "neben"}, h("input", {type: "checkbox", checked: f.abgrenzung.includes(k),
+      onchange: e => { f.abgrenzung = e.target.checked ? [...f.abgrenzung, k] : f.abgrenzung.filter(x => x !== k); speichere(); }}), t))),
+    text("notiz", "Notiz", "Was ist es, oder was ist falsch erkannt?"), text("fehlende_daten", "Welche Daten fehlen für ein Urteil?", "z. B. Wetter, zweite Station, Schaltzeiten"),
+    h("div", {className: "reihe"}, h("button", {onclick: () => wechsle(-1)}, "← voriger Fall"), h("button", {onclick: () => wechsle(1)}, "nächster Fall →")));
+}
+function wechsle(n) { const a = passend(), i = a.findIndex(f => f.id === fallId); if (a[i + n]) zeigeFall(a[i + n].id); }
+
+// ---------- Tage ansehen, nicht erkannte Störer ----------
+function tage() {
+  const d = h("details", {id: "tage"}, h("summary", {}, "Ganze Tage als Wasserfall ansehen"));
+  d.addEventListener("toggle", () => { if (d.open && !tagesansicht) baueTage(d); });
+  return d;
+}
+function baueTage(d) {
+  const q = H.runde.quellen, heute = q[0].von;
+  const t0 = t => ms(t + "T00:00:00+00:00");
+  const a = tagesansicht = new Ansicht({station: q[0].station, von: t0(heute), bis: t0(heute) + 864e5, lo: O.messbereich[0], hi: O.messbereich[1], waehle: eintragen,
+    markiert: () => H.faelle.filter(f => f.station === a.station).map(f => ({spans: f.spans.map(([x, y]) => [ms(x), ms(y)]), text: f.rang, bereiche: f.fenster.frequenzen.some(x => x.markiert.length) ? f.fenster.frequenzen.flatMap(x => x.markiert) : null}))});
+  a.zeige = false;                                              // erst das Bild, dann auf Wunsch die Fälle
+  const datum = h("input", {type: "date", value: heute, min: q[0].von, max: q[0].bis, "aria-label": "Tag (UTC)"});
+  const gehe = t => { if (!t || t < datum.min || t > datum.max) return; datum.value = t; a.setze({von: t0(t), bis: t0(t) + 864e5}); };
+  datum.addEventListener("change", () => gehe(datum.value));
+  const einsatz = h("select", {"aria-label": "Einsatz", onchange: e => { const x = q[+e.target.value]; datum.min = x.von; datum.max = x.bis; a.station = x.station; gehe(x.von); }}, q.map((x, i) => h("option", {value: i}, `${x.standort}, Station ${x.station}`)));
+  d.append(h("p", {className: "leise klein"}, "Zuerst ohne Markierungen. „Erkanntes einzeichnen“ zeigt die Fälle dieser Runde mit ihrer Nummer; was dann ohne Rahmen bleibt, hat der Helfer nicht erkannt."),
+    h("div", {className: "reihe"}, einsatz, h("button", {onclick: () => gehe(tag(t0(datum.value) - 864e5))}, "◀ Tag davor"), datum, h("button", {onclick: () => gehe(tag(t0(datum.value) + 864e5))}, "Tag danach ▶"), frequenzwahl(a, []), markierung(a), farben(a)), a.el);
+  a.lade();
+}
+function eintragen(w) {
+  uebersehenliste({station: w.station, von: zeit(w.von), bis: zeit(w.bis), lo: (w.lo / 1e3).toFixed(1), hi: (w.hi / 1e3).toFixed(1)});
+  document.getElementById("uebersehen").scrollIntoView({block: "center", behavior: "smooth"}); document.getElementById("u-notiz").focus();
+}
+function uebersehenliste(v) {
+  const el = document.getElementById("uebersehen");
+  const tabelle = H.uebersehen.length ? h("div", {className: "rollen"}, h("table", {}, h("tr", {}, ["Station", "Zeit (UTC)", "Frequenz", "Notiz", "Letzte Runde", ""].map(x => h("th", {}, x))),
+    H.uebersehen.map(u => h("tr", {}, h("td", {}, u.station), h("td", {}, spanne(ms(u.von_utc), ms(u.bis_utc))), h("td", {}, u.lo_hz === null ? "ohne" : `${freq(u.lo_hz)} bis ${freq(u.hi_hz)}`), h("td", {}, u.notiz),
+      h("td", {}, u.erkannt.length ? "überschneidet sich mit Fall " + u.erkannt.join(", ") : "nicht erkannt"),
+      h("td", {}, h("button", {onclick: async () => { if (confirm("Diesen Eintrag löschen?") && await sende("uebersehen/loeschen", {helfer: H.stand.name, id: u.id})) neuUebersehen(); }}, "Löschen")))))) : h("p", {className: "leise"}, "Noch nichts eingetragen.");
+  const feld = (id, titel, wert, mehr = {}) => h("label", {}, titel, h("br"), h("input", {id: "u-" + id, value: wert ?? "", ...mehr}));
+  const lies = id => document.getElementById("u-" + id).value.trim();
+  const form = v ? h("div", {className: "kasten"}, h("h3", {}, "Nicht erkannten Störer eintragen"),
+    h("div", {className: "reihe"}, feld("station", "Station", v.station, {size: 5}), feld("von", "von (UTC)", v.von, {size: 17}), feld("bis", "bis (UTC)", v.bis, {size: 17}), feld("lo", "ab kHz", v.lo, {size: 9}), feld("hi", "bis kHz", v.hi, {size: 9})),
+    h("label", {}, "Notiz", h("textarea", {id: "u-notiz", placeholder: "Was ist zu sehen?"})),
+    h("div", {className: "reihe"}, h("button", {className: "haupt", onclick: async () => {
+      const k = x => lies(x) === "" ? null : Number(lies(x).replace(",", ".")) * 1e3;
+      if (await sende("uebersehen", {helfer: H.stand.name, station: lies("station"), von: lies("von"), bis: lies("bis"), lo: k("lo"), hi: k("hi"), notiz: lies("notiz")})) neuUebersehen(); }}, "Speichern"),
+      h("button", {onclick: () => uebersehenliste()}, "Abbrechen"))) : "";
+  el.replaceChildren(tabelle, form);
+}
+async function neuUebersehen() { H.uebersehen = (await hole("/api/helfer/" + H.stand.name)).uebersehen; uebersehenliste(); }
+
+// ---------- Gesamturteil ----------
+function gesamt() {
+  const g = H.gesamturteile[0], jetzt = g && g.runde === H.runde.id ? g : null;
+  let wahl = jetzt ? jetzt.urteil : null;
+  const grund = h("textarea", {value: jetzt ? jetzt.begruendung : "", placeholder: "Was muss besser werden, oder warum ist er reif?"});
+  const k = Object.entries(O.gesamturteile).map(([u, t]) => h("button", {className: u === wahl ? "an" : "", "aria-pressed": u === wahl, onclick: e => { wahl = u; k.forEach(x => { x.classList.toggle("an", x === e.target); x.setAttribute("aria-pressed", x === e.target); }); }}, t));
+  const erste = H.stand.version.startsWith("0.") ? " und steigt auf Version 1.0.0" : "";
+  document.getElementById("gesamt").replaceChildren(h("div", {className: "kasten"},
+    h("p", {}, `Ist ${H.stand.name} reif für den Bericht? „Reif“ heißt: Der Helfer wird eingeschaltet${erste}. Du entscheidest das frei, auch wenn nicht alle Fälle bewertet sind.`),
+    h("div", {className: "reihe"}, k), h("label", {}, "Begründung", grund),
+    h("div", {className: "reihe"}, h("button", {className: "haupt", onclick: async () => { if (!wahl) return melde("Bitte zuerst ein Gesamturteil wählen.", true);
+      if (await sende("gesamturteil", {helfer: H.stand.name, urteil: wahl, begruendung: grund.value})) { const n = await hole("/api/helfer/" + H.stand.name); H.stand = n.stand; H.gesamturteile = n.gesamturteile; stand(); gesamt(); } }}, "Gesamturteil speichern"))),
+    H.gesamturteile.length ? h("ul", {className: "klein"}, H.gesamturteile.map(x => h("li", {}, `${tag(ms(x.erfasst_utc))}, Version ${x.version}: ${O.gesamturteile[x.urteil]}${x.begruendung ? ". " + x.begruendung : ""}`))) : "");
+}
+
+document.addEventListener("keydown", e => {
+  if (!H || !document.getElementById("urteil") || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); wechsle(e.key === "ArrowRight" ? 1 : -1); }
+  const k = "1234".indexOf(e.key); if (k >= 0) document.querySelectorAll("#urteil [data-urteil]")[k].click();
+});
+async function seite() {
+  if (offenerText) await offenerText();
+  const [name, rang] = location.hash.slice(1).split("/");
+  try {
+    O = O || await hole("/api/optionen");
+    if (name) await helferseite(name, +rang); else { H = null; await uebersicht(); }
+  } catch (e) { inhalt.replaceChildren(h("p", {}, "Fehler: " + e.message)); }
+}
+window.addEventListener("hashchange", seite);
+window.addEventListener("beforeunload", e => { if (offenerText) { offenerText(); e.preventDefault(); } });
+seite();
+</script>
+</body>
+</html>

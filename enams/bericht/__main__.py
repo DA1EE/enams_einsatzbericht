@@ -35,7 +35,7 @@ from __future__ import annotations
 import argparse, datetime as dt, os, sys, time, uuid
 from pathlib import Path
 from ..konfig import lade, LOKAL_PFAD, DEFAULT_PFAD, WURZEL
-from .erzeugen import Auftrag, erzeuge, lade_formular, standard_ausgabe, standard_geraetebuch
+from .erzeugen import Auftrag, abgeschaltet, erzeuge, lade_formular, standard_ausgabe, standard_geraetebuch
 from .daten import tage_im_zeitraum, wochen_zeitraum
 from . import historie as hist, kontext
 
@@ -239,6 +239,8 @@ def main(argv=None) -> int:
               f"{kz.stoerbilder - kz.stoerbilder_im_bericht} weitere nur im Protokoll; insgesamt {len(e.merkmale)} Merkmale "
               f"({s['fehler']} Fehler, {s['warnung']} Warnungen, {s['info']} Hinweise), Datenabdeckung {kz.abdeckung * 100:.1f} %, "
               f"{time.time() - start:.0f} s")
+        if (aus := abgeschaltet(cfg))["helfer"] or aus["stoerbilder"]:
+            print("  Abgeschaltet (Konfiguration, analysis): " + ", ".join(aus["helfer"] + ["Störbild-Verfahren"] * aus["stoerbilder"]))
         for art, pfad in e.dateien.items():
             print(f"  {art:<12} {pfad}")
     return rc

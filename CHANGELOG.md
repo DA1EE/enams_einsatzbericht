@@ -10,6 +10,13 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.63.0** (2027-01-01): Alle Analyse-Helfer und das Störbild-Verfahren sind vorläufig abgeschaltet, weil zu viele Fehlalarme im Bericht standen (neuer Konfigurationsabschnitt `analysis`, 7i; Template-Version 0.44.0, Grundlagen 0.7.0). Sie werden einzeln bewertet und wieder eingeschaltet.
+
+- Der Bericht nennt in Abschnitt 5, was abgeschaltet ist. Wo sonst „nichts erkannt“ stünde, steht „nicht ausgewertet“, auch für das Sprachmodell. Diagramme, Kennzahlen, Wetter und Eingriffe bleiben.
+- Neu ist `python -m enams.bewertung` (7o): eine Seite auf diesem Rechner, auf der man die Fälle eines Helfers mit Wasserfall, Spektrum und Pegelverlauf beurteilt, nicht erkannte Störer einträgt und entscheidet, ob er reif ist. Ein reifer Helfer steigt mindestens auf Version 1.0.0.
+- Einzeln aufrufen lassen sich die Helfer weiterhin alle (`python -m enams.helfer`).
+- Starter und Bewertungsseite teilen sich die Zugriffsprüfung in `enams/webserver.py`; am Starter ändert sich nichts.
+
 **0.62.0** (2026-12-31): Abschnitt 3 des Berichts beginnt mit einer Übersicht, wie weit der Rauschboden je Band und Tagesviertel über oder unter dem Üblichen liegt (Grundlagen 0.6.0, Template-Version 0.43.0, 7b). Das Übliche ist der Median zur selben Uhrzeit an allen Tagen des Berichts; nötig sind mindestens fünf Tage.
 
 - Bei DR4W (14. bis 27.12.2026) fällt damit der Anstieg auf 80 m am 20.12. auf, 2,5 und 2,2 dB zwischen 06 und 18 Uhr UTC. Er liegt unter den Schwellen der Helfer.
@@ -184,6 +191,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Berichtsvorlage
 
+**0.44.0** (2027-01-01): Sind Helfer oder das Störbild-Verfahren abgeschaltet, steht an deren Stellen „nicht ausgewertet“ mit Verweis auf Abschnitt 5, der alle abgeschalteten Teile nennt (Programm 0.63.0).
+
 **0.43.0** (2026-12-31): Abschnitt 3 beginnt mit der Tabelle „Abweichung vom Üblichen je Band und Tagesviertel“: orange gefüllt über dem Üblichen, graue Zahl mit Minuszeichen darunter, höchstens 14 Tage je Tabelle (Programm 0.62.0).
 
 **0.42.0** (2026-12-31): Die Legende der Wochenvergleiche nennt die Schwelle für breite Linien (ab 3 kHz Breite 3 dB). Striche zeigen auch breite Linien und driftende Kämme (Programm 0.61.0).
@@ -347,6 +356,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 **0.1.0** (2026-12-05): Erste Version: Störer-Merkmale werden nach Gleichzeitigkeit und Wiederkehr zu Störbildern zusammengefasst (Programm 0.7.0).
 
 ## Grundlagen
+
+**0.7.0** (2027-01-01): `erkenner.py` lässt nur eingeschaltete Helfer laufen (`analysis.helpers`). Die Ergebnisse eines eingeschalteten Helfers sind unverändert (Programm 0.63.0).
 
 **0.6.0** (2026-12-31): `kennzahlen.py` bestimmt je Band und Tagesviertel die Abweichung des Rauschbodens vom Üblichen (Programm 0.62.0). Kein Helfer verwendet sie; Merkmale unverändert.
 

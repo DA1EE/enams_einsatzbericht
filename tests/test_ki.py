@@ -2,7 +2,7 @@
 Das Sprachmodell wird immer ersetzt (ki.anfrage); kein Test ruft das Internet ab."""
 import datetime as dt, json
 import pytest
-from conftest import WURZEL
+from conftest import WURZEL, alles_einschalten
 
 UTC = dt.timezone.utc
 
@@ -93,7 +93,7 @@ def test_bericht_mit_ki_texten(tmp_path, monkeypatch, ohne_diagramme):
     from test_bericht import _tages_zip
     tag = dt.date(2026, 11, 23)
     _tages_zip(tmp_path, 999, tag, seed=1)
-    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg = alles_einschalten(lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False))
     cfg["weather"]["enabled"] = False
     gesehen = {}
 
@@ -148,7 +148,7 @@ def test_executive_summary_hoechstens_eine_seite(tmp_path, monkeypatch, ohne_dia
     from test_bericht import _tages_zip
     tag = dt.date(2026, 11, 23)
     _tages_zip(tmp_path, 999, tag, seed=1)
-    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg = alles_einschalten(lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False))
     cfg["weather"]["enabled"] = False
     satz = ("Eine sehr ausführliche Kernaussage mit vielen Nebensätzen, die das Sprachmodell trotz der Regel "
             "„genau ein kurzer Satz“ geschrieben hat, damit die Seite voll wird, ") * 5
@@ -178,7 +178,7 @@ def test_bericht_ohne_ki_ruft_kein_modell(tmp_path, monkeypatch, ohne_diagramme)
     from test_bericht import _tages_zip
     tag = dt.date(2026, 11, 23)
     _tages_zip(tmp_path, 999, tag, seed=1)
-    cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    cfg = alles_einschalten(lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False))
     cfg["weather"]["enabled"] = False
     monkeypatch.setattr(ki, "anfrage", lambda *a: pytest.fail("Sprachmodell darf nicht aufgerufen werden"))
     e = erzeuge(Auftrag(tageszips=tmp_path, von=tag, bis=tag, ausgabe=tmp_path / "berichte", cfg=cfg, baender=["80 m"],

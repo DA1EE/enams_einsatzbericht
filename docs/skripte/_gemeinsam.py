@@ -47,6 +47,7 @@ def kw48(baender: list[str], eingriffe: list | None = None):
     """(Konfiguration, Berichtsdaten, Standort, Analyse) der KW 48 für die Bänder; eingriffe: Eingriffe vor Ort
     (protokoll.Eingriff mit Buchstabe), z. B. ein Beispiel für die Dokumentation."""
     cfg = lade(WURZEL / "config.default.json", lokal_pfad=None, umgebung=False)
+    del cfg["analysis"]                                  # the document describes all helpers, also those switched off in reports
     ordner = testdaten()
     from enams.quellen.geraetebuch import finde_geraetebuch
     d = daten_mod.lade(ordner, KW48, cfg, baender, geraetebuch_pfad=finde_geraetebuch(ordner))

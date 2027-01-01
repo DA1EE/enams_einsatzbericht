@@ -858,7 +858,12 @@ Alles, was sich aus den Messdaten berechnen lässt, erledigen eigenständige Ana
 - Angaben, nach denen mehrere Module entscheiden, sind feste Felder von `Merkmal` (ab Programmversion 0.51.2): `von_mhz`, `bis_mhz` und `bereiche` (Frequenzbereiche, abgeleitet nur in `Merkmal.frequenzbereiche`), `relevant`, `eigenstaendig`, `kaemme`, `doppelmeldung_zu`, `nicht_ausgewertet` und `nicht_erkannt`. Stehen sie versehentlich unter `kennzahlen`, bricht das Anlegen des Merkmals mit einem Fehler ab. `kennzahlen` enthält nur noch Messwerte, die höchstens Code für genau diese Kategorie auswertet, z. B. den Linienabstand eines Kamms. Protokoll, Wissensdatenbank, Kommandozeile und Sprachmodell bekommen beides zusammen unter den bisherigen Namen (`alle_kennzahlen`); frühere Protokolle bleiben lesbar (`Merkmal.aus_kennzahlen`). Ein neues festes Feld gehört ans Ende der Klasse und erscheint dann von selbst im Protokoll. `tests/test_texte.py` prüft beide Regeln.
 - Jeder Helfer ist einzeln von der Kommandozeile aufrufbar und schreibt auf Wunsch ein JSON-Protokoll mit Programmversion, Helferversion, Parametern, Eingabedateien samt SHA-256, allen Merkmalen mit Kennzahlen, nicht prüfbaren Kategorien (`nicht_geprueft`) und Verworfenem (`verworfen`).
 - Jeder Helfer bedient eine oder mehrere Kategorien des Wissenskatalogs (7h) und nennt sie als einzige Stelle; ein Test prüft, dass Helfer und Katalog zusammenpassen.
-- 1.0.0 bekommt ein Helfer erst, wenn sein Punkt in 8a erledigt ist: Seine Ergebnisse sind an echten Messdaten geprüft, möglichst gegen eine unabhängige Referenz (z. B. Messdaten auf enams.de, Abschaltprotokoll der PTB, Eingriffsprotokoll), und als plausibel bestätigt. Ein Einsatz genügt, wenn er die Fälle des Helfers abdeckt. Eine neue Helferversion mit geänderten Ergebnissen öffnet den Punkt wieder. Bisher gilt das für dcf77.
+- **Schalter (ab Programmversion 0.63.0):** In den Bericht gehen nur Helfer ein, die in `analysis.helpers` eingeschaltet sind, und Störbilder (7k) nur mit `analysis.interference_patterns`. Seit dem 2027-01-01 ist beides vollständig abgeschaltet, weil zu viele Fehlalarme im Bericht standen. Die Helfer werden einzeln bewertet (7o) und danach wieder eingeschaltet.
+  - Ein abgeschalteter Helfer läuft im Bericht nicht. Abschnitt 5 nennt alle abgeschalteten Teile, das Protokoll führt sie unter `abgeschaltet`. An den Stellen, an denen sonst „nichts erkannt“ stünde, steht „nicht ausgewertet“. Das Sprachmodell erhält dieselbe Angabe mit der Regel, daraus kein negatives Ergebnis zu machen.
+  - Ein Helfer ohne Eintrag gilt als abgeschaltet, ein neuer muss also erst freigegeben werden. Fehlt der ganze Abschnitt `analysis`, laufen alle.
+  - Ohne das Störbild-Verfahren stehen Störer-Merkmale nur im Protokoll. Den Umkehrtest der Eingriffe (7j) schaltet der Helfer eingriffe mit ab.
+  - `python -m enams.helfer` und die Bewertung rufen auch abgeschaltete Helfer auf. Die Tests und die Abbildungen dieses Dokuments verwenden alle Helfer.
+- 1.0.0 bekommt ein Helfer erst, wenn er in der Bewertung (7o) als reif gilt; stand er noch unter 1.0.0, steigt er damit auf 1.0.0. Seine Ergebnisse sind dann an echten Messdaten geprüft, möglichst gegen eine unabhängige Referenz (z. B. Messdaten auf enams.de, Abschaltprotokoll der PTB, Eingriffsprotokoll), und als plausibel bestätigt. Ein Einsatz genügt, wenn er die Fälle des Helfers abdeckt. Eine neue Helferversion mit geänderten Ergebnissen öffnet den Punkt wieder. Bisher gilt das für dcf77.
 
 Die aktuelle Version jedes Helfers zeigt `python -m enams.helfer list`, die früheren stehen im [CHANGELOG](../CHANGELOG.md).
 
@@ -1658,13 +1663,51 @@ prüft. Sie läuft nur bei Bedarf und ändert weder Helfer noch Bericht.
   Einschränkung: Der Bericht speichert seine Vorkommen nicht selbst (7h, 8b), die Historie enthält bisher nur
   geprüfte Merkmale.
 
+## 7o. Bewertung der Analyse-Helfer
+
+`python -m enams.bewertung` (ab Programmversion 0.63.0) begleitet die Entscheidung, welcher Helfer reif für den Bericht ist. Die
+Prüfansicht (7n) prüft einzelne Merkmale eines Berichts; die Bewertung prüft einen Helfer über alle Einsätze, in Runden und mit
+einem Gesamturteil.
+
+```sh
+python -m enams.bewertung prepare --helper luecken --helper dcf77   # neue Runde, Messdaten nur einmal geladen
+python -m enams.bewertung serve                                     # Seite auf http://127.0.0.1:8767/
+python -m enams.bewertung results --helper luecken                  # Urteile der letzten Runde, mit --json alle Angaben
+```
+
+- **Runde vorbereiten (`vorbereiten.py`):** Der Helfer läuft über jeden Einsatz aller Stationen im Ordner der Tagesdateien, mit denselben
+  Eingaben wie im Bericht (`helfer.__main__.baue_kontext`). Wetter, Gewitter und Gerätedatenbank fragt `prepare` nur mit `--fetch-weather`
+  bzw. `--check-database` ab. Je Station gilt der neueste Gesamtexport der App, der Einsätze enthält. Tage ohne Einsatz
+  bilden eine eigene Quelle mit dem Ersatzstandort.
+- **Reihenfolge der Fälle:** reihum über Einsätze und Kategorien, darin lange und kurze Fälle gemischt. Schon die ersten 20 geben so einen
+  Querschnitt; die Seite lädt je 20 weitere nach.
+- **Vergleich mit der letzten Runde:** Maß ist der gemeinsame Anteil der Zeit- und der Frequenzbereiche (Schnitt durch Vereinigung, der
+  kleinere von beiden). Ab 90 % ist es derselbe Fall, und das Urteil gilt weiter. Ab 20 % gilt er als geändert und ist neu zu beurteilen; die Seite
+  zeigt das frühere Urteil. Fälle ohne Nachfolger stehen als verschwunden auf der Seite: bei Fehlalarmen erwünscht, bei echten Störern ein Rückschritt.
+- **Seite (`server.py`, `seite.html`):**
+  - Übersicht aller Helfer mit Version, Stand, Trefferquote und nächstem Schritt.
+  - Je Fall Wasserfall, Spektrum und Pegelverlauf auf gemeinsamen Achsen, mit Zeiger, Vergrößern, anderem Band und anderer Station. Der
+    Pegelverlauf eines Kamms vergleicht seine Linien mit der Mitte zwischen ihnen, denn im Median eines Bands sind schmale Linien nicht
+    zu sehen. Die Farben passen sich auf Wunsch an den Ausschnitt an.
+  - Urteil je Fall: echter Störer, echtes Signal, aber kein Störer, Fehlalarm oder unklar; bei Kategorien anderer Art „trifft zu“ und „trifft zu, aber für den
+    Bericht unwichtig“. Dazu falsche Abgrenzung, Notiz und fehlende Daten. Jede Eingabe wird sofort gespeichert.
+  - Ganze Tage als Wasserfall, ausgeblendet, bis man sie aufklappt. Ein aufgezogenes Rechteck wird zu einem Eintrag „nicht erkannt“.
+    In der nächsten Runde zeigt die Seite, welcher Fall sich damit überschneidet.
+  - Gesamturteil: reif, nachbessern, zurückstellen oder streichen, mit Begründung. Es gilt für die aktuelle Runde.
+- **Trefferquote:** bestätigte Fälle geteilt durch alle mit eindeutigem Urteil. Echte Signale, die kein Störer sind, zählen gegen den
+  Helfer. Eine Mindestquote gibt es nicht, der Nutzer entscheidet.
+- **Ablage:** `daten/bewertung.sqlite` (nicht versioniert, `speicher.py`). Die Urteile der Prüfansicht zählen hier nicht mit, und die Historie des
+  Berichts (7h) kennt die neuen nicht.
+- **Zugriff:** Der Server lauscht nur auf 127.0.0.1. Die Prüfungen von Host, Ursprung und Inhaltstyp teilt er mit der Weboberfläche (7m)
+  in `enams/webserver.py`. Die Seite lädt nichts aus dem Internet.
+
 ## 8. Offene Punkte
 
 - Qualitätsszenarien mit Stand „offen“ oder „teilweise“ (7l): I2, I5, K3, L2, L5, S6, X1, X2, X5, B3
 - Sprachmodell: Qualität der Texte an echten Wochenberichten vergleichen. OpenAI ist noch nicht mit echtem Zugang getestet. Lokal ist eine Grafikkarte nötig, damit ein Bericht nicht über eine Stunde dauert
 - DCF77: Erwartungswerte für weitere Regionen außer Süddeutschland festlegen
 - Störbilder (7k): Tagesrhythmus als Scheinkopplung ausschließen
-- Analyse-Helfer: jeden Helfer einzeln an echten Messdaten verifizieren, Punkte V01 bis V17 in 8a (V13 und V14 entfallen)
+- Analyse-Helfer: jeden Helfer einzeln bewerten (7o) und wieder einschalten, Punkte V01 bis V17 in 8a (V13 und V14 entfallen)
 - Sichtbare Linien, Pausen eines Kamms und Umkehrtest (7b, 7i, 7j): Schwellen an weiteren Einsätzen bestätigen; gewählt sind sie an 14 Tagen bei DR4W
 - Muster-Helfer (7i): Schwellen an weiteren Einsätzen prüfen, vor allem mit bekannten Quellen (PV-Anlage, PLC, Gewerbe); bisher nur Station 332 über drei Wochen
 - Berichtsvorlage: Abschnitt 2 verweist auf „Fotos und Beschreibung des Aufbaus“ in Abschnitt 6, der Bericht kann aber keine Fotos aufnehmen (8b)
@@ -1673,7 +1716,12 @@ prüft. Sie läuft nur bei Bedarf und ändert weder Helfer noch Bericht.
 
 Stand 2026-12-23: Geprüft ist bisher nur dcf77 (V04); alle übrigen Helfer sind noch nicht an echten Messdaten systematisch verifiziert. Die automatischen Tests sichern den Code ab, sie belegen aber nicht, dass ein gemeldetes Merkmal fachlich stimmt. Jeder Punkt wird einzeln abgearbeitet; oben stehen die Helfer mit den meisten Merkmalen im Bericht DR4W vom 14. bis 23.12.2026.
 
-**Vorgehen je Helfer:**
+**Vorgehen seit 2027-01-01:** Die Helfer werden nacheinander mit `python -m enams.bewertung` bewertet (7o), zuerst luecken, dcf77 und raster, eingriffe und
+das Störbild-Verfahren zuletzt. Bis dahin sind alle abgeschaltet (7i). Ist ein Helfer reif, wird er eingeschaltet und steigt auf 1.0.0, falls er
+noch darunter liegt; das Ergebnis steht dann beim Punkt. Solange Störbilder abgeschaltet sind, stehen Störer-Merkmale nur im Protokoll. Mit dem ersten
+freigegebenen Helfer für Störer ist zu entscheiden, wie der Bericht sie bis dahin zeigt.
+
+**Früheres Vorgehen je Helfer:**
 
 1. Stichprobe ansehen: `python -m enams.pruefansicht show --protocol <…_Protokoll.json> --helper <Name> --sample 10 --unrated`. Für Helfer, die keine Störer melden (z. B. dcf77, luecken), zusätzlich `--all-kinds`.
 2. Jedes Merkmal mit `python -m enams.pruefansicht rate` als `confirmed`, `rejected` oder `open` bewerten, falsche Abgrenzung mit `--issue` festhalten (7n).
@@ -1890,6 +1938,8 @@ Auswerteprogramm/
 │   ├── bericht/             Einsatzbericht: Daten, Kennzahlen, Diagramme, Glossar,
 │   │                        Änderungshistorie, KI-Interpretation; Vorlage in vorlage/
 │   ├── pruefansicht/        Prüfansicht der Merkmale und Urteile (7n)
+│   ├── bewertung/           Bewertung der Analyse-Helfer in Runden, mit lokaler Seite (7o)
+│   ├── webserver.py         Zugriffsprüfung und Antworten der beiden Weboberflächen
 │   └── starter/             Weboberfläche zum Starten der Berichte (7m)
 ├── wissen/                  kategorien/ mit 27 Katalogeinträgen, frequenzliste.yaml
 ├── vorlagen/                Formular, Eingriffsprotokoll, Umgebungsdatei für Docker

@@ -106,6 +106,9 @@ unter der Erkennungsschwelle liegen oder zu anderen Zeiten auftreten). Formulier
 auf“, nie „scheidet aus“.
 - Zu einer Prüfung aus nicht_geprueft gibt es kein Ergebnis, auch kein negatives. Schreibe nie, dabei sei nichts gefunden \
 worden; nenne sie höchstens als Einschränkung der Auswertung mit ihrem Grund.
+- abgeschaltet (falls vorhanden): Diese pruefungen sind in dieser Programmversion bewusst nicht gelaufen; mit stoerbilder = true \
+wertet der Bericht keine Störer aus. Auch das ist kein negatives Ergebnis. Schreibe nie, es gebe keine Störer, Ausfälle oder \
+Gerätefehler, und weise einmal darauf hin, dass der Bericht dazu nichts aussagt.
 - Der Kp-Index beschreibt die geomagnetische Aktivität weltweit, nicht am Standort. Er kann Ausbreitung und \
 Rauschpegel auf allen Bändern beeinflussen, erklärt aber keinen örtlichen Störer mit eigener Frequenz oder Schaltzeit. \
 Nenne ihn nur, wenn er eine Aussage trägt, z. B. bei Kp ab 5 (geomagnetischer Sturm) zur selben Zeit wie eine \
@@ -250,13 +253,14 @@ def _zeitgleiche_stoerbilder(e: dict) -> list[dict]:
 def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale: list[dict], stoerbilder: list[dict],
             eingriffe: list[dict], standort_ist_default: bool, umfeld: list[dict], dcf_cfg: dict, stoerbilder_cfg: dict,
             kategorien_rural: dict, wissen_eintraege: list[dict], abschnitte_liste: dict, ohne_befund: list[dict] | None = None,
-            kp_index: dict | None = None, nicht_geprueft: list[dict] | None = None) -> dict:
+            kp_index: dict | None = None, nicht_geprueft: list[dict] | None = None, abgeschaltet: dict | None = None) -> dict:
     """Alles, was das Sprachmodell erhält. Bewusst ohne Rohdaten, Bericht-ID, Koordinaten, Personen und Notizen.
     merkmale, stoerbilder: was der Bericht zeigt (erzeugen._merkmal_zeilen, _stoerbild_zeilen); alles unter der Schwelle fehlt.
     Je Kategorie nur das Katalogwissen, die Historie und die Nummern der Merkmale; deren Text und Zeit stehen einmal in
     „merkmale“ (hält die Eingabe für lokale Modelle klein).
     ohne_befund: umgesetzte Prüfungen ohne Merkmal (wissen.ki_ohne_befund), damit negative Ergebnisse benannt werden können.
     nicht_geprueft: Prüfungen, denen Daten fehlten oder der Zeitraum zu kurz war, mit Grund (wissen.ki_nicht_geprueft); kein negatives Ergebnis.
+    abgeschaltet: Prüfungen, die nicht gelaufen sind (pruefungen), und ob Störbilder fehlen (stoerbilder); leer = alles lief.
     kp_index: alle 3-Stunden-Werte des Kp und Ap je Tag (quellen.kp_index.ki_eingabe); None = nicht abgerufen, fehlt dann."""
     ref = dcf_cfg.get("reference_bandwidth")
     dcf = None
@@ -302,6 +306,7 @@ def eingabe(*, zeitraum: dict, raster_min: int, baender: list[str], kz, merkmale
         "kategorien": [{**{k: v for k, v in e.items() if k != "aktuell"}, "vorkommen": [a["merkmal"] for a in e["aktuell"]]}
                        for e in wissen_eintraege],
         "ohne_befund": ohne_befund or [], "nicht_geprueft": nicht_geprueft or [],
+        **({"abgeschaltet": abgeschaltet} if abgeschaltet else {}),
         **({"kp_index": kp_index} if kp_index else {}),
     }
 
