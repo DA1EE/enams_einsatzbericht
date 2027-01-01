@@ -120,11 +120,11 @@ def test_doppelmeldung_im_stoerbild_der_ersten(katalog, wiederkehr):  # noqa: F8
 
 
 def test_hauptkategorie_ist_die_der_ersten_meldung(katalog):  # noqa: F811
-    """Two events for one switched finding, two symptoms at 77.5 kHz for a comb and its lines: neither names the pattern. The lines
+    """Two events for one switched finding, two single carriers for a comb and its lines: neither names the pattern. The lines
     are active in 23 % of the measurements, so their pattern is in the report and comes first."""
     from enams.stoerbilder import verknuepfe_doppelmeldungen
     m = [_merkmal(1, SCHALTER, (100, 130)), _merkmal(2, EREIGNIS, (100, 112)), _merkmal(3, EREIGNIS, (114, 130)),
-         _linien(4, 16.0, (200, 300)), _kamm(5, 16.0, (220, 230)), *[_merkmal(nr, "DCF77_BANDBREITENABWEICHUNG", (220, 230)) for nr in (6, 7)]]
+         _linien(4, 16.0, (200, 300)), _kamm(5, 16.0, (220, 230)), *[_merkmal(nr, "SCHMALBANDIGER_DAUERTRAEGER", (220, 230), hub_db=6.0) for nr in (6, 7)]]
     verknuepfe_doppelmeldungen(m, katalog)
     assert [(x.nummern, x.hauptkategorie, x.farbe) for x in _bilder(katalog, m, None, 432)] == [
         ([4, 5, 6, 7], "RASTERSTOERER", katalog["RASTERSTOERER"].farbe), ([1, 2, 3], SCHALTER, katalog[SCHALTER].farbe)]

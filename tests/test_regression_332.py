@@ -77,8 +77,17 @@ def test_merkmale_kw48(kw48_dcf_fenster, cfg):
     from enams.merkmale import luecken, dcf77_regeln, nummerieren
     vorhanden = {t for sp in kw48_dcf_fenster.values() for t in sp.zeiten_utc}
     f = nummerieren(luecken(KW48, vorhanden, 10, cfg) + dcf77_regeln(_dcf_tabelle(kw48_dcf_fenster), 10, cfg))
-    assert [x.typ for x in f] == ["Datenlücke", "Datenlücke", "DCF77 Bandbreitenabweichung", "Gerätefehler",
-                                  "Datenlücke", "DCF77 Bandbreitenabweichung"]
+    assert [x.typ for x in f] == ["Datenlücke", "Datenlücke", "Gerätefehler", "Datenlücke"]
     assert len(f[0].spans) == 7                       # systematische Lücke 23:00–00:00 an 7 Tagen
-    assert f[3].spans == [(dt.datetime(2026, 11, 27, 7, 10, tzinfo=UTC), dt.datetime(2026, 11, 27, 7, 40, tzinfo=UTC))]
-    assert len(f[5].spans) == 2                       # So 12:50–13:00 und 13:20–13:40 zusammengefasst
+    assert f[2].spans == [(dt.datetime(2026, 11, 27, 7, 10, tzinfo=UTC), dt.datetime(2026, 11, 27, 7, 40, tzinfo=UTC))]
+
+
+def test_dcf77_regeln_am_traeger(cfg):
+    """Hits up to 30 minutes apart are one finding. More energy beside the carrier is none (dropped in dcf77 1.1.0)."""
+    from enams.merkmale import dcf77_regeln
+    t0 = dt.datetime(2026, 11, 23, tzinfo=UTC)
+    d = pd.DataFrame({"zeit": [t0 + i * dt.timedelta(minutes=10) for i in range(144)], "traeger": 60.0, "rauschen": 30.0, "l152": 60.0, "l915": 60.0})
+    d.loc[[10, 13, 30], "traeger"] = 40.0
+    d.loc[60:70, "l915"] = 75.0
+    assert [(f.kategorie, [(a - t0).seconds // 600 for a, _ in f.spans]) for f in dcf77_regeln(d, 10, cfg)] == [
+        ("REFERENZSENDER_AUS", [10, 13]), ("REFERENZSENDER_AUS", [30])]

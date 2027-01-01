@@ -24,7 +24,7 @@ STANDARD_PORT = 8767
 ZEILEN, PUNKTE = 500, 500                       # rows of the waterfall, points of the spectrum
 MAX_TAGE = 7                                    # longest section, so that a request stays within seconds
 DCF_HZ, DCF_FENSTER_HZ = 77.5e3, (66e3, 100e3)  # findings on DCF77 have no frequency range of their own
-DCF_KATEGORIEN = ("DCF77_BANDBREITENABWEICHUNG", "REFERENZSENDER_AUS", "GERAETEFEHLER_PEGELEINBRUCH")
+DCF_KATEGORIEN = ("REFERENZSENDER_AUS", "GERAETEFEHLER_PEGELEINBRUCH")
 UTC = dt.timezone.utc
 
 

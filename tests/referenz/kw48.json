@@ -5,7 +5,7 @@
     "erwartet": 1008,
     "merkmale_je_schwere": {
       "fehler": 1,
-      "warnung": 45,
+      "warnung": 43,
       "info": 36
     },
     "dcf": {
@@ -33,10 +33,10 @@
     "kategorie_gemessen": "city",
     "kategorie_median": 10.54733,
     "einordnung_geraetebuch": null,
-    "stoerer": 45,
+    "stoerer": 43,
     "ungueltig": [{"grund": "Gerätefehler", "merkmale": ["GERAETEFEHLER_PEGELEINBRUCH 2026-11-27 07:10"], "messungen": 3, "zeitbereiche": ["2026-11-27 07:10–07:40"]}],
-    "stoerbilder": 26,
-    "stoerbilder_im_bericht": 18,
+    "stoerbilder": 25,
+    "stoerbilder_im_bericht": 17,
     "doppelmeldungen": 3,
     "unvollstaendige_tage": [],
     "abweichung": {
@@ -105,24 +105,6 @@
       "schwere": "info",
       "helfer": "breitband",
       "gliederung": [{"text": "Rauschboden über bis zu 75 % des Messbereichs angehoben", "unter": []}, {"text": "Median +9,3 dB, 29,4 MHz breit", "unter": []}, {"text": "Ereignisform scharf – Schaltvorgang?", "unter": []}, {"text": "Neigung −15,8 dB/Dekade", "unter": []}, {"text": "Doppelmeldung: vermutlich derselbe Störer wie (Geschalteter Breitbandstörer)", "unter": []}]
-    },
-    "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz": {
-      "text": "DCF77 bei 9,15 kHz > 3 dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster (13:50–14:10 UTC)",
-      "spans": ["2026-11-26 13:50–14:10"],
-      "kennzahlen": {"von_mhz": 0.072922, "bis_mhz": 0.082078},
-      "typ": "DCF77 Bandbreitenabweichung",
-      "schwere": "warnung",
-      "helfer": "dcf77",
-      "gliederung": []
-    },
-    "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz": {
-      "text": "DCF77 bei 9,15 kHz > 3 dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster (12:50–13:00, 13:20–13:40 UTC)",
-      "spans": ["2026-11-29 12:50–13:00", "2026-11-29 13:20–13:40"],
-      "kennzahlen": {"von_mhz": 0.072922, "bis_mhz": 0.082078},
-      "typ": "DCF77 Bandbreitenabweichung",
-      "schwere": "warnung",
-      "helfer": "dcf77",
-      "gliederung": []
     },
     "ERHOEHTE_STREUUNG 2026-11-25 18:00 1,810–2,000 MHz": {
       "text": "Pegel schwankt etwa vom 25.11. 18:00 bis 26.11. 01:50 UTC stark von Messung zu Messung (160 m 1,6 dB statt 0,3 dB; Vergleich mit denselben Uhrzeiten anderer Tage) – Impuls- oder Lastquelle? Nachts sind auf diesem Band auch natürliche Ursachen möglich, etwa ferne Gewitter; deshalb nicht als Störer gewertet",
@@ -817,24 +799,6 @@
       "erhoehung_roh_db": null,
       "prioritaet_dbh": null,
       "hoehe_db": 25.7,
-      "im_bericht": true
-    },
-    "DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz": {
-      "merkmale": ["DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz"],
-      "hauptkategorie": "DCF77_BANDBREITENABWEICHUNG",
-      "korrelation_min": null,
-      "gleichzeitig": [],
-      "wiederkehrend": [{"kategorie": "DCF77_BANDBREITENABWEICHUNG", "merkmale": ["DCF77_BANDBREITENABWEICHUNG 2026-11-26 13:50 0,073–0,082 MHz", "DCF77_BANDBREITENABWEICHUNG 2026-11-29 12:50 0,073–0,082 MHz"], "tage": 2}],
-      "doppelt_gemeldet": [],
-      "aktive_messungen": 5,
-      "dauer_h": 0.83,
-      "aktiv_prozent": 1,
-      "vergleichbar_prozent": 100,
-      "lange_aktiv": false,
-      "erhoehung_db": 3.1,
-      "erhoehung_roh_db": 3.1,
-      "prioritaet_dbh": 3,
-      "hoehe_db": null,
       "im_bericht": true
     },
     "GESCHALTETER_BREITBANDSTOERER 2026-11-23 17:50 3,500–3,800 MHz": {

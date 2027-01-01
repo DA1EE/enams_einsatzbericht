@@ -106,11 +106,6 @@ def referenzsender_aus(spans: list) -> dict:
     return nur_satz(f"DCF77-Träger fehlt bei normalem Rauschen → Sender vermutlich abgeschaltet ({_uhrzeiten(spans)} UTC)")
 
 
-def bandbreitenabweichung(spans: list, schwelle_db: float) -> dict:
-    return nur_satz(f"DCF77 bei 9,15 kHz > {schwelle_db:.0f} dB über 1,52 kHz → Breitbandstörer oder moduliertes Signal im Fenster "
-                    f"({_uhrzeiten(spans)} UTC)")
-
-
 def zeitversatz(minuten: float) -> dict:
     return nur_satz(f"Versatz M_Start springt auf {int(minuten)} min")
 

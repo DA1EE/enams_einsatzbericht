@@ -1,7 +1,7 @@
 """Plausibilitätsprüfung: erzeugt nummerierte Merkmale mit Zeitbereichen (UTC).
 
 Regeln (Architektur 7f): Lücken (einzeln/systematisch), Gerätefehler und Referenzsender aus (DCF77),
-DCF77-Bandbreitenabweichung, Versatz M_Start, Kalibrier-Gegenprobe CSV/DB, Standort-Default.
+Versatz M_Start, Kalibrier-Gegenprobe CSV/DB, Standort-Default.
 """
 from __future__ import annotations
 import datetime as dt
@@ -9,7 +9,6 @@ from dataclasses import dataclass, field, fields
 import numpy as np
 import pandas as pd
 from . import texte
-from .dcf77 import FENSTER_BREIT_MHZ
 from .modell import RASTER_MIN, sollzeiten
 from .zeitreihen import zeitbereiche
 
@@ -164,19 +163,17 @@ def luecken(tage: list[dt.date], vorhanden: set[dt.datetime], raster_min: int, c
 
 
 def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]:
-    """dcf: Spalten zeit (UTC), traeger, rauschen, l152, l915 (siehe dcf77.kennzahlen)."""
-    f, d = cfg["findings"], cfg["dcf77"]
+    """dcf: Spalten zeit (UTC), traeger, rauschen (siehe dcf77.kennzahlen). Gerätefehler und Sender aus bleiben ohne Frequenzbereich,
+    denn sie betreffen die Messung als Ganzes."""
+    f = cfg["findings"]
     r = dt.timedelta(minutes=raster_min)
     zus = dt.timedelta(minutes=f["merge_max_gap_min"])
     med_t, med_r = dcf.traeger.median(), dcf.rauschen.median()
     fehler = dcf[(dcf.traeger < med_t - f["device_fault_drop_db"]) & (dcf.rauschen < med_r - f["device_fault_drop_db"])]
     sender_aus = dcf[(dcf.traeger < med_t - f["transmitter_off_tolerance_db"]) & ((dcf.rauschen - med_r).abs() < f["transmitter_off_tolerance_db"])]
-    bandbreite = dcf[((dcf.l915 - dcf.l152) > d["bandwidth_threshold_db"]) & ~dcf.index.isin(fehler.index)]
     regeln = [
         (fehler, "Gerätefehler", "fehler", texte.geraetefehler, "GERAETEFEHLER_PEGELEINBRUCH"),
         (sender_aus, "Referenzsender aus", "info", texte.referenzsender_aus, "REFERENZSENDER_AUS"),
-        (bandbreite, "DCF77 Bandbreitenabweichung", "warnung",
-         lambda spans: texte.bandbreitenabweichung(spans, d["bandwidth_threshold_db"]), "DCF77_BANDBREITENABWEICHUNG"),
     ]
     out = []
     for sub, typ, schwere, beschreiben, kat in regeln:
@@ -187,11 +184,7 @@ def dcf77_regeln(dcf: pd.DataFrame, raster_min: int, cfg: dict) -> list[Merkmal]
             for a, b in spans:
                 if gruppen and a - gruppen[-1][-1][1] <= zus: gruppen[-1].append((a, b))
                 else: gruppen.append([(a, b)])
-            # Bandbreitenabweichung betrifft nur das breite Messfenster um 77,5 kHz (nicht die Amateurfunkbänder);
-            # Gerätefehler und Sender aus bleiben ohne Frequenzbereich (betreffen die Messung als Ganzes)
-            fest = ({"von_mhz": FENSTER_BREIT_MHZ[0], "bis_mhz": FENSTER_BREIT_MHZ[1]}
-                    if kat == "DCF77_BANDBREITENABWEICHUNG" else {})
-            out += [Merkmal(typ, schwere, spans=g, kategorie=kat, **fest, **beschreiben(g)) for g in gruppen]
+            out += [Merkmal(typ, schwere, spans=g, kategorie=kat, **beschreiben(g)) for g in gruppen]
     return out
 
 

@@ -15,12 +15,12 @@ def katalog():
 
 def test_katalog_konsistent(katalog):
     from enams.wissen import pruefe_katalog
-    assert len(katalog) == 28
+    assert len(katalog) == 27
     assert pruefe_katalog(katalog) == []
     assert {k.status for k in katalog.values()} == {"umgesetzt", "geplant"}
     assert all(len(k.beschreibung) > 150 for k in katalog.values())   # genug Text für die KI-Interpretation
     stoerer = [k for k in katalog.values() if k.art == "stoerer"]
-    assert len({k.farbe for k in stoerer}) == len(stoerer) == 16         # je Störer-Kategorie eine eigene Farbe (7k)
+    assert len({k.farbe for k in stoerer}) == len(stoerer) == 15         # je Störer-Kategorie eine eigene Farbe (7k)
 
 
 def test_katalog_und_helfer_muessen_zusammenpassen(katalog):
@@ -51,10 +51,9 @@ def test_kw48_mit_kategorien_und_historie(katalog, kw48_dcf_fenster, cfg, tmp_pa
                   standort=cfg["default_location"], standort_ist_default=True)
     f = erkenne(katalog, ktx)
     assert [x.kategorie for x in f] == ["STANDORT_UNBEKANNT", "SYSTEMATISCHE_LUECKE", "KEINE_MESSDATEN",
-                                        "DCF77_BANDBREITENABWEICHUNG", "GERAETEFEHLER_PEGELEINBRUCH",
-                                        "KEINE_MESSDATEN", "DCF77_BANDBREITENABWEICHUNG"]
+                                        "GERAETEFEHLER_PEGELEINBRUCH", "KEINE_MESSDATEN"]
     conn = oeffne(tmp_path / "wissen.sqlite")
-    assert speichere(conn, 332, "019aeb2c-6f3e-7c1a-9d2b-4e5f60718293", f) == 14   # je Zeitbereich: 7 + 1 + 1 + 1 + 1 + 1 + 2
+    assert speichere(conn, 332, "019aeb2c-6f3e-7c1a-9d2b-4e5f60718293", f) == 11   # je Zeitbereich: 1 + 7 + 1 + 1 + 1
     assert speichere(conn, 332, "019aeb2c-6f3e-7c1a-9d2b-4e5f60718293", f) == 0                      # kein Doppel
     h = historie(conn, "KEINE_MESSDATEN", 332)
     assert h["n"] == 2 and h["erstes"] == "2026-11-25T07:50:00Z" and h["stationen"] == 1

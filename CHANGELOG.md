@@ -10,6 +10,11 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Programm
 
+**0.65.0** (2027-01-01): Die Prüfung „DCF77 – zusätzliche Energie im breiten Messfenster“ (DCF77_BANDBREITENABWEICHUNG) ist gestrichen (dcf77 1.1.0, Grundlagen 0.9.0, Template-Version 0.44.1, 7e). Sie meldete entweder einen schwächeren Träger ein zweites Mal oder eine Linie bei 80 kHz, die der Helfer linien genauer beschreibt.
+
+- Konfiguration: `dcf77.bandwidth_threshold_db` entfällt.
+- Die Pegel in drei Bandbreiten und ihre Differenz bleiben im DCF77-Abschnitt des Berichts.
+
 **0.64.0** (2027-01-01): Der Helfer luecken ist als erster wieder eingeschaltet (luecken 1.0.0, 8a V08). Der Bericht nennt damit wieder einzelne und systematische Messlücken. Alle übrigen Helfer und das Störbild-Verfahren bleiben abgeschaltet.
 
 - Fehlen Messungen nur, weil die Tagesdatei vorher abgerufen wurde, nennt der Bericht das „noch nicht abgerufen“ und führt es als Hinweis, nicht mehr als Ausfall mit Warnung (neue Kategorie NOCH_NICHT_ABGERUFEN, 7f, Grundlagen 0.8.0).
@@ -196,6 +201,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Berichtsvorlage
 
+**0.44.1** (2027-01-01): Anhang A nennt die Bandbreitenschwelle nicht mehr, weil die Prüfung dazu gestrichen ist (Programm 0.65.0).
+
 **0.44.0** (2027-01-01): Sind Helfer oder das Störbild-Verfahren abgeschaltet, steht an deren Stellen „nicht ausgewertet“ mit Verweis auf Abschnitt 5, der alle abgeschalteten Teile nennt (Programm 0.63.0).
 
 **0.43.0** (2026-12-31): Abschnitt 3 beginnt mit der Tabelle „Abweichung vom Üblichen je Band und Tagesviertel“: orange gefüllt über dem Üblichen, graue Zahl mit Minuszeichen darunter, höchstens 14 Tage je Tabelle (Programm 0.62.0).
@@ -362,6 +369,8 @@ Dieses Changelog enthält die Versionsgeschichte aller Teile der ENAMS-Auswertun
 
 ## Grundlagen
 
+**0.9.0** (2027-01-01): Regel und Text der DCF77-Bandbreitenabweichung und der Wert `dcf77.bandwidth_threshold_db` entfallen (dcf77 1.1.0, Programm 0.65.0).
+
 **0.8.0** (2027-01-01): `tagesdateien.py` bestimmt, wann die Daten eines Tages abgerufen wurden, und der Kontext gibt es an die Helfer weiter (`abgerufen`). `merkmale.py` trennt danach Ausfälle von noch nicht abgerufenen Messungen (luecken 1.0.0, Programm 0.64.0).
 
 **0.7.0** (2027-01-01): `erkenner.py` lässt nur eingeschaltete Helfer laufen (`analysis.helpers`). Die Ergebnisse eines eingeschalteten Helfers sind unverändert (Programm 0.63.0).
@@ -442,6 +451,8 @@ Hier stehen Änderungen, die mehrere Helfer zugleich betrafen. Beim einzelnen He
 **1.0.0** (2026-12-04): Erste Version.
 
 ### dcf77
+
+**1.1.0** (2027-01-01): DCF77_BANDBREITENABWEICHUNG ist gestrichen (Programm 0.65.0, 7e). Von 311 gemeldeten Messungen (Stationen 331 und 332, 13.11.–27.12.2026) war 84-mal nur der Träger schwächer, 213-mal lag ein Signal bei 80 bis 81 kHz daneben. GERAETEFEHLER_PEGELEINBRUCH und REFERENZSENDER_AUS sind unverändert.
 
 **1.0.1** (2026-12-26): Meldet selbst, wenn die Daten für eine Prüfung nicht reichen (Programm 0.51.0). Merkmale unverändert.
 

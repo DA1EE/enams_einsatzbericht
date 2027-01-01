@@ -107,7 +107,7 @@ def test_aenderung_datenluecke_trennt_abschnitte():
 
 def test_dcf77_nur_maskierte_messungen(cfg):
     import pandas as pd
-    werte = {"zeit": TAG, "traeger": 60.0, "rauschen": 15.0, "l152": 60.0, "l915": 60.0}
+    werte = {"zeit": TAG, "traeger": 60.0, "rauschen": 15.0}
     assert not _gruende(dcf77_pruefung, _kontext(cfg, TAG, dcf=pd.DataFrame(werte)))
     leer = pd.DataFrame({**werte, "traeger": np.nan, "rauschen": np.nan})
     assert set(_gruende(dcf77_pruefung, _kontext(cfg, TAG, dcf=leer)).values()) == {"keine Messwerte um 77,5 kHz"}
